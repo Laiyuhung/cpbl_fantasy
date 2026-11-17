@@ -1,6 +1,6 @@
 // filepath: src/app/api/playerStats/transactionSummary/route.js
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)

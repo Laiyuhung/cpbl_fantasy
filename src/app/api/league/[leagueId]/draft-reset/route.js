@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { requireLeagueRole } from '@/lib/auth';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 const MIN_DRAFT_GAP_MINUTES = 90;
@@ -66,6 +67,10 @@ export async function POST(request, { params }) {
     try {
         const { leagueId } = await params;
         const { newDraftTime } = await request.json();
+
+        // 只有該聯盟的主委／副主委可以重設選秀時間
+        const { errorResponse: roleError } = await requireLeagueRole(leagueId);
+        if (roleError) return roleError;
 
         const { status, error: statusError } = await getLeagueStatus(leagueId);
         if (statusError) {

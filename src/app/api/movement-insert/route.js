@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 
+import { requireSiteAdmin } from '@/lib/auth'
 export async function POST(req) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
   try {
     const { text, date } = await req.json()
 

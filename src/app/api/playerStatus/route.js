@@ -1,4 +1,4 @@
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 
 async function fetchAll(table, columns, whereFn = null) {
   const pageSize = 1000

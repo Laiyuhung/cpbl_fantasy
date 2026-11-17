@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
-import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer';
+import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('manager_id');
     const gameDate = searchParams.get('game_date'); // Get game_date from query params
@@ -107,10 +110,15 @@ export async function GET(request, { params }) {
             console.log(`[Roster API] 📅 Calculated game_date: ${gameDateStr}`);
         }
 
-        // 4. Fetch Roster with Clamped Date
-        const { data: rosterData, error: rosterError } = await supabase
-            .from('league_roster_positions')
-            .select(`
+        // 4. 第一階段：陣容本身，以及不需要知道陣容內容的查詢，全部同時發出
+        const [
+            { data: rosterData, error: rosterError },
+            { data: scheduleData, error: scheduleError },
+            rosterPercentageMap,
+        ] = await Promise.all([
+            supabase
+                .from('league_roster_positions')
+                .select(`
         *,
         player:player_list (
           player_id,
@@ -120,35 +128,44 @@ export async function GET(request, { params }) {
           identity
         )
       `)
-            .eq('league_id', leagueId)
-            .eq('manager_id', managerId)
-            .eq('game_date', gameDateStr);
+                .eq('league_id', leagueId)
+                .eq('manager_id', managerId)
+                .eq('game_date', gameDateStr),
+            supabase
+                .from('cpbl_schedule_2026')
+                .select('*')
+                .eq('date', gameDateStr)
+                .eq('major_game', true),
+            getRosterPercentageMap(supabase),
+        ]);
 
         if (rosterError) {
             console.error('Supabase error:', rosterError);
             return NextResponse.json({ success: false, error: 'Database Error', details: rosterError.message }, { status: 500 });
         }
 
-        // --- ALIGNMENT WITH playerslist API ---
-        // Fetch ALL positions from views, without filtering by ID.
-        // This matches the logic exactly from src/app/api/playerslist/route.js
-
-        // 獲取野手位置資料
-        const { data: batterPositions, error: batterError } = await supabase
-            .from('v_batter_positions')
-            .select('player_id, position_list');
+        // 第二階段：守位與真實狀態只查這份陣容裡的球員，不整張表抓回來
+        const rosterPlayerIds = (rosterData || []).map(item => item.player_id);
+        const [
+            { data: batterPositions, error: batterError },
+            { data: pitcherPositions, error: pitcherError },
+            { data: realLifeStatus, error: statusError },
+        ] = rosterPlayerIds.length > 0
+            ? await Promise.all([
+                supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds),
+                supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds),
+                supabase.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds),
+            ])
+            : [{ data: [] }, { data: [] }, { data: [] }];
 
         if (batterError) {
             console.error('Error fetching batter positions:', batterError);
         }
-
-        // 獲取投手位置資料
-        const { data: pitcherPositions, error: pitcherError } = await supabase
-            .from('v_pitcher_positions')
-            .select('player_id, position_list');
-
         if (pitcherError) {
             console.error('Error fetching pitcher positions:', pitcherError);
+        }
+        if (statusError) {
+            console.error('Error fetching real life status:', statusError);
         }
 
         // 建立位置對照表
@@ -163,17 +180,6 @@ export async function GET(request, { params }) {
                 positionMap[pp.player_id] = pp.position_list;
             });
         }
-        // --------------------------------------
-
-        // 獲取球員真實狀態
-        const { data: realLifeStatus, error: statusError } = await supabase
-            .from('real_life_player_status')
-            .select('player_id, status');
-
-        if (statusError) {
-            console.error('Error fetching real life status:', statusError);
-        }
-
         // 建立狀態對照表
         const statusMap = {};
         if (realLifeStatus) {
@@ -203,13 +209,7 @@ export async function GET(request, { params }) {
             'NA': 17 // Minor
         };
 
-        // 5. Fetch Schedule for the Game Date
-        const { data: scheduleData, error: scheduleError } = await supabase
-            .from('cpbl_schedule_2026')
-            .select('*')
-            .eq('date', gameDateStr)
-            .eq('major_game', true);
-
+        // 5. Schedule for the Game Date（已在第一階段取得）
         if (scheduleError) {
             console.error('Error fetching schedule:', scheduleError);
         }
@@ -245,31 +245,6 @@ export async function GET(request, { params }) {
                 };
             });
         }
-
-        const { data: leagueRows } = await supabase
-            .from('league_settings')
-            .select('league_id')
-            .order('league_id', { ascending: true });
-
-        const { data: testLeagueRows } = await supabase
-            .from('test_league')
-            .select('league_id');
-
-        const { data: leagueStatusRows } = await supabase
-            .from('league_statuses')
-            .select('league_id, status');
-
-        const { data: rosterOwnershipRows } = await supabase
-            .from('league_player_ownership')
-            .select('player_id, league_id')
-            .ilike('status', 'on team');
-
-        const rosterPercentageMap = buildRosterPercentageMap({
-            rosterRows: rosterOwnershipRows || [],
-            leagueRows: leagueRows || [],
-            statusRows: leagueStatusRows || [],
-            testLeagueRows: testLeagueRows || [],
-        });
 
         const roster = (rosterData || []).map(item => {
             const defaultPos = item.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util';

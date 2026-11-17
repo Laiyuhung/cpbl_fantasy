@@ -1,15 +1,18 @@
+import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('managerId');
+    const { errorResponse: authError } = await requireSelf(managerId);
+    if (authError) return authError;
 
     if (!managerId) {
         return NextResponse.json({ success: false, error: 'Manager ID required' }, { status: 400 });
@@ -71,10 +74,12 @@ export async function GET(request, { params }) {
 }
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     try {
         const body = await request.json();
         const { managerId, playerId } = body;
+        const { errorResponse: authError } = await requireSelf(managerId);
+        if (authError) return authError;
 
         // Get max rank
         const { data: maxRankData } = await supabase
@@ -105,10 +110,14 @@ export async function POST(request, { params }) {
 }
 
 export async function PUT(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     try {
         const body = await request.json();
         const { items } = body; // Array of { queue_id, rank_order }
+
+        // 只能調整自己的選秀佇列
+        const { userId: sessionUserId, errorResponse: queueAuthError } = await requireSelf();
+        if (queueAuthError) return queueAuthError;
 
         if (!items || !Array.isArray(items)) {
             return NextResponse.json({ success: false, error: 'Invalid items' }, { status: 400 });
@@ -119,7 +128,8 @@ export async function PUT(request, { params }) {
                 .from('draft_queues')
                 .update({ rank_order: item.rank_order })
                 .eq('queue_id', item.queue_id)
-                .eq('league_id', leagueId);
+                .eq('league_id', leagueId)
+                .eq('manager_id', sessionUserId);
         }
 
         return NextResponse.json({ success: true });
@@ -129,16 +139,21 @@ export async function PUT(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     try {
         const body = await request.json();
         const { queueId } = body;
+
+        // 只能刪除自己選秀佇列裡的項目
+        const { userId: sessionUserId, errorResponse: queueAuthError } = await requireSelf();
+        if (queueAuthError) return queueAuthError;
 
         const { error } = await supabase
             .from('draft_queues')
             .delete()
             .eq('queue_id', queueId)
-            .eq('league_id', leagueId);
+            .eq('league_id', leagueId)
+            .eq('manager_id', sessionUserId);
 
         if (error) throw error;
 

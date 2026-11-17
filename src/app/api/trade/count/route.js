@@ -1,9 +1,10 @@
+import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function GET(request) {
@@ -11,6 +12,8 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const league_id = searchParams.get('league_id');
         const manager_id = searchParams.get('manager_id');
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
 
         if (!league_id || !manager_id) {
             return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });

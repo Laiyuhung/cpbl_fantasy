@@ -1,6 +1,9 @@
 import { cookies } from 'next/headers'
+import { USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
 
 export async function POST() {
-  cookies().delete('user_id') // ❌ 清除登入用的 cookie
+  const cookieStore = await cookies() // Next.js 15 起 cookies() 需 await
+  cookieStore.delete(USER_COOKIE)
+  cookieStore.delete(SESSION_COOKIE)
   return Response.json({ message: '登出成功' })
 }

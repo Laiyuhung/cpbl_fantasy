@@ -1,7 +1,14 @@
 'use client';
+import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { FormHero, Chip, FormSection, FieldRow, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
+import { optionLabel, fieldLabel } from '@/components/leagueForm/labels';
+
+// 唯讀顯示一個設定值：空值顯示「—」，並把英文選項轉成中文
+const show = (key, value) => (value === null || value === undefined || value === '' ? '—' : optionLabel(key, value));
+const Value = ({ children }) => <p className="text-sm sm:text-base font-semibold text-slate-900 dark:text-white">{children}</p>;
 
 export default function JoinLeaguePage() {
   const params = useParams();
@@ -46,11 +53,11 @@ export default function JoinLeaguePage() {
           const maxTeamsVal = result.maxTeams || result.league?.max_teams || 0;
 
           if (result.league?.is_finalized) {
-            setJoinBlockedReason('This league has been finalized. The Commissioner has locked team membership.');
+            setJoinBlockedReason('這個聯盟已經鎖定隊伍名單，管理員已不再開放加入。');
           } else if (result.status !== 'pre-draft') {
-            setJoinBlockedReason('The draft has already been completed. New members cannot join leagues that have already started.');
+            setJoinBlockedReason('這個聯盟已經選秀完成或已開始，無法再加入新成員。');
           } else if (memberCount >= maxTeamsVal) {
-            setJoinBlockedReason('This league is full. All team slots have been taken.');
+            setJoinBlockedReason('這個聯盟的隊伍名額已滿。');
           }
 
           // 如果是 Fantasy Points，載入權重
@@ -58,11 +65,11 @@ export default function JoinLeaguePage() {
             fetchCategoryWeights();
           }
         } else {
-          setError(result.error || 'Failed to load league information');
+          setError(result.error || '無法載入聯盟資訊');
         }
       } catch (err) {
         console.error('Error fetching league:', err);
-        setError('An unexpected error occurred');
+        setError('發生未預期的錯誤，請稍後再試');
       } finally {
         setLoading(false);
       }
@@ -115,7 +122,7 @@ export default function JoinLeaguePage() {
 
       if (response.ok && result.success) {
         setJoinStatus('success');
-        setJoinMessage('Successfully joined the league!');
+        setJoinMessage('成功加入聯盟！');
 
         // Dispatch event to refresh navbar leagues
         window.dispatchEvent(new Event('leagues-changed'));
@@ -123,391 +130,170 @@ export default function JoinLeaguePage() {
         setTimeout(() => router.push(`/league/${leagueId}`), 2000);
       } else {
         setJoinStatus('error');
-        setJoinMessage(result.error || 'Failed to join league');
+        setJoinMessage(result.error || '加入聯盟失敗');
       }
     } catch (err) {
       console.error('Error joining league:', err);
       setJoinStatus('error');
-      setJoinMessage('An unexpected error occurred');
+      setJoinMessage('發生未預期的錯誤，請稍後再試');
     } finally {
       setJoining(false);
     }
   };
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4 sm:p-8">
-        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 sm:p-12 shadow-2xl">
-          <div className="w-20 h-20 mx-auto mb-6 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-          <p className="text-white text-center">Loading league information...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen text="載入聯盟資訊中…" />;
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4 sm:p-8">
-        <div className="bg-gradient-to-br from-red-600/20 to-red-800/20 backdrop-blur-lg border border-red-500/30 rounded-2xl p-6 sm:p-12 shadow-2xl max-w-md">
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 bg-red-500/20 rounded-full flex items-center justify-center">
-              <svg className="w-12 h-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Error</h2>
-            <p className="text-red-300">{error}</p>
-            <button
-              onClick={() => router.push('/home')}
-              className="mt-6 bg-purple-600 hover:bg-purple-700 text-white font-bold py-2 px-6 rounded-lg transition-all"
-            >
-              Go to Home
-            </button>
-          </div>
-        </div>
-      </div>
+      <StateScreen
+        tone="red"
+        title="無法開啟這個聯盟"
+        text={error}
+        actionLabel="回首頁"
+        onAction={() => router.push('/home')}
+      />
     );
   }
 
   if (joinStatus === 'success') {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-4 sm:p-8">
-        <div className="bg-gradient-to-br from-green-600/20 to-green-800/20 backdrop-blur-lg border border-green-500/30 rounded-2xl p-6 sm:p-12 shadow-2xl max-w-md">
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 bg-green-500/20 rounded-full flex items-center justify-center">
-              <svg className="w-12 h-12 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Success! 🎉</h2>
-            <p className="text-green-300">{joinMessage}</p>
-            <p className="text-sm text-green-400 mt-4">Redirecting to league page...</p>
-          </div>
-        </div>
-      </div>
-    );
+    return <SuccessOverlay title="成功加入聯盟！" text="正在前往聯盟頁面…" />;
   }
 
+  const s = leagueSettings;
+  const isFull = currentMembers >= maxTeams && maxTeams > 0;
+  const fantasyPoints = s.scoring_type === 'Head-to-Head Fantasy Points';
+  const rosterPositions = s.roster_positions ? Object.entries(s.roster_positions) : [];
+
+  const StatList = ({ title, list, weights }) => (
+    <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3">
+      <div className="mb-2 text-xs font-bold tracking-wider text-slate-500 dark:text-slate-400">{title}（{list.length}）</div>
+      <div className="flex flex-wrap gap-1.5">
+        {list.map((stat, idx) => (
+          <span key={idx} className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200">
+            {stat}
+            {fantasyPoints && weights[stat] && <span className="font-bold text-amber-600 dark:text-amber-300">×{weights[stat]}</span>}
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-3 sm:p-8 pt-16 sm:pt-20">
-      <div className={`max-w-4xl mx-auto transition-all duration-300 ${joinBlockedReason ? 'blur-sm pointer-events-none' : ''}`}>
-        {/* Header */}
-        <div className="flex items-center gap-4 mb-6">
-          <button
-            onClick={() => router.back()}
-            className="p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors"
-          >
-            <svg className="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-          </button>
-          <div className="flex-1">
-            <div className="flex items-center gap-3">
-              <span className="px-2.5 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-green-500/20 text-green-400 border border-green-500/30">
-                Join
-              </span>
-              <h1 className="text-xl font-black text-white truncate">{leagueSettings.league_name}</h1>
-            </div>
-          </div>
-        </div>
+    <div className="mx-auto max-w-4xl px-4 py-6 sm:py-8">
+      <div className={`transition-all duration-300 ${joinBlockedReason ? 'pointer-events-none blur-sm' : ''}`}>
+        <button
+          onClick={() => router.back()}
+          className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors"
+        >
+          <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
+          返回
+        </button>
 
-        {/* League Information */}
-        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl overflow-hidden mb-6">
-          <div className="bg-gradient-to-r from-purple-600/80 to-blue-600/80 backdrop-blur-sm p-3 sm:p-6 border-b border-purple-400/30">
-            <h2 className="text-lg sm:text-2xl font-black text-white">League Settings</h2>
-          </div>
-          <div className="p-3 sm:p-6 space-y-4 sm:space-y-6">
-            {/* Basic Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">⚙️ Basic Settings</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Teams</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">
-                    {currentMembers} / {maxTeams || leagueSettings.max_teams || 'N/A'}
-                    {currentMembers >= maxTeams && maxTeams > 0 && (
-                      <span className="ml-2 text-xs font-normal text-red-400">(Full)</span>
-                    )}
-                  </p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Scoring Type</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.scoring_type || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Start Scoring On</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.start_scoring_on || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Publicly Viewable</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.make_league_publicly_viewable || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Invite Permissions</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.invite_permissions || 'N/A'}</p>
-                </div>
-              </div>
-            </div>
+        <FormHero eyebrow="邀請加入" title={s.league_name} subtitle="先看看這個聯盟的規則，確認沒問題再加入。">
+          <Chip tone="cyan">隊伍 {currentMembers} / {maxTeams || s.max_teams || '—'}{isFull ? '（已滿）' : ''}</Chip>
+          <Chip>{show('Scoring Type', s.scoring_type)}</Chip>
+          {s.live_draft_time && <Chip tone="amber">選秀 {new Date(s.live_draft_time).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</Chip>}
+        </FormHero>
 
-            {/* Draft Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">🎯 Draft Settings</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Draft Type</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.draft_type || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Live Draft Time</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.live_draft_time ? new Date(leagueSettings.live_draft_time).toLocaleString() : 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Pick Time</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.live_draft_pick_time || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Post Draft Waiver</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.post_draft_players_unfreeze_time || 'N/A'}</p>
-                </div>
-              </div>
-            </div>
+        <div className="mt-6 space-y-5">
+          <FormSection id="basic" index={1} title="基本設定">
+            <FieldRow label="隊伍數"><Value>{currentMembers} / {maxTeams || s.max_teams || '—'}{isFull && <span className="ml-2 text-xs font-normal text-red-500">（已滿）</span>}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Scoring Type')}><Value>{show('Scoring Type', s.scoring_type)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Start Scoring On')}><Value>{show('Start Scoring On', s.start_scoring_on)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Make League Publicly Viewable')}><Value>{show('Make League Publicly Viewable', s.make_league_publicly_viewable)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Invite Permissions')}><Value>{show('Invite Permissions', s.invite_permissions)}</Value></FieldRow>
+          </FormSection>
 
-            {/* Trade Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">🔄 Trade Settings</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Trade Review</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.trade_review || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Reject Time</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.trade_reject_time || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Reject %</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.trade_reject_percentage || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Trade Deadline</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.trade_end_date || 'N/A'}</p>
-                </div>
-              </div>
-            </div>
+          <FormSection id="draft" index={2} title="選秀設定">
+            <FieldRow label={fieldLabel('Draft Type')}><Value>{show('Draft Type', s.draft_type)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Live Draft Time')}><Value>{s.live_draft_time ? new Date(s.live_draft_time).toLocaleString('zh-TW') : '—'}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Live Draft Pick Time')}><Value>{show('Live Draft Pick Time', s.live_draft_pick_time)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Post Draft Waiver Time')}><Value>{show('Post Draft Waiver Time', s.post_draft_players_unfreeze_time)}</Value></FieldRow>
+          </FormSection>
 
-            {/* Waiver & Acquisition Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">📋 Waiver & Acquisition</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Max Acq/Week</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.max_acquisitions_per_week || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Waiver Time</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.waiver_players_unfreeze_time || 'N/A'}</p>
-                </div>
-              </div>
-            </div>
+          <FormSection id="trade" index={3} title="交易與 Waiver">
+            <FieldRow label={fieldLabel('Trade Review')}><Value>{show('Trade Review', s.trade_review)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Trade Reject Time')}><Value>{show('Trade Reject Time', s.trade_reject_time)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Trade Reject percentage needed')}><Value>{show('Trade Reject percentage needed', s.trade_reject_percentage)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Trade Deadline')}><Value>{show('Trade Deadline', s.trade_end_date)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Max Acquisitions per Week')}><Value>{show('Max Acquisitions per Week', s.max_acquisitions_per_week)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Waiver Players Time')}><Value>{show('Waiver Players Time', s.waiver_players_unfreeze_time)}</Value></FieldRow>
+          </FormSection>
 
-            {/* Roster Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">👥 Roster Settings</h3>
-              <div className="grid grid-cols-2 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Minor from Waivers</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.allow_injured_to_injury_slot || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Min IP/Week</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.min_innings_pitched_per_week || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Foreign Team Limit</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">
-                    {leagueSettings.foreigner_on_team_limit === null ? 'No limit' : leagueSettings.foreigner_on_team_limit}
-                  </p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Foreign Active Limit</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">
-                    {leagueSettings.foreigner_active_limit === null ? 'No limit' : leagueSettings.foreigner_active_limit}
-                  </p>
-                </div>
-                {leagueSettings.roster_positions && (
-                  <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4 col-span-2">
-                    <span className="text-purple-400 text-xs sm:text-sm font-medium">Roster Positions</span>
-                    <div className="text-white text-xs sm:text-sm mt-1.5 sm:mt-2 grid grid-cols-3 sm:grid-cols-4 gap-1.5 sm:gap-2">
-                      {Object.entries(leagueSettings.roster_positions).map(([pos, count]) => (
-                        <div key={pos} className="bg-slate-700/40 rounded px-1.5 sm:px-2 py-0.5 sm:py-1">
-                          <span className="font-bold text-purple-300">{pos}:</span> {count}
-                        </div>
-                      ))}
+          <FormSection id="roster" index={4} title="陣容設定">
+            <FieldRow label="允許直接加入 NA 格"><Value>{show('Yes', s.allow_injured_to_injury_slot)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Min Innings pitched per team per week')}><Value>{show('', s.min_innings_pitched_per_week)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Foreigner On Team Limit')}><Value>{s.foreigner_on_team_limit === null ? '不限' : show('', s.foreigner_on_team_limit)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Foreigner Active Limit')}><Value>{s.foreigner_active_limit === null ? '不限' : show('', s.foreigner_active_limit)}</Value></FieldRow>
+            {rosterPositions.length > 0 && (
+              <FieldRow label={fieldLabel('Roster Positions')}>
+                <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+                  {rosterPositions.map(([pos, count]) => (
+                    <div key={pos} className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-2 py-1 text-center text-sm">
+                      <span className="font-black text-cyan-600 dark:text-cyan-300">{pos}</span> <span className="text-slate-700 dark:text-slate-200">{count}</span>
                     </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Playoff Settings */}
-            <div>
-              <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">🏆 Playoff Settings</h3>
-              <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-4">
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Playoffs</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.playoffs || 'N/A'}</p>
+                  ))}
                 </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Start</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.playoffs_start || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Tie Breaker</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.playoff_tie_breaker || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Reseeding</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.playoff_reseeding || 'N/A'}</p>
-                </div>
-                <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                  <span className="text-purple-400 text-xs sm:text-sm font-medium">Lock Eliminated</span>
-                  <p className="text-white text-sm sm:text-lg font-bold mt-0.5 sm:mt-1">{leagueSettings.lock_eliminated_teams || 'N/A'}</p>
-                </div>
-              </div>
-            </div>
-
-            {/* Stat Categories */}
-            {(leagueSettings.batter_stat_categories?.length > 0 || leagueSettings.pitcher_stat_categories?.length > 0) && (
-              <div>
-                <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3">📊 Stat Categories</h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 sm:gap-4">
-                  {leagueSettings.batter_stat_categories?.length > 0 && (
-                    <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                      <span className="text-purple-400 text-xs sm:text-sm font-medium">Batter Stats</span>
-                      <div className="text-white text-sm mt-2 space-y-1">
-                        {leagueSettings.batter_stat_categories.map((stat, idx) => (
-                          <div key={idx} className="bg-slate-700/40 rounded px-2 py-1 text-purple-200 flex justify-between items-center">
-                            <span>{stat}</span>
-                            {leagueSettings.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.batter[stat] && (
-                              <span className="text-yellow-300 text-xs font-bold ml-2">w: {categoryWeights.batter[stat]}</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                  {leagueSettings.pitcher_stat_categories?.length > 0 && (
-                    <div className="bg-slate-800/40 border border-purple-500/30 rounded-lg p-2.5 sm:p-4">
-                      <span className="text-purple-400 text-xs sm:text-sm font-medium">Pitcher Stats</span>
-                      <div className="text-white text-sm mt-2 space-y-1">
-                        {leagueSettings.pitcher_stat_categories.map((stat, idx) => (
-                          <div key={idx} className="bg-slate-700/40 rounded px-2 py-1 text-purple-200 flex justify-between items-center">
-                            <span>{stat}</span>
-                            {leagueSettings.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.pitcher[stat] && (
-                              <span className="text-yellow-300 text-xs font-bold ml-2">w: {categoryWeights.pitcher[stat]}</span>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              </div>
+              </FieldRow>
             )}
+          </FormSection>
+
+          <FormSection id="playoffs" index={5} title="季後賽設定">
+            <FieldRow label={fieldLabel('Playoffs')}><Value>{show('Playoffs', s.playoffs)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Playoffs start')}><Value>{show('Playoffs start', s.playoffs_start)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Playoff/ranking Tie-Breaker')}><Value>{show('Playoff/ranking Tie-Breaker', s.playoff_tie_breaker)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Playoff Reseeding')}><Value>{show('Playoff Reseeding', s.playoff_reseeding)}</Value></FieldRow>
+            <FieldRow label={fieldLabel('Lock Eliminated Teams')}><Value>{show('Lock Eliminated Teams', s.lock_eliminated_teams)}</Value></FieldRow>
+          </FormSection>
+
+          {(s.batter_stat_categories?.length > 0 || s.pitcher_stat_categories?.length > 0) && (
+            <FormSection id="stats" index={6} title="計分項目" desc={fantasyPoints ? '積分制：×數字是每個項目的權重' : undefined}>
+              <div className="grid gap-3 px-4 py-4 sm:px-6 md:grid-cols-2">
+                {s.batter_stat_categories?.length > 0 && <StatList title="打者" list={s.batter_stat_categories} weights={categoryWeights.batter} />}
+                {s.pitcher_stat_categories?.length > 0 && <StatList title="投手" list={s.pitcher_stat_categories} weights={categoryWeights.pitcher} />}
+              </div>
+            </FormSection>
+          )}
+
+          {joinStatus === 'error' && <Notice tone="error"><span className="font-bold">加入失敗：</span>{joinMessage}</Notice>}
+
+          {!isLoggedIn && (
+            <Notice tone="warn">
+              <span className="font-bold">請先登入。</span>登入後才能加入這個聯盟，邀請連結在你登入之後仍然有效。
+            </Notice>
+          )}
+
+          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end sm:gap-3">
+            <button onClick={() => router.push('/home')} className={GHOST_BTN}>取消</button>
+            <button onClick={handleJoin} disabled={joining} className={PRIMARY_BTN}>
+              {joining ? (
+                <>
+                  <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
+                  </svg>
+                  加入中…
+                </>
+              ) : isLoggedIn ? '加入聯盟' : '登入後加入'}
+            </button>
           </div>
         </div>
-
-        {/* Join Error Message - Above Buttons */}
-        {joinStatus === 'error' && (
-          <div className="bg-gradient-to-r from-red-600/20 to-red-800/20 backdrop-blur-lg border border-red-500/50 rounded-2xl p-3 sm:p-6 shadow-2xl mb-4 sm:mb-6">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 bg-red-500/20 rounded-full flex items-center justify-center flex-shrink-0">
-                <svg className="w-6 h-6 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-red-300 mb-2">Error</h3>
-                <p className="text-red-200 text-sm">{joinMessage}</p>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Action Buttons */}
-        <div className="flex flex-col sm:flex-row gap-2 sm:gap-4">
-          <button
-            onClick={() => router.push('/home')}
-            className="flex-1 bg-slate-800/60 hover:bg-slate-700/60 border border-purple-500/30 text-purple-300 font-bold py-3 sm:py-4 rounded-lg transition-all text-sm sm:text-base"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleJoin}
-            disabled={joining}
-            className="flex-1 bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-bold py-3 sm:py-4 rounded-lg transition-all shadow-lg hover:shadow-green-500/50 disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base"
-          >
-            {joining ? (
-              <>
-                <svg className="animate-spin h-5 w-5 mr-2 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z"></path>
-                </svg>
-                Joining...
-              </>
-            ) : isLoggedIn ? (
-              '🎯 JOIN LEAGUE'
-            ) : (
-              '🔐 Login to Join'
-            )}
-          </button>
-        </div>
-
-        {/* Login Warning - Below Buttons */}
-        {!isLoggedIn && (
-          <div className="mt-4 sm:mt-6 bg-gradient-to-r from-yellow-600/20 to-orange-600/20 backdrop-blur-lg border border-yellow-500/50 rounded-2xl p-3 sm:p-6 shadow-2xl">
-            <div className="flex items-start gap-4">
-              <div className="w-12 h-12 bg-yellow-500/20 rounded-full flex items-center justify-center flex-shrink-0">
-                <svg className="w-6 h-6 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-                </svg>
-              </div>
-              <div>
-                <h3 className="text-xl font-bold text-yellow-300 mb-2">⚠️ Please Login First</h3>
-                <p className="text-yellow-200 text-sm">You need to be logged in to join this league. The invite link will remain valid after you sign in.</p>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
 
-      {/* Join Blocked Modal */}
       {joinBlockedReason && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
           <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-          <div className="relative bg-gradient-to-br from-slate-800 to-slate-900 border border-red-500/30 rounded-2xl p-5 sm:p-8 shadow-2xl max-w-md w-full animate-in fade-in zoom-in">
-            <div className="text-center">
-              <div className="w-16 h-16 mx-auto mb-4 bg-red-500/20 rounded-full flex items-center justify-center">
-                <svg className="w-8 h-8 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-                </svg>
-              </div>
-              <h2 className="text-xl font-bold text-white mb-3">Unable to Join</h2>
-              <p className="text-slate-300 mb-6">{joinBlockedReason}</p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => router.push('/public_league')}
-                  className="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 px-4 rounded-lg transition-all"
-                >
-                  Browse Leagues
-                </button>
-                <button
-                  onClick={() => router.push('/home')}
-                  className="flex-1 bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-4 rounded-lg transition-all"
-                >
-                  Go Home
-                </button>
-              </div>
+          <div className="relative w-full max-w-md rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 p-6 sm:p-8 text-center shadow-2xl">
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-red-500/15">
+              <svg className="h-8 w-8 text-red-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" /></svg>
+            </div>
+            <h2 className="mb-2 text-xl font-black text-slate-900 dark:text-white">目前無法加入</h2>
+            <p className="mb-6 text-sm text-slate-600 dark:text-slate-300">{joinBlockedReason}</p>
+            <div className="flex gap-3">
+              <button onClick={() => router.push('/public_league')} className={`${GHOST_BTN} flex-1`}>瀏覽公開聯盟</button>
+              <button onClick={() => router.push('/home')} className={`${PRIMARY_BTN} flex-1`}>回首頁</button>
             </div>
           </div>
         </div>

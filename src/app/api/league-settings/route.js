@@ -1,39 +1,19 @@
+import { requireSelf, requireLeagueRole } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { normalizeRosterPositions } from '@/lib/rosterSlots';
+import { consumeQuota, attachQuotaToLeague, refundQuota } from '@/lib/leagueQuota';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-// Roster Positions 預定義順序
-const ROSTER_POSITION_ORDER = [
-  'C', '1B', '2B', '3B', 'SS', 'MI', 'CI',
-  'OF', 'LF', 'CF', 'RF', 'Util',
-  'SP', 'RP', 'P',
-  'BN', 'Minor'
-];
+// 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
+const sortRosterPositions = normalizeRosterPositions;
 
-// 按照預定義順序重新排列 Roster Positions
-const sortRosterPositions = (positions) => {
-  if (!positions || typeof positions !== 'object') return positions;
-
-  const sorted = {};
-  ROSTER_POSITION_ORDER.forEach(pos => {
-    if (positions.hasOwnProperty(pos)) {
-      sorted[pos] = positions[pos];
-    }
-  });
-
-  // 添加任何不在預定義列表中的位置（以防萬一）
-  Object.keys(positions).forEach(pos => {
-    if (!sorted.hasOwnProperty(pos)) {
-      sorted[pos] = positions[pos];
-    }
-  });
-
-  return sorted;
-};
+// 前端送來的設定物件裡，這個選項的鍵（對應資料庫欄位 allow_injured_to_injury_slot）
+const ALLOW_DIRECT_TO_NA_KEY = 'Allow non-major players from waivers or free agents to be added directly to the NA slot';
 
 // 將 datetime-local 字串視為台灣時間 (+08:00) 存成 ISO（UTC）
 const toTaiwanIso = (dt) => {
@@ -151,6 +131,8 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { settings, manager_id, categoryWeights, schedule: bodySchedule } = body;
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
 
     if (!manager_id) {
       return NextResponse.json(
@@ -174,84 +156,19 @@ export async function POST(request) {
       );
     }
 
-    if (!managerData.email_address) {
+    // 從額度帳本扣一點（原子操作；餘額不足會回 null）。後面建立失敗時會退回。
+    const { ledgerId, error: quotaError } = await consumeQuota(manager_id);
+    if (quotaError) {
+      console.error('Failed to consume quota:', quotaError);
       return NextResponse.json(
-        { error: '管理員缺少 email_address，無法檢查額度' },
-        { status: 400 }
-      );
-    }
-
-    // 查詢尚未使用的付款紀錄（verified_at 為 null）
-    const { data: payments, error: paymentError } = await supabase
-      .from('portaly_payments')
-      .select('id, product_id')
-      .eq('buyer_email', managerData.email_address)
-      .is('verified_at', null);
-
-    if (paymentError) {
-      console.error('Failed to fetch payments:', paymentError);
-      return NextResponse.json(
-        { error: '查詢額度失敗', details: paymentError.message },
+        { error: '查詢額度失敗', details: quotaError.message },
         { status: 500 }
       );
     }
-
-    if (!payments || payments.length === 0) {
+    if (!ledgerId) {
       return NextResponse.json(
         { error: '您的新增聯盟額度不足' },
         { status: 403 }
-      );
-    }
-
-    const productIds = payments.map((payment) => payment.product_id).filter(Boolean);
-
-    if (productIds.length === 0) {
-      return NextResponse.json(
-        { error: '您的新增聯盟額度不足' },
-        { status: 403 }
-      );
-    }
-
-    // 只接受 product_name = 新增聯盟額度 的商品
-    const { data: products, error: productError } = await supabase
-      .from('protaly_product_id_match')
-      .select('protaly_product_id, product_name')
-      .in('protaly_product_id', productIds)
-      .eq('product_name', '新增聯盟額度');
-
-    if (productError) {
-      console.error('Failed to fetch product mapping:', productError);
-      return NextResponse.json(
-        { error: '查詢額度商品失敗', details: productError.message },
-        { status: 500 }
-      );
-    }
-
-    const validProductIds = new Set((products || []).map((p) => p.protaly_product_id));
-    const paymentToUse = payments.find((payment) => validProductIds.has(payment.product_id));
-
-    if (!paymentToUse) {
-      return NextResponse.json(
-        { error: '您的新增聯盟額度不足' },
-        { status: 403 }
-      );
-    }
-
-    // 先鎖定並消耗一筆額度（避免並發重複使用同一筆）
-    const nowIso = new Date().toISOString();
-    const { data: verifiedPayment, error: verifyError } = await supabase
-      .from('portaly_payments')
-      .update({ verified_at: nowIso })
-      .eq('id', paymentToUse.id)
-      .is('verified_at', null)
-      .select('id')
-      .single();
-
-    if (verifyError || !verifiedPayment) {
-      console.error('Failed to consume quota:', verifyError);
-      return NextResponse.json(
-        { error: '額度已被使用，請重新整理後再試' },
-        { status: 409 }
       );
     }
 
@@ -272,7 +189,7 @@ export async function POST(request) {
 
       // Waivers
       waiver_players_unfreeze_time: settings.waivers['Waiver Players Time'],
-      allow_injured_to_injury_slot: settings.waivers['Allow minor players from waivers or free agents to be added directly to the minor slot'],
+      allow_injured_to_injury_slot: settings.waivers[ALLOW_DIRECT_TO_NA_KEY],
       post_draft_players_unfreeze_time: settings.waivers['Post Draft Waiver Time'],
 
       // Trading
@@ -319,6 +236,7 @@ export async function POST(request) {
 
     if (error) {
       console.error('Supabase error:', error);
+      await refundQuota(ledgerId, '建立聯盟失敗（寫入聯盟設定時出錯），退回額度');
       return NextResponse.json(
         { error: '保存失敗', details: error.message },
         { status: 500 }
@@ -327,6 +245,7 @@ export async function POST(request) {
 
     // 建立預設狀態為 pre-draft
     const leagueId = data[0].league_id;
+    await attachQuotaToLeague(ledgerId, leagueId);
     const { error: statusError } = await supabase
       .from('league_statuses')
       .insert([{ league_id: leagueId, status: 'pre-draft' }]);
@@ -459,6 +378,10 @@ export async function PUT(request) {
       );
     }
 
+    // 只有該聯盟的主委／副主委可以修改設定
+    const { errorResponse: roleError } = await requireLeagueRole(league_id);
+    if (roleError) return roleError;
+
     // Check if Max Teams is valid (not less than current member count)
     const newMaxTeams = parseInt(settings.general['Max Teams']);
     const { count, error: memberCountError } = await supabase
@@ -504,7 +427,7 @@ export async function PUT(request) {
       max_acquisitions_per_week: settings.acquisitions['Max Acquisitions per Week'],
 
       waiver_players_unfreeze_time: settings.waivers['Waiver Players Time'],
-      allow_injured_to_injury_slot: settings.waivers['Allow minor players from waivers or free agents to be added directly to the minor slot'],
+      allow_injured_to_injury_slot: settings.waivers[ALLOW_DIRECT_TO_NA_KEY],
       post_draft_players_unfreeze_time: settings.waivers['Post Draft Waiver Time'],
 
       trade_review: settings.trading['Trade Review'],

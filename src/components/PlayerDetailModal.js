@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
+// 時間區間（資料庫的值）與顯示名稱
 const TIME_WINDOWS = [
     'Today',
     'Yesterday',
@@ -12,6 +14,73 @@ const TIME_WINDOWS = [
     '2026 Spring Training',
     '2025 Season'
 ];
+const WINDOW_LABELS = {
+    'Today': '今天',
+    'Yesterday': '昨天',
+    'Last 7 Days': '近 7 天',
+    'Last 14 Days': '近 14 天',
+    'Last 30 Days': '近 30 天',
+    '2026 Season': '2026 球季',
+    '2026 Spring Training': '2026 春訓',
+    '2025 Season': '2025 球季',
+};
+const SEASON_WINDOW = '2026 Season';
+
+// ── 資料抓取：一支 API 回傳設定、數據、名次、近期比賽；結果在瀏覽器快取 45 秒 ──
+const DETAIL_TTL_MS = 45 * 1000;
+const detailCache = new Map();
+const detailInflight = new Map();
+
+const detailKey = (leagueId, player) => `${leagueId}:${player.player_id}`;
+
+export function prefetchPlayerDetail(leagueId, player) {
+    if (!leagueId || !player?.player_id) return Promise.resolve(null);
+    const key = detailKey(leagueId, player);
+    const cached = detailCache.get(key);
+    if (cached && Date.now() - cached.at < DETAIL_TTL_MS) return Promise.resolve(cached.data);
+    if (detailInflight.has(key)) return detailInflight.get(key);
+
+    const params = new URLSearchParams({ player_id: player.player_id });
+    if (player.batter_or_pitcher) params.set('type', player.batter_or_pitcher);
+    if (player.team) params.set('team', player.team);
+    const request = fetch(`/api/league/${leagueId}/player-detail?${params}`)
+        .then((res) => res.json())
+        .then((data) => {
+            if (data?.success) detailCache.set(key, { at: Date.now(), data });
+            return data;
+        })
+        .finally(() => detailInflight.delete(key));
+    detailInflight.set(key, request);
+    return request;
+}
+
+// 今天的先發名單（所有球員共用，快取 60 秒）
+let startingCache = { at: 0, date: '', data: null };
+async function fetchStartingStatus(date) {
+    if (startingCache.data && startingCache.date === date && Date.now() - startingCache.at < 60 * 1000) return startingCache.data;
+    const res = await fetch(`/api/starting-status?date=${date}`);
+    const data = await res.json();
+    if (data?.success) startingCache = { at: Date.now(), date, data };
+    return data?.success ? data : null;
+}
+
+const getTodayTW = () => {
+    const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(new Date());
+    const get = (t) => parts.find((p) => p.type === t)?.value;
+    return `${get('year')}-${get('month')}-${get('day')}`;
+};
+
+const parseStatKey = (cat) => {
+    const matches = cat.match(/\(([^)]+)\)/g);
+    return matches ? matches[matches.length - 1].replace(/[()]/g, '') : cat;
+};
+
+const formatFpValue = (value) => {
+    if (value === null || value === undefined || value === '-') return '-';
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed.toFixed(2) : '-';
+};
+const formatRankValue = (rank) => (Number.isFinite(rank) ? `#${rank}` : '-');
 
 export default function PlayerDetailModal({
     isOpen,
@@ -35,33 +104,17 @@ export default function PlayerDetailModal({
     isWatched,          // Boolean: is this player in watchlist?
     onToggleWatch,      // (player, isCurrentlyWatched) => void
 }) {
-    const [stats, setStats] = useState({ batting: {}, pitching: {} });
-    const [splitRanks, setSplitRanks] = useState({});
+    const [detail, setDetail] = useState(null);
     const [loading, setLoading] = useState(true);
-    const [settingsLoading, setSettingsLoading] = useState(true);
-    const [rankLoading, setRankLoading] = useState(true);
     const [error, setError] = useState('');
     const [watchLoading, setWatchLoading] = useState(false);
-    const [playerPhotoSrc, setPlayerPhotoSrc] = useState('/photo/defaultPlayer.png');
-    const [scoringType, setScoringType] = useState('');
-
-    const [batterStatCategories, setBatterStatCategories] = useState([]);
-    const [pitcherStatCategories, setPitcherStatCategories] = useState([]);
-
-    // Recent games state
-    const [recentGames, setRecentGames] = useState([]);
-    const [recentGamesLoading, setRecentGamesLoading] = useState(true);
+    const [activeTab, setActiveTab] = useState('split');
     const [startingStatus, setStartingStatus] = useState({
         lineupByPlayerId: {},
         lineupTeams: new Set(),
         pitcherPlayerIds: new Set(),
     });
 
-    // Tab state for Split vs Recent Games
-    const [activeTab, setActiveTab] = useState('split');
-
-    // Decide which stats to show based on player.batter_or_pitcher 
-    // or fall back to position if undefined
     const isPitcher = player?.batter_or_pitcher === 'pitcher' || ['SP', 'RP', 'P'].includes(player?.position);
     const currentLeagueOwnership = !ownership
         ? null
@@ -69,361 +122,101 @@ export default function PlayerDetailModal({
             ? ownership
             : null;
 
+    // 開啟（或換球員）時載入資料；有快取就立刻顯示
     useEffect(() => {
-        if (!isOpen || !player) return;
-
-        const normalizedStatus = (currentLeagueOwnership?.status || '').toString().trim().toLowerCase();
-        const actionType = !currentLeagueOwnership
-            ? 'Add'
-            : normalizedStatus === 'waiver'
-                ? 'Waiver'
-                : normalizedStatus === 'on team' && currentLeagueOwnership.manager_id === myManagerId
-                    ? 'Drop'
-                    : normalizedStatus === 'on team'
-                        ? 'Trade'
-                        : 'None';
-
-        console.log('[PlayerDetailModal] open', {
-            playerId: player.player_id,
-            name: player.name,
-            ownershipLeagueId: currentLeagueOwnership?.league_id || null,
-            ownershipStatus: currentLeagueOwnership?.status || null,
-            ownershipManagerId: currentLeagueOwnership?.manager_id || null,
-            previewOnly,
-            actionType,
-            hasAdd: typeof onAdd === 'function',
-            hasDrop: typeof onDrop === 'function',
-            hasTrade: typeof onTrade === 'function',
-            hasWatch: typeof onToggleWatch === 'function',
-            ownership: currentLeagueOwnership,
-            leagueStatus,
-            tradeEndDate,
-            seasonYear,
-            isPlayerLocked,
-            isDropLockedByGameStart,
-        });
-    }, [isOpen, player, onAdd, onDrop, onTrade, onToggleWatch, currentLeagueOwnership, leagueStatus, tradeEndDate, seasonYear, isPlayerLocked, isDropLockedByGameStart, previewOnly]);
-
-    // Reset state when modal opens
-    useEffect(() => {
-        if (isOpen) {
-            setLoading(true);
-            setSettingsLoading(true);
-            setRecentGamesLoading(true);
-            setRankLoading(true);
-            setError('');
-            setStats({ batting: {}, pitching: {} });
-            setSplitRanks({});
-            setRecentGames([]);
-            setActiveTab('split');
-            setPlayerPhotoSrc('/photo/defaultPlayer.png');
-        }
-    }, [isOpen, player?.player_id]);
-
-    const getPlayerPhotoPaths = (targetPlayer) => {
-        const paths = [];
-        if (targetPlayer?.name) {
-            paths.push(`/photo/${targetPlayer.name}.png`);
-        }
-        if (targetPlayer?.original_name) {
-            const aliases = targetPlayer.original_name.split(',').map(alias => alias.trim());
-            aliases.forEach(alias => {
-                if (alias) {
-                    paths.push(`/photo/${alias}.png`);
-                }
-            });
-        }
-        if (targetPlayer?.player_id) {
-            paths.push(`/photo/${targetPlayer.player_id}.png`);
-        }
-        paths.push('/photo/defaultPlayer.png');
-        return paths;
-    };
-
-    useEffect(() => {
+        if (!isOpen || !player?.player_id) return;
         let cancelled = false;
-
-        const resolvePlayerPhoto = async () => {
-            if (!isOpen || !player) {
-                setPlayerPhotoSrc('/photo/defaultPlayer.png');
-                return;
-            }
-
-            try {
-                const candidates = getPlayerPhotoPaths(player).filter(path => !path.endsWith('/defaultPlayer.png'));
-                const res = await fetch('/api/photo/resolve', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ candidates })
-                });
-                const data = await res.json();
-                if (!cancelled) {
-                    setPlayerPhotoSrc(data?.path || '/photo/defaultPlayer.png');
-                }
-            } catch {
-                if (!cancelled) {
-                    setPlayerPhotoSrc('/photo/defaultPlayer.png');
-                }
-            }
-        };
-
-        resolvePlayerPhoto();
-        return () => {
-            cancelled = true;
-        };
-    }, [isOpen, player]);
-
-    useEffect(() => {
-        const fetchLeagueSettings = async () => {
-            if (!leagueId) {
-                setSettingsLoading(false);
-                return;
-            }
-            try {
-                const res = await fetch(`/api/league-settings?league_id=${leagueId}`);
-                const data = await res.json();
-                if (data.success && data.data) {
-                    setBatterStatCategories(data.data.batter_stat_categories || []);
-                    setPitcherStatCategories(data.data.pitcher_stat_categories || []);
-                    setScoringType(data.data.scoring_type || '');
-                }
-            } catch (err) {
-                console.error('Failed to fetch league settings', err);
-            } finally {
-                setSettingsLoading(false);
-            }
-        };
-        if (isOpen && leagueId) {
-            fetchLeagueSettings();
+        setActiveTab('split');
+        setError('');
+        const cached = leagueId ? detailCache.get(detailKey(leagueId, player)) : null;
+        if (cached && Date.now() - cached.at < DETAIL_TTL_MS) {
+            setDetail(cached.data);
+            setLoading(false);
+            return;
         }
-    }, [isOpen, leagueId]);
+        setDetail(null);
+        setLoading(true);
+        prefetchPlayerDetail(leagueId, player)
+            .then((data) => {
+                if (cancelled) return;
+                if (data?.success) setDetail(data);
+                else setError(data?.error || '無法載入數據');
+            })
+            .catch(() => { if (!cancelled) setError('載入數據時發生錯誤'); })
+            .finally(() => { if (!cancelled) setLoading(false); });
+        return () => { cancelled = true; };
+    // 依賴球員 id 而不是整個 player 物件：呼叫端（例如 /roster）每次渲染都會傳新物件，不能因此重抓或重設分頁
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, player?.player_id, leagueId]);
 
+    // 先發狀態不影響表格，晚一點到也沒關係
     useEffect(() => {
-        const fetchStats = async () => {
-            if (!player?.player_id) {
-                setLoading(false);
-                return;
-            }
-            try {
-                // Pass type (batter or pitcher) to API to help it query the right view
-                const type = player.batter_or_pitcher;
-                const params = new URLSearchParams();
-                if (type) params.set('type', type);
-                if (leagueId) params.set('league_id', leagueId);
-                const query = params.toString();
-                const res = await fetch(`/api/playerStats/player/${player.player_id}${query ? `?${query}` : ''}`);
-                const data = await res.json();
-                if (data.success) {
-                    setStats({ batting: data.batting, pitching: data.pitching });
-                } else {
-                    setError(data.error || 'Failed to load stats');
-                }
-            } catch (err) {
-                setError('Error fetching player stats');
-                console.error(err);
-            } finally {
-                setLoading(false);
-            }
-        };
-
-        if (isOpen) {
-            fetchStats();
-        }
-    }, [isOpen, player]);
-
-    useEffect(() => {
-        const getTodayTW = () => {
-            const parts = new Intl.DateTimeFormat('en-US', {
-                timeZone: 'Asia/Taipei',
-                year: 'numeric',
-                month: '2-digit',
-                day: '2-digit',
-            }).formatToParts(new Date());
-            const year = parts.find((p) => p.type === 'year')?.value;
-            const month = parts.find((p) => p.type === 'month')?.value;
-            const day = parts.find((p) => p.type === 'day')?.value;
-            return `${year}-${month}-${day}`;
-        };
-
-        const fetchStartingStatus = async () => {
-            if (!isOpen || !player?.player_id) return;
-            const dateForStatus = getTodayTW();
-            try {
-                const res = await fetch(`/api/starting-status?date=${dateForStatus}`);
-                const data = await res.json();
-                if (!data.success) return;
+        if (!isOpen || !player?.player_id) return;
+        let cancelled = false;
+        fetchStartingStatus(getTodayTW())
+            .then((data) => {
+                if (cancelled || !data) return;
                 setStartingStatus({
                     lineupByPlayerId: data.lineup_by_player_id || {},
                     lineupTeams: new Set(data.lineup_teams || []),
                     pitcherPlayerIds: new Set((data.pitcher_player_ids || []).map(String)),
                 });
-            } catch (err) {
-                console.error('Failed to fetch starting status:', err);
-            }
-        };
+            })
+            .catch(() => { });
+        return () => { cancelled = true; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [isOpen, player?.player_id]);
 
-        fetchStartingStatus();
-    }, [isOpen, player]);
-
-    // Fetch recent game stats
+    // 按 Esc 關閉
     useEffect(() => {
-        const fetchRecentGames = async () => {
-            if (!player?.player_id) {
-                setRecentGamesLoading(false);
-                return;
-            }
-            try {
-                const type = isPitcher ? 'pitcher' : 'batter';
-                const teamParam = player.team ? `&team=${encodeURIComponent(player.team)}` : '';
-                const leagueParam = leagueId ? `&league_id=${encodeURIComponent(leagueId)}` : '';
-                const res = await fetch(`/api/playerStats/recent-games?player_id=${player.player_id}&type=${type}${teamParam}${leagueParam}`);
-                const data = await res.json();
-                if (data.success) {
-                    setRecentGames(data.games || []);
-                }
-            } catch (err) {
-                console.error('Error fetching recent games:', err);
-            } finally {
-                setRecentGamesLoading(false);
-            }
-        };
-
-        if (isOpen && player?.player_id) {
-            fetchRecentGames();
-        }
-    }, [isOpen, player, isPitcher]);
-
-    useEffect(() => {
-        const fetchSplitRanks = async () => {
-            if (!isOpen || !leagueId || !player?.player_id) {
-                setRankLoading(false);
-                return;
-            }
-
-            setRankLoading(true);
-            try {
-                const responses = await Promise.all(
-                    TIME_WINDOWS.map(async (tw) => {
-                        const res = await fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(tw)}`);
-                        const data = await res.json();
-
-                        if (!data?.success || !Array.isArray(data.rankings)) {
-                            return [tw, null];
-                        }
-
-                        const found = data.rankings.find((r) => String(r.player_id) === String(player.player_id));
-                        return [tw, found?.rank ?? null];
-                    })
-                );
-
-                setSplitRanks(Object.fromEntries(responses));
-            } catch (err) {
-                console.error('Error fetching split ranks:', err);
-                setSplitRanks({});
-            } finally {
-                setRankLoading(false);
-            }
-        };
-
-        fetchSplitRanks();
-    }, [isOpen, leagueId, player?.player_id]);
+        if (!isOpen) return;
+        const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+        window.addEventListener('keydown', onKey);
+        return () => window.removeEventListener('keydown', onKey);
+    }, [isOpen, onClose]);
 
     if (!isOpen || !player) return null;
 
-    // Show loading until settings, stats, and ranks are loaded
-    const isFullyLoaded = !loading && !settingsLoading && !rankLoading;
-
-    // We need to parse categorical arrays to abbreviations
-    const parseStatKey = (cat) => {
-        const matches = cat.match(/\(([^)]+)\)/g);
-        return matches ? matches[matches.length - 1].replace(/[()]/g, '') : cat;
-    };
-
-    const displayBatterCats = (() => {
-        const forced = 'At Bats (AB)';
-        const hasForced = batterStatCategories.some(c => parseStatKey(c) === 'AB');
-        return hasForced ? batterStatCategories : [forced, ...batterStatCategories];
+    const settings = detail?.settings;
+    const batterCats = settings?.batter_stat_categories || [];
+    const pitcherCats = settings?.pitcher_stat_categories || [];
+    const displayCats = (() => {
+        const cats = isPitcher ? pitcherCats : batterCats;
+        const forced = isPitcher ? 'Innings Pitched (IP)' : 'At Bats (AB)';
+        const refAbbr = isPitcher ? 'IP' : 'AB';
+        return cats.some((c) => parseStatKey(c) === refAbbr) ? cats : [forced, ...cats];
     })();
+    const isFantasyPoints = settings?.scoring_type === 'Head-to-Head Fantasy Points';
+    const abbreviations = [...(isFantasyPoints ? ['FP'] : []), ...displayCats.map(parseStatKey)];
+    const dataByWindow = (isPitcher ? detail?.pitching : detail?.batting) || {};
+    const splitRanks = detail?.ranks || {};
+    const recentGames = detail?.recentGames || [];
+    const seasonRank = splitRanks[SEASON_WINDOW];
+    const seasonStats = dataByWindow[SEASON_WINDOW];
 
-    const displayPitcherCats = (() => {
-        const forced = 'Innings Pitched (IP)';
-        const hasForced = pitcherStatCategories.some(c => parseStatKey(c) === 'IP');
-        return hasForced ? pitcherStatCategories : [forced, ...pitcherStatCategories];
-    })();
-
-    const displayCats = isPitcher ? displayPitcherCats : displayBatterCats;
-    const isFantasyPoints = scoringType === 'Head-to-Head Fantasy Points';
-    const abbreviations = [
-        ...(isFantasyPoints ? ['FP'] : []),
-        ...displayCats.map(parseStatKey),
-    ];
-    const dataByWindow = isPitcher ? stats.pitching : stats.batting;
-
-    const formatFpValue = (value) => {
-        if (value === null || value === undefined || value === '-') return '-';
-        const parsed = Number(value);
-        return Number.isFinite(parsed) ? parsed.toFixed(2) : '-';
+    const cellValue = (abbr, source) => {
+        const raw = source ? (source[abbr.toLowerCase()] ?? source[abbr]) : null;
+        return abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
     };
-
-    const formatRankValue = (rank) => {
-        return Number.isFinite(rank) ? `#${rank}` : '-';
-    };
-
-    const seasonRank = splitRanks['2026 Season'];
-
-    // Render row for a specific time window
-    const renderRow = (tw) => {
-        const windowStats = dataByWindow[tw];
-
-        // If no stats at all for the window
-        if (!windowStats) {
-            return (
-                <tr key={tw} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                    <td className="py-2.5 px-3 text-sm font-semibold text-slate-300 whitespace-nowrap sticky left-0 bg-slate-800/90 z-10 border-r border-white/10 shadow-[2px_0_4px_rgba(0,0,0,0.2)] w-24">{tw}</td>
-                    <td className="py-2.5 px-3 text-center text-sm font-black text-cyan-300 whitespace-nowrap">{formatRankValue(splitRanks[tw])}</td>
-                    {abbreviations.map((abbr, i) => (
-                        <td key={i} className="py-2.5 px-3 text-center text-sm font-mono text-slate-600 whitespace-nowrap">-</td>
-                    ))}
-                </tr>
-            );
-        }
-
-        return (
-            <tr key={tw} className="border-b border-white/5 hover:bg-white/5 transition-colors">
-                <td className="py-2.5 px-3 text-sm font-semibold text-slate-300 whitespace-nowrap sticky left-0 bg-slate-800/90 z-10 border-r border-white/10 shadow-[2px_0_4px_rgba(0,0,0,0.2)] w-24">{tw}</td>
-                <td className="py-2.5 px-3 text-center text-sm font-black text-cyan-300 whitespace-nowrap">{formatRankValue(splitRanks[tw])}</td>
-                {abbreviations.map((abbr, i) => {
-                    const val = windowStats[abbr.toLowerCase()];
-                    const displayVal = abbr === 'FP'
-                        ? formatFpValue(val)
-                        : formatStatDisplayValue(val, abbr);
-                    const isZeroOrDash = displayVal === '-' || displayVal === 0 || displayVal === '0';
-                    const isRefStat = abbr === 'AB' || abbr === 'IP';
-                    const isFp = abbr === 'FP';
-
-                    return (
-                        <td key={i} className={`py-2.5 px-3 text-center text-sm font-mono whitespace-nowrap ${isFp ? 'text-amber-300 font-black' : isZeroOrDash ? 'text-slate-600' : isRefStat ? 'text-slate-400' : 'text-cyan-300'
-                            }`}>
-                            {displayVal}
-                        </td>
-                    );
-                })}
-            </tr>
-        );
+    const cellTone = (abbr, shown) => {
+        const empty = shown === '-' || shown === 0 || shown === '0';
+        if (abbr === 'FP') return 'text-amber-500 dark:text-amber-300 font-black';
+        if (empty) return 'text-slate-400 dark:text-slate-600';
+        if (abbr === 'AB' || abbr === 'IP') return 'text-slate-500 dark:text-slate-400';
+        return 'text-cyan-700 dark:text-cyan-300';
     };
 
     const teamColor = (() => {
         switch (player.team) {
-            case '統一獅': return 'text-orange-400';
-            case '富邦悍將': return 'text-blue-400';
-            case '台鋼雄鷹': return 'text-green-400';
-            case '味全龍': return 'text-red-400';
-            case '樂天桃猿': return 'text-rose-400';
-            case '中信兄弟': return 'text-yellow-400';
-            default: return 'text-slate-400';
+            case '統一獅': return 'text-orange-500 dark:text-orange-400';
+            case '富邦悍將': return 'text-blue-500 dark:text-blue-400';
+            case '台鋼雄鷹': return 'text-green-600 dark:text-green-400';
+            case '味全龍': return 'text-red-500 dark:text-red-400';
+            case '樂天桃猿': return 'text-rose-500 dark:text-rose-400';
+            case '中信兄弟': return 'text-yellow-600 dark:text-yellow-400';
+            default: return 'text-slate-500 dark:text-slate-400';
         }
     })();
-
     const teamAbbr = (() => {
         switch (player.team) {
             case '統一獅': return 'UL';
@@ -435,8 +228,160 @@ export default function PlayerDetailModal({
             default: return player.team;
         }
     })();
-
     const positionStr = player.position_list || player.position || (isPitcher ? 'P' : 'Util');
+
+
+    // 今日比賽資訊（標頭用）
+    const renderGameInfo = () => {
+        const g = player.game_info;
+        if (!g) return <span className="text-xs text-slate-500 dark:text-slate-400">今日無賽事</span>;
+        if (g.is_postponed) return <span className="font-mono text-xs font-bold text-red-500">PPD</span>;
+        const side = g.is_home ? 'vs' : '@';
+        if (g.away_team_score != null && g.home_team_score != null) {
+            const mine = g.is_home ? g.home_team_score : g.away_team_score;
+            const theirs = g.is_home ? g.away_team_score : g.home_team_score;
+            const result = mine > theirs ? 'W' : mine < theirs ? 'L' : 'T';
+            const tone = result === 'W' ? 'text-green-500' : result === 'L' ? 'text-red-500' : 'text-cyan-500';
+            return (
+                <span className="font-mono text-xs text-slate-500 dark:text-slate-400">
+                    <span className={`font-bold ${tone}`}>{mine}:{theirs} {result}</span> {side} {g.opponent}
+                </span>
+            );
+        }
+        const time = g.time ? new Date(g.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : 'TBD';
+        return <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{time} {side} {g.opponent}</span>;
+    };
+
+    // ── 表格 ──
+    const thBase = 'sticky top-0 z-10 whitespace-nowrap bg-slate-100 dark:bg-slate-800 px-3 py-2.5 text-center text-[11px] font-black tracking-wider';
+    const stickyCell = 'sticky left-0 z-[5] whitespace-nowrap border-r border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 px-3 py-2.5 text-left text-sm font-semibold text-slate-700 dark:text-slate-200';
+
+    const renderSkeleton = () => (
+        <div className="animate-pulse space-y-2" aria-label="載入中">
+            <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-16 rounded-xl bg-slate-200 dark:bg-white/5" />)}
+            </div>
+            {Array.from({ length: 8 }).map((_, i) => <div key={i} className="h-9 rounded-lg bg-slate-200/70 dark:bg-white/5" />)}
+        </div>
+    );
+
+    const renderSummary = () => {
+        if (!seasonStats) return null;
+        const tiles = abbreviations.filter((a) => a !== 'AB' && a !== 'IP').slice(0, 6);
+        if (tiles.length === 0) return null;
+        return (
+            <div className="mb-4">
+                <div className="mb-2 text-[11px] font-bold tracking-[0.15em] text-slate-500 dark:text-slate-400">2026 球季</div>
+                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                    {tiles.map((abbr) => {
+                        const shown = cellValue(abbr, seasonStats);
+                        return (
+                            <div key={abbr} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-2 text-center">
+                                <div className="text-[10px] font-black tracking-wider text-slate-500 dark:text-slate-400">{abbr}</div>
+                                <div className={`mt-0.5 font-mono text-lg font-black ${cellTone(abbr, shown)}`}>{shown}</div>
+                            </div>
+                        );
+                    })}
+                </div>
+            </div>
+        );
+    };
+
+    const renderSplitTable = () => (
+        <>
+            {renderSummary()}
+            <div className="overflow-auto rounded-xl border border-slate-200 dark:border-white/10 max-h-[46vh]" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <table className="w-full min-w-max border-collapse text-sm">
+                    <thead>
+                        <tr>
+                            <th className={`${thBase} !left-0 !z-20 !text-left text-slate-500 dark:text-slate-400`}>區間</th>
+                            <th className={`${thBase} text-cyan-600 dark:text-cyan-300`}>排名</th>
+                            {abbreviations.map((abbr) => (
+                                <th key={abbr} className={`${thBase} ${abbr === 'FP' ? 'text-amber-500 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}>{abbr}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                        {TIME_WINDOWS.map((tw) => {
+                            const stats = dataByWindow[tw];
+                            return (
+                                <tr key={tw} className={tw === SEASON_WINDOW ? 'bg-cyan-500/5' : 'hover:bg-slate-50 dark:hover:bg-white/5'}>
+                                    <td className={stickyCell}>{WINDOW_LABELS[tw]}</td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm font-black text-cyan-600 dark:text-cyan-300">{formatRankValue(splitRanks[tw])}</td>
+                                    {abbreviations.map((abbr) => {
+                                        const shown = cellValue(abbr, stats);
+                                        return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
+                                    })}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        </>
+    );
+
+    const renderRecentTable = () => (
+        <div className="overflow-auto rounded-xl border border-slate-200 dark:border-white/10 max-h-[52vh]" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <table className="w-full min-w-max border-collapse text-sm">
+                <thead>
+                    <tr>
+                        <th className={`${thBase} !left-0 !z-20 !text-left text-slate-500 dark:text-slate-400`}>日期</th>
+                        {abbreviations.map((abbr) => (
+                            <th key={abbr} className={`${thBase} ${abbr === 'FP' ? 'text-amber-500 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}>{abbr}</th>
+                        ))}
+                    </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                    {recentGames.map((game, idx) => {
+                        const dateStr = game.game_date ? new Date(game.game_date).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }) : '-';
+                        return (
+                            <tr key={idx} className={`hover:bg-slate-50 dark:hover:bg-white/5 ${game.is_future ? 'opacity-60' : ''}`}>
+                                <td className={stickyCell}>
+                                    {dateStr} <span className="text-slate-400">{game.is_home ? 'vs' : '@'}</span> {game.opponent || ''}
+                                    {game.is_future && <span className="ml-1.5 rounded bg-slate-200 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">未開賽</span>}
+                                </td>
+                                {abbreviations.map((abbr) => {
+                                    const raw = game[abbr];
+                                    const shown = abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
+                                    return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
+                                })}
+                            </tr>
+                        );
+                    })}
+                </tbody>
+            </table>
+        </div>
+    );
+
+    // Watch button handler
+    const handleWatchClick = async () => {
+        if (!onToggleWatch || watchLoading) return;
+        setWatchLoading(true);
+        try {
+            await onToggleWatch(player, isWatched);
+        } finally {
+            setWatchLoading(false);
+        }
+    };
+
+    const renderWatchButton = () => {
+        if (!onToggleWatch || !myManagerId) return null;
+        return (
+            <button
+                onClick={handleWatchClick}
+                disabled={watchLoading}
+                className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition-colors ${isWatched
+                    ? 'bg-amber-500 text-white hover:bg-amber-400'
+                    : 'border border-slate-300 dark:border-white/15 bg-white dark:bg-white/5 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'
+                    }`}
+                title={isWatched ? '取消關注' : '加入關注'}
+            >
+                <span className="text-base leading-none">{isWatched ? '★' : '☆'}</span>
+                <span className="hidden sm:inline">{isWatched ? '已關注' : '關注'}</span>
+            </button>
+        );
+    };
 
     // Transaction Helpers
     const isTradeDeadlinePassed = () => {
@@ -688,43 +633,6 @@ export default function PlayerDetailModal({
         return null;
     };
 
-    // Watch button handler
-    const handleWatchClick = async () => {
-        if (!onToggleWatch || watchLoading) return;
-        setWatchLoading(true);
-        try {
-            await onToggleWatch(player, isWatched);
-        } finally {
-            setWatchLoading(false);
-        }
-    };
-
-    // Render Watch button
-    const renderWatchButton = () => {
-        if (!onToggleWatch || !myManagerId) return null;
-
-        return (
-            <button
-                onClick={handleWatchClick}
-                disabled={watchLoading}
-                className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${isWatched
-                    ? 'bg-amber-500 hover:bg-amber-400 text-white'
-                    : 'bg-slate-700 hover:bg-slate-600 text-slate-300 hover:text-white border border-slate-600'
-                    }`}
-                title={isWatched ? 'Remove from Watchlist' : 'Add to Watchlist'}
-            >
-                <span className="text-base">{isWatched ? '★' : '☆'}</span>
-                <span className="hidden sm:inline">{isWatched ? 'Watched' : 'Watch'}</span>
-            </button>
-        );
-    };
-
-    const handleImageError = (e) => {
-        if (!e.target.src.endsWith('/photo/defaultPlayer.png')) {
-            e.target.src = '/photo/defaultPlayer.png';
-        }
-    };
-
     // Render player badges (DR, NR, NA, F)
     const renderBadges = () => {
         const badges = [];
@@ -765,332 +673,80 @@ export default function PlayerDetailModal({
         return null;
     };
 
-    // Use portal to render modal directly under body to avoid positioning issues from parent transforms
+
+    // 用 portal 掛在 body 底下，避免被父層的 transform 影響位置
     if (typeof document === 'undefined') return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-2 sm:p-4">
-            {/* Backdrop */}
-            <div
-                className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-                onClick={onClose}
-            />
+        <div className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
-            {/* Modal Content */}
-            <div className="relative w-full max-w-4xl bg-gradient-to-br from-slate-900 via-slate-800 to-purple-900/40 rounded-2xl shadow-2xl border border-white/10 flex flex-col max-h-[90vh] overflow-hidden">
-
-                {/* Header */}
-                <div className="flex items-center gap-2.5 sm:gap-4 p-3 sm:p-6 border-b border-white/10 bg-black/20 shrink-0">
-                    <div className="w-12 h-12 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-slate-800 border-2 border-purple-500/50 shrink-0 shadow-lg">
-                        <img
-                            src={playerPhotoSrc}
-                            alt={player.name}
-                            className="w-full h-full object-cover"
-                            onError={handleImageError}
-                        />
-                    </div>
-
-                    <div className="flex-1 min-w-0">
-                        <div className="flex items-center justify-between gap-2 sm:gap-4">
-                            <div className="flex items-center">
-                                <h2 className="text-lg sm:text-3xl font-black text-white truncate drop-shadow-md">
-                                    {player.name}
-                                </h2>
-                                <span className="ml-2 text-sm sm:text-base font-black text-cyan-400 whitespace-nowrap">
-                                    {formatRankValue(seasonRank)}
-                                </span>
-                                {renderBadges()}
+            <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl">
+                {/* 標頭（永遠是深色，跟側邊欄一致） */}
+                <div className="relative shrink-0 bg-slate-950 px-4 py-4 sm:px-6 sm:py-5 text-white">
+                    <div className="pointer-events-none absolute -top-16 right-0 h-48 w-48 rounded-full bg-cyan-500/20 blur-3xl" />
+                    <div className="relative flex items-start gap-3 sm:gap-4">
+                        <PlayerAvatar player={player} size="h-14 w-14 sm:h-20 sm:w-20" textSize="text-2xl sm:text-3xl" className="!border-2 !border-cyan-400/40 shadow-lg" />
+                        <div className="min-w-0 flex-1">
+                            <div className="flex items-start justify-between gap-2">
+                                <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                                    <h2 className="truncate text-xl sm:text-3xl font-black tracking-tight">{player.name}</h2>
+                                    <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 text-sm font-black text-cyan-300" title="2026 球季名次">{loading ? '…' : formatRankValue(seasonRank)}</span>
+                                    {renderBadges()}
+                                </div>
+                                <button onClick={onClose} aria-label="關閉" className="-mr-1 shrink-0 rounded-full p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
+                                    <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                                </button>
                             </div>
-                            <button
-                                onClick={onClose}
-                                className="p-1.5 sm:p-2 -mr-1 sm:-mr-2 text-slate-400 hover:text-white hover:bg-white/10 rounded-full transition-colors self-start shrink-0"
-                            >
-                                <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                                </svg>
-                            </button>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 sm:gap-3 mt-0.5 sm:mt-1 text-xs sm:text-sm font-semibold flex-wrap">
-                            {renderStartingBadge()}
-                            <span className={`${teamColor} bg-white/5 py-0.5 sm:py-1 px-2 sm:px-2.5 rounded shadow-sm border border-white/5`}>
-                                {teamAbbr}
-                            </span>
-                            <span className="text-slate-300 tracking-wider">
-                                {positionStr}
-                            </span>
-                            {player.game_info && (
-                                player.game_info.is_postponed ? (
-                                    <span className="text-red-400 font-mono text-xs font-bold">PPD</span>
-                                ) : player.game_info.away_team_score != null && player.game_info.home_team_score != null ? (
-                                    (() => {
-                                        const myScore = player.game_info.is_home ? player.game_info.home_team_score : player.game_info.away_team_score;
-                                        const oppScore = player.game_info.is_home ? player.game_info.away_team_score : player.game_info.home_team_score;
-                                        const result = myScore > oppScore ? 'W' : myScore < oppScore ? 'L' : 'T';
-                                        const resultColor = result === 'W' ? 'text-green-400' : result === 'L' ? 'text-red-400' : 'text-cyan-300';
-                                        return (
-                                            <span className="text-slate-400 font-mono text-xs">
-                                                <span className={`font-bold ${resultColor}`}>{myScore}:{oppScore} {result}</span>
-                                                {' '}
-                                                {player.game_info.is_home ? 'vs' : '@'}
-                                                {' '}
-                                                {player.game_info.opponent}
-                                            </span>
-                                        );
-                                    })()
-                                ) : (
-                                    <span className="text-slate-400 font-mono text-xs">
-                                        {player.game_info.time ? new Date(player.game_info.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : 'TBD'}
-                                        {' '}
-                                        {player.game_info.is_home ? 'vs' : '@'}
-                                        {' '}
-                                        {player.game_info.opponent}
-                                    </span>
-                                )
-                            )}
-                            {!player.game_info && (
-                                <span className="text-slate-400 text-xs">No game</span>
-                            )}
-                            {/* Roster % */}
-                            <span className="text-xs font-bold px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30">
-                                {player.roster_percentage ?? 0}% Rostered
-                            </span>
-                            {/* Watch Button */}
-                            {renderWatchButton()}
-                            {/* Action Button (Add/Drop/Trade) */}
-                            {renderActionButton()}
+                            <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm font-semibold">
+                                {renderStartingBadge()}
+                                <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-slate-100">
+                                    <span className={teamColor}>{teamAbbr}</span>
+                                </span>
+                                <span className="tracking-wide text-slate-300">{positionStr}</span>
+                                {renderGameInfo()}
+                            </div>
+
+                            <div className="mt-3 flex flex-wrap items-center gap-2">
+                                <span className="rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-bold text-cyan-200">
+                                    {player.roster_percentage ?? 0}% 被擁有
+                                </span>
+                                {renderWatchButton()}
+                                {renderActionButton()}
+                            </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Stats Table Area */}
-                <div className="flex-1 overflow-y-auto bg-black/10 p-5 sm:p-6">
-                    {/* Tab Switcher */}
-                    <div className="flex gap-2 mb-4">
-                        <button
-                            onClick={() => setActiveTab('split')}
-                            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'split'
-                                ? 'bg-purple-600 text-white shadow-lg'
-                                : 'bg-slate-700/50 text-slate-300 hover:bg-slate-600/50'
-                                }`}
-                        >
-                            Split Stats
-                        </button>
-                        <button
-                            onClick={() => setActiveTab('recent')}
-                            className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${activeTab === 'recent'
-                                ? 'bg-purple-600 text-white shadow-lg'
-                                : 'bg-slate-700/50 text-slate-300 hover:bg-slate-600/50'
-                                }`}
-                        >
-                            Recent Games
-                            <span className="ml-1 text-xs text-slate-400 font-normal">
-                                ({isPitcher ? '8' : '10'})
-                            </span>
-                        </button>
+                {/* 內容 */}
+                <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+                    <div className="mb-4 inline-flex rounded-xl bg-slate-100 dark:bg-white/5 p-1">
+                        {[
+                            { key: 'split', label: '分段數據' },
+                            { key: 'recent', label: `近期比賽（${isPitcher ? 8 : 10}）` },
+                        ].map((tab) => (
+                            <button
+                                key={tab.key}
+                                onClick={() => setActiveTab(tab.key)}
+                                className={`rounded-lg px-4 py-1.5 text-sm font-bold transition-colors ${activeTab === tab.key
+                                    ? 'bg-cyan-500 text-slate-950 shadow'
+                                    : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10'
+                                    }`}
+                            >
+                                {tab.label}
+                            </button>
+                        ))}
                     </div>
 
-                    {/* Split Stats Tab */}
-                    {activeTab === 'split' && (
-                        <>
-                            {!isFullyLoaded ? (
-                                <div className="flex flex-col items-center justify-center h-48 space-y-4">
-                                    <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                                    <div className="text-purple-300 font-semibold tracking-wide animate-pulse">Loading Stats...</div>
-                                </div>
-                            ) : error ? (
-                                <div className="flex items-center justify-center h-48">
-                                    <div className="text-red-400 bg-red-400/10 px-4 py-3 rounded-lg border border-red-500/20 shadow-inner">
-                                        {error}
-                                    </div>
-                                </div>
-                            ) : (
-                                <>
-                                    {/* Desktop table */}
-                                    <div className="hidden sm:block rounded-xl border border-white/5 bg-slate-900/50 shadow-inner overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                        <table className="w-full text-left border-collapse" style={{ minWidth: '100%' }}>
-                                            <thead>
-                                                <tr className="bg-slate-800/80 border-b border-white/10 shadow-sm">
-                                                    <th className="py-3 px-3 text-xs font-black text-purple-300 uppercase tracking-widest sticky left-0 top-0 bg-slate-800 z-20 border-r border-white/10 shadow-[2px_0_4px_rgba(0,0,0,0.3)] whitespace-nowrap w-24">
-                                                        Split
-                                                    </th>
-                                                    <th className="py-3 px-3 text-center text-xs font-black text-cyan-300 uppercase tracking-widest sticky top-0 bg-slate-800/80 z-10 backdrop-blur-sm whitespace-nowrap">
-                                                        Rank
-                                                    </th>
-                                                    {abbreviations.map((abbr, i) => (
-                                                        <th key={i} className={`py-3 px-3 text-center text-xs font-black uppercase tracking-widest sticky top-0 bg-slate-800/80 z-10 backdrop-blur-sm whitespace-nowrap ${abbr === 'FP' ? 'text-amber-300' : 'text-slate-400'}`}>
-                                                            {abbr}
-                                                        </th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-white/5">
-                                                {TIME_WINDOWS.map(renderRow)}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {/* Mobile layout: fixed info row + horizontal stats row */}
-                                    <div className="sm:hidden space-y-2">
-                                        {TIME_WINDOWS.map((tw) => {
-                                            const windowStats = dataByWindow[tw];
-                                            return (
-                                                <div key={tw} className="rounded-xl border border-white/5 bg-slate-900/50 shadow-inner overflow-hidden">
-                                                    <div className="bg-slate-800/80 px-3 py-2 border-b border-white/10">
-                                                        <div className="flex items-center justify-between gap-2">
-                                                            <span className="text-xs font-black text-purple-300 uppercase tracking-widest">{tw}</span>
-                                                            <span className="text-xs font-black text-cyan-300 uppercase tracking-widest">{formatRankValue(splitRanks[tw])}</span>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                                        <div className="min-w-max">
-                                                            <div className="grid grid-flow-col auto-cols-[56px] border-b border-white/5">
-                                                                <div className="py-1.5 px-2 text-center text-[10px] font-black uppercase tracking-wider whitespace-nowrap text-cyan-300">
-                                                                    Rank
-                                                                </div>
-                                                                {abbreviations.map((abbr, i) => (
-                                                                    <div key={i} className={`py-1.5 px-2 text-center text-[10px] font-black uppercase tracking-wider whitespace-nowrap ${abbr === 'FP' ? 'text-amber-300' : 'text-slate-500'}`}>
-                                                                        {abbr}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-
-                                                            <div className="grid grid-flow-col auto-cols-[56px]">
-                                                                <div className="py-2 px-2 text-center text-sm font-mono font-black whitespace-nowrap text-cyan-300">
-                                                                    {formatRankValue(splitRanks[tw])}
-                                                                </div>
-                                                                {abbreviations.map((abbr, i) => {
-                                                                    const val = windowStats ? windowStats[abbr.toLowerCase()] : null;
-                                                                    const displayVal = abbr === 'FP'
-                                                                        ? formatFpValue(val)
-                                                                        : formatStatDisplayValue(val, abbr);
-                                                                    const isZeroOrDash = displayVal === '-' || displayVal === 0 || displayVal === '0';
-                                                                    const isRefStat = abbr === 'AB' || abbr === 'IP';
-                                                                    const isFp = abbr === 'FP';
-                                                                    return (
-                                                                        <div key={i} className={`py-2 px-2 text-center text-sm font-mono whitespace-nowrap ${isFp ? 'text-amber-300 font-black' : isZeroOrDash ? 'text-slate-600' : isRefStat ? 'text-slate-400' : 'text-cyan-300'}`}>
-                                                                            {displayVal}
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </>
-                            )}
-                        </>
-                    )}
-
-                    {/* Recent Games Tab */}
-                    {activeTab === 'recent' && (
-                        <>
-                            {recentGamesLoading ? (
-                                <div className="flex flex-col items-center justify-center h-48 space-y-4">
-                                    <div className="w-10 h-10 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                                    <div className="text-purple-300 font-semibold tracking-wide animate-pulse">Loading Recent Games...</div>
-                                </div>
-                            ) : recentGames.length === 0 ? (
-                                <div className="text-slate-400 text-sm text-center py-8">
-                                    No recent game data available
-                                </div>
-                            ) : (
-                                <>
-                                    {/* Desktop table */}
-                                    <div className="hidden sm:block rounded-xl border border-white/5 bg-slate-900/50 shadow-inner overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                        <table className="w-full text-left border-collapse table-fixed" style={{ minWidth: '100%' }}>
-                                            <thead>
-                                                <tr className="bg-slate-800/80 border-b border-white/10 shadow-sm">
-                                                    <th className="py-3 px-3 text-xs font-black text-purple-300 uppercase tracking-widest sticky left-0 top-0 bg-slate-800 z-20 border-r border-white/10 shadow-[2px_0_4px_rgba(0,0,0,0.3)] whitespace-nowrap w-32">Date</th>
-                                                    {abbreviations.map((abbr, i) => (
-                                                        <th key={i} className={`py-3 px-3 text-center text-xs font-black uppercase tracking-widest sticky top-0 bg-slate-800/80 z-10 backdrop-blur-sm whitespace-nowrap ${abbr === 'FP' ? 'text-amber-300' : 'text-slate-400'}`}>
-                                                            {abbr}
-                                                        </th>
-                                                    ))}
-                                                </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-white/5">
-                                                {recentGames.map((game, idx) => {
-                                                    const dateStr = game.game_date ? new Date(game.game_date).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }) : '-';
-                                                    const locationSymbol = game.is_home ? 'vs' : '@';
-                                                    const displayLabel = `${dateStr}${locationSymbol}${game.opponent || ''}`;
-                                                    return (
-                                                        <tr key={idx} className={`hover:bg-white/5 transition-colors ${game.is_future ? 'opacity-60' : ''}`}>
-                                                            <td className="py-2.5 px-3 text-sm font-semibold text-slate-300 whitespace-nowrap sticky left-0 bg-slate-800/90 z-10 border-r border-white/10 shadow-[2px_0_4px_rgba(0,0,0,0.2)] w-32">
-                                                                {displayLabel}
-                                                            </td>
-                                                            {abbreviations.map((abbr, i) => {
-                                                                const val = game[abbr];
-                                                                const displayVal = abbr === 'FP'
-                                                                    ? formatFpValue(val)
-                                                                    : formatStatDisplayValue(val, abbr);
-                                                                const isZeroOrDash = displayVal === '-' || displayVal === 0 || displayVal === '0';
-                                                                const isRefStat = abbr === 'AB' || abbr === 'IP';
-                                                                const isFp = abbr === 'FP';
-                                                                return (
-                                                                    <td key={i} className={`py-2.5 px-3 text-center text-sm font-mono whitespace-nowrap ${isFp ? 'text-amber-300 font-black' : isZeroOrDash ? 'text-slate-600' : isRefStat ? 'text-slate-400' : 'text-cyan-300'}`}>
-                                                                        {displayVal}
-                                                                    </td>
-                                                                );
-                                                            })}
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-
-                                    {/* Mobile layout: fixed info row + horizontal stats row */}
-                                    <div className="sm:hidden space-y-2">
-                                        {recentGames.map((game, idx) => {
-                                            const dateStr = game.game_date ? new Date(game.game_date).toLocaleDateString('en-US', { month: 'numeric', day: 'numeric' }) : '-';
-                                            const locationSymbol = game.is_home ? 'vs' : '@';
-                                            const displayLabel = `${dateStr} ${locationSymbol} ${game.opponent || ''}`;
-                                            return (
-                                                <div key={idx} className={`rounded-xl border border-white/5 bg-slate-900/50 shadow-inner overflow-hidden ${game.is_future ? 'opacity-60' : ''}`}>
-                                                    <div className="bg-slate-800/80 px-3 py-2 border-b border-white/10">
-                                                        <span className="text-xs font-black text-purple-300 uppercase tracking-widest">{displayLabel}</span>
-                                                    </div>
-
-                                                    <div className="overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                                        <div className="min-w-max">
-                                                            <div className="grid grid-flow-col auto-cols-[56px] border-b border-white/5">
-                                                                {abbreviations.map((abbr, i) => (
-                                                                    <div key={i} className={`py-1.5 px-2 text-center text-[10px] font-black uppercase tracking-wider whitespace-nowrap ${abbr === 'FP' ? 'text-amber-300' : 'text-slate-500'}`}>
-                                                                        {abbr}
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-
-                                                            <div className="grid grid-flow-col auto-cols-[56px]">
-                                                                {abbreviations.map((abbr, i) => {
-                                                                    const val = game[abbr];
-                                                                    const displayVal = abbr === 'FP'
-                                                                        ? formatFpValue(val)
-                                                                        : formatStatDisplayValue(val, abbr);
-                                                                    const isZeroOrDash = displayVal === '-' || displayVal === 0 || displayVal === '0';
-                                                                    const isRefStat = abbr === 'AB' || abbr === 'IP';
-                                                                    const isFp = abbr === 'FP';
-                                                                    return (
-                                                                        <div key={i} className={`py-2 px-2 text-center text-sm font-mono whitespace-nowrap ${isFp ? 'text-amber-300 font-black' : isZeroOrDash ? 'text-slate-600' : isRefStat ? 'text-slate-400' : 'text-cyan-300'}`}>
-                                                                            {displayVal}
-                                                                        </div>
-                                                                    );
-                                                                })}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            );
-                                        })}
-                                    </div>
-                                </>
-                            )}
-                        </>
+                    {loading ? renderSkeleton() : error ? (
+                        <div className="flex h-40 items-center justify-center">
+                            <div className="rounded-xl border border-red-200 dark:border-red-500/20 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>
+                        </div>
+                    ) : activeTab === 'split' ? renderSplitTable() : (
+                        recentGames.length === 0
+                            ? <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">目前沒有近期比賽資料</div>
+                            : renderRecentTable()
                     )}
                 </div>
             </div>

@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
-import { cookies } from 'next/headers';
+import supabase from '@/lib/supabaseServer';
+import { getSessionUserId } from '@/lib/auth'
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
-    const cookieStore = await cookies();
-    const userId = cookieStore.get('user_id')?.value;
+    const { leagueId } = await params;
+    const userId = await getSessionUserId()
 
     if (!userId) {
         return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
@@ -55,9 +54,8 @@ export async function GET(request, { params }) {
 }
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
-    const cookieStore = await cookies();
-    const userId = cookieStore.get('user_id')?.value;
+    const { leagueId } = await params;
+    const userId = await getSessionUserId()
 
     if (!userId) {
         return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });

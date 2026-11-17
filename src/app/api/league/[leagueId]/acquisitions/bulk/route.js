@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer';
 
 function parseLimit(limitStr) {
   const parsed = parseInt(limitStr, 10);
@@ -16,6 +17,8 @@ function formatDateRange(start, end) {
 
 export async function POST(request, { params }) {
   const { leagueId } = await params;
+  const { errorResponse: authError } = await requireLeagueMember(leagueId);
+  if (authError) return authError;
 
   try {
     let managerIds = [];

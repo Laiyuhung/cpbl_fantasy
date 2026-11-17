@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth'
 // app/api/waiver/load_personal/route.js
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
@@ -6,6 +7,8 @@ export async function POST(req) {
   try {
     const body = await req.json()
     const { manager_id } = body
+    const { errorResponse: authError } = await requireSelf(manager_id)
+    if (authError) return authError
 
     if (!manager_id) {
       return NextResponse.json({ error: '缺少 manager_id' }, { status: 400 })

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 
 export default function StatsEntryPage() {
   const router = useRouter()
@@ -79,7 +80,7 @@ export default function StatsEntryPage() {
         const data = await res.json()
 
         if (!(data?.is_admin ?? data?.isAdmin)) {
-          alert('You do not have admin privileges')
+          alert('你沒有管理員權限')
           router.push('/home')
           return
         }
@@ -87,7 +88,7 @@ export default function StatsEntryPage() {
         setIsAdmin(true)
       } catch (err) {
         console.error('Failed to check admin status:', err)
-        alert('Failed to check permissions')
+        alert('檢查權限失敗')
         router.push('/home')
       } finally {
         setCheckingAdmin(false)
@@ -761,21 +762,17 @@ export default function StatsEntryPage() {
   const formatExistingStatValue = (key, value) => {
     if (value === null || value === undefined || value === '') return '-'
     if (key === 'is_major') return value ? 'Y' : 'N'
-    if (key === 'avg') {
-      const parsed = Number(value)
-      return Number.isFinite(parsed) ? parsed.toFixed(3) : value
-    }
-    if (key === 'era' || key === 'whip') {
-      const parsed = Number(value)
-      return Number.isFinite(parsed) ? parsed.toFixed(2) : value
-    }
+    // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+    if (key === 'avg') return formatStatDisplayValue(value, 'AVG')
+    if (key === 'era') return formatStatDisplayValue(value, 'ERA')
+    if (key === 'whip') return formatStatDisplayValue(value, 'WHIP')
     return String(value)
   }
 
   if (checkingAdmin) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-        <div className="text-xl text-white">Loading...</div>
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="text-xl text-slate-900 dark:text-white">載入中…</div>
       </div>
     )
   }
@@ -785,19 +782,19 @@ export default function StatsEntryPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8">
+    <div className="min-h-screen p-8">
       <div className="max-w-7xl mx-auto">
         {/* Header */}
-        <div className="mb-8 bg-gradient-to-r from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-8 shadow-2xl">
+        <div className="mb-8 bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-sm">
           <div className="flex items-center justify-between">
-            <h1 className="text-4xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent">
-              Stats Entry (2026)
+            <h1 className="text-4xl font-black text-slate-900 dark:text-white">
+              成績登錄（2026）
             </h1>
             <button
               onClick={() => router.push('/admin')}
-              className="px-4 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white rounded-lg border border-slate-500/30 transition-colors"
+              className="px-4 py-2 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-900 dark:text-white rounded-lg border border-slate-300 dark:border-slate-500/30 transition-colors"
             >
-              ← Back to Admin
+              ← 回後台
             </button>
           </div>
         </div>
@@ -806,14 +803,14 @@ export default function StatsEntryPage() {
         {message.text && (
           <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
             <div className={`relative max-w-md w-full mx-4 p-8 rounded-2xl shadow-2xl transform animate-bounce-in ${message.type === 'success'
-                ? 'bg-gradient-to-br from-green-900 to-green-800 border-2 border-green-400'
-                : 'bg-gradient-to-br from-red-900 to-red-800 border-2 border-red-400'
+                ? 'bg-emerald-50 dark:bg-emerald-950 border-2 border-emerald-400'
+                : 'bg-red-50 dark:bg-red-950 border-2 border-red-400'
               }`}>
               <div className="text-center">
-                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                   {message.type === 'success' ? '✓' : '✗'}
                 </div>
-                <div className={`text-xl font-bold mb-6 ${message.type === 'success' ? 'text-green-200' : 'text-red-200'}`}>
+                <div className={`text-xl font-bold mb-6 ${message.type === 'success' ? 'text-green-700 dark:text-green-200' : 'text-red-700 dark:text-red-200'}`}>
                   {message.text}
                 </div>
                 <button
@@ -831,14 +828,14 @@ export default function StatsEntryPage() {
         )}
 
         {/* Date Selector */}
-        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 mb-6 shadow-2xl">
+        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-6 mb-6 shadow-sm">
           <div className="mb-6">
-            <label className="block text-purple-300 text-sm font-semibold mb-2">Game Date</label>
+            <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">比賽日期</label>
             <input
               type="date"
               value={date}
               onChange={(e) => setDate(e.target.value)}
-              className="w-full md:w-64 bg-slate-800/60 border border-purple-500/30 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+              className="w-full md:w-64 bg-slate-50 dark:bg-slate-800/60 border border-cyan-500/30 text-slate-900 dark:text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
             />
           </div>
 
@@ -850,7 +847,7 @@ export default function StatsEntryPage() {
             >
               {settlingScores ? '結算中...' : '手動觸發對戰結算'}
             </button>
-            <div className="mt-2 text-xs text-slate-400">
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
               呼叫 Supabase Function: update_matchup_scores()
             </div>
           </div>
@@ -858,12 +855,12 @@ export default function StatsEntryPage() {
           {/* Pending Teams */}
           {pendingTeams.length > 0 && (
             <div className="mb-6 p-4 bg-yellow-900/20 border border-yellow-500/30 rounded-lg">
-              <label className="block text-yellow-300 text-sm font-semibold mb-2">
+              <label className="block text-yellow-700 dark:text-yellow-300 text-sm font-semibold mb-2">
                 ⚠️ 尚未登錄之球隊 ({pendingTeams.length})
               </label>
               <div className="flex flex-wrap gap-2">
                 {pendingTeams.map((item, idx) => (
-                  <span key={idx} className="px-2 py-1 bg-yellow-800/30 text-yellow-200 text-xs rounded">
+                  <span key={idx} className="px-2 py-1 bg-yellow-800/30 text-yellow-700 dark:text-yellow-200 text-xs rounded">
                     {item.team} ({item.league})
                   </span>
                 ))}
@@ -873,18 +870,18 @@ export default function StatsEntryPage() {
 
           {/* Games for Date - All leagues */}
           <div className="mb-6">
-            <label className="block text-purple-300 text-sm font-semibold mb-2">
+            <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">
               {date} 當日比賽 {fetchingGames && '(載入中...)'}
             </label>
 
             {gamesForDate.length === 0 ? (
-              <p className="text-slate-400 text-sm">當日無比賽</p>
+              <p className="text-slate-500 dark:text-slate-400 text-sm">當日無比賽</p>
             ) : (
               <div className="space-y-4">
                 {/* Major League Games */}
                 {majorGames.length > 0 && (
                   <div>
-                    <div className="text-sm text-blue-400 font-semibold mb-2">一軍</div>
+                    <div className="text-sm text-sky-600 dark:text-sky-400 font-semibold mb-2">一軍</div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {majorGames.map(game => {
                         const isSelected = selectedGameUuid === game.uuid
@@ -898,24 +895,24 @@ export default function StatsEntryPage() {
                             key={game.uuid}
                             onClick={() => setSelectedGameUuid(isSelected ? '' : game.uuid)}
                             className={`p-3 rounded-lg border cursor-pointer transition-all ${isSelected
-                                ? 'bg-purple-600/30 border-purple-400'
+                                ? 'bg-cyan-600/30 border-cyan-400'
                                 : isDetectedGame
-                                  ? 'bg-blue-600/20 border-blue-400/50 hover:bg-blue-600/30'
-                                  : 'bg-slate-800/50 border-slate-600 hover:border-purple-400/50'
+                                  ? 'bg-cyan-600/20 border-sky-400/50 hover:bg-cyan-600/30'
+                                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-300 dark:border-slate-600 hover:border-cyan-400/50'
                               }`}
                           >
-                            <div className="flex justify-between items-center text-xs text-slate-400 mb-1">
+                            <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 mb-1">
                               <span>#{game.game_no}</span>
-                              {hasScore && <span className="text-green-400">✓ 已登錄比分</span>}
+                              {hasScore && <span className="text-green-600 dark:text-green-400">✓ 已登錄比分</span>}
                             </div>
-                            <div className="flex justify-between items-center font-bold text-white">
-                              <span className={`${detectedTeam === game.away ? 'text-yellow-400' : ''} ${awayLogged ? 'line-through opacity-50' : ''}`}>
+                            <div className="flex justify-between items-center font-bold text-slate-900 dark:text-white">
+                              <span className={`${detectedTeam === game.away ? 'text-yellow-600 dark:text-yellow-400' : ''} ${awayLogged ? 'line-through opacity-50' : ''}`}>
                                 {awayLogged && '✓ '}{game.away}
                               </span>
                               <span className="text-slate-500 mx-2">
                                 {hasScore ? `${game.away_team_score} - ${game.home_team_score}` : 'vs'}
                               </span>
-                              <span className={`${detectedTeam === game.home ? 'text-yellow-400' : ''} ${homeLogged ? 'line-through opacity-50' : ''}`}>
+                              <span className={`${detectedTeam === game.home ? 'text-yellow-600 dark:text-yellow-400' : ''} ${homeLogged ? 'line-through opacity-50' : ''}`}>
                                 {game.home}{homeLogged && ' ✓'}
                               </span>
                             </div>
@@ -929,7 +926,7 @@ export default function StatsEntryPage() {
                 {/* Minor League Games */}
                 {minorGames.length > 0 && (
                   <div>
-                    <div className="text-sm text-orange-400 font-semibold mb-2">二軍</div>
+                    <div className="text-sm text-orange-600 dark:text-orange-400 font-semibold mb-2">二軍</div>
                     <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {minorGames.map(game => {
                         const isSelected = selectedGameUuid === game.uuid
@@ -943,24 +940,24 @@ export default function StatsEntryPage() {
                             key={game.uuid}
                             onClick={() => setSelectedGameUuid(isSelected ? '' : game.uuid)}
                             className={`p-3 rounded-lg border cursor-pointer transition-all ${isSelected
-                                ? 'bg-purple-600/30 border-purple-400'
+                                ? 'bg-cyan-600/30 border-cyan-400'
                                 : isDetectedGame
                                   ? 'bg-orange-600/20 border-orange-400/50 hover:bg-orange-600/30'
-                                  : 'bg-slate-800/50 border-slate-600 hover:border-purple-400/50'
+                                  : 'bg-slate-50 dark:bg-slate-800/50 border-slate-300 dark:border-slate-600 hover:border-cyan-400/50'
                               }`}
                           >
-                            <div className="flex justify-between items-center text-xs text-slate-400 mb-1">
+                            <div className="flex justify-between items-center text-xs text-slate-500 dark:text-slate-400 mb-1">
                               <span>#{game.game_no}</span>
-                              {hasScore && <span className="text-green-400">✓ 已登錄比分</span>}
+                              {hasScore && <span className="text-green-600 dark:text-green-400">✓ 已登錄比分</span>}
                             </div>
-                            <div className="flex justify-between items-center font-bold text-white">
-                              <span className={`${detectedTeam === game.away ? 'text-yellow-400' : ''} ${awayLogged ? 'line-through opacity-50' : ''}`}>
+                            <div className="flex justify-between items-center font-bold text-slate-900 dark:text-white">
+                              <span className={`${detectedTeam === game.away ? 'text-yellow-600 dark:text-yellow-400' : ''} ${awayLogged ? 'line-through opacity-50' : ''}`}>
                                 {awayLogged && '✓ '}{game.away}
                               </span>
                               <span className="text-slate-500 mx-2">
                                 {hasScore ? `${game.away_team_score} - ${game.home_team_score}` : 'vs'}
                               </span>
-                              <span className={`${detectedTeam === game.home ? 'text-yellow-400' : ''} ${homeLogged ? 'line-through opacity-50' : ''}`}>
+                              <span className={`${detectedTeam === game.home ? 'text-yellow-600 dark:text-yellow-400' : ''} ${homeLogged ? 'line-through opacity-50' : ''}`}>
                                 {game.home}{homeLogged && ' ✓'}
                               </span>
                             </div>
@@ -976,26 +973,26 @@ export default function StatsEntryPage() {
 
           {/* Score Input */}
           {selectedGame && (
-            <div className="p-4 bg-slate-800/50 rounded-lg border border-purple-500/30">
-              <label className="block text-purple-300 text-sm font-semibold mb-3">
+            <div className="p-4 bg-slate-50 dark:bg-slate-800/50 rounded-lg border border-cyan-500/30">
+              <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-3">
                 比分 - #{selectedGame.game_no} {selectedGame.away} vs {selectedGame.home}
-                <span className={`ml-2 text-xs ${selectedGame.major_game !== false ? 'text-blue-400' : 'text-orange-400'}`}>
+                <span className={`ml-2 text-xs ${selectedGame.major_game !== false ? 'text-sky-600 dark:text-sky-400' : 'text-orange-600 dark:text-orange-400'}`}>
                   ({selectedGame.major_game !== false ? '一軍' : '二軍'})
                 </span>
               </label>
               <div className="flex items-center gap-4 flex-wrap">
                 <div className="flex items-center gap-2">
-                  <span className="text-white font-bold">{selectedGame.away}</span>
+                  <span className="text-slate-900 dark:text-white font-bold">{selectedGame.away}</span>
                   <input
                     type="number"
                     min="0"
                     value={awayScore}
                     onChange={(e) => setAwayScore(e.target.value)}
                     placeholder="0"
-                    className="w-16 bg-slate-700 border border-slate-500 text-white text-center p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-16 bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-500 text-slate-900 dark:text-white text-center p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
                 </div>
-                <span className="text-slate-400">-</span>
+                <span className="text-slate-500 dark:text-slate-400">-</span>
                 <div className="flex items-center gap-2">
                   <input
                     type="number"
@@ -1003,9 +1000,9 @@ export default function StatsEntryPage() {
                     value={homeScore}
                     onChange={(e) => setHomeScore(e.target.value)}
                     placeholder="0"
-                    className="w-16 bg-slate-700 border border-slate-500 text-white text-center p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                    className="w-16 bg-slate-100 dark:bg-slate-700 border border-slate-300 dark:border-slate-500 text-slate-900 dark:text-white text-center p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
                   />
-                  <span className="text-white font-bold">{selectedGame.home}</span>
+                  <span className="text-slate-900 dark:text-white font-bold">{selectedGame.home}</span>
                 </div>
                 <button
                   onClick={handleScoreUpdate}
@@ -1016,13 +1013,13 @@ export default function StatsEntryPage() {
                 </button>
               </div>
 
-              <div className="mt-5 border-t border-slate-600/50 pt-4">
-                <div className="text-sm font-semibold text-cyan-300 mb-3">該場已登錄數據</div>
+              <div className="mt-5 border-t border-slate-300 dark:border-slate-600/50 pt-4">
+                <div className="text-sm font-semibold text-cyan-700 dark:text-cyan-300 mb-3">該場已登錄數據</div>
 
                 {loadingExistingGameStats ? (
-                  <div className="text-slate-300 text-sm">載入中...</div>
+                  <div className="text-slate-600 dark:text-slate-300 text-sm">載入中...</div>
                 ) : existingStatsError ? (
-                  <div className="text-red-300 text-sm">{existingStatsError}</div>
+                  <div className="text-red-700 dark:text-red-300 text-sm">{existingStatsError}</div>
                 ) : (
                   <div className="space-y-4">
                     {[selectedGame.away, selectedGame.home].map(team => {
@@ -1030,10 +1027,10 @@ export default function StatsEntryPage() {
                       const pitchingRows = existingGameStats.pitchingByTeam?.[team] || []
 
                       return (
-                        <div key={team} className="p-3 bg-slate-900/40 rounded-lg border border-slate-600/40">
-                          <div className="text-white font-bold mb-2">{team}</div>
+                        <div key={team} className="p-3 bg-slate-50/70 dark:bg-slate-900/40 rounded-lg border border-slate-300 dark:border-slate-600/40">
+                          <div className="text-slate-900 dark:text-white font-bold mb-2">{team}</div>
 
-                          <div className="text-xs text-slate-300 mb-2">
+                          <div className="text-xs text-slate-600 dark:text-slate-300 mb-2">
                             打者 {battingRows.length} 筆 / 投手 {pitchingRows.length} 筆
                           </div>
 
@@ -1042,10 +1039,10 @@ export default function StatsEntryPage() {
                           ) : (
                             <div className="space-y-3">
                               <div className="overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                <div className="text-xs text-purple-300 font-semibold mb-1">打者</div>
-                                <table className="text-xs text-slate-200 min-w-[1800px]">
+                                <div className="text-xs text-cyan-700 dark:text-cyan-300 font-semibold mb-1">打者</div>
+                                <table className="text-xs text-slate-700 dark:text-slate-200 min-w-[1800px]">
                                   <thead>
-                                    <tr className="text-slate-400 border-b border-slate-600/60">
+                                    <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-300 dark:border-slate-600/60">
                                       {existingBattingColumns.map(col => (
                                         <th key={`${team}-b-col-${col.key}`} className="py-1 px-2 text-center whitespace-nowrap">{col.label}</th>
                                       ))}
@@ -1053,7 +1050,7 @@ export default function StatsEntryPage() {
                                   </thead>
                                   <tbody>
                                     {battingRows.map((row, idx) => (
-                                      <tr key={`${team}-b-${idx}`} className="border-b border-slate-700/40">
+                                      <tr key={`${team}-b-${idx}`} className="border-b border-slate-300 dark:border-slate-700/40">
                                         {existingBattingColumns.map(col => (
                                           <td key={`${team}-b-${idx}-${col.key}`} className="py-1 px-2 text-center whitespace-nowrap">
                                             {formatExistingStatValue(col.key, row[col.key])}
@@ -1066,10 +1063,10 @@ export default function StatsEntryPage() {
                               </div>
 
                               <div className="overflow-x-auto pb-2" style={{ WebkitOverflowScrolling: 'touch' }}>
-                                <div className="text-xs text-blue-300 font-semibold mb-1">投手</div>
-                                <table className="text-xs text-slate-200 min-w-[2000px]">
+                                <div className="text-xs text-sky-700 dark:text-sky-300 font-semibold mb-1">投手</div>
+                                <table className="text-xs text-slate-700 dark:text-slate-200 min-w-[2000px]">
                                   <thead>
-                                    <tr className="text-slate-400 border-b border-slate-600/60">
+                                    <tr className="text-slate-500 dark:text-slate-400 border-b border-slate-300 dark:border-slate-600/60">
                                       {existingPitchingColumns.map(col => (
                                         <th key={`${team}-p-col-${col.key}`} className="py-1 px-2 text-center whitespace-nowrap">{col.label}</th>
                                       ))}
@@ -1077,7 +1074,7 @@ export default function StatsEntryPage() {
                                   </thead>
                                   <tbody>
                                     {pitchingRows.map((row, idx) => (
-                                      <tr key={`${team}-p-${idx}`} className="border-b border-slate-700/40">
+                                      <tr key={`${team}-p-${idx}`} className="border-b border-slate-300 dark:border-slate-700/40">
                                         {existingPitchingColumns.map(col => (
                                           <td key={`${team}-p-${idx}-${col.key}`} className="py-1 px-2 text-center whitespace-nowrap">
                                             {formatExistingStatValue(col.key, row[col.key])}
@@ -1101,13 +1098,13 @@ export default function StatsEntryPage() {
         </div>
 
         {/* Stats Input */}
-        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 mb-6 shadow-2xl">
+        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-6 mb-6 shadow-sm">
           {/* Detected Team */}
           {detectedTeam && (
             <div className="mb-4 p-3 bg-yellow-900/30 border border-yellow-500/50 rounded-lg">
-              <span className="text-yellow-300 text-sm">
+              <span className="text-yellow-700 dark:text-yellow-300 text-sm">
                 偵測到隊伍: <strong>{detectedTeam}</strong>
-                <span className={`ml-2 ${detectedMinor ? 'text-orange-400' : 'text-blue-400'}`}>
+                <span className={`ml-2 ${detectedMinor ? 'text-orange-600 dark:text-orange-400' : 'text-sky-600 dark:text-sky-400'}`}>
                   ({detectedMinor ? '二軍' : '一軍'})
                 </span>
               </span>
@@ -1116,7 +1113,7 @@ export default function StatsEntryPage() {
 
           {/* Textarea */}
           <div className="mb-6">
-            <label className="block text-purple-300 text-sm font-semibold mb-2">
+            <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">
               貼上數據 (投手+打者一起貼，包含標題列)
             </label>
             <textarea
@@ -1131,7 +1128,7 @@ export default function StatsEntryPage() {
 統一7-ELEVEn獅	投球局數	面對打席	投球數 ...
 1 蒙德茲	6	27	101 ...`}
               rows={12}
-              className="w-full bg-slate-800/60 border border-purple-500/30 text-white p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono text-sm"
+              className="w-full bg-slate-50 dark:bg-slate-800/60 border border-cyan-500/30 text-slate-900 dark:text-white p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500 font-mono text-sm"
             />
           </div>
 
@@ -1139,19 +1136,19 @@ export default function StatsEntryPage() {
           <button
             onClick={handleSubmit}
             disabled={loading || (pitchingPreview.length === 0 && battingPreview.length === 0)}
-            className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
+            className="w-full bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
           >
-            {loading ? 'Inserting...' : `Insert ${battingPreview.length} 打者 + ${pitchingPreview.length} 投手`}
+            {loading ? '登錄中…' : `登錄 ${battingPreview.length} 打者 + ${pitchingPreview.length} 投手`}
           </button>
         </div>
 
         {/* Preview Tables */}
         {battingPreview.length > 0 && (
-          <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 mb-6 shadow-2xl overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-            <h2 className="text-xl font-bold text-white mb-4">打者 Preview ({battingPreview.length} records)</h2>
-            <table className="text-sm text-white min-w-[1800px]">
+          <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-6 mb-6 shadow-sm overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">打者 Preview ({battingPreview.length} records)</h2>
+            <table className="text-sm text-slate-900 dark:text-white min-w-[1800px]">
               <thead>
-                <tr className="border-b border-purple-500/30">
+                <tr className="border-b border-cyan-500/30">
                   <th className="p-2 text-left">Name</th>
                   <th className="p-2 text-left">Pos</th>
                   <th className="p-2 text-center">AB</th>
@@ -1177,7 +1174,7 @@ export default function StatsEntryPage() {
               </thead>
               <tbody>
                 {battingPreview.map((p, idx) => (
-                  <tr key={idx} className="border-b border-purple-500/20 hover:bg-purple-500/10">
+                  <tr key={idx} className="border-b border-cyan-500/20 hover:bg-cyan-500/10">
                     <td className="p-2 font-semibold">{p.name}</td>
                     <td className="p-2 text-xs">{p.position || '-'}</td>
                     <td className="p-2 text-center">{p.at_bats}</td>
@@ -1197,8 +1194,8 @@ export default function StatsEntryPage() {
                     <td className="p-2 text-center">{p.stolen_bases}</td>
                     <td className="p-2 text-center">{p.caught_stealing}</td>
                     <td className="p-2 text-center">{p.errors}</td>
-                    <td className="p-2 text-center">{p.avg.toFixed(3)}</td>
-                    <td className={`p-2 text-center text-xs ${p.player_id ? 'text-green-400' : 'text-red-400'}`}>
+                    <td className="p-2 text-center">{formatStatDisplayValue(p.avg, 'AVG')}</td>
+                    <td className={`p-2 text-center text-xs ${p.player_id ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                       {p.player_id ? '✓' : '✗'}
                     </td>
                   </tr>
@@ -1209,11 +1206,11 @@ export default function StatsEntryPage() {
         )}
 
         {pitchingPreview.length > 0 && (
-          <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
-            <h2 className="text-xl font-bold text-white mb-4">投手 Preview ({pitchingPreview.length} records)</h2>
-            <table className="text-sm text-white min-w-[1900px]">
+          <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
+            <h2 className="text-xl font-bold text-slate-900 dark:text-white mb-4">投手 Preview ({pitchingPreview.length} records)</h2>
+            <table className="text-sm text-slate-900 dark:text-white min-w-[1900px]">
               <thead>
-                <tr className="border-b border-purple-500/30">
+                <tr className="border-b border-cyan-500/30">
                   <th className="p-2 text-left">Name</th>
                   <th className="p-2 text-center">Pos</th>
                   <th className="p-2 text-center">Record</th>
@@ -1239,7 +1236,7 @@ export default function StatsEntryPage() {
               </thead>
               <tbody>
                 {pitchingPreview.map((p, idx) => (
-                  <tr key={idx} className="border-b border-purple-500/20 hover:bg-purple-500/10">
+                  <tr key={idx} className="border-b border-cyan-500/20 hover:bg-cyan-500/10">
                     <td className="p-2 font-semibold">{p.name}</td>
                     <td className="p-2 text-center text-xs">{p.position}</td>
                     <td className="p-2 text-center text-xs">{p.record || '-'}</td>
@@ -1258,9 +1255,9 @@ export default function StatsEntryPage() {
                     <td className="p-2 text-center">{p.runs_allowed}</td>
                     <td className="p-2 text-center">{p.earned_runs}</td>
                     <td className="p-2 text-center">{p.errors}</td>
-                    <td className="p-2 text-center">{p.era.toFixed(2)}</td>
-                    <td className="p-2 text-center">{p.whip.toFixed(2)}</td>
-                    <td className={`p-2 text-center text-xs ${p.player_id ? 'text-green-400' : 'text-red-400'}`}>
+                    <td className="p-2 text-center">{formatStatDisplayValue(p.era, 'ERA')}</td>
+                    <td className="p-2 text-center">{formatStatDisplayValue(p.whip, 'WHIP')}</td>
+                    <td className={`p-2 text-center text-xs ${p.player_id ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                       {p.player_id ? '✓' : '✗'}
                     </td>
                   </tr>

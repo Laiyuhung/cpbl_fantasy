@@ -1,9 +1,13 @@
 import { NextResponse } from 'next/server'
+import { requireSelf } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer'
 
 export async function POST(req) {
   const body = await req.json()
   const { apply_time, manager, add_player, off_waiver, drop_player } = body
+
+  const { errorResponse: authError } = await requireSelf(manager)
+  if (authError) return authError
 
   if (!apply_time || !manager || !add_player || !off_waiver) {
     return NextResponse.json({ error: '缺少必要欄位' }, { status: 400 })

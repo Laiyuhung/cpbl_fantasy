@@ -1,22 +1,20 @@
 import supabase from '@/lib/supabaseServer';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 
 export async function PATCH(request, { params }) {
   try {
-    const cookieStore = cookies();
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const { is_finalized } = await request.json();
 
     // Get current user
-    const userIdCookie = cookieStore.get('user_id');
-    if (!userIdCookie) {
+    const currentUserId = await getSessionUserId();
+    if (!currentUserId) {
       return NextResponse.json(
         { success: false, error: 'Not authenticated' },
         { status: 401 }
       );
     }
-    const currentUserId = userIdCookie.value;
 
     // Check if user is Commissioner or Co-Commissioner
     const { data: member, error: memberError } = await supabase

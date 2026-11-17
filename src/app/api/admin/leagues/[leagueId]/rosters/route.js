@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import supabase from '../../../../../../lib/supabase';
-import { cookies } from 'next/headers';
+import supabase from '../../../../../../lib/supabaseServer';
+import { getSessionUserId } from '@/lib/auth';
 
 export async function GET(request, { params }) {
     try {
@@ -12,13 +12,11 @@ export async function GET(request, { params }) {
         const gameDateStr = searchParams.get('game_date');
 
         // 1. Admin Check Setup (MUST happen first)
-        const cookieStore = await cookies();
-        const userIdCookie = cookieStore.get('user_id');
+        const loggedInManagerId = await getSessionUserId();
 
-        if (!userIdCookie || !userIdCookie.value) {
+        if (!loggedInManagerId) {
             return NextResponse.json({ success: false, error: 'Unauthorized: No user cookie' }, { status: 401 });
         }
-        const loggedInManagerId = userIdCookie.value;
 
         // Query the 'admin' table specifically
         const { data: adminData, error: adminError } = await supabase

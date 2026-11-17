@@ -1,6 +1,8 @@
 'use client'
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
+import PageLoader from '@/components/PageLoader';
+import { Chip, INPUT, PRIMARY_BTN, GHOST_BTN, Notice } from '@/components/leagueForm/ui';
 
 export default function ProfilePage() {
     const router = useRouter();
@@ -60,11 +62,11 @@ export default function ProfilePage() {
                     setEmail(data.user.email_address);
                     setEmailVerified(data.user.email_verified);
                 } else {
-                    setMessage({ type: 'error', text: 'Failed to load user data.' });
+                    setMessage({ type: 'error', text: '無法載入使用者資料。' });
                 }
             } catch (error) {
                 console.error('Error loading profile:', error);
-                setMessage({ type: 'error', text: 'Unexpected error loading profile.' });
+                setMessage({ type: 'error', text: '載入個人資料時發生錯誤。' });
             } finally {
                 setLoading(false);
             }
@@ -91,7 +93,7 @@ export default function ProfilePage() {
             const data = await res.json();
 
             if (data.success) {
-                setMessage({ type: 'success', text: data.message || 'Updated successfully!' });
+                setMessage({ type: 'success', text: data.message || '已更新！' });
                 window.dispatchEvent(new Event('auth-changed'));
 
                 // Reload profile data to get latest status (e.g. if email changed, verified might be false now)
@@ -100,10 +102,10 @@ export default function ProfilePage() {
                     setEmailVerified(false);
                 }
             } else {
-                setMessage({ type: 'error', text: data.error || 'Update failed.' });
+                setMessage({ type: 'error', text: data.error || '更新失敗。' });
             }
         } catch (error) {
-            setMessage({ type: 'error', text: 'An unexpected error occurred.' });
+            setMessage({ type: 'error', text: '發生未預期的錯誤，請稍後再試。' });
         } finally {
             if (type === 'name') setNameSaving(false);
             if (type === 'email') setEmailSaving(false);
@@ -123,12 +125,12 @@ export default function ProfilePage() {
             const data = await res.json();
 
             if (res.ok && data.success) {
-                setMessage({ type: 'success', text: 'Verification email sent! Please check your inbox.' });
+                setMessage({ type: 'success', text: '驗證信已寄出，請到信箱查看（也看一下垃圾郵件匣）。' });
             } else {
-                setMessage({ type: 'error', text: data.error || 'Failed to send email.' });
+                setMessage({ type: 'error', text: data.error || '寄送失敗。' });
             }
         } catch (error) {
-            setMessage({ type: 'error', text: 'Error sending verification email.' });
+            setMessage({ type: 'error', text: '寄送驗證信時發生錯誤。' });
         } finally {
             setIsResending(false);
         }
@@ -140,7 +142,7 @@ export default function ProfilePage() {
         setMessage({ type: '', text: '' });
 
         if (newPassword !== confirmPassword) {
-            setMessage({ type: 'error', text: 'New passwords do not match.' });
+            setMessage({ type: 'error', text: '兩次輸入的新密碼不一致。' });
             setPasswordSaving(false);
             return;
         }
@@ -165,252 +167,148 @@ export default function ProfilePage() {
                     router.push('/login');
                 }, 2000);
             } else {
-                setMessage({ type: 'error', text: data.error || 'Password update failed.' });
+                setMessage({ type: 'error', text: data.error || '密碼更新失敗。' });
             }
         } catch (error) {
-            setMessage({ type: 'error', text: 'An unexpected error occurred.' });
+            setMessage({ type: 'error', text: '發生未預期的錯誤，請稍後再試。' });
         } finally {
             setPasswordSaving(false);
         }
     };
 
     if (loading) {
-        return (
-            <div className="min-h-screen bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 flex items-center justify-center">
-                <div className="text-center">
-                    <div className="w-16 h-16 border-4 border-blue-500 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div>
-                    <p className="text-blue-300 animate-pulse">Loading profile...</p>
-                </div>
-            </div>
-        )
+        return <PageLoader text="載入個人資料中…" />;
     }
 
+    const Spinner = () => (
+        <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+        </svg>
+    );
+    const Card = ({ icon, title, aside, children }) => (
+        <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/70 shadow-sm">
+            <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4">
+                <h3 className="flex items-center gap-2.5 text-base font-black text-slate-900 dark:text-white">
+                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">{icon}</span>
+                    {title}
+                </h3>
+                {aside}
+            </header>
+            <div className="p-5">{children}</div>
+        </section>
+    );
+    const Label = ({ htmlFor, children }) => <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">{children}</label>;
+    const iconCls = 'h-4 w-4';
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 py-12 px-4 sm:px-6 lg:px-8">
-            {/* Centered Alert Modal */}
-            {/* Centered Alert Modal within z-[9999] container */}
+        <div className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+            {/* 提示訊息 */}
             {message.text && (
-                <div className="fixed inset-0 z-[9999] flex items-center justify-center px-4 pointer-events-none">
-                    {/* Backdrop */}
+                <div className="fixed inset-x-0 top-4 z-[9999] flex justify-center px-4 pointer-events-none">
                     <div
-                        className="absolute inset-0 bg-black/60 backdrop-blur-sm pointer-events-auto transition-opacity duration-300"
+                        className={`pointer-events-auto flex max-w-md items-start gap-3 rounded-2xl border px-4 py-3 shadow-2xl backdrop-blur ${message.type === 'success'
+                            ? 'border-emerald-400/40 bg-emerald-600/95 text-white'
+                            : 'border-red-400/40 bg-red-600/95 text-white'}`}
                         onClick={() => setMessage({ type: '', text: '' })}
-                    />
-
-                    {/* Modal Content */}
-                    <div className={`relative pointer-events-auto transform transition-all duration-300 scale-100 px-8 py-6 rounded-2xl shadow-2xl border flex flex-col items-center gap-4 max-w-sm w-full ${message.type === 'success'
-                        ? 'bg-slate-900/95 border-green-500/50 text-green-400'
-                        : 'bg-slate-900/95 border-red-500/50 text-red-400'
-                        }`}>
-                        <div className={`w-16 h-16 rounded-full flex items-center justify-center border-4 ${message.type === 'success' ? 'border-green-500/30 bg-green-500/20' : 'border-red-500/30 bg-red-500/20'
-                            }`}>
-                            {message.type === 'success' ? (
-                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-                            ) : (
-                                <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
-                            )}
-                        </div>
-                        <div className="text-center w-full">
-                            <h3 className="text-xl font-bold text-white mb-2">
-                                {message.type === 'success' ? 'Success!' : 'Error'}
-                            </h3>
-                            <p className="text-lg font-medium opacity-90 break-words">{message.text}</p>
+                    >
+                        <span className="mt-0.5 text-lg leading-none">{message.type === 'success' ? '✓' : '✕'}</span>
+                        <div>
+                            <div className="text-sm font-black">{message.type === 'success' ? '成功' : '發生問題'}</div>
+                            <div className="break-words text-sm opacity-95">{message.text}</div>
                         </div>
                     </div>
                 </div>
             )}
 
-            <div className="max-w-md mx-auto space-y-8">
-                <div>
-                    <h2 className="mt-6 text-center text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300">
-                        Profile Settings
-                    </h2>
-                    <p className="mt-2 text-center text-sm text-purple-200">
-                        Manage your account information
-                    </p>
-                </div>
-
-                {/* Name Update Form */}
-                <div className="bg-slate-800/60 backdrop-blur-md shadow-xl rounded-2xl p-6 border border-purple-500/20">
-                    <h3 className="text-lg leading-6 font-bold text-white mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>
-                        Update Name
-                    </h3>
-                    <form onSubmit={(e) => {
-                        e.preventDefault();
-                        handleProfileUpdate('name', { name });
-                    }} className="space-y-4">
-                        <div>
-                            <label htmlFor="name" className="block text-sm font-medium text-slate-300">
-                                Display Name
-                            </label>
-                            <input
-                                id="name"
-                                name="name"
-                                type="text"
-                                required
-                                value={name}
-                                onChange={(e) => setName(e.target.value)}
-                                className="mt-1 block w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg shadow-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-white sm:text-sm transition-all"
-                            />
+            {/* 頁首 */}
+            <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-5 sm:p-7 text-white shadow-xl">
+                <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-cyan-500/20 blur-3xl" />
+                <div className="relative flex items-center gap-4">
+                    <span className="flex h-16 w-16 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-cyan-400 to-sky-600 text-2xl font-black shadow-lg">
+                        {(name || '?').charAt(0).toUpperCase()}
+                    </span>
+                    <div className="min-w-0">
+                        <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-300">個人資料設定</div>
+                        <h1 className="truncate text-2xl sm:text-3xl font-black">{user?.name || name}</h1>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-2">
+                            <span className="truncate text-sm text-slate-300">{user?.email_address || email}</span>
+                            <Chip tone={emailVerified ? 'cyan' : 'amber'}>{emailVerified ? '信箱已驗證' : '信箱未驗證'}</Chip>
                         </div>
-                        <button
-                            type="submit"
-                            disabled={nameSaving}
-                            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-purple-600 hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-purple-500 disabled:opacity-50 transition-all"
-                        >
-                            {nameSaving ? (
-                                <span className="flex items-center gap-2">
-                                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    Saving...
-                                </span>
-                            ) : 'Update Name'}
+                    </div>
+                </div>
+            </div>
+
+            <div className="mt-6 space-y-5">
+                {/* 顯示名稱 */}
+                <Card
+                    title="顯示名稱"
+                    icon={<svg className={iconCls} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" /></svg>}
+                >
+                    <form onSubmit={(e) => { e.preventDefault(); handleProfileUpdate('name', { name }); }} className="space-y-4">
+                        <div>
+                            <Label htmlFor="name">名稱</Label>
+                            <input id="name" name="name" type="text" required value={name} onChange={(e) => setName(e.target.value)} className={INPUT} />
+                        </div>
+                        <button type="submit" disabled={nameSaving} className={`${PRIMARY_BTN} w-full`}>
+                            {nameSaving ? <><Spinner />儲存中…</> : '更新名稱'}
                         </button>
                     </form>
-                </div>
+                </Card>
 
-                {/* Email Update Form */}
-                <div className="bg-slate-800/60 backdrop-blur-md shadow-xl rounded-2xl p-6 border border-purple-500/20">
-                    <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-lg leading-6 font-bold text-white flex items-center gap-2">
-                            <svg className="w-5 h-5 text-blue-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>
-                            Update Email
-                        </h3>
-                        {emailVerified ? (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
-                                Verified
-                            </span>
-                        ) : (
-                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-red-100 text-red-800">
-                                Unverified
-                            </span>
-                        )}
-                    </div>
-
-                    <form onSubmit={(e) => {
-                        e.preventDefault();
-                        handleProfileUpdate('email', { email });
-                    }} className="space-y-4">
+                {/* 電子信箱 */}
+                <Card
+                    title="電子信箱"
+                    icon={<svg className={iconCls} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>}
+                    aside={<span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${emailVerified ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300'}`}>{emailVerified ? '已驗證' : '未驗證'}</span>}
+                >
+                    <form onSubmit={(e) => { e.preventDefault(); handleProfileUpdate('email', { email }); }} className="space-y-4">
                         <div>
-                            <label htmlFor="email" className="block text-sm font-medium text-slate-300">
-                                Email Address
-                            </label>
-                            <input
-                                id="email"
-                                name="email"
-                                type="email"
-                                required
-                                value={email}
-                                onChange={(e) => setEmail(e.target.value)}
-                                className="mt-1 block w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg shadow-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500 text-white sm:text-sm transition-all"
-                            />
-                            <p className="mt-2 text-xs text-slate-400 bg-slate-900/50 p-2 rounded border border-slate-700/50">
-                                ℹ️ Changing email requires verification. A limit of 5 verification emails per day applies.
-                            </p>
+                            <Label htmlFor="email">電子信箱</Label>
+                            <input id="email" name="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />
+                            <Notice tone="info" className="mt-2 !py-2 text-xs">更換信箱後需要重新驗證；每個帳號每天最多寄 5 封系統信（驗證信與密碼重設信合計）。</Notice>
                         </div>
-                        <button
-                            type="submit"
-                            disabled={emailSaving}
-                            className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-blue-600 hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-all"
-                        >
-                            {emailSaving ? (
-                                <span className="flex items-center gap-2">
-                                    <svg className="animate-spin h-4 w-4 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    Saving...
-                                </span>
-                            ) : 'Update Email'}
+                        <button type="submit" disabled={emailSaving} className={`${PRIMARY_BTN} w-full`}>
+                            {emailSaving ? <><Spinner />儲存中…</> : '更新信箱'}
                         </button>
                     </form>
 
                     {!emailVerified && (
-                        <div className="mt-4 pt-4 border-t border-slate-700">
-                            <button
-                                type="button"
-                                onClick={handleResendVerification}
-                                disabled={isResending}
-                                className="w-full flex justify-center py-2 px-4 border border-slate-600 rounded-lg shadow-sm text-sm font-medium text-blue-300 bg-slate-800 hover:bg-slate-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-blue-500 disabled:opacity-50 transition-all"
-                            >
-                                {isResending ? 'Sending...' : 'Resend Verification Email'}
+                        <div className="mt-4 border-t border-slate-200 dark:border-white/10 pt-4">
+                            <button type="button" onClick={handleResendVerification} disabled={isResending} className={`${GHOST_BTN} w-full`}>
+                                {isResending ? '寄送中…' : '重新寄送驗證信'}
                             </button>
                         </div>
                     )}
-                </div>
+                </Card>
 
-                {/* Password Change Form */}
-                <div className="bg-slate-800/60 backdrop-blur-md shadow-xl rounded-2xl p-6 border border-purple-500/20">
-                    <h3 className="text-lg leading-6 font-bold text-white mb-4 flex items-center gap-2">
-                        <svg className="w-5 h-5 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>
-                        Change Password
-                    </h3>
+                {/* 變更密碼 */}
+                <Card
+                    title="變更密碼"
+                    icon={<svg className={iconCls} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" /></svg>}
+                >
                     <form onSubmit={handlePasswordChange} className="space-y-4">
                         <div>
-                            <label htmlFor="current-password" className="block text-sm font-medium text-slate-300">
-                                Current Password
-                            </label>
-                            <input
-                                id="current-password"
-                                name="current-password"
-                                type="password"
-                                required
-                                value={currentPassword}
-                                onChange={(e) => setCurrentPassword(e.target.value)}
-                                className="mt-1 block w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg shadow-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 text-white sm:text-sm transition-all"
-                            />
+                            <Label htmlFor="current-password">目前的密碼</Label>
+                            <input id="current-password" name="current-password" type="password" required value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} className={INPUT} />
                         </div>
-
                         <div>
-                            <label htmlFor="new-password" className="block text-sm font-medium text-slate-300">
-                                New Password
-                            </label>
-                            <input
-                                id="new-password"
-                                name="new-password"
-                                type="password"
-                                required
-                                minLength={6}
-                                value={newPassword}
-                                onChange={(e) => setNewPassword(e.target.value)}
-                                className="mt-1 block w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg shadow-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 text-white sm:text-sm transition-all"
-                            />
+                            <Label htmlFor="new-password">新密碼</Label>
+                            <input id="new-password" name="new-password" type="password" required minLength={6} value={newPassword} onChange={(e) => setNewPassword(e.target.value)} className={INPUT} />
+                            <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">至少 6 個字元</p>
                         </div>
-
                         <div>
-                            <label htmlFor="confirm-password" className="block text-sm font-medium text-slate-300">
-                                Confirm New Password
-                            </label>
-                            <input
-                                id="confirm-password"
-                                name="confirm-password"
-                                type="password"
-                                required
-                                minLength={6}
-                                value={confirmPassword}
-                                onChange={(e) => setConfirmPassword(e.target.value)}
-                                className="mt-1 block w-full px-3 py-2 bg-slate-900/50 border border-slate-700 rounded-lg shadow-sm placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-red-500 text-white sm:text-sm transition-all"
-                            />
+                            <Label htmlFor="confirm-password">再輸入一次新密碼</Label>
+                            <input id="confirm-password" name="confirm-password" type="password" required minLength={6} value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} className={INPUT} />
                         </div>
-
                         <div>
-                            <button
-                                type="submit"
-                                disabled={passwordSaving}
-                                className="w-full flex justify-center py-2 px-4 border border-transparent rounded-lg shadow-sm text-sm font-medium text-white bg-red-600 hover:bg-red-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-red-500 disabled:opacity-50 transition-all"
-                            >
-                                {passwordSaving ? 'Updating...' : 'Change Password'}
+                            <button type="submit" disabled={passwordSaving} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50">
+                                {passwordSaving ? <><Spinner />更新中…</> : '變更密碼'}
                             </button>
-                            <p className="mt-2 text-xs text-center text-slate-500">
-                                Changing your password will log you out of all sessions.
-                            </p>
+                            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，所有裝置都會被登出。</p>
                         </div>
                     </form>
-                </div>
+                </Card>
             </div>
         </div>
     );

@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans&display=swap');
+﻿@import url('https://fonts.googleapis.com/css2?family=Google+Sans&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 
@@ -44,7 +44,7 @@
 
 :root {
   --radius: 0.625rem;
-  --background: oklch(1 0 0);
+  --background: oklch(0.968 0.007 247.896); /* slate-100，和登入頁淺色一致 */
   --foreground: oklch(0.13 0.028 261.692);
   --card: oklch(1 0 0);
   --card-foreground: oklch(0.13 0.028 261.692);
@@ -163,6 +163,41 @@
   animation: bounce-once 0.6s ease-out;
 }
 
+/* Toast ?脣嚗??找?皛?+ 敺桃葬?橘??急偌撟喟蔭銝?translate嚗?*/
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -24px) scale(0.92);
+  }
+  60% {
+    transform: translate(-50%, 4px) scale(1.01);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+}
+
+.animate-toast-in {
+  animation: toast-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Toast ??湛?銝筑瘛∪ */
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translate(-50%, -16px) scale(0.95);
+  }
+}
+
+.animate-toast-out {
+  animation: toast-out 0.25s ease-in both;
+}
+
 @keyframes progress-bar {
   from {
     width: 100%;
@@ -240,3 +275,14 @@ html {
 select::-ms-expand {
   display: none;
 }
+/* 左側導覽列：寬度與內容左側留白都由 html[data-sidebar] 控制，避免重新整理時閃一下 */
+@media (min-width: 1024px) {
+  .sidebar-aside { width: 16rem; }
+  .sidebar-pad { padding-left: 16rem; }
+  html[data-sidebar='collapsed'] .sidebar-aside { width: 4.5rem; }
+  html[data-sidebar='collapsed'] .sidebar-pad { padding-left: 4.5rem; }
+  /* 只有使用者按下收合／展開時才有動畫（Navbar 會暫時加上 sidebar-anim），避免每次載入內容都從左邊滑進來 */
+  html.sidebar-anim .sidebar-aside, html.sidebar-anim .sidebar-pad { transition: width 0.2s ease, padding-left 0.2s ease; }
+}
+
+

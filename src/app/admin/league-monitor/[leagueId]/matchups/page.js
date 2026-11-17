@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 
 export default function AdminMatchupsPage() {
     const params = useParams();
@@ -130,8 +131,8 @@ export default function AdminMatchupsPage() {
             return '0';
         }
 
-        // 直接返回後端提供的值（包括 "0.000" 這種字串）
-        return val;
+        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）：.333、3.45、9.1
+        return formatStatDisplayValue(val, cat);
     };
 
     const getAbbr = (cat) => {
@@ -169,13 +170,13 @@ export default function AdminMatchupsPage() {
 
     const getTeamColor = (team) => {
         switch (team) {
-            case '統一獅': return 'text-orange-400';
-            case '富邦悍將': return 'text-blue-400';
-            case '樂天桃猿': return 'text-rose-400';
-            case '中信兄弟': return 'text-yellow-400';
-            case '味全龍': return 'text-red-400';
-            case '台鋼雄鷹': return 'text-green-400';
-            default: return 'text-slate-400';
+            case '統一獅': return 'text-orange-600 dark:text-orange-400';
+            case '富邦悍將': return 'text-sky-600 dark:text-sky-400';
+            case '樂天桃猿': return 'text-rose-600 dark:text-rose-400';
+            case '中信兄弟': return 'text-yellow-600 dark:text-yellow-400';
+            case '味全龍': return 'text-red-600 dark:text-red-400';
+            case '台鋼雄鷹': return 'text-green-600 dark:text-green-400';
+            default: return 'text-slate-500 dark:text-slate-400';
         }
     };
 
@@ -184,19 +185,15 @@ export default function AdminMatchupsPage() {
         const key = abbr.toLowerCase();
         if (key === 'fp') {
             if (stat.fp === null || stat.fp === undefined) return '-';
-            const parsed = Number(stat.fp);
-            return Number.isFinite(parsed) ? parsed.toFixed(2) : '-';
+            return formatStatDisplayValue(stat.fp, 'FP');
         }
         const val = key === 'out' ? (stat.outs ?? stat.out) : stat[key];
-        // Format rate stats
-        if (['avg', 'obp', 'slg', 'ops'].includes(key)) {
-            return typeof val === 'number' ? val.toFixed(3) : (val ?? '.000');
-        }
-        if (['era', 'whip'].includes(key)) {
-            return val ?? '0.00';
+        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+        if (['avg', 'obp', 'slg', 'ops', 'era', 'whip', 'k/9', 'bb/9', 'h/9', 'obpa', 'win%'].includes(key)) {
+            return formatStatDisplayValue(val ?? 0, abbr);
         }
         if (key === 'ip') {
-            return stat.ip_display ?? '0.0';
+            return formatStatDisplayValue(stat.ip_display ?? val ?? 0, 'IP');
         }
         if (key === 'k/bb') {
             const k = Number(stat.k);
@@ -204,7 +201,7 @@ export default function AdminMatchupsPage() {
             if (Number.isFinite(k) && Number.isFinite(bb) && bb === 0 && k > 0) {
                 return 'INF';
             }
-            return val === null || val === undefined ? 'INF' : val;
+            return val === null || val === undefined ? 'INF' : formatStatDisplayValue(val, 'K/BB');
         }
         return val ?? 0;
     };
@@ -290,11 +287,11 @@ export default function AdminMatchupsPage() {
     const activeMatchup = matchups[selectedMatchupIndex];
 
     return (
-        <div className="bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 rounded-3xl p-4 sm:p-8">
+        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-3xl shadow-sm p-4 sm:p-8">
             <div className="space-y-4 sm:space-y-8">
                 <div className="flex items-center justify-between gap-2">
-                    <h1 className="text-2xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-400">Matchups</h1>
-                    <div className="relative flex items-center bg-slate-800/80 rounded-full p-1.5 border border-white/10 shadow-lg">
+                    <h1 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white">對戰</h1>
+                    <div className="relative flex items-center bg-slate-50 dark:bg-slate-800/80 rounded-full p-1.5 border border-slate-200 dark:border-white/10 shadow-lg">
                         <button
                             onClick={() => {
                                 const currentIndex = availableWeeks.indexOf(parseInt(selectedWeek));
@@ -303,26 +300,26 @@ export default function AdminMatchupsPage() {
                                 }
                             }}
                             disabled={availableWeeks.indexOf(parseInt(selectedWeek)) <= 0 || loading}
-                            className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full hover:bg-white/10 text-white disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+                            className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-900 dark:text-white disabled:opacity-30 disabled:hover:bg-transparent transition-all"
                         >
                             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                         </button>
 
                         <button
                             onClick={() => setWeekDropdownOpen(!weekDropdownOpen)}
-                            className="flex flex-col items-center min-w-[100px] sm:min-w-[160px] px-2 sm:px-4 hover:bg-white/5 rounded-2xl py-1 transition-all group"
+                            className="flex flex-col items-center min-w-[100px] sm:min-w-[160px] px-2 sm:px-4 hover:bg-slate-100 dark:hover:bg-white/10 rounded-2xl py-1 transition-all group"
                         >
                             <div className="flex items-center gap-1 sm:gap-2">
-                                <span className="text-sm sm:text-lg font-black text-white tracking-wide group-hover:text-cyan-300 transition-colors">
-                                    WEEK {selectedWeek}
+                                <span className="text-sm sm:text-lg font-black text-slate-900 dark:text-white tracking-wide group-hover:text-cyan-700 dark:group-hover:text-cyan-300 transition-colors">
+                                    第 {selectedWeek} 週
                                 </span>
-                                <svg className={`w-4 h-4 text-white/50 transition-transform duration-300 ${weekDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className={`w-4 h-4 text-slate-500 dark:text-white/50 transition-transform duration-300 ${weekDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
                                 </svg>
                             </div>
                             {scheduleData.find(w => w.week_number === parseInt(selectedWeek)) && (
-                                <span className="text-[10px] sm:text-xs font-bold text-cyan-300/80 uppercase tracking-widest">
-                                    {new Date(scheduleData.find(w => w.week_number === parseInt(selectedWeek)).week_start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - {new Date(scheduleData.find(w => w.week_number === parseInt(selectedWeek)).week_end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                <span className="text-[10px] sm:text-xs font-bold text-cyan-700 dark:text-cyan-300/80 uppercase tracking-widest">
+                                    {new Date(scheduleData.find(w => w.week_number === parseInt(selectedWeek)).week_start).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} - {new Date(scheduleData.find(w => w.week_number === parseInt(selectedWeek)).week_end).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })}
                                 </span>
                             )}
                         </button>
@@ -335,7 +332,7 @@ export default function AdminMatchupsPage() {
                                 }
                             }}
                             disabled={availableWeeks.indexOf(parseInt(selectedWeek)) >= availableWeeks.length - 1 || loading}
-                            className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full hover:bg-white/10 text-white disabled:opacity-30 disabled:hover:bg-transparent transition-all"
+                            className="w-8 h-8 sm:w-10 sm:h-10 flex items-center justify-center rounded-full hover:bg-slate-100 dark:hover:bg-white/10 text-slate-900 dark:text-white disabled:opacity-30 disabled:hover:bg-transparent transition-all"
                         >
                             <svg className="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
@@ -344,7 +341,7 @@ export default function AdminMatchupsPage() {
                         {weekDropdownOpen && (
                             <>
                                 <div className="fixed inset-0 z-[100]" onClick={() => setWeekDropdownOpen(false)}></div>
-                                <div className="fixed sm:absolute top-1/2 sm:top-full left-1/2 -translate-x-1/2 -translate-y-1/2 sm:translate-y-0 sm:mt-4 w-[calc(100vw-2rem)] sm:w-[280px] max-w-[320px] bg-slate-900/95 backdrop-blur-xl border border-white/10 rounded-2xl shadow-2xl z-[101] overflow-hidden animate-in fade-in zoom-in duration-200">
+                                <div className="fixed sm:absolute top-1/2 sm:top-full left-1/2 -translate-x-1/2 -translate-y-1/2 sm:translate-y-0 sm:mt-4 w-[calc(100vw-2rem)] sm:w-[280px] max-w-[320px] bg-white dark:bg-slate-900/95 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl z-[101] overflow-hidden animate-in fade-in zoom-in duration-200">
                                     <div className="max-h-[60vh] sm:max-h-[400px] overflow-y-auto py-2 px-2 custom-scrollbar">
                                         {scheduleData.map((week) => (
                                             <button
@@ -354,25 +351,25 @@ export default function AdminMatchupsPage() {
                                                     setWeekDropdownOpen(false);
                                                 }}
                                                 className={`w-full flex flex-col items-start px-4 py-3 rounded-xl transition-all mb-1 ${parseInt(selectedWeek) === week.week_number
-                                                    ? 'bg-purple-600/30 border border-purple-500/50'
-                                                    : 'hover:bg-white/5 border border-transparent'
+                                                    ? 'bg-cyan-600/30 border border-cyan-500/50'
+                                                    : 'hover:bg-slate-100 dark:hover:bg-white/10 border border-transparent'
                                                     }`}
                                             >
                                                 <div className="flex items-center justify-between w-full">
-                                                    <span className={`text-sm font-black ${parseInt(selectedWeek) === week.week_number ? 'text-white' : 'text-white/70'}`}>
-                                                        WEEK {week.week_number}
+                                                    <span className={`text-sm font-black ${parseInt(selectedWeek) === week.week_number ? 'text-slate-900 dark:text-white' : 'text-slate-500 dark:text-white/70'}`}>
+                                                        第 {week.week_number} 週
                                                     </span>
                                                     {parseInt(selectedWeek) === week.week_number && (
-                                                        <span className="w-2 h-2 rounded-full bg-purple-500 shadow-[0_0_8px_rgba(168,85,247,0.5)]"></span>
+                                                        <span className="w-2 h-2 rounded-full bg-cyan-500 shadow-[0_0_8px_rgba(168,85,247,0.5)]"></span>
                                                     )}
                                                 </div>
                                                 <div className="flex items-center gap-2 mt-0.5">
-                                                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-widest">
-                                                        {new Date(week.week_start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} - {new Date(week.week_end).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                                    <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-widest">
+                                                        {new Date(week.week_start).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })} - {new Date(week.week_end).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })}
                                                     </span>
-                                                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black uppercase ${week.week_type === 'playoffs' ? 'bg-purple-500/20 text-purple-400' :
-                                                        week.week_type === 'makeup' ? 'bg-yellow-500/20 text-yellow-400' :
-                                                            'bg-blue-500/10 text-blue-400'
+                                                    <span className={`text-[9px] px-1.5 py-0.5 rounded-md font-black uppercase ${week.week_type === 'playoffs' ? 'bg-cyan-500/20 text-cyan-600 dark:text-cyan-400' :
+                                                        week.week_type === 'makeup' ? 'bg-yellow-500/20 text-yellow-600 dark:text-yellow-400' :
+                                                            'bg-cyan-500/10 text-sky-600 dark:text-sky-400'
                                                         }`}>
                                                         {week.week_type === 'regular_season' ? 'Reg' : week.week_type === 'playoffs' ? 'Post' : 'Mkp'}
                                                     </span>
@@ -388,9 +385,9 @@ export default function AdminMatchupsPage() {
 
                 {/* Matchup Carousel */}
                 {loading ? (
-                    <div className="w-full h-64 bg-white/5 rounded-3xl animate-pulse border border-white/5 flex flex-col items-center justify-center gap-4">
-                        <div className="w-16 h-16 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                        <span className="text-purple-300 font-bold tracking-widest uppercase text-sm">Loading Matchups...</span>
+                    <div className="w-full h-64 bg-slate-100 dark:bg-white/5 rounded-3xl animate-pulse border border-slate-200 dark:border-white/5 flex flex-col items-center justify-center gap-4">
+                        <div className="w-16 h-16 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
+                        <span className="text-cyan-700 dark:text-cyan-300 font-bold tracking-widest uppercase text-sm">載入對戰中…</span>
                     </div>
                 ) : matchups.length > 0 && (
                     <div className="flex overflow-x-auto pb-4 gap-4 scrollbar-thin scrollbar-thumb-purple-500/50">
@@ -403,27 +400,27 @@ export default function AdminMatchupsPage() {
                                     className={`
                                     min-w-[220px] sm:min-w-[280px] cursor-pointer rounded-lg border p-2.5 sm:p-3 flex flex-col justify-center transition-all
                                     ${isSelected
-                                            ? 'bg-purple-600/30 border-purple-400 shadow-md ring-1 ring-purple-400'
-                                            : 'bg-slate-800/60 border-purple-500/30 hover:border-purple-400/50 hover:bg-slate-800/80'
+                                            ? 'bg-cyan-600/30 border-cyan-400 shadow-md ring-1 ring-cyan-400'
+                                            : 'bg-slate-50 dark:bg-slate-800/60 border-cyan-500/30 hover:border-cyan-400/50 hover:bg-slate-100 dark:hover:bg-white/10'
                                         }
                                 `}
                                 >
                                     <div className="flex justify-between items-center text-sm">
                                         <div className="flex flex-col gap-0.5 truncate max-w-[100px]">
-                                            <span className="truncate text-purple-100 font-semibold">{match.manager1.nickname}</span>
-                                            <span className="truncate text-cyan-300 text-xs font-bold">{match.manager1.record}</span>
+                                            <span className="truncate text-slate-800 dark:text-cyan-100 font-semibold">{match.manager1.nickname}</span>
+                                            <span className="truncate text-cyan-700 dark:text-cyan-300 text-xs font-bold">{match.manager1.record}</span>
                                         </div>
                                         <div className="flex flex-col items-center px-2">
-                                            <span className="text-purple-400 text-xs">vs</span>
-                                            <div className="flex items-center gap-1 text-purple-100 font-bold text-sm">
+                                            <span className="text-cyan-600 dark:text-cyan-400 text-xs">vs</span>
+                                            <div className="flex items-center gap-1 text-slate-800 dark:text-cyan-100 font-bold text-sm">
                                                 <span>{match.score_a || 0}</span>
-                                                <span className="text-purple-400">-</span>
+                                                <span className="text-cyan-600 dark:text-cyan-400">-</span>
                                                 <span>{match.score_b || 0}</span>
                                             </div>
                                         </div>
                                         <div className="flex flex-col gap-0.5 truncate max-w-[100px] text-right">
-                                            <span className="truncate text-purple-100 font-semibold">{match.manager2.nickname}</span>
-                                            <span className="truncate text-cyan-300 text-xs font-bold">{match.manager2.record}</span>
+                                            <span className="truncate text-slate-800 dark:text-cyan-100 font-semibold">{match.manager2.nickname}</span>
+                                            <span className="truncate text-cyan-700 dark:text-cyan-300 text-xs font-bold">{match.manager2.record}</span>
                                         </div>
                                     </div>
                                 </div>
@@ -433,30 +430,30 @@ export default function AdminMatchupsPage() {
                 )}
 
                 {!loading && matchups.length === 0 ? (
-                    <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl p-12">
-                        <p className="text-center text-purple-300">No matchups found for this week.</p>
+                    <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm p-12">
+                        <p className="text-center text-cyan-700 dark:text-cyan-300">這一週沒有對戰。</p>
                     </div>
                 ) : !loading && activeMatchup && (
-                    <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl overflow-hidden">
+                    <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl shadow-sm overflow-hidden">
                         {/* Header */}
-                        <div className="bg-gradient-to-r from-purple-600/80 to-blue-600/80 backdrop-blur-sm p-3 sm:p-6 border-b border-purple-400/30">
+                        <div className="bg-slate-50 dark:bg-white/5 p-3 sm:p-6 border-b border-slate-200 dark:border-white/10">
                             <div className="flex justify-between items-center px-2 md:px-8">
                                 {/* Manager 1 */}
                                 <div className="flex items-center gap-3 md:gap-4 flex-1">
                                     <div className="min-w-0">
                                         <div className="flex items-center gap-1 sm:gap-2 flex-wrap">
-                                            <div className="font-bold text-sm sm:text-lg md:text-xl truncate text-white">{activeMatchup.manager1.nickname}</div>
-                                            <div className="text-[10px] sm:text-sm font-bold text-cyan-300 bg-cyan-500/10 px-1.5 sm:px-2 py-0.5 rounded border border-cyan-500/20">{activeMatchup.manager1.record}</div>
+                                            <div className="font-bold text-sm sm:text-lg md:text-xl truncate text-slate-900 dark:text-white">{activeMatchup.manager1.nickname}</div>
+                                            <div className="text-[10px] sm:text-sm font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 px-1.5 sm:px-2 py-0.5 rounded border border-cyan-500/20">{activeMatchup.manager1.record}</div>
                                         </div>
-                                        <div className="text-xs md:text-sm text-purple-200 truncate">{activeMatchup.manager1.team_name}</div>
+                                        <div className="text-xs md:text-sm text-cyan-700 dark:text-cyan-200 truncate">{activeMatchup.manager1.team_name}</div>
                                     </div>
                                 </div>
 
                                 <div className="px-2 sm:px-4 text-center shrink-0">
                                     <div className="flex items-center gap-1.5 sm:gap-3">
-                                        <div className="text-2xl sm:text-3xl md:text-4xl font-black text-white">{activeMatchup.score_a || 0}</div>
-                                        <div className="text-base sm:text-xl md:text-2xl font-bold text-white/70">VS</div>
-                                        <div className="text-2xl sm:text-3xl md:text-4xl font-black text-white">{activeMatchup.score_b || 0}</div>
+                                        <div className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 dark:text-white">{activeMatchup.score_a || 0}</div>
+                                        <div className="text-base sm:text-xl md:text-2xl font-bold text-slate-500 dark:text-white/70">VS</div>
+                                        <div className="text-2xl sm:text-3xl md:text-4xl font-black text-slate-900 dark:text-white">{activeMatchup.score_b || 0}</div>
                                     </div>
                                 </div>
 
@@ -464,34 +461,34 @@ export default function AdminMatchupsPage() {
                                 <div className="flex items-center gap-3 md:gap-4 flex-1 justify-end text-right">
                                     <div className="min-w-0 flex flex-col items-end">
                                         <div className="flex items-center gap-1 sm:gap-2 flex-wrap justify-end">
-                                            <div className="text-[10px] sm:text-sm font-bold text-cyan-300 bg-cyan-500/10 px-1.5 sm:px-2 py-0.5 rounded border border-cyan-500/20">{activeMatchup.manager2.record}</div>
-                                            <div className="font-bold text-sm sm:text-lg md:text-xl truncate text-white">{activeMatchup.manager2.nickname}</div>
+                                            <div className="text-[10px] sm:text-sm font-bold text-cyan-700 dark:text-cyan-300 bg-cyan-500/10 px-1.5 sm:px-2 py-0.5 rounded border border-cyan-500/20">{activeMatchup.manager2.record}</div>
+                                            <div className="font-bold text-sm sm:text-lg md:text-xl truncate text-slate-900 dark:text-white">{activeMatchup.manager2.nickname}</div>
                                         </div>
-                                        <div className="text-xs md:text-sm text-purple-200 truncate">{activeMatchup.manager2.team_name}</div>
+                                        <div className="text-xs md:text-sm text-cyan-700 dark:text-cyan-200 truncate">{activeMatchup.manager2.team_name}</div>
                                     </div>
                                 </div>
                             </div>
                         </div>
 
                         {/* Tab Switcher */}
-                        <div className="flex justify-center border-b border-purple-500/20 bg-slate-900/50">
+                        <div className="flex justify-center border-b border-cyan-500/20 bg-slate-50/70 dark:bg-slate-900/50">
                             <button
                                 onClick={() => setActiveTab('categories')}
                                 className={`px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all ${activeTab === 'categories'
-                                    ? 'text-purple-300 border-b-2 border-purple-500 bg-purple-500/10'
-                                    : 'text-slate-400 hover:text-purple-300 hover:bg-purple-500/5'
+                                    ? 'text-cyan-700 dark:text-cyan-300 border-b-2 border-cyan-500 bg-cyan-500/10'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/5'
                                     }`}
                             >
-                                Categories
+                                類別
                             </button>
                             <button
                                 onClick={() => setActiveTab('stats')}
                                 className={`px-4 sm:px-6 py-2.5 sm:py-3 text-xs sm:text-sm font-bold uppercase tracking-wider transition-all ${activeTab === 'stats'
-                                    ? 'text-cyan-300 border-b-2 border-cyan-500 bg-cyan-500/10'
-                                    : 'text-slate-400 hover:text-cyan-300 hover:bg-cyan-500/5'
+                                    ? 'text-cyan-700 dark:text-cyan-300 border-b-2 border-cyan-500 bg-cyan-500/10'
+                                    : 'text-slate-500 dark:text-slate-400 hover:text-cyan-700 dark:hover:text-cyan-300 hover:bg-cyan-500/5'
                                     }`}
                             >
-                                Player Stats
+                                球員數據
                             </button>
                         </div>
 
@@ -503,22 +500,22 @@ export default function AdminMatchupsPage() {
                                     <Table>
                                         <TableHeader className="hidden">
                                             <TableRow>
-                                                <TableHead className="w-[40%] text-right text-purple-300">Manager 1</TableHead>
-                                                <TableHead className="w-[20%] text-center text-purple-300">Category</TableHead>
-                                                <TableHead className="w-[40%] text-left text-purple-300">Manager 2</TableHead>
+                                                <TableHead className="w-[40%] text-right text-cyan-700 dark:text-cyan-300">玩家 1</TableHead>
+                                                <TableHead className="w-[20%] text-center text-cyan-700 dark:text-cyan-300">項目</TableHead>
+                                                <TableHead className="w-[40%] text-left text-cyan-700 dark:text-cyan-300">玩家 2</TableHead>
                                             </TableRow>
                                         </TableHeader>
-                                        <TableBody className="divide-y divide-purple-500/10">
+                                        <TableBody className="divide-y divide-cyan-500/10">
                                             {/* Batting Stats */}
-                                            <TableRow className="bg-slate-900/40 hover:bg-slate-900/40">
-                                                <TableCell colSpan={3} className="font-bold text-center text-xs uppercase tracking-widest text-purple-400 py-2">Batting</TableCell>
+                                            <TableRow className="bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-white/10">
+                                                <TableCell colSpan={3} className="font-bold text-center text-xs uppercase tracking-widest text-cyan-600 dark:text-cyan-400 py-2">打擊</TableCell>
                                             </TableRow>
                                             {/* AB - 只在不是計分項目時顯示 */}
                                             {!scroingSettings?.batter_categories?.some(cat => getAbbr(cat).toLowerCase() === 'ab') && (
-                                                <TableRow className="hover:bg-slate-800/30 border-0">
-                                                    <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-gray-400 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{activeMatchup.manager1_stats.b_ab || 0}</TableCell>
-                                                    <TableCell className="w-[20%] text-center font-bold text-xs sm:text-sm text-gray-400 uppercase tracking-wider py-2 sm:py-3">AB</TableCell>
-                                                    <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-gray-400 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{activeMatchup.manager2_stats.b_ab || 0}</TableCell>
+                                                <TableRow className="hover:bg-slate-100 dark:hover:bg-white/10 border-0">
+                                                    <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-slate-400 dark:text-slate-500 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{activeMatchup.manager1_stats.b_ab || 0}</TableCell>
+                                                    <TableCell className="w-[20%] text-center font-bold text-xs sm:text-sm text-slate-400 dark:text-slate-500 uppercase tracking-wider py-2 sm:py-3">AB</TableCell>
+                                                    <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-slate-400 dark:text-slate-500 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{activeMatchup.manager2_stats.b_ab || 0}</TableCell>
                                                 </TableRow>
                                             )}
                                             {scroingSettings?.batter_categories?.map(cat => {
@@ -529,30 +526,30 @@ export default function AdminMatchupsPage() {
                                                 const weight = scroingSettings?.category_weights?.batter?.[cat];
                                                 const isFantasyPoints = scroingSettings?.scoring_type === 'Head-to-Head Fantasy Points';
                                                 return (
-                                                    <TableRow key={cat} className="hover:bg-slate-800/30 border-0">
-                                                        <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-purple-100 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{formatStat(val1, dbCol, activeMatchup.manager1_stats)}</TableCell>
+                                                    <TableRow key={cat} className="hover:bg-slate-100 dark:hover:bg-white/10 border-0">
+                                                        <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-slate-800 dark:text-cyan-100 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{formatStat(val1, dbCol, activeMatchup.manager1_stats)}</TableCell>
                                                         <TableCell className="w-[20%] text-center py-2 sm:py-3">
-                                                            <span className="font-bold text-xs sm:text-sm text-purple-300 uppercase tracking-wider">{abbr}</span>
+                                                            <span className="font-bold text-xs sm:text-sm text-cyan-700 dark:text-cyan-300 uppercase tracking-wider">{abbr}</span>
                                                             {isFantasyPoints && weight !== undefined && (
-                                                                <span className="ml-1 text-xs text-yellow-300 font-bold">x{weight}</span>
+                                                                <span className="ml-1 text-xs text-yellow-700 dark:text-yellow-300 font-bold">x{weight}</span>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-purple-100 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{formatStat(val2, dbCol, activeMatchup.manager2_stats)}</TableCell>
+                                                        <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-slate-800 dark:text-cyan-100 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{formatStat(val2, dbCol, activeMatchup.manager2_stats)}</TableCell>
                                                     </TableRow>
                                                 );
                                             })}
 
 
                                             {/* Pitching Stats */}
-                                            <TableRow className="bg-slate-900/40 hover:bg-slate-900/40">
-                                                <TableCell colSpan={3} className="font-bold text-center text-xs uppercase tracking-widest text-purple-400 py-2 mt-4">Pitching</TableCell>
+                                            <TableRow className="bg-slate-50/70 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-white/10">
+                                                <TableCell colSpan={3} className="font-bold text-center text-xs uppercase tracking-widest text-cyan-600 dark:text-cyan-400 py-2 mt-4">投球</TableCell>
                                             </TableRow>
                                             {/* IP - 只在不是計分項目時顯示 */}
                                             {!scroingSettings?.pitcher_categories?.some(cat => getAbbr(cat).toLowerCase() === 'ip') && (
-                                                <TableRow className="hover:bg-slate-800/30 border-0">
-                                                    <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-gray-400 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{activeMatchup.manager1_stats.p_ip || '0.0'}</TableCell>
-                                                    <TableCell className="w-[20%] text-center font-bold text-xs sm:text-sm text-gray-400 uppercase tracking-wider py-2 sm:py-3">IP</TableCell>
-                                                    <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-gray-400 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{activeMatchup.manager2_stats.p_ip || '0.0'}</TableCell>
+                                                <TableRow className="hover:bg-slate-100 dark:hover:bg-white/10 border-0">
+                                                    <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-slate-400 dark:text-slate-500 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{activeMatchup.manager1_stats.p_ip || '0.0'}</TableCell>
+                                                    <TableCell className="w-[20%] text-center font-bold text-xs sm:text-sm text-slate-400 dark:text-slate-500 uppercase tracking-wider py-2 sm:py-3">IP</TableCell>
+                                                    <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-slate-400 dark:text-slate-500 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{activeMatchup.manager2_stats.p_ip || '0.0'}</TableCell>
                                                 </TableRow>
                                             )}
                                             {scroingSettings?.pitcher_categories?.map(cat => {
@@ -563,15 +560,15 @@ export default function AdminMatchupsPage() {
                                                 const weight = scroingSettings?.category_weights?.pitcher?.[cat];
                                                 const isFantasyPoints = scroingSettings?.scoring_type === 'Head-to-Head Fantasy Points';
                                                 return (
-                                                    <TableRow key={cat} className="hover:bg-slate-800/30 border-0">
-                                                        <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-purple-100 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{formatStat(val1, dbCol, activeMatchup.manager1_stats)}</TableCell>
+                                                    <TableRow key={cat} className="hover:bg-slate-100 dark:hover:bg-white/10 border-0">
+                                                        <TableCell className="w-[40%] text-right font-mono text-base sm:text-lg md:text-xl font-medium text-slate-800 dark:text-cyan-100 py-2 sm:py-3 pr-4 sm:pr-8 md:pr-12">{formatStat(val1, dbCol, activeMatchup.manager1_stats)}</TableCell>
                                                         <TableCell className="w-[20%] text-center py-2 sm:py-3">
-                                                            <span className="font-bold text-xs sm:text-sm text-purple-300 uppercase tracking-wider">{abbr}</span>
+                                                            <span className="font-bold text-xs sm:text-sm text-cyan-700 dark:text-cyan-300 uppercase tracking-wider">{abbr}</span>
                                                             {isFantasyPoints && weight !== undefined && (
-                                                                <span className="ml-1 text-xs text-yellow-300 font-bold">x{weight}</span>
+                                                                <span className="ml-1 text-xs text-yellow-700 dark:text-yellow-300 font-bold">x{weight}</span>
                                                             )}
                                                         </TableCell>
-                                                        <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-purple-100 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{formatStat(val2, dbCol, activeMatchup.manager2_stats)}</TableCell>
+                                                        <TableCell className="w-[40%] text-left font-mono text-base sm:text-lg md:text-xl font-medium text-slate-800 dark:text-cyan-100 py-2 sm:py-3 pl-4 sm:pl-8 md:pl-12">{formatStat(val2, dbCol, activeMatchup.manager2_stats)}</TableCell>
                                                     </TableRow>
                                                 );
                                             })}
@@ -587,43 +584,43 @@ export default function AdminMatchupsPage() {
                                 {playerStatsLoading ? (
                                     <div className="flex flex-col items-center justify-center py-12">
                                         <div className="w-12 h-12 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin mb-4"></div>
-                                        <span className="text-cyan-300 font-bold">Loading Player Stats...</span>
+                                        <span className="text-cyan-700 dark:text-cyan-300 font-bold">載入球員數據中…</span>
                                     </div>
                                 ) : (
                                     <div className="space-y-8">
                                         {/* Manager 1 Batting */}
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3 flex items-center gap-2">
-                                                <span className="w-2 h-5 bg-purple-500 rounded-full"></span>
+                                            <h3 className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
+                                                <span className="w-2 h-5 bg-cyan-500 rounded-full"></span>
                                                 {activeMatchup.manager1.nickname} - Batting
                                             </h3>
                                             <div className="overflow-x-auto">
                                                 <table className="w-full text-sm">
                                                     <thead>
-                                                        <tr className="bg-slate-800/60 text-purple-300 text-xs uppercase">
-                                                            <th className="px-3 py-2 text-left">Player</th>
+                                                        <tr className="bg-slate-50 dark:bg-slate-800/60 text-cyan-700 dark:text-cyan-300 text-xs uppercase">
+                                                            <th className="px-3 py-2 text-left">球員</th>
                                                             {batterColumns.map(col => (
-                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-300' : ''}`}>{col}</th>
+                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-700 dark:text-amber-300' : ''}`}>{col}</th>
                                                             ))}
                                                         </tr>
                                                     </thead>
-                                                    <tbody className="divide-y divide-white/5">
+                                                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                                         {playerStats.batting
                                                             .filter(s => s.manager_id === activeMatchup.manager1_id && s.gp > 0)
                                                             .sort((a, b) => (b.ab || 0) - (a.ab || 0))
                                                             .map((stat, idx) => (
-                                                                <tr key={idx} className="hover:bg-slate-800/40">
+                                                                <tr key={idx} className="hover:bg-slate-100 dark:hover:bg-white/10">
                                                                     <td className="px-3 py-2 whitespace-nowrap">
-                                                                        <span className="text-white font-medium">{stat.player_name}</span>
+                                                                        <span className="text-slate-900 dark:text-white font-medium">{stat.player_name}</span>
                                                                         <span className={`ml-1 text-xs font-bold ${getTeamColor(stat.player_team)}`}>{getTeamAbbr(stat.player_team)}</span>
                                                                     </td>
                                                                     {batterColumns.map(col => (
-                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-300 font-black' : 'text-slate-300'}`}>{getStatValue(stat, col)}</td>
+                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-700 dark:text-amber-300 font-black' : 'text-slate-600 dark:text-slate-300'}`}>{getStatValue(stat, col)}</td>
                                                                     ))}
                                                                 </tr>
                                                             ))}
                                                         {playerStats.batting.filter(s => s.manager_id === activeMatchup.manager1_id && s.gp > 0).length === 0 && (
-                                                            <tr><td colSpan={batterColumns.length + 1} className="text-center py-4 text-slate-500 italic">No batting stats recorded</td></tr>
+                                                            <tr><td colSpan={batterColumns.length + 1} className="text-center py-4 text-slate-500 italic">沒有打擊紀錄</td></tr>
                                                         )}
                                                     </tbody>
                                                 </table>
@@ -632,37 +629,37 @@ export default function AdminMatchupsPage() {
 
                                         {/* Manager 2 Batting */}
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-bold text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
+                                            <h3 className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
                                                 <span className="w-2 h-5 bg-cyan-500 rounded-full"></span>
                                                 {activeMatchup.manager2.nickname} - Batting
                                             </h3>
                                             <div className="overflow-x-auto">
                                                 <table className="w-full text-sm">
                                                     <thead>
-                                                        <tr className="bg-slate-800/60 text-cyan-300 text-xs uppercase">
-                                                            <th className="px-3 py-2 text-left">Player</th>
+                                                        <tr className="bg-slate-50 dark:bg-slate-800/60 text-cyan-700 dark:text-cyan-300 text-xs uppercase">
+                                                            <th className="px-3 py-2 text-left">球員</th>
                                                             {batterColumns.map(col => (
-                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-300' : ''}`}>{col}</th>
+                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-700 dark:text-amber-300' : ''}`}>{col}</th>
                                                             ))}
                                                         </tr>
                                                     </thead>
-                                                    <tbody className="divide-y divide-white/5">
+                                                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                                         {playerStats.batting
                                                             .filter(s => s.manager_id === activeMatchup.manager2_id && s.gp > 0)
                                                             .sort((a, b) => (b.ab || 0) - (a.ab || 0))
                                                             .map((stat, idx) => (
-                                                                <tr key={idx} className="hover:bg-slate-800/40">
+                                                                <tr key={idx} className="hover:bg-slate-100 dark:hover:bg-white/10">
                                                                     <td className="px-3 py-2 whitespace-nowrap">
-                                                                        <span className="text-white font-medium">{stat.player_name}</span>
+                                                                        <span className="text-slate-900 dark:text-white font-medium">{stat.player_name}</span>
                                                                         <span className={`ml-1 text-xs font-bold ${getTeamColor(stat.player_team)}`}>{getTeamAbbr(stat.player_team)}</span>
                                                                     </td>
                                                                     {batterColumns.map(col => (
-                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-300 font-black' : 'text-slate-300'}`}>{getStatValue(stat, col)}</td>
+                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-700 dark:text-amber-300 font-black' : 'text-slate-600 dark:text-slate-300'}`}>{getStatValue(stat, col)}</td>
                                                                     ))}
                                                                 </tr>
                                                             ))}
                                                         {playerStats.batting.filter(s => s.manager_id === activeMatchup.manager2_id && s.gp > 0).length === 0 && (
-                                                            <tr><td colSpan={batterColumns.length + 1} className="text-center py-4 text-slate-500 italic">No batting stats recorded</td></tr>
+                                                            <tr><td colSpan={batterColumns.length + 1} className="text-center py-4 text-slate-500 italic">沒有打擊紀錄</td></tr>
                                                         )}
                                                     </tbody>
                                                 </table>
@@ -671,37 +668,37 @@ export default function AdminMatchupsPage() {
 
                                         {/* Manager 1 Pitching */}
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-bold text-purple-300 mb-2 sm:mb-3 flex items-center gap-2">
-                                                <span className="w-2 h-5 bg-purple-500 rounded-full"></span>
+                                            <h3 className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
+                                                <span className="w-2 h-5 bg-cyan-500 rounded-full"></span>
                                                 {activeMatchup.manager1.nickname} - Pitching
                                             </h3>
                                             <div className="overflow-x-auto">
                                                 <table className="w-full text-sm">
                                                     <thead>
-                                                        <tr className="bg-slate-800/60 text-purple-300 text-xs uppercase">
-                                                            <th className="px-3 py-2 text-left">Player</th>
+                                                        <tr className="bg-slate-50 dark:bg-slate-800/60 text-cyan-700 dark:text-cyan-300 text-xs uppercase">
+                                                            <th className="px-3 py-2 text-left">球員</th>
                                                             {pitcherColumns.map(col => (
-                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-300' : ''}`}>{col}</th>
+                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-700 dark:text-amber-300' : ''}`}>{col}</th>
                                                             ))}
                                                         </tr>
                                                     </thead>
-                                                    <tbody className="divide-y divide-white/5">
+                                                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                                         {playerStats.pitching
                                                             .filter(s => s.manager_id === activeMatchup.manager1_id && s.app > 0)
                                                             .sort((a, b) => (b.outs || 0) - (a.outs || 0))
                                                             .map((stat, idx) => (
-                                                                <tr key={idx} className="hover:bg-slate-800/40">
+                                                                <tr key={idx} className="hover:bg-slate-100 dark:hover:bg-white/10">
                                                                     <td className="px-3 py-2 whitespace-nowrap">
-                                                                        <span className="text-white font-medium">{stat.player_name}</span>
+                                                                        <span className="text-slate-900 dark:text-white font-medium">{stat.player_name}</span>
                                                                         <span className={`ml-1 text-xs font-bold ${getTeamColor(stat.player_team)}`}>{getTeamAbbr(stat.player_team)}</span>
                                                                     </td>
                                                                     {pitcherColumns.map(col => (
-                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-300 font-black' : 'text-slate-300'}`}>{getStatValue(stat, col)}</td>
+                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-700 dark:text-amber-300 font-black' : 'text-slate-600 dark:text-slate-300'}`}>{getStatValue(stat, col)}</td>
                                                                     ))}
                                                                 </tr>
                                                             ))}
                                                         {playerStats.pitching.filter(s => s.manager_id === activeMatchup.manager1_id && s.app > 0).length === 0 && (
-                                                            <tr><td colSpan={pitcherColumns.length + 1} className="text-center py-4 text-slate-500 italic">No pitching stats recorded</td></tr>
+                                                            <tr><td colSpan={pitcherColumns.length + 1} className="text-center py-4 text-slate-500 italic">沒有投球紀錄</td></tr>
                                                         )}
                                                     </tbody>
                                                 </table>
@@ -710,37 +707,37 @@ export default function AdminMatchupsPage() {
 
                                         {/* Manager 2 Pitching */}
                                         <div>
-                                            <h3 className="text-base sm:text-lg font-bold text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
+                                            <h3 className="text-base sm:text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-2 sm:mb-3 flex items-center gap-2">
                                                 <span className="w-2 h-5 bg-cyan-500 rounded-full"></span>
                                                 {activeMatchup.manager2.nickname} - Pitching
                                             </h3>
                                             <div className="overflow-x-auto">
                                                 <table className="w-full text-sm">
                                                     <thead>
-                                                        <tr className="bg-slate-800/60 text-cyan-300 text-xs uppercase">
-                                                            <th className="px-3 py-2 text-left">Player</th>
+                                                        <tr className="bg-slate-50 dark:bg-slate-800/60 text-cyan-700 dark:text-cyan-300 text-xs uppercase">
+                                                            <th className="px-3 py-2 text-left">球員</th>
                                                             {pitcherColumns.map(col => (
-                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-300' : ''}`}>{col}</th>
+                                                                <th key={col} className={`px-2 py-2 text-center ${col === 'FP' ? 'text-amber-700 dark:text-amber-300' : ''}`}>{col}</th>
                                                             ))}
                                                         </tr>
                                                     </thead>
-                                                    <tbody className="divide-y divide-white/5">
+                                                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                                         {playerStats.pitching
                                                             .filter(s => s.manager_id === activeMatchup.manager2_id && s.app > 0)
                                                             .sort((a, b) => (b.outs || 0) - (a.outs || 0))
                                                             .map((stat, idx) => (
-                                                                <tr key={idx} className="hover:bg-slate-800/40">
+                                                                <tr key={idx} className="hover:bg-slate-100 dark:hover:bg-white/10">
                                                                     <td className="px-3 py-2 whitespace-nowrap">
-                                                                        <span className="text-white font-medium">{stat.player_name}</span>
+                                                                        <span className="text-slate-900 dark:text-white font-medium">{stat.player_name}</span>
                                                                         <span className={`ml-1 text-xs font-bold ${getTeamColor(stat.player_team)}`}>{getTeamAbbr(stat.player_team)}</span>
                                                                     </td>
                                                                     {pitcherColumns.map(col => (
-                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-300 font-black' : 'text-slate-300'}`}>{getStatValue(stat, col)}</td>
+                                                                        <td key={col} className={`px-2 py-2 text-center font-mono ${col === 'FP' ? 'text-amber-700 dark:text-amber-300 font-black' : 'text-slate-600 dark:text-slate-300'}`}>{getStatValue(stat, col)}</td>
                                                                     ))}
                                                                 </tr>
                                                             ))}
                                                         {playerStats.pitching.filter(s => s.manager_id === activeMatchup.manager2_id && s.app > 0).length === 0 && (
-                                                            <tr><td colSpan={pitcherColumns.length + 1} className="text-center py-4 text-slate-500 italic">No pitching stats recorded</td></tr>
+                                                            <tr><td colSpan={pitcherColumns.length + 1} className="text-center py-4 text-slate-500 italic">沒有投球紀錄</td></tr>
                                                         )}
                                                     </tbody>
                                                 </table>

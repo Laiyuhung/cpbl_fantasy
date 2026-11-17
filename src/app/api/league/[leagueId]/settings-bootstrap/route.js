@@ -1,10 +1,11 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
+import { normalizeRosterPositions } from '@/lib/rosterSlots'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 function toCategoryWeights(rows = []) {
@@ -19,9 +20,8 @@ function toCategoryWeights(rows = []) {
 
 export async function GET(request, { params }) {
   try {
-    const { leagueId } = params;
-    const cookieStore = await cookies();
-    const userId = cookieStore.get('user_id')?.value;
+    const { leagueId } = await params;
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 });
@@ -68,6 +68,11 @@ export async function GET(request, { params }) {
 
     if (settingsRes.error || !settingsRes.data) {
       return NextResponse.json({ success: false, error: settingsRes.error?.message || 'Failed to load league settings' }, { status: 404 });
+    }
+
+    // 舊資料的 NA 格鍵叫 'Minor'，統一成 'NA' 再往外傳
+    if (settingsRes.data.roster_positions) {
+      settingsRes.data.roster_positions = normalizeRosterPositions(settingsRes.data.roster_positions);
     }
 
     const [scheduleRes, draftPicksRes] = await Promise.all([

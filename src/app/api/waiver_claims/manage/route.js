@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 
@@ -8,6 +9,8 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const league_id = searchParams.get('league_id');
         const manager_id = searchParams.get('manager_id');
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
 
         if (!league_id || !manager_id) {
             return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
@@ -42,6 +45,8 @@ export async function DELETE(request) {
     try {
         const body = await request.json();
         const { claim_id, manager_id } = body;
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
 
         if (!claim_id || !manager_id) {
             return NextResponse.json({ success: false, error: 'Missing claim_id or manager_id' }, { status: 400 });
@@ -119,6 +124,8 @@ export async function PUT(request) {
     try {
         const body = await request.json();
         const { claims_order, manager_id } = body;
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
         // claims_order: [{ id: 'uuid', priority: 1 }, { id: 'uuid2', priority: 2 }]
 
         if (!claims_order || !Array.isArray(claims_order) || !manager_id) {

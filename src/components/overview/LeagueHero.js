@@ -1,0 +1,98 @@
+'use client'
+
+import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles'
+import { getStatusMeta, SCORING_TYPE_LABELS, formatWeekRange, getWeekTypeMeta } from './shared'
+
+// 主視覺：永遠是深色面板（與首頁一致）。右側顯示「我的球隊」數據；選秀前沒有戰績時只顯示聯盟資訊。
+function HeroStat({ label, value, hint, tone = 'text-white' }) {
+  return (
+    <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3 backdrop-blur min-w-[110px]">
+      <div className="text-[11px] font-bold tracking-wider text-cyan-200/70">{label}</div>
+      <div className={`mt-1 text-2xl font-black tabular-nums leading-none whitespace-nowrap ${tone}`}>{value}</div>
+      {hint && <div className="mt-1 text-[11px] text-white/50 truncate max-w-[150px]">{hint}</div>}
+    </div>
+  )
+}
+
+export default function LeagueHero({
+  leagueName,
+  status,
+  role,
+  scoringType,
+  weekDetails,
+  totalWeeks,
+  myStanding,   // { rank, record_display, streak } | null
+  myMatchup,    // { myScore, opponentScore, opponentName } | null
+  memberCount,
+  maxTeams,
+  actions,      // 右上角的按鈕（例如邀請連結）
+}) {
+  const statusMeta = getStatusMeta(status)
+  const weekMeta = weekDetails ? getWeekTypeMeta(weekDetails.week_type) : null
+  const lead = myMatchup ? myMatchup.myScore - myMatchup.opponentScore : 0
+
+  return (
+    <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-cyan-950 border border-slate-800 shadow-xl shadow-slate-900/20">
+      <div className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-cyan-500/20 blur-3xl"></div>
+      <svg className="pointer-events-none absolute -right-10 -bottom-16 w-[320px] h-[320px] text-cyan-300/10" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
+        <path d="M100 20 L180 100 L100 180 L20 100 Z" />
+        <path d="M100 55 L145 100 L100 145 L55 100 Z" />
+        <circle cx="100" cy="100" r="9" />
+        <path d="M20 100 A113 113 0 0 1 180 100" />
+      </svg>
+
+      <div className="relative p-6 sm:p-8 flex flex-col xl:flex-row xl:items-end xl:justify-between gap-6">
+        <div className="min-w-0">
+          <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">聯盟總覽</p>
+          <h1 className="mt-2 text-3xl sm:text-4xl font-black text-white break-words">{leagueName}</h1>
+
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-bold ${statusMeta.chip}`}>
+              <span className={`w-2 h-2 rounded-full ${statusMeta.dot}`}></span>
+              {statusMeta.label}
+            </span>
+            {role && (
+              <span className={`px-3 py-1 rounded-full border text-xs font-bold ${ROLE_BADGE_CLASSES[role] || ROLE_BADGE_CLASSES.member}`}>
+                我的身分：{getRoleLabel(role)}
+              </span>
+            )}
+            {scoringType && (
+              <span className="px-3 py-1 rounded-full border border-white/15 bg-white/5 text-xs font-bold text-slate-200">
+                {SCORING_TYPE_LABELS[scoringType] || scoringType}
+              </span>
+            )}
+            {maxTeams > 0 && (
+              <span className="px-3 py-1 rounded-full border border-white/15 bg-white/5 text-xs font-bold text-slate-200">
+                {memberCount} / {maxTeams} 隊
+              </span>
+            )}
+          </div>
+
+          {weekDetails && (
+            <p className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-300">
+              <span className="font-bold text-white">第 {weekDetails.week_number} 週{totalWeeks ? ` / ${totalWeeks}` : ''}</span>
+              <span>{formatWeekRange(weekDetails)}</span>
+              {weekMeta && <span className="px-2 py-0.5 rounded bg-white/10 text-xs font-bold text-slate-200">{weekMeta.label}</span>}
+            </p>
+          )}
+          {actions && <div className="mt-5 flex flex-wrap gap-2.5">{actions}</div>}
+        </div>
+
+        {(myStanding || myMatchup) && (
+          <div className="flex flex-wrap gap-3 shrink-0">
+            {myStanding && <HeroStat label="目前排名" value={myStanding.rank ? `第 ${myStanding.rank}` : '—'} hint={myStanding.nickname} />}
+            {myStanding && <HeroStat label="戰績" value={myStanding.record_display || '0-0-0'} hint="勝-敗-和" />}
+            {myMatchup && (
+              <HeroStat
+                label={myMatchup.label || '本週對戰'}
+                value={`${myMatchup.myScore} : ${myMatchup.opponentScore}`}
+                hint={`vs ${myMatchup.opponentName || '輪空'}`}
+                tone={lead > 0 ? 'text-emerald-300' : lead < 0 ? 'text-amber-300' : 'text-white'}
+              />
+            )}
+          </div>
+        )}
+      </div>
+    </section>
+  )
+}

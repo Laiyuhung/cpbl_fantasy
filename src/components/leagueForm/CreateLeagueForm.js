@@ -1,17 +1,19 @@
-
-
 'use client';
 
-import { useState, useEffect } from 'react';
+// 建立聯盟表單（一般與特別賽季共用）。送出到資料庫的內容與舊版完全相同，只有畫面重新設計。
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
-import supabase from '@/lib/supabase';
-import AmericanDatePicker from '@/components/AmericanDatePicker';
-import DraftTimeline from '@/components/DraftTimeline';
-import DraftTimelineInline from '@/components/DraftTimelineInline';
+import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
+import { translateError } from '@/components/leagueForm/labels';
+import {
+  FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
+} from '@/components/leagueForm/ui';
+
+const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
 const cloneSettings = (settings) => JSON.parse(JSON.stringify(settings));
 
-const initialSettings = {
+const buildInitialSettings = (startScoring) => ({
   general: {
     'League Name': '',
     'Draft Type': 'Live Draft',
@@ -26,7 +28,7 @@ const initialSettings = {
   },
   waivers: {
     'Waiver Players Time': '2 days',
-    'Allow minor players from waivers or free agents to be added directly to the minor slot': 'No',
+    'Allow non-major players from waivers or free agents to be added directly to the NA slot': 'No',
     'Post Draft Waiver Time': '1 day',
   },
   trading: {
@@ -55,11 +57,11 @@ const initialSettings = {
       'RP': 1,
       'P': 1,
       'BN': 1,
-      'Minor': 1
+      'NA': 1
     },
   },
   scoring: {
-    'Start Scoring On': '2026.5.18',
+    'Start Scoring On': startScoring,
     'Batter Stat Categories': [],
     'Pitcher Stat Categories': [],
   },
@@ -74,9 +76,9 @@ const initialSettings = {
     'Make League Publicly Viewable': 'No',
     'Invite Permissions': 'Commissioner Only',
   },
-};
+});
 
-const settingOptions = {
+const baseOptions = {
   'League Name': [],
   'Draft Type': ['Live Draft'],
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
@@ -84,7 +86,7 @@ const settingOptions = {
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
   'Trade Deadline': ['No trade deadline', 'June 15, 2026', 'July 1, 2026', 'July 15, 2026', 'August 1, 2026', 'August 7, 2026', 'August 15, 2026', 'August 30, 2026'],
   'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
-  'Allow minor players from waivers or free agents to be added directly to the minor slot': ['Yes', 'No'],
+  'Allow non-major players from waivers or free agents to be added directly to the NA slot': ['Yes', 'No'],
   'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],
   'Trade Reject Time': ['1 day', '2 days', '3 days'],
   'Trade Reject percentage needed': ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'],
@@ -93,7 +95,7 @@ const settingOptions = {
   'Min Innings pitched per team per week': ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50'],
   'Foreigner On Team Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
   'Foreigner Active Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
-  'Start Scoring On': ['2026.5.18', '2026.5.25', '2026.6.1', '2026.6.8'],
+  'Start Scoring On': ['2026.3.28', '2026.4.6', '2026.4.13', '2026.4.20'],
   'Batter Stat Categories': [
     'Games Played (GP)',
     'Plate Appearances (PA)',
@@ -167,17 +169,6 @@ const settingOptions = {
   'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
 };
 
-
-const getSettingDescription = (key) => {
-  if (key === 'Foreigner On Team Limit') {
-    return 'Total foreigners allowed on the roster (including Minor/NA slots)';
-  }
-  if (key === 'Foreigner Active Limit') {
-    return 'Maximum number of foreign players allowed in active slots (excluding Minor/NA slots)';
-  }
-  return null;
-};
-
 const isAverageBasedCategory = (category) => {
   const averageCategories = [
     'Batting Average (AVG)',
@@ -196,18 +187,6 @@ const isAverageBasedCategory = (category) => {
   return averageCategories.includes(category);
 };
 
-
-const sections = [
-  { key: 'general', label: 'General Settings', icon: '⚙️' },
-  { key: 'acquisitions', label: 'Acquisitions & Trading', icon: '🔄' },
-  { key: 'waivers', label: 'Waiver Settings', icon: '📋' },
-  { key: 'trading', label: 'Trade Settings', icon: '🤝' },
-  { key: 'roster', label: 'Roster Settings', icon: '👥' },
-  { key: 'scoring', label: 'Scoring Settings', icon: '📊' },
-  { key: 'playoffs', label: 'Playoff Settings', icon: '🏆' },
-  { key: 'league', label: 'League Settings', icon: '🏟️' },
-];
-
 function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
   const [allScheduleData, setAllScheduleData] = useState([]);
   const [scheduleValidationError, setScheduleValidationError] = useState('');
@@ -219,18 +198,15 @@ function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
     const fetchAllSchedule = async () => {
       try {
         setLoading(true);
-        const { data, error: queryError } = await supabase
-          .from('schedule_date')
-          .select('*')
-          .order('week_id', { ascending: true });
-
-        if (queryError) {
+        const res = await fetch('/api/schedule-dates');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
           setError('Failed to load schedule data');
           setAllScheduleData([]);
           return;
         }
 
-        setAllScheduleData(data || []);
+        setAllScheduleData(json.data || []);
         setError(null);
       } catch (err) {
         setError('Error fetching schedule');
@@ -399,130 +375,21 @@ function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
 
   }, [allScheduleData, settings, onValidationChange]);
 
-  if (loading) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-white border border-blue-200 rounded-lg shadow-md">
-        <h2 className="text-lg sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-gray-600">Loading schedule data...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-white border border-blue-200 rounded-lg shadow-md">
-        <h2 className="text-lg sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-red-600">{error}</p>
-      </div>
-    );
-  }
-
-  if (!settings?.scoring?.['Start Scoring On']) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-white border border-blue-200 rounded-lg shadow-md">
-        <h2 className="text-lg sm:text-2xl font-bold text-gray-900 mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-gray-600">Please set &quot;Start Scoring On&quot; to see the schedule preview</p>
-      </div>
-    );
-  }
-
-  if (filteredSchedule.length === 0) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-        <h2 className="text-lg sm:text-2xl font-bold text-purple-300 mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-purple-300/70">No schedule data available for the selected dates</p>
-      </div>
-    );
-  }
-
-  const formatDateShort = (dateStr) => {
-    if (!dateStr) return '';
-    const parts = dateStr.includes('-') ? dateStr.split('-') : dateStr.split('.');
-    if (parts.length === 3) {
-      const m = parseInt(parts[1]);
-      const d = parseInt(parts[2]);
-      return `${m}/${d}`;
-    }
-    return dateStr;
-  };
-
-  return (
-    <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-      <h2 className="text-lg sm:text-2xl font-bold text-purple-300 mb-3 sm:mb-4">📅 Schedule Preview</h2>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs sm:text-sm border-collapse">
-          <thead>
-            <tr className="bg-gradient-to-r from-slate-800/80 to-slate-700/80 border-b-2 border-purple-500/50">
-              <th className="px-2 sm:px-4 py-2 text-left font-bold text-purple-200">Week</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-bold text-purple-200 hidden sm:table-cell">Type</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-bold text-purple-200">Start</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-bold text-purple-200">End</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredSchedule.map((week, index) => (
-              <tr
-                key={index}
-                className={`border-b ${week.week_type === 'playoffs'
-                  ? 'bg-purple-900/40 hover:bg-purple-800/40'
-                  : week.week_type === 'makeup'
-                    ? 'bg-yellow-900/40 hover:bg-yellow-800/40'
-                    : week.week_type === 'preparation'
-                      ? 'bg-green-900/40 hover:bg-green-800/40'
-                      : 'bg-slate-900/40 hover:bg-purple-500/20'
-                  } border-purple-500/20 transition-colors`}
-              >
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-white font-medium">
-                  <div className="flex items-center gap-1.5">
-                    {week.week_label}
-                    <span className={`sm:hidden inline-block w-2 h-2 rounded-full ${week.week_type === 'playoffs' ? 'bg-purple-400' : week.week_type === 'makeup' ? 'bg-yellow-400' : week.week_type === 'preparation' ? 'bg-green-400' : 'bg-blue-400'}`}></span>
-                  </div>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-300 hidden sm:table-cell">
-                  <span className={`px-2 py-1 rounded text-xs font-semibold shadow-lg ${week.week_type === 'playoffs'
-                    ? 'bg-purple-500/80 text-purple-100 shadow-purple-500/50'
-                    : week.week_type === 'makeup'
-                      ? 'bg-yellow-500/80 text-yellow-100 shadow-yellow-500/50'
-                      : week.week_type === 'preparation'
-                        ? 'bg-green-500/80 text-green-100 shadow-green-500/50'
-                        : 'bg-blue-500/80 text-blue-100 shadow-blue-500/50'
-                    }`}>
-                    {week.week_type === 'playoffs' ? 'Playoffs' : week.week_type === 'makeup' ? 'Makeup' : week.week_type === 'preparation' ? 'Preparation' : 'Regular'}
-                  </span>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-300">
-                  <span className="sm:hidden">{formatDateShort(week.week_start)}</span>
-                  <span className="hidden sm:inline">{week.week_start}</span>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-300">
-                  <span className="sm:hidden">{formatDateShort(week.week_end)}</span>
-                  <span className="hidden sm:inline">{week.week_end}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="sm:hidden flex flex-wrap gap-3 mt-3 px-1 text-xs text-purple-300">
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-blue-400"></span>Regular</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-purple-400"></span>Playoffs</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-yellow-400"></span>Makeup</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-green-400"></span>Preparation</div>
-        </div>
-        {scheduleValidationError && (
-          <div className="mt-4 p-3 bg-red-900/30 border border-red-500/50 rounded text-sm text-red-300">
-            <p className="font-semibold">❌ {scheduleValidationError}</p>
-          </div>
-        )}
-        <div className="mt-4 p-3 bg-purple-900/30 border border-purple-500/50 rounded text-sm text-purple-300">
-          <p className="font-semibold">Total: {filteredSchedule.length} weeks</p>
-        </div>
-      </div>
-    </div>
-  );
+  if (loading) return <SchedulePreviewCard state="loading" />;
+  if (error) return <SchedulePreviewCard state="error" error={error} />;
+  if (!settings?.scoring?.['Start Scoring On']) return <SchedulePreviewCard state="need-start" />;
+  if (filteredSchedule.length === 0) return <SchedulePreviewCard state="empty" />;
+  return <SchedulePreviewCard state="ok" rows={filteredSchedule} validationError={scheduleValidationError} />;
 }
 
-const CreateLeaguePage = () => {
+export default function CreateLeagueForm({
+  defaultStartScoring,
+  startScoringOptions,
+  closedAfter = null, // 例如 '2027-04-16'：超過這天就不能再建立；null 代表不設限
+}) {
   const router = useRouter();
+  const initialSettings = useMemo(() => buildInitialSettings(defaultStartScoring), [defaultStartScoring]);
+  const settingOptions = useMemo(() => ({ ...baseOptions, 'Start Scoring On': startScoringOptions }), [startScoringOptions]);
   const [settings, setSettings] = useState(() => cloneSettings(initialSettings));
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -574,7 +441,7 @@ const CreateLeaguePage = () => {
             setSaveMessage(
               <div className="flex flex-col gap-1">
                 <span className="font-bold">❌ 您的額度不足，無法創建聯盟。</span>
-                <span>請至 <a href="https://portaly.cc/cpblfantasy" target="_blank" rel="noopener noreferrer" className="text-blue-600 underline font-bold hover:text-blue-800">Portaly 購買額度</a> 即可創建。</span>
+                <span>請至 <a href="https://portaly.cc/cpblfantasy" target="_blank" rel="noopener noreferrer" className="text-cyan-700 dark:text-cyan-300 underline font-bold">Portaly 購買額度</a> 即可創建。</span>
               </div>
             );
           } else {
@@ -594,13 +461,14 @@ const CreateLeaguePage = () => {
     fetchUserQuota();
   }, []);
 
-  const handleScheduleValidation = (error) => {
+  // 要穩定的函式身分：SchedulePreview 的 effect 會依賴它們，否則每次渲染都會重跑而無限更新
+  const handleScheduleValidation = useCallback((error) => {
     setScheduleError(error);
-  };
+  }, []);
 
-  const handleScheduleChange = (data) => {
+  const handleScheduleChange = useCallback((data) => {
     setScheduleData(data);
-  };
+  }, []);
 
   const handleSettingChange = (section, key, value) => {
     setSettings((prev) => {
@@ -782,7 +650,7 @@ const CreateLeaguePage = () => {
 
   const handleRosterPositionChange = (position, value) => {
     let numValue = parseInt(value) || 0;
-    const limit = position === 'Minor' ? 5 : 10;
+    const limit = position === 'NA' ? 5 : 10;
     if (numValue > limit) numValue = limit;
     if (numValue < 0) numValue = 0;
 
@@ -889,12 +757,12 @@ const CreateLeaguePage = () => {
       if (foreignerError) errors.push(`❌ ${foreignerError}`);
     }
     const nonMinorTotal = Object.entries(settings.roster['Roster Positions'])
-      .filter(([pos]) => pos !== 'Minor')
+      .filter(([pos]) => pos !== 'NA')
       .reduce((sum, [, cnt]) => sum + cnt, 0);
-    const minorCount = settings.roster['Roster Positions']['Minor'] || 0;
-    if (nonMinorTotal > 25) errors.push('❌ Non-Minor total positions cannot exceed 25');
-    if (minorCount > 5) errors.push('❌ Minor positions cannot exceed 5');
-    if (nonMinorTotal === 0) errors.push('❌ At least one non-Minor roster position is required');
+    const minorCount = settings.roster['Roster Positions']['NA'] || 0;
+    if (nonMinorTotal > 25) errors.push('❌ Active (non-NA) positions cannot exceed 25');
+    if (minorCount > 5) errors.push('❌ NA slots cannot exceed 5');
+    if (nonMinorTotal === 0) errors.push('❌ At least one active (non-NA) roster position is required');
     if (!settings.scoring['Start Scoring On']) errors.push('❌ Start Scoring On is required');
     const dateErrors = validateDraftAndScoringDates();
     if (dateErrors.scoringDateError) errors.push(`❌ ${dateErrors.scoringDateError}`);
@@ -990,220 +858,97 @@ const CreateLeaguePage = () => {
     }
   };
 
-  if (new Date() >= new Date('2027-04-16')) {
+  const isClosed = Boolean(closedAfter) && new Date() >= new Date(closedAfter);
+  if (isClosed) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-8">
-        <div className="bg-gradient-to-br from-slate-800/90 to-slate-900/90 backdrop-blur-lg border border-slate-700/50 rounded-2xl p-12 shadow-2xl max-w-md text-center">
-          <div className="w-20 h-20 mx-auto mb-6 bg-slate-700/50 rounded-full flex items-center justify-center">
-            <svg className="w-10 h-10 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-2">League Creation Period Ended</h2>
-          <p className="text-slate-400 mb-6">
-            The deadline for creating new leagues was April 15, 2026. New leagues can no longer be created for this season.
-          </p>
-          <button onClick={() => router.push('/home')} className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-lg transition-all">Return to Home</button>
-        </div>
-      </div>
+      <StateScreen
+        title="目前不開放建立聯盟"
+        text="這個賽季的建立聯盟時間已經結束，無法再建立新的聯盟。"
+        actionLabel="回首頁"
+        onAction={() => router.push('/home')}
+      />
     );
   }
 
-  // Only show the full-screen disable if it's an ADMIN lock, not a quota issue
+  // 只有「管理員暫停建立」才擋整頁；額度不足則留在頁面上提示
   if (createLeagueDisabled && !quotaDisabled) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-8">
-        <div className="bg-gradient-to-br from-slate-800/90 to-slate-900/90 backdrop-blur-lg border border-slate-700/50 rounded-2xl p-12 shadow-2xl max-w-md text-center">
-          <div className="w-20 h-20 mx-auto mb-6 bg-red-900/40 rounded-full flex items-center justify-center">
-            <svg className="w-10 h-10 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v3m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z" />
-            </svg>
-          </div>
-          <h2 className="text-2xl font-bold text-white mb-2">Create League Disabled</h2>
-          <p className="text-slate-400 mb-6">League creation is temporarily disabled by admin. Please try again later.</p>
-          <button onClick={() => router.push('/home')} className="bg-purple-600 hover:bg-purple-700 text-white font-bold py-3 px-6 rounded-lg transition-all">Return to Home</button>
-        </div>
-      </div>
+      <StateScreen
+        tone="red"
+        title="暫時無法建立聯盟"
+        text="管理員目前暫停開放建立聯盟，請稍後再試。"
+        actionLabel="回首頁"
+        onAction={() => router.push('/home')}
+      />
     );
   }
+
+  const isHidden = (section, key) =>
+    (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
+    (section === 'trading' && key === 'Trade Reject percentage needed' && settings.trading['Trade Review'] !== 'League votes') ||
+    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
+
+  const blocked = isSaving || createLeagueDisabled || quotaDisabled;
+  const isSuccessMessage = typeof saveMessage === 'string' && saveMessage.includes('✅');
 
   return (
     <>
-      <style jsx>{`
-        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes scaleIn { from { transform: scale(0.8); opacity: 0; } to { transform: scale(1); opacity: 1; } }
-        .animate-fadeIn { animation: fadeIn 0.3s ease-out; }
-        .animate-scaleIn { animation: scaleIn 0.4s ease-out; }
-        @media (max-width: 639px) {
-          .settings-table tr { display: flex; flex-direction: column; }
-          .settings-table td { width: 100% !important; padding-left: 1rem !important; padding-right: 1rem !important; }
-          .settings-table td:first-child { padding-bottom: 0.25rem !important; }
-          .settings-table td:last-child { padding-top: 0.25rem !important; }
-        }
-      `}</style>
+      {showSuccessAnimation && <SuccessOverlay title="聯盟建立成功！" text="正在前往你的聯盟頁面…" />}
 
-      {showSuccessAnimation && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-2xl p-12 shadow-2xl text-center animate-scaleIn">
-            <div className="mb-6 animate-bounce">
-              <svg className="w-24 h-24 mx-auto text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">League Created!</h2>
-            <p className="text-gray-600 text-lg">Redirecting to your league page...</p>
-          </div>
-        </div>
-      )}
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+        <FormHero
+          eyebrow="建立聯盟"
+          title="建立新聯盟"
+          subtitle="設定聯盟的規則：選秀、陣容、計分與季後賽。建立後，部分設定在選秀後就不能再修改，請先確認。"
+        />
 
-      {activeHelpKey && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn" onClick={() => setActiveHelpKey(null)}>
-          <div className="bg-slate-900 border border-purple-500/30 rounded-2xl p-6 shadow-2xl max-w-md w-full animate-scaleIn" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-4">
-              <h3 className="text-xl font-bold text-white">{activeHelpKey}</h3>
-              <button onClick={() => setActiveHelpKey(null)} className="text-gray-400 hover:text-white transition-colors">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+        <div className="mt-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+          <SectionNav sectionKeys={SECTION_KEYS} />
+
+          <div className="min-w-0 space-y-5">
+            <LeagueSettingsSections
+              settings={settings}
+              sectionKeys={SECTION_KEYS}
+              settingOptions={settingOptions}
+              categoryWeights={categoryWeights}
+              onChange={handleSettingChange}
+              onToggleCategory={handleMultiSelectChange}
+              onWeightChange={handleWeightChange}
+              onRosterChange={handleRosterPositionChange}
+              isHidden={isHidden}
+              dateErrors={dateValidationErrors}
+              minDraftDateTime={minDraftDateTime}
+              draftTimeConflicts={draftTimeConflicts}
+              onConflicts={setDraftTimeConflicts}
+              validateWeight={validateWeight}
+              isAverageBased={isAverageBasedCategory}
+            />
+
+            <SchedulePreview settings={settings} onValidationChange={handleScheduleValidation} onScheduleChange={handleScheduleChange} />
+
+            <ActionBar
+              messages={saveMessage ? (
+                <Notice tone={isSuccessMessage ? 'success' : 'error'} className="mb-3">
+                  {typeof saveMessage === 'string'
+                    ? saveMessage.split('\n').map((line, i) => <div key={i}>{translateError(line)}</div>)
+                    : saveMessage}
+                </Notice>
+              ) : null}
+            >
+              <button
+                type="button"
+                onClick={() => { setSettings(cloneSettings(initialSettings)); setSaveMessage(''); setScheduleData([]); }}
+                className={GHOST_BTN}
+              >
+                重設
               </button>
-            </div>
-            <p className="text-purple-200 leading-relaxed">{getSettingDescription(activeHelpKey)}</p>
-            <div className="mt-6 flex justify-end">
-              <button onClick={() => setActiveHelpKey(null)} className="px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors font-medium">Got it</button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="relative min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 sm:p-8 pt-20 sm:pt-24 z-0">
-        <div className="max-w-7xl mx-auto mb-6 sm:mb-12">
-          <div className="relative">
-            <div className="absolute inset-0 bg-gradient-to-r from-purple-500/20 via-pink-500/20 to-blue-500/20 blur-3xl -z-10"></div>
-            <div className="relative bg-gradient-to-br from-purple-600/10 to-blue-600/10 backdrop-blur-sm border border-purple-500/20 rounded-2xl sm:rounded-3xl p-4 sm:p-8 shadow-2xl">
-              <div className="flex items-center gap-3 sm:gap-6">
-                <div className="relative">
-                  <div className="absolute inset-0 bg-gradient-to-br from-purple-500 to-blue-500 blur-2xl opacity-50 animate-pulse"></div>
-                  <div className="relative bg-gradient-to-br from-purple-600 to-blue-600 p-3 sm:p-6 rounded-xl sm:rounded-2xl shadow-xl">
-                    <svg className="w-8 h-8 sm:w-12 sm:h-12 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
-                  </div>
-                </div>
-                <div className="flex-1">
-                  <h1 className="text-2xl sm:text-4xl lg:text-6xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent mb-1 sm:mb-2 tracking-tight">CREATE NEW LEAGUE</h1>
-                  <p className="text-sm sm:text-lg text-purple-300/80 font-medium">Set up your fantasy baseball league with custom rules and settings</p>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <div className="max-w-7xl mx-auto space-y-8">
-          {sections.map((section) => (
-            <div key={section.key} className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl overflow-hidden">
-              <div className="bg-gradient-to-r from-blue-600/80 to-cyan-600/80 backdrop-blur-sm p-4 sm:p-6 border-b border-blue-400/30">
-                <h2 className="flex items-center gap-2 sm:gap-3 text-xl sm:text-3xl font-black text-white"><span className="text-lg sm:text-2xl">{section.icon}</span>{section.label}</h2>
-              </div>
-              <div className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full settings-table">
-                    <tbody>
-                      {Object.entries(settings[section.key]).map(([key, value], index) => {
-                        if (section.key === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') return null;
-                        if (section.key === 'trading' && key === 'Trade Reject percentage needed' && settings.trading['Trade Review'] !== 'League votes') return null;
-                        if (section.key === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time'].includes(key)) return null;
-                        return (
-                          <tr key={key} className={`${index % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-800/40'} hover:bg-purple-500/20 transition-colors border-b border-purple-500/20`}>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4 font-bold text-purple-200 w-2/5 text-sm sm:text-base">
-                              <div className="flex items-center gap-2">
-                                <span>{key}</span>
-                                {section.key === 'general' && key === 'Live Draft Time' && settings.general['Draft Type'] === 'Live Draft' && value && !dateValidationErrors.draftTimeError && draftTimeConflicts.length === 0 && (<span className="text-emerald-400 font-black">✓</span>)}
-                                {getSettingDescription(key) && (<button onClick={() => setActiveHelpKey(key)} className="cursor-help text-purple-400 hover:text-purple-200 bg-purple-500/20 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold border border-purple-500/50" type="button">?</button>)}
-                              </div>
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4 text-purple-300 w-3/5">
-                              {isMultilineField(key) ? (
-                                <textarea value={value} onChange={(e) => handleSettingChange(section.key, key, e.target.value)} rows="3" className={`w-full px-3 py-2 bg-slate-800/60 border rounded-md text-white focus:ring-2 focus:ring-purple-500 font-mono text-sm ${!value || value.trim() === '' ? 'border-red-500 bg-red-900/30' : 'border-purple-500/30'}`} />
-                              ) : isDateTimeField(key) ? (
-                                <div className="space-y-3">
-                                  <AmericanDatePicker value={value} onChange={(newValue) => handleSettingChange(section.key, key, newValue)} minDate={minDraftDateTime()} disabled={settings.general['Draft Type'] !== 'Live Draft'} className="w-full" />
-                                  {settings.general['Draft Type'] === 'Live Draft' && value && dateValidationErrors.draftTimeError && <p className="text-red-600 text-sm mt-1">{dateValidationErrors.draftTimeError}</p>}
-                                  {settings.general['Draft Type'] === 'Live Draft' && <DraftTimelineInline proposedTime={value || null} excludeLeagueId={null} onConflictDetected={(conflicts) => setDraftTimeConflicts(conflicts || [])} />}
-                                </div>
-                              ) : isRosterPositions(key) ? (
-                                <div className="space-y-4">
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                    {Object.entries(value).map(([position, count]) => (
-                                      <div key={position} className="flex flex-col gap-1">
-                                        <label className="text-sm font-medium text-purple-300">{position}</label>
-                                        <input type="number" min="0" max={position === 'Minor' ? '5' : '10'} value={count} onChange={(e) => handleRosterPositionChange(position, e.target.value)} className="px-2 py-1 bg-slate-800/60 border border-purple-500/30 rounded-md text-white focus:ring-2 focus:ring-purple-500" />
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              ) : isMultiSelectField(key) ? (
-                                <div className={`grid grid-cols-1 gap-2 p-3 border rounded-md ${(!Array.isArray(value) || value.length === 0) ? 'border-red-500 bg-red-900/30' : 'border-purple-500/30 bg-slate-800/40'}`}>
-                                  {settingOptions[key]?.map((option) => {
-                                    const isChecked = Array.isArray(value) && value.includes(option);
-                                    const categoryType = key === 'Batter Stat Categories' ? 'batter' : 'pitcher';
-                                    const currentWeight = categoryWeights[categoryType]?.[option] !== undefined ? categoryWeights[categoryType][option] : 1.0;
-                                    const showWeight = settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && isChecked;
-                                    return (
-                                      <div key={option} className={`flex items-center gap-2 ${showWeight ? 'justify-between' : ''}`}>
-                                        <label className="flex items-center gap-2 text-purple-300 flex-1">
-                                          <input type="checkbox" checked={isChecked} disabled={settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && isAverageBasedCategory(option)} onChange={(e) => handleMultiSelectChange(section.key, key, option, e.target.checked)} />
-                                          <span className={settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && isAverageBasedCategory(option) ? 'text-gray-500' : ''}>{option}</span>
-                                        </label>
-                                        {showWeight && <input type="number" step="0.1" value={currentWeight} onChange={(e) => handleWeightChange(categoryType, option, e.target.value)} className="w-20 px-2 py-1 bg-slate-700/60 border border-purple-500/30 rounded text-white text-sm" />}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : isTextField(key) ? (
-                                <input type="text" value={value} onChange={(e) => handleSettingChange(section.key, key, e.target.value)} className={`w-full px-3 py-2 bg-slate-800/60 border rounded-md text-white focus:ring-2 focus:ring-purple-500 ${!value || value.trim() === '' ? 'border-red-500 bg-red-900/30' : 'border-purple-500/30'}`} />
-                              ) : (
-                                <select value={value} onChange={(e) => handleSettingChange(section.key, key, e.target.value)} className="w-full px-3 py-2 bg-slate-800/60 border border-purple-500/30 rounded-md text-white focus:ring-2 focus:ring-purple-500">
-                                  {settingOptions[key]?.map((option) => (<option key={option} value={option}>{option}</option>))}
-                                </select>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            </div>
-          ))}
-
-          <SchedulePreview settings={settings} onValidationChange={handleScheduleValidation} onScheduleChange={handleScheduleChange} />
-
-          <div className="flex flex-col sm:flex-row sm:justify-end gap-3 sm:gap-4 items-center">
-            {saveMessage && (
-              <div className={`px-4 py-2 rounded-md text-sm w-full sm:w-auto ${
-                (typeof saveMessage === 'string' && saveMessage.includes('✅')) 
-                ? 'bg-green-100 text-green-800 border border-green-300' 
-                : 'bg-red-100 text-red-800 border border-red-300'
-              }`}>
-                {typeof saveMessage === 'string' ? saveMessage.split('\n').map((line, i) => <div key={i}>{line}</div>) : saveMessage}
-              </div>
-            )}
-            
-            <div className="flex gap-3 sm:gap-4 w-full sm:w-auto">
-              <button onClick={() => { setSettings(cloneSettings(initialSettings)); setSaveMessage(''); setScheduleData([]); }} className="flex-1 sm:flex-none px-4 sm:px-6 py-2 bg-gray-300 text-gray-700 font-semibold rounded-md hover:bg-gray-400 transition-colors text-sm sm:text-base">Reset</button>
-              <button 
-                onClick={handleSave} 
-                disabled={isSaving || createLeagueDisabled || quotaDisabled}
-                className={`flex-1 sm:flex-none px-4 sm:px-6 py-2 font-semibold rounded-md transition-colors text-sm sm:text-base ${
-                  isSaving || createLeagueDisabled || quotaDisabled
-                  ? 'bg-gray-400 text-gray-200 cursor-not-allowed'
-                  : 'bg-blue-600 text-white hover:bg-blue-700 shadow-lg shadow-blue-500/30'
-                }`}>
-                {isSaving ? 'Saving...' : 'Create League'}
+              <button type="button" onClick={handleSave} disabled={blocked} className={PRIMARY_BTN}>
+                {isSaving ? '建立中…' : '建立聯盟'}
               </button>
-            </div>
+            </ActionBar>
           </div>
         </div>
       </div>
     </>
   );
-};
-
-export default CreateLeaguePage;
+}

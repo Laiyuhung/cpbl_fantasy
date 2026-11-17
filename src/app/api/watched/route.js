@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -12,6 +13,8 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const leagueId = searchParams.get('league_id');
         const managerId = searchParams.get('manager_id');
+        const { errorResponse: authError } = await requireSelf(managerId);
+        if (authError) return authError;
 
         if (!leagueId || !managerId) {
             return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
@@ -45,6 +48,8 @@ export async function POST(request) {
     try {
         const body = await request.json();
         const { league_id, manager_id, player_id } = body;
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
 
         if (!league_id || !manager_id || !player_id) {
             return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
@@ -81,6 +86,8 @@ export async function DELETE(request) {
     try {
         const body = await request.json();
         const { league_id, manager_id, player_id } = body;
+        const { errorResponse: authError2 } = await requireSelf(manager_id);
+        if (authError2) return authError2;
 
         if (!league_id || !manager_id || !player_id) {
             return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });

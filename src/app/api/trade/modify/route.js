@@ -1,5 +1,6 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 import { checkEliminatedStatus } from '@/lib/checkEliminated'
 
 function getUTCFormat() {
@@ -99,6 +100,8 @@ async function dropAndAdd(fromId, toId, playerName, dateList, transaction_time) 
 export async function POST(req) {
   try {
     const { id, type, myManagerId, opponentManagerId, myPlayers, opponentPlayers } = await req.json()
+    const { errorResponse: authError } = await requireSelf(myManagerId)
+    if (authError) return authError
     const transaction_time = getUTCFormat()
     const todayStr = new Date().toISOString().slice(0, 10)
     const endStr = '2025-11-30'

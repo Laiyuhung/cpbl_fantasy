@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import { requireSiteAdmin } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer'
 
 export async function POST(req) {
+  const { errorResponse: authError } = await requireSiteAdmin()
+  if (authError) return authError
+
   try {
     const body = await req.json()
     const { id, account, password, team_name } = body

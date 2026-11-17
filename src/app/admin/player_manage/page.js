@@ -54,7 +54,7 @@ export default function PlayerManagePage() {
       const data = await res.json()
 
       if (!(data?.is_admin ?? data?.isAdmin)) {
-        alert('You do not have admin privileges')
+        alert('你沒有管理員權限')
         router.push('/home')
         return
       }
@@ -62,7 +62,7 @@ export default function PlayerManagePage() {
       setIsAdmin(true)
     } catch (err) {
       console.error('Failed to check admin status:', err)
-      alert('Failed to check permissions')
+      alert('無法確認權限')
       router.push('/home')
     } finally {
       setLoading(false)
@@ -230,10 +230,10 @@ export default function PlayerManagePage() {
 
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Update failed')
+          throw new Error(data.error || '更新失敗')
         }
 
-        alert('Updated successfully')
+        alert('更新成功')
       } else {
         // Add new player
         const res = await fetch('/api/admin/players', {
@@ -247,7 +247,7 @@ export default function PlayerManagePage() {
           throw new Error(data.error || 'Create failed')
         }
 
-        alert('Created successfully')
+        alert('新增成功')
       }
 
       handleCloseModal()
@@ -258,7 +258,7 @@ export default function PlayerManagePage() {
   }
 
   const handleDelete = async (playerId, playerName) => {
-    if (!confirm(`Are you sure you want to delete player "${playerName}"?`)) {
+    if (!confirm(`確定要刪除球員「${playerName}」嗎？`)) {
       return
     }
 
@@ -272,7 +272,7 @@ export default function PlayerManagePage() {
         throw new Error(data.error || 'Delete failed')
       }
 
-      alert('Deleted successfully')
+      alert('刪除成功')
       fetchAllPlayers()
     } catch (err) {
       alert(err.message)
@@ -292,7 +292,7 @@ export default function PlayerManagePage() {
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Update failed')
+        throw new Error(data.error || '更新失敗')
       }
 
       fetchAllPlayers()
@@ -378,8 +378,8 @@ export default function PlayerManagePage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="text-xl">Loading...</div>
+      <div className="flex items-center justify-center min-h-[60vh]">
+        <div className="text-xl">載入中…</div>
       </div>
     )
   }
@@ -389,55 +389,55 @@ export default function PlayerManagePage() {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 py-8">
+    <div className="py-8">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         {/* Header */}
         <div className="mb-8 flex items-center justify-between">
           <div>
             <button
               onClick={() => router.push('/admin')}
-              className="text-blue-600 hover:text-blue-800 mb-2 flex items-center"
+              className="text-cyan-600 dark:text-cyan-300 hover:text-cyan-800 dark:hover:text-cyan-300 mb-2 flex items-center"
             >
               <svg className="w-5 h-5 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
               </svg>
-              Back to Admin
+              返回後台
             </button>
-            <h1 className="text-3xl font-bold text-gray-900">Player Management</h1>
-            <p className="mt-2 text-gray-600">Manage all player information</p>
+            <h1 className="text-3xl font-bold text-slate-900 dark:text-white">球員管理</h1>
+            <p className="mt-2 text-slate-600 dark:text-slate-300">管理所有球員資料</p>
           </div>
           <button
             onClick={() => handleOpenModal()}
-            className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 flex items-center"
+            className="px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-500 flex items-center dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
           >
             <svg className="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
             </svg>
-            Add Player
+            新增球員
           </button>
         </div>
 
         {/* Filters */}
-        <div className="bg-white rounded-lg shadow-md p-4 mb-6">
+        <div className="bg-white/90 dark:bg-slate-900/70 rounded-lg shadow-md p-4 mb-6">
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Search</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">搜尋</label>
               <input
                 type="text"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search player name or alias"
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                placeholder="搜尋球員姓名或別名"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Team</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">球隊</label>
               <select
                 value={teamFilter}
                 onChange={(e) => setTeamFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
+                <option value="">全部</option>
                 <option value="統一獅">統一獅</option>
                 <option value="中信兄弟">中信兄弟</option>
                 <option value="樂天桃猿">樂天桃猿</option>
@@ -447,152 +447,152 @@ export default function PlayerManagePage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">類型</label>
               <select
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
-                <option value="batter">Batter</option>
-                <option value="pitcher">Pitcher</option>
+                <option value="">全部</option>
+                <option value="batter">打者</option>
+                <option value="pitcher">投手</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Identity</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">身分</label>
               <select
                 value={identityFilter}
                 onChange={(e) => setIdentityFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
-                <option value="local">Local</option>
-                <option value="foreigner">Foreigner</option>
+                <option value="">全部</option>
+                <option value="local">本土</option>
+                <option value="foreigner">外籍</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Status</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">狀態</label>
               <select
                 value={availableFilter}
                 onChange={(e) => setAvailableFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
-                <option value="true">Available</option>
-                <option value="false">Unavailable</option>
+                <option value="">全部</option>
+                <option value="true">可用</option>
+                <option value="false">不可用</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">季初登錄</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">季初登錄</label>
               <select
                 value={registrationFilter}
                 onChange={(e) => setRegistrationFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
+                <option value="">全部</option>
                 <option value="true">已登錄</option>
                 <option value="false">未登錄</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">開季一軍</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">開季一軍</label>
               <select
                 value={majorFilter}
                 onChange={(e) => setMajorFilter(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="">All</option>
+                <option value="">全部</option>
                 <option value="true">一軍</option>
                 <option value="false">非一軍</option>
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">Sort By</label>
+              <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">排序</label>
               <select
                 value={sortBy}
                 onChange={(e) => setSortBy(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
               >
-                <option value="add_date">Date Added (Newest)</option>
-                <option value="add_date_asc">Date Added (Oldest)</option>
-                <option value="name">Name (A-Z)</option>
-                <option value="name_desc">Name (Z-A)</option>
-                <option value="team">Team</option>
+                <option value="add_date">加入日期（新到舊）</option>
+                <option value="add_date_asc">加入日期（舊到新）</option>
+                <option value="name">姓名（A-Z）</option>
+                <option value="name_desc">姓名（Z-A）</option>
+                <option value="team">球隊</option>
               </select>
             </div>
           </div>
         </div>
 
         {/* Players Table */}
-        <div className="bg-white rounded-lg shadow-md overflow-hidden">
+        <div className="bg-white/90 dark:bg-slate-900/70 rounded-lg shadow-md overflow-hidden">
           <div className="overflow-x-auto">
-            <table className="min-w-full divide-y divide-gray-200">
-              <thead className="bg-gray-50">
+            <table className="min-w-full divide-y divide-slate-100 dark:divide-white/5">
+              <thead className="bg-slate-50 dark:bg-white/5">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Player Name</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Team</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Alias</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Type</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Identity</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">季初登錄</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">開季一軍</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Date Added</th>
-                  <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">球員姓名</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">球隊</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">別名</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">類型</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">身分</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">狀態</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">季初登錄</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">開季一軍</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">加入日期</th>
+                  <th className="px-6 py-3 text-right text-xs font-medium text-slate-500 dark:text-slate-400 uppercase tracking-wider">操作</th>
                 </tr>
               </thead>
-              <tbody className="bg-white divide-y divide-gray-200">
+              <tbody className="bg-white/90 dark:bg-slate-900/70 divide-y divide-slate-100 dark:divide-white/5">
                 {players.length === 0 ? (
                   <tr>
-                    <td colSpan="10" className="px-6 py-8 text-center text-gray-500">
-                      No players found
+                    <td colSpan="10" className="px-6 py-8 text-center text-slate-500 dark:text-slate-400">
+                      找不到球員
                     </td>
                   </tr>
                 ) : (
                   players.map((player) => (
-                    <tr key={player.player_id} className="hover:bg-gray-50">
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
+                    <tr key={player.player_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-slate-900 dark:text-white">
                         {player.name}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
                         {player.team || '-'}
                       </td>
-                      <td className="px-6 py-4 text-sm text-gray-500">
+                      <td className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400">
                         {player.original_name || '-'}
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
                         <span className={`px-2 py-1 rounded-full text-xs ${player.batter_or_pitcher === 'batter'
-                          ? 'bg-green-100 text-green-800'
-                          : 'bg-blue-100 text-blue-800'
+                          ? 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300'
+                          : 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300'
                           }`}>
-                          {player.batter_or_pitcher === 'batter' ? 'Batter' : 'Pitcher'}
+                          {player.batter_or_pitcher === 'batter' ? '打者' : '投手'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
                         <span className={`px-2 py-1 rounded-full text-xs ${player.identity === 'local'
-                          ? 'bg-purple-100 text-purple-800'
-                          : 'bg-orange-100 text-orange-800'
+                          ? 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300'
+                          : 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300'
                           }`}>
-                          {player.identity === 'local' ? 'Local' : 'Foreigner'}
+                          {player.identity === 'local' ? '本土' : '外籍'}
                         </span>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         <button
                           onClick={() => toggleAvailable(player)}
                           className={`px-2 py-1 rounded-full text-xs ${player.available
-                            ? 'bg-green-100 text-green-800'
-                            : 'bg-red-100 text-red-800'
+                            ? 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300'
+                            : 'bg-red-100 dark:bg-red-500/15 text-red-800 dark:text-red-300'
                             }`}
                         >
-                          {player.available ? 'Available' : 'Unavailable'}
+                          {player.available ? '可用' : '不可用'}
                         </button>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm">
                         <button
                           onClick={() => toggleRegistration(player)}
                           className={`px-2 py-1 rounded-full text-xs ${registeredPlayerIds.has(player.player_id)
-                            ? 'bg-yellow-100 text-yellow-800'
-                            : 'bg-gray-100 text-gray-500'
+                            ? 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300'
+                            : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400'
                             }`}
                         >
                           {registeredPlayerIds.has(player.player_id) ? '已登錄' : '未登錄'}
@@ -603,30 +603,30 @@ export default function PlayerManagePage() {
                           onClick={() => toggleMajor(player)}
                           disabled={!registeredPlayerIds.has(player.player_id)}
                           className={`px-2 py-1 rounded-full text-xs ${!registeredPlayerIds.has(player.player_id)
-                            ? 'bg-gray-50 text-gray-300 cursor-not-allowed'
+                            ? 'bg-slate-50 dark:bg-white/5 text-gray-300 cursor-not-allowed'
                             : majorPlayerIds.has(player.player_id)
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'bg-gray-100 text-gray-500'
+                              ? 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300'
+                              : 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400'
                             }`}
                         >
                           {majorPlayerIds.has(player.player_id) ? '一軍' : '非一軍'}
                         </button>
                       </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
+                      <td className="px-6 py-4 whitespace-nowrap text-sm text-slate-500 dark:text-slate-400">
                         {player.add_date}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
                         <button
                           onClick={() => handleOpenModal(player)}
-                          className="text-blue-600 hover:text-blue-900 mr-4"
+                          className="text-cyan-600 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-300 mr-4"
                         >
-                          Edit
+                          編輯
                         </button>
                         <button
                           onClick={() => handleDelete(player.player_id, player.name)}
-                          className="text-red-600 hover:text-red-900"
+                          className="text-red-600 dark:text-red-300 hover:text-red-900 dark:hover:text-red-300"
                         >
-                          Delete
+                          刪除
                         </button>
                       </td>
                     </tr>
@@ -641,33 +641,33 @@ export default function PlayerManagePage() {
       {/* Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-lg p-8 max-w-md w-full mx-4">
+          <div className="bg-white/90 dark:bg-slate-900/70 rounded-lg p-8 max-w-md w-full mx-4">
             <h2 className="text-2xl font-bold mb-6">
-              {editingPlayer ? 'Edit Player' : 'Add Player'}
+              {editingPlayer ? '編輯球員' : '新增球員'}
             </h2>
             <form onSubmit={handleSubmit}>
               <div className="space-y-4">
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Player Name <span className="text-red-500">*</span>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    球員姓名 <span className="text-red-500">*</span>
                   </label>
                   <input
                     type="text"
                     required
                     value={formData.name}
                     onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Team</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">球隊</label>
                   <select
                     value={formData.team}
                     onChange={(e) => setFormData({ ...formData, team: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   >
-                    <option value="">Select a team</option>
+                    <option value="">選擇球隊</option>
                     <option value="統一獅">統一獅</option>
                     <option value="中信兄弟">中信兄弟</option>
                     <option value="樂天桃猿">樂天桃猿</option>
@@ -678,63 +678,63 @@ export default function PlayerManagePage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Alias (comma separated for multiple)
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    別名（多個用逗號分隔）
                   </label>
                   <input
                     type="text"
                     value={formData.original_name}
                     onChange={(e) => setFormData({ ...formData, original_name: e.target.value })}
-                    placeholder="e.g., Chen Chieh-Hsien,Hsien"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    placeholder="例如：陳傑憲,Hsien"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   />
-                  <p className="mt-1 text-xs text-gray-500">
-                    Separate multiple aliases with commas
+                  <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                    多個別名請用逗號分隔
                   </p>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Type <span className="text-red-500">*</span>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    類型 <span className="text-red-500">*</span>
                   </label>
                   <select
                     required
                     value={formData.batter_or_pitcher}
                     onChange={(e) => setFormData({ ...formData, batter_or_pitcher: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   >
-                    <option value="batter">Batter</option>
-                    <option value="pitcher">Pitcher</option>
+                    <option value="batter">打者</option>
+                    <option value="pitcher">投手</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Identity <span className="text-red-500">*</span>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    身分 <span className="text-red-500">*</span>
                   </label>
                   <select
                     required
                     value={formData.identity}
                     onChange={(e) => setFormData({ ...formData, identity: e.target.value })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   >
-                    <option value="local">Local</option>
-                    <option value="foreigner">Foreigner</option>
+                    <option value="local">本土</option>
+                    <option value="foreigner">外籍</option>
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    Status <span className="text-red-500">*</span>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
+                    狀態 <span className="text-red-500">*</span>
                   </label>
                   <select
                     required
                     value={formData.available}
                     onChange={(e) => setFormData({ ...formData, available: e.target.value === 'true' })}
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
                   >
-                    <option value="true">Available</option>
-                    <option value="false">Unavailable</option>
+                    <option value="true">可用</option>
+                    <option value="false">不可用</option>
                   </select>
                 </div>
               </div>
@@ -743,15 +743,15 @@ export default function PlayerManagePage() {
                 <button
                   type="button"
                   onClick={handleCloseModal}
-                  className="px-4 py-2 border border-gray-300 rounded-lg text-gray-700 hover:bg-gray-50"
+                  className="px-4 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5"
                 >
-                  Cancel
+                  取消
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700"
+                  className="px-4 py-2 bg-cyan-600 text-white rounded-lg hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                 >
-                  {editingPlayer ? 'Update' : 'Add'}
+                  {editingPlayer ? '更新' : '新增'}
                 </button>
               </div>
             </form>

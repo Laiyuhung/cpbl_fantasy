@@ -1,10 +1,13 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
+import { syncRosterForward } from '@/lib/rosterSync';
+import { getNaLimit } from '@/lib/rosterSlots';
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
 
     try {
         const body = await request.json();
@@ -12,6 +15,8 @@ export async function POST(request, { params }) {
 
         // Frontend sends 'targetSlot'
         const { managerId, addPlayerId, dropPlayerId, targetSlot: requestedSlot } = body;
+        const { errorResponse: authError } = await requireSelf(managerId);
+        if (authError) return authError;
         console.log('[AddDrop API] Requested Slot:', requestedSlot);
 
         if (!managerId || !addPlayerId) {
@@ -32,8 +37,7 @@ export async function POST(request, { params }) {
             .single();
 
         const rosterConfig = settings?.roster_positions || {};
-        const minorKey = Object.keys(rosterConfig).find(k => k.toLowerCase() === 'minor') || 'Minor';
-        const naLimit = rosterConfig[minorKey] || 0;
+        const naLimit = getNaLimit(rosterConfig);
         const allowInjuredToInjurySlot = (settings?.allow_injured_to_injury_slot || '').toLowerCase() === 'yes';
 
         let waiverDays = 2; // Default
@@ -396,38 +400,29 @@ export async function POST(request, { params }) {
             .eq('league_id', leagueId)
             .order('week_number', { ascending: true });
 
-        let seasonEnd = null;
-        let seasonStart = null;
+        let seasonEndStr = null;
+        let seasonStartStr = null;
 
         if (scheduleInfo && scheduleInfo.length > 0) {
-            const firstWeek = scheduleInfo[0];
-            const lastWeek = scheduleInfo[scheduleInfo.length - 1];
-            seasonStart = new Date(firstWeek.week_start);
-            seasonEnd = new Date(lastWeek.week_end);
+            seasonStartStr = String(scheduleInfo[0].week_start).slice(0, 10);
+            seasonEndStr = String(scheduleInfo[scheduleInfo.length - 1].week_end).slice(0, 10);
         }
 
-        // 2. Determine Start Date (Today)
-        const nowTaiwan = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-        nowTaiwan.setHours(0, 0, 0, 0);
-
-        let startDate = nowTaiwan;
-        if (seasonStart && nowTaiwan < seasonStart) {
-            startDate = seasonStart;
-        }
+        // 2. Determine Start Date (Today, or season start during pre-season)
+        const todayStr = getTaiwanDateString();
+        const startDateStr = seasonStartStr && todayStr < seasonStartStr ? seasonStartStr : todayStr;
 
         // 3. Generate Rows
         const rosterRows = [];
-        if (seasonEnd) {
-            let currentDate = new Date(startDate);
-            while (currentDate <= seasonEnd) {
+        if (seasonEndStr) {
+            for (let dateStr = startDateStr; dateStr <= seasonEndStr; dateStr = addTaiwanDays(dateStr, 1)) {
                 rosterRows.push({
                     league_id: leagueId,
                     manager_id: managerId,
                     player_id: addPlayerId,
                     position: targetSlot,
-                    game_date: currentDate.toISOString().split('T')[0]
+                    game_date: dateStr
                 });
-                currentDate.setDate(currentDate.getDate() + 1);
             }
         } else {
             // Fallback if no schedule: Insert for Today only
@@ -436,7 +431,7 @@ export async function POST(request, { params }) {
                 manager_id: managerId,
                 player_id: addPlayerId,
                 position: targetSlot,
-                game_date: new Date().toISOString().split('T')[0]
+                game_date: todayStr
             });
         }
 
@@ -506,6 +501,14 @@ export async function POST(request, { params }) {
         } catch (dropError) {
             await rollbackAddedPlayer();
             throw dropError;
+        }
+
+        // 新增／釋出等於動了起始日的陣容，之後每一天都要照起始日
+        // （否則未來排過不同陣容的日子可能超出守位上限）。失敗不回滾交易，只記錄。
+        try {
+            await syncRosterForward(supabase, { leagueId, managerId, fromDate: startDateStr });
+        } catch (syncError) {
+            console.error('Failed to sync roster after add/drop:', syncError);
         }
 
         // Log transactions only after both writes succeed.

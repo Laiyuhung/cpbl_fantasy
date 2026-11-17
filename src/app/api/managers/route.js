@@ -1,6 +1,10 @@
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
+import { requireSiteAdmin } from '@/lib/auth';
 
 export async function GET() {
+  const { errorResponse: authError } = await requireSiteAdmin()
+  if (authError) return authError
+
   const { data, error } = await supabase
     .from('managers')
     .select('id, team_name')

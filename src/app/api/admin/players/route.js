@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import supabase from '@/lib/supabase'
+import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/supabaseServer'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
 
 // 验证管理员权限
@@ -17,8 +17,7 @@ async function checkAdmin(userId) {
 // GET - 获取所有球员
 export async function GET(req) {
   try {
-    const cookieStore = await cookies()
-    const userId = cookieStore.get('user_id')?.value
+    const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -90,8 +89,7 @@ export async function GET(req) {
 // POST - 新增球员
 export async function POST(req) {
   try {
-    const cookieStore = await cookies()
-    const userId = cookieStore.get('user_id')?.value
+    const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -192,8 +190,7 @@ export async function POST(req) {
 // PUT - 更新球员
 export async function PUT(req) {
   try {
-    const cookieStore = await cookies()
-    const userId = cookieStore.get('user_id')?.value
+    const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -233,8 +230,7 @@ export async function PUT(req) {
 // DELETE - 删除球员
 export async function DELETE(req) {
   try {
-    const cookieStore = await cookies()
-    const userId = cookieStore.get('user_id')?.value
+    const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })

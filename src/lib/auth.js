@@ -1,0 +1,129 @@
+import { cookies } from 'next/headers'
+import { NextResponse } from 'next/server'
+import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/session'
+import supabaseAdmin from '@/lib/supabaseAdmin'
+
+/**
+ * 取得「現在登入的是誰」。所有 API 都應該用這個函式，不要自己讀 cookie，
+ * 也不要相信請求內容（body / query）裡自稱的 manager_id。
+ * 會驗證 session 簽章，簽章不符或未登入時回傳 null。
+ */
+export async function getSessionUserId() {
+  const cookieStore = await cookies()
+  const userId = cookieStore.get(USER_COOKIE)?.value
+  if (!userId) return null
+
+  const valid = await verifySession(userId, cookieStore.get(SESSION_COOKIE)?.value)
+  return valid ? userId : null
+}
+
+/**
+ * 給「請求裡帶了操作者 ID」的 API 使用：必須已登入，且請求自稱的 ID（若有）要等於登入者。
+ * 回傳 { userId }，或 { errorResponse }（401 未登入 / 403 冒用他人身分）。
+ *
+ *   const { userId, errorResponse } = await requireSelf(body.manager_id)
+ *   if (errorResponse) return errorResponse
+ */
+export async function requireSelf(claimedId) {
+  const userId = await getSessionUserId()
+  if (!userId) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
+    }
+  }
+  if (claimedId !== undefined && claimedId !== null && claimedId !== '' && String(claimedId) !== userId) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '無權以其他使用者的身分操作' }, { status: 403 }),
+    }
+  }
+  return { userId }
+}
+
+export const LEAGUE_ADMIN_ROLES = ['Commissioner', 'Co-Commissioner']
+
+/**
+ * 給「聯盟管理」類 API 使用：登入者必須是該聯盟成員，且角色在 allowedRoles 之內。
+ * 回傳 { userId, role }，或 { errorResponse }（401 未登入 / 403 權限不足）。
+ */
+export async function requireLeagueRole(leagueId, allowedRoles = LEAGUE_ADMIN_ROLES) {
+  const userId = await getSessionUserId()
+  if (!userId) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
+    }
+  }
+
+  const { data: member } = await supabaseAdmin
+    .from('league_members')
+    .select('role')
+    .eq('league_id', leagueId)
+    .eq('manager_id', userId)
+    .maybeSingle()
+
+  if (!member || !allowedRoles.includes(member.role)) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '只有聯盟的管理員或共同管理員可以執行這個操作' }, { status: 403 }),
+    }
+  }
+  return { userId, role: member.role }
+}
+
+export const LEAGUE_MEMBER_ROLES = ['Commissioner', 'Co-Commissioner', 'member']
+
+/**
+ * 給「聯盟內部資料」類 API 使用：必須已登入，且是該聯盟的任何一位成員，或是網站管理員
+ * （聯盟頁面本來就允許網站管理員檢視所有聯盟，見 league/[leagueId]/layout.js）。
+ * 回傳 { userId, role, isSiteAdmin }，或 { errorResponse }（401 未登入 / 403 不是成員）。
+ */
+export async function requireLeagueMember(leagueId) {
+  const userId = await getSessionUserId()
+  if (!userId) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
+    }
+  }
+
+  const [{ data: member }, { data: adminRow }] = await Promise.all([
+    supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle(),
+    supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle(),
+  ])
+
+  if (!member && !adminRow) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 }),
+    }
+  }
+  return { userId, role: member?.role || null, isSiteAdmin: Boolean(adminRow) }
+}
+
+export const requireLeagueAccess = requireLeagueMember
+
+/**
+ * 給「網站後台」API 使用：必須已登入，且登入者在 admin 資料表裡。
+ * 回傳 { userId }，或 { errorResponse }（401 未登入 / 403 不是網站管理員）。
+ */
+export async function requireSiteAdmin() {
+  const userId = await getSessionUserId()
+  if (!userId) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
+    }
+  }
+  const { data: adminRow } = await supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle()
+  if (!adminRow) {
+    return {
+      errorResponse: NextResponse.json({ success: false, error: '只有網站管理員可以執行這個操作' }, { status: 403 }),
+    }
+  }
+  return { userId }
+}
+
+/** 伺服器端呼叫站內其他 API 時，把登入 cookie 一併轉送過去 */
+export async function forwardAuthHeaders() {
+  const cookieStore = await cookies()
+  const cookieHeader = cookieStore
+    .getAll()
+    .map((c) => `${c.name}=${c.value}`)
+    .join('; ')
+  return cookieHeader ? { cookie: cookieHeader } : {}
+}

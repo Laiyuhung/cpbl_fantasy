@@ -2,6 +2,21 @@
 
 import { useEffect, useState, Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
+import Link from 'next/link';
+import AuthShell, { authPrimaryButtonClass, authSecondaryButtonClass } from '@/components/AuthShell';
+import ResendVerification from '@/components/ResendVerification';
+
+function Spinner() {
+  return (
+    <div className="flex flex-col items-center py-6">
+      <svg className="w-10 h-10 animate-spin text-cyan-500 dark:text-cyan-400" fill="none" viewBox="0 0 24 24">
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+      </svg>
+      <p className="text-slate-500 dark:text-slate-400 mt-4 text-sm">請稍候…</p>
+    </div>
+  );
+}
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -15,13 +30,15 @@ function VerifyEmailContent() {
 
     if (!token) {
       setStatus('error');
-      setMessage('Invalid verification link');
+      setMessage('驗證連結無效');
       return;
     }
 
+    let redirectTimer;
+
     const verifyEmail = async () => {
       try {
-        const response = await fetch(`/api/verify-email?token=${token}`);
+        const response = await fetch(`/api/verify-email?token=${encodeURIComponent(token)}`);
         const data = await response.json();
 
         if (response.ok && data.success) {
@@ -31,99 +48,80 @@ function VerifyEmailContent() {
 
           // Update auth state across tabs/components
           window.dispatchEvent(new Event('auth-changed'));
-          localStorage.setItem('auth-event', Date.now());
+          try { localStorage.setItem('auth-event', Date.now()); } catch (e) { }
 
-          // Redirect to home after 3 seconds
-          setTimeout(() => {
-            router.push('/home');
-          }, 3000);
+          // 已登入者 3 秒後回首頁；未登入者留在本頁，自行點「前往登入」
+          if (document.cookie.includes('user_id=')) {
+            redirectTimer = setTimeout(() => router.push('/home'), 3000);
+          }
         } else {
           setStatus('error');
-          setMessage(data.error || 'Verification failed');
+          setMessage(data.error || '信箱驗證失敗');
         }
       } catch (err) {
         console.error('Verification error:', err);
         setStatus('error');
-        setMessage('An error occurred during verification');
+        setMessage('驗證過程發生錯誤，請稍後再試');
       }
     };
 
     verifyEmail();
+    return () => clearTimeout(redirectTimer);
   }, [searchParams, router]);
 
+  if (status === 'verifying') {
+    return (
+      <AuthShell title="正在驗證信箱">
+        <Spinner />
+      </AuthShell>
+    );
+  }
+
+  if (status === 'success') {
+    return (
+      <AuthShell title="信箱驗證成功！">
+        <div className="text-center space-y-4">
+          <div className="w-16 h-16 mx-auto bg-emerald-500/15 rounded-full flex items-center justify-center">
+            <svg className="w-9 h-9 text-emerald-500 dark:text-emerald-400" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+          </div>
+          {userName && (
+            <p className="text-lg font-semibold text-slate-900 dark:text-white">歡迎加入，{userName}！</p>
+          )}
+          <p className="text-sm text-slate-500 dark:text-slate-400">{message}</p>
+          <Link href="/login" className={authPrimaryButtonClass}>
+            前往登入
+          </Link>
+        </div>
+      </AuthShell>
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-8">
-      <div className="max-w-md w-full bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl p-8">
-        {status === 'verifying' && (
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-            <h1 className="text-2xl font-bold text-white mb-2">Verifying Your Email</h1>
-            <p className="text-purple-300">Please wait...</p>
-          </div>
-        )}
-
-        {status === 'success' && (
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 bg-green-500/20 rounded-full flex items-center justify-center">
-              <svg className="w-12 h-12 text-green-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
-              </svg>
-            </div>
-            <h1 className="text-3xl font-bold text-white mb-4">Email Verified! 🎉</h1>
-            {userName && (
-              <p className="text-xl text-purple-200 mb-4">Welcome, {userName}!</p>
-            )}
-            <p className="text-purple-300 mb-6">{message}</p>
-
-            <div className="bg-blue-500/20 border border-blue-500/50 rounded-lg p-4 mb-6">
-              <p className="text-blue-300 text-sm">
-                If you don&apos;t see the email, please check your spam or junk folder.
-              </p>
-            </div>
-
-            <button
-              onClick={() => router.push('/login')}
-              className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
-            >
-              Back to Login
-            </button>
-          </div>
-        )}
-
-        {status === 'error' && (
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 bg-red-500/20 rounded-full flex items-center justify-center">
-              <svg className="w-12 h-12 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-              </svg>
-            </div>
-            <h1 className="text-3xl font-bold text-white mb-4">Verification Failed</h1>
-            <p className="text-red-300 mb-6">{message}</p>
-            <button
-              onClick={() => router.push('/login')}
-              className="bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
-            >
-              Go to Login
-            </button>
-          </div>
-        )}
+    <AuthShell title="信箱驗證失敗">
+      <div className="text-center space-y-4">
+        <div className="w-16 h-16 mx-auto bg-red-500/15 rounded-full flex items-center justify-center">
+          <svg className="w-9 h-9 text-red-500 dark:text-red-400" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+          </svg>
+        </div>
+        <p className="text-sm text-red-600 dark:text-red-300">{message}</p>
+        <div className="bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-700/60 border rounded-lg p-4">
+          <p className="text-xs text-slate-500 dark:text-slate-400 mb-2 text-left">重新取得驗證連結：</p>
+          <ResendVerification />
+        </div>
+        <Link href="/login" className={authSecondaryButtonClass}>
+          返回登入
+        </Link>
       </div>
-    </div>
+    </AuthShell>
   );
 }
 
 export default function VerifyEmailPage() {
   return (
-    <Suspense fallback={
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-8">
-        <div className="max-w-md w-full bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl p-8">
-          <div className="text-center">
-            <div className="w-20 h-20 mx-auto mb-6 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-            <h1 className="text-2xl font-bold text-white mb-2">Loading...</h1>
-          </div>
-        </div>
-      </div>
-    }>
+    <Suspense fallback={<AuthShell title="載入中"><Spinner /></AuthShell>}>
       <VerifyEmailContent />
     </Suspense>
   );

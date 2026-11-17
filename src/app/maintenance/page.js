@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import PageLoader from '@/components/PageLoader';
+import { PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
 
 export default function MaintenancePage() {
   const router = useRouter();
@@ -56,82 +58,48 @@ export default function MaintenancePage() {
   }, [router]); // 只有在 router 改變時才會重新執行，且內部無定時器
 
   if (checkingStatus) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-        <div className="text-center">
-          <div className="inline-block animate-spin">
-            <div className="w-12 h-12 border-4 border-purple-500/30 border-t-purple-500 rounded-full"></div>
-          </div>
-          <p className="mt-4 text-slate-400">Checking system status...</p>
-        </div>
-      </div>
-    );
+    return <PageLoader fullScreen text="檢查系統狀態中…" />;
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl">
-        <div className="bg-gradient-to-br from-orange-600/20 to-red-600/20 backdrop-blur-lg border border-orange-500/30 rounded-3xl p-12 text-center shadow-2xl">
-          {/* Icon */}
-          <div className="flex justify-center mb-8">
-            <div className="w-20 h-20 rounded-full bg-orange-500/20 border border-orange-500/50 flex items-center justify-center">
-              <svg className="w-10 h-10 text-orange-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4v2m0 4v2m6-2a9 9 0 11-18 0 9 9 0 0118 0z" />
+    <div className="flex min-h-[80vh] items-center justify-center p-4">
+      <div className="w-full max-w-xl">
+        <div className="rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/70 p-8 sm:p-10 text-center shadow-xl">
+          <div className="mb-6 flex justify-center">
+            <div className="flex h-20 w-20 items-center justify-center rounded-full border border-amber-400/40 bg-amber-500/15">
+              <svg className="h-10 w-10 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
               </svg>
             </div>
           </div>
 
-          <h1 className="text-4xl sm:text-5xl font-black text-white mb-4">Under Maintenance</h1>
-          <p className="text-xl text-orange-200 mb-8">
-            We&apos;re currently performing system maintenance. Please check back later.
-          </p>
+          <h1 className="mb-3 text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">系統維護中</h1>
+          <p className="mb-2 text-base text-slate-600 dark:text-slate-300">我們正在進行系統維護，請稍後再回來。</p>
+          <p className="mb-6 text-xs text-slate-500 dark:text-slate-400">維護完成後，重新整理頁面就能回到網站。</p>
 
-          {/* 狀態提示改為靜態 */}
-          <p className="text-xs text-slate-500 mb-8 uppercase tracking-widest">
-            Refresh the page to check if we are back online
-          </p>
-
-          {/* 公告 */}
           {announcements.length > 0 && (
-            <div className="mt-8 text-left border-t border-orange-500/30 pt-6">
-              <h2 className="text-lg font-bold text-orange-200 mb-4">Latest Announcement</h2>
-              <div className="space-y-3 max-h-56 overflow-y-auto pr-1">
+            <div className="mt-6 border-t border-slate-200 dark:border-white/10 pt-5 text-left">
+              <h2 className="mb-3 text-sm font-black tracking-wider text-slate-500 dark:text-slate-400">最新公告</h2>
+              <div className="max-h-56 space-y-3 overflow-y-auto pr-1">
                 {announcements.slice(0, 3).map((ann) => (
-                  <div key={ann.id} className="rounded-xl border border-orange-400/30 bg-orange-900/20 p-4">
-                    <p className="text-sm font-bold text-orange-100 mb-1">{ann.title}</p>
-                    <p className="text-sm text-slate-200 whitespace-pre-wrap">{ann.content}</p>
-                    <p className="text-xs text-slate-400 mt-2">{new Date(ann.created_at).toLocaleString()}</p>
+                  <div key={ann.id} className="rounded-xl border border-amber-300/50 dark:border-amber-400/20 bg-amber-50 dark:bg-amber-500/10 p-4">
+                    <p className="mb-1 text-sm font-bold text-slate-900 dark:text-amber-100">{ann.title}</p>
+                    <p className="whitespace-pre-wrap text-sm text-slate-700 dark:text-slate-200">{ann.content}</p>
+                    <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{new Date(ann.created_at).toLocaleString('zh-TW', { hour12: false })}</p>
                   </div>
                 ))}
               </div>
             </div>
           )}
 
-          {/* 操作按鈕 */}
-          <div className="mt-8 pt-6 border-t border-orange-500/30 flex flex-col gap-4 items-center">
-            <button
-              onClick={() => window.location.reload()}
-              className="px-6 py-2.5 bg-slate-700 hover:bg-slate-600 text-white font-bold rounded-lg border border-slate-500/30 transition-all"
-            >
-              Refresh Status
-            </button>
-            
-            <button
-              onClick={() => router.push('/home')}
-              className="px-6 py-2.5 bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-bold rounded-lg"
-            >
-              Back to Home
-            </button>
-
-            {isAdmin && (
-              <div className="mt-4 pt-4 border-t border-orange-500/10 w-full">
-                <button
-                  onClick={() => router.push('/admin')}
-                  className="px-8 py-3 bg-gradient-to-r from-purple-600 to-blue-600 text-white font-bold rounded-lg shadow-lg shadow-purple-500/30"
-                >
-                  Go to Admin Panel
-                </button>
-              </div>
+          <div className="mt-6 flex flex-col items-center gap-3 border-t border-slate-200 dark:border-white/10 pt-6 sm:flex-row sm:justify-center">
+            <button onClick={() => window.location.reload()} className={GHOST_BTN}>重新整理</button>
+            <button onClick={() => router.push('/home')} className={PRIMARY_BTN}>回首頁</button>
+            {isAdmin ? (
+              <button onClick={() => router.push('/admin')} className={GHOST_BTN}>前往後台</button>
+            ) : (
+              <button onClick={() => router.push('/login')} className={GHOST_BTN}>管理員登入</button>
             )}
           </div>
         </div>

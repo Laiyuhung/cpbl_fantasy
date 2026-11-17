@@ -1,12 +1,10 @@
 'use client';
+import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { Badge } from '@/components/ui/badge';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
 
 const BATTER_LOWER_BETTER = new Set(['cs', 'k', 'gidp']);
 const PITCHER_LOWER_BETTER = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
@@ -160,277 +158,158 @@ function formatCategoryValue(category, value) {
   if (value === null || value === undefined) return '-';
   if (value === Number.POSITIVE_INFINITY) return 'INF';
 
-  if (abbr === 'IP') return formatOutsToIp(value);
+  if (abbr === 'IP') return formatStatDisplayValue(formatOutsToIp(value), 'IP');
   if (abbr === 'OUT' || abbr === 'OUTS') return String(Math.round(Number(value) || 0));
-  if (abbr === 'WIN%') return Number(value || 0).toFixed(3);
 
-  const formatted = formatStatDisplayValue(value, category);
-  return formatted !== value ? String(formatted) : String(value);
+  return String(formatStatDisplayValue(value, category));
 }
 
 function getManagerLabel(member) {
-  return member?.nickname || member?.managers?.name || member?.name || 'Unknown';
+  return member?.nickname || member?.managers?.name || member?.name || '未知';
+}
+
+const PANEL = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70';
+const TH = 'whitespace-nowrap bg-slate-100 px-2 py-2.5 text-center text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:px-3';
+const STICKY_TH = 'sticky left-0 z-20 min-w-[130px] bg-slate-100 px-3 py-2.5 text-left text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:min-w-[170px]';
+const STICKY_TD = 'sticky left-0 z-10 bg-white px-3 py-2.5 text-sm font-bold text-slate-900 dark:bg-slate-900 dark:text-white';
+
+function Panel({ title, description, right, children }) {
+  return (
+    <section className={PANEL}>
+      <header className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 px-4 py-3.5 dark:border-white/10 sm:px-6">
+        <div className="flex items-start gap-2.5">
+          <span className="mt-1 h-5 w-1.5 shrink-0 rounded-full bg-cyan-500" />
+          <div>
+            <h2 className="text-base font-black text-slate-900 dark:text-white sm:text-lg">{title}</h2>
+            {description && <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400 sm:text-sm">{description}</p>}
+          </div>
+        </div>
+        {right}
+      </header>
+      {children}
+    </section>
+  );
 }
 
 function StatTable({ title, description, categories, managers, totalsByManager, type }) {
   return (
-    <Card className="border-white/10 bg-white/5 backdrop-blur-sm shadow-2xl shadow-black/30 overflow-hidden">
-      <CardHeader className="space-y-1 border-b border-white/10 bg-white/5">
-        <CardTitle className="text-xl sm:text-2xl font-black text-white">{title}</CardTitle>
-        <p className="text-sm text-slate-300">{description}</p>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-white/10 hover:bg-white/5">
-                <TableHead className="sticky left-0 z-30 min-w-[140px] sm:min-w-[180px] bg-[#020617] text-cyan-100 font-bold shadow-[8px_0_16px_-12px_rgba(0,0,0,0.9)]">Manager</TableHead>
-                {categories.map((category) => (
-                  <TableHead key={category} className="min-w-[72px] sm:min-w-[100px] text-center text-cyan-100 font-bold px-2 sm:px-3" title={category}>
-                    <div className="flex flex-col items-center gap-1">
-                      <span className="text-xs sm:text-sm leading-tight">{getCategoryAbbr(category)}</span>
-                    </div>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {managers.map((manager) => {
-                const totals = totalsByManager.get(String(manager.manager_id)) || makeEmptyAggregate();
-                return (
-                  <TableRow key={manager.manager_id} className="border-white/10 hover:bg-white/5">
-                    <TableCell className="sticky left-0 z-20 bg-[#020617] font-bold text-white align-top shadow-[8px_0_16px_-12px_rgba(0,0,0,0.9)]">
-                      <div className="flex flex-col gap-0.5 whitespace-normal break-words leading-snug">
-                        <span>{getManagerLabel(manager)}</span>
-                      </div>
-                    </TableCell>
-                    {categories.map((category) => {
-                      const value = resolveCategoryValue(totals, category, type);
-                      return (
-                        <TableCell key={category} className="text-center font-mono text-white/90 whitespace-nowrap px-2 sm:px-3 py-2 text-xs sm:text-sm">
-                          {formatCategoryValue(category, value)}
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+    <Panel title={title} description={description}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className={STICKY_TH}>玩家</th>
+              {categories.map((category) => (
+                <th key={category} className={`${TH} min-w-[64px] sm:min-w-[84px]`} title={category}>{getCategoryAbbr(category)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+            {managers.map((manager) => {
+              const totals = totalsByManager.get(String(manager.manager_id)) || makeEmptyAggregate();
+              return (
+                <tr key={manager.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                  <td className={STICKY_TD}>{getManagerLabel(manager)}</td>
+                  {categories.map((category) => (
+                    <td key={category} className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-700 dark:text-slate-200 sm:px-3 sm:text-sm">
+                      {formatCategoryValue(category, resolveCategoryValue(totals, category, type))}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 
 function RecordTable({ title, description, categories, managers, recordsByManager, type }) {
   return (
-    <Card className="border-white/10 bg-white/5 backdrop-blur-sm shadow-2xl shadow-black/30 overflow-hidden">
-      <CardHeader className="space-y-1 border-b border-white/10 bg-white/5">
-        <CardTitle className="text-xl sm:text-2xl font-black text-white">{title}</CardTitle>
-        <p className="text-sm text-slate-300">{description}</p>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-white/10 hover:bg-white/5">
-                <TableHead className="sticky left-0 z-30 min-w-[140px] sm:min-w-[180px] bg-[#020617] text-cyan-100 font-bold shadow-[8px_0_16px_-12px_rgba(0,0,0,0.9)]">Manager</TableHead>
-                {categories.map((category) => (
-                  <TableHead key={category} className="min-w-[72px] sm:min-w-[100px] text-center text-cyan-100 font-bold px-2 sm:px-3" title={category}>
-                    <span className="text-xs sm:text-sm leading-tight">{getCategoryAbbr(category)}</span>
-                  </TableHead>
-                ))}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {managers.map((manager) => {
-                const record = recordsByManager.get(String(manager.manager_id)) || {};
-                return (
-                  <TableRow key={manager.manager_id} className="border-white/10 hover:bg-white/5">
-                    <TableCell className="sticky left-0 z-20 bg-[#020617] font-bold text-white align-top shadow-[8px_0_16px_-12px_rgba(0,0,0,0.9)]">
-                      <div className="flex flex-col gap-0.5 whitespace-normal break-words leading-snug">
-                        <span>{getManagerLabel(manager)}</span>
-                      </div>
-                    </TableCell>
-                    {categories.map((category) => {
-                      const value = record[getCategoryRecordKey(type, category)] || { w: 0, l: 0, t: 0 };
-                      return (
-                        <TableCell key={category} className="text-center px-2 sm:px-3 py-2">
-                          <Badge className="bg-white/10 text-white border border-white/10 font-mono text-[10px] sm:text-xs px-1.5 sm:px-2 py-1 whitespace-nowrap">
-                            {value.w}-{value.l}-{value.t}
-                          </Badge>
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+    <Panel title={title} description={description}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className={STICKY_TH}>玩家</th>
+              {categories.map((category) => (
+                <th key={category} className={`${TH} min-w-[64px] sm:min-w-[84px]`} title={category}>{getCategoryAbbr(category)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+            {managers.map((manager) => {
+              const record = recordsByManager.get(String(manager.manager_id)) || {};
+              return (
+                <tr key={manager.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                  <td className={STICKY_TD}>{getManagerLabel(manager)}</td>
+                  {categories.map((category) => {
+                    const value = record[getCategoryRecordKey(type, category)] || { w: 0, l: 0, t: 0 };
+                    const tone = value.w > value.l ? 'text-emerald-600 dark:text-emerald-300' : value.w < value.l ? 'text-rose-600 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300';
+                    return (
+                      <td key={category} className="px-2 py-2 text-center sm:px-3">
+                        <span className={`inline-block whitespace-nowrap rounded-md bg-slate-100 px-2 py-1 font-mono text-[11px] font-bold dark:bg-white/10 sm:text-xs ${tone}`}>
+                          {value.w}-{value.l}-{value.t}
+                        </span>
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 
-function AllCompletedWeeksBestWorst({
-  title,
-  description,
-  categories,
-  weeklyBestWorstByCategory,
-  type,
-}) {
+function AllCompletedWeeksBestWorst({ title, description, categories, weeklyBestWorstByCategory, type }) {
   if (Object.keys(weeklyBestWorstByCategory).length === 0) {
     return (
-      <Card className="border-white/10 bg-white/5 backdrop-blur-sm shadow-2xl shadow-black/30 overflow-hidden">
-        <CardHeader className="space-y-1 border-b border-white/10 bg-white/5">
-          <CardTitle className="text-xl sm:text-2xl font-black text-white">{title}</CardTitle>
-          <p className="text-sm text-slate-300">{description}</p>
-        </CardHeader>
-        <CardContent className="p-6 text-center text-slate-400">
-          No completed weeks yet.
-        </CardContent>
-      </Card>
+      <Panel title={title} description={description}>
+        <div className="p-8 text-center text-sm text-slate-500 dark:text-slate-400">還沒有已結束的週次</div>
+      </Panel>
     );
   }
 
-  return (
-    <Card className="border-white/10 bg-white/5 backdrop-blur-sm shadow-2xl shadow-black/30 overflow-hidden">
-      <CardHeader className="space-y-1 border-b border-white/10 bg-white/5">
-        <CardTitle className="text-xl sm:text-2xl font-black text-white">{title}</CardTitle>
-        <p className="text-sm text-slate-300">{description}</p>
-      </CardHeader>
-      <CardContent className="p-0">
-        <div className="overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow className="border-white/10 hover:bg-white/5">
-                <TableHead className="min-w-[100px] text-left text-cyan-100 font-bold">Category</TableHead>
-                <TableHead className="min-w-[200px] text-left text-emerald-100 font-bold">Best</TableHead>
-                <TableHead className="min-w-[200px] text-left text-rose-100 font-bold">Worst</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {categories.map((category) => {
-                const data = weeklyBestWorstByCategory[getCategoryRecordKey(type, category)];
-                if (!data) return null;
-
-                const bestEntry = data.best[0];
-                const worstEntry = data.worst[0];
-
-                return (
-                  <TableRow key={category} className="border-white/10 hover:bg-white/5">
-                    <TableCell className="font-bold text-slate-200 py-3">{getCategoryAbbr(category)}</TableCell>
-                    <TableCell className="text-emerald-200 font-semibold py-3">
-                      {bestEntry ? (
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-bold">{bestEntry.managerName}</span>
-                          <span className="text-xs text-emerald-300/80">{formatCategoryValue(category, bestEntry.value)} (W{bestEntry.week})</span>
-                        </div>
-                      ) : (
-                        <span className="text-slate-500">-</span>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-rose-200 font-semibold py-3">
-                      {worstEntry ? (
-                        <div className="flex flex-col gap-0.5">
-                          <span className="font-bold">{worstEntry.managerName}</span>
-                          <span className="text-xs text-rose-300/80">{formatCategoryValue(category, worstEntry.value)} (W{worstEntry.week})</span>
-                        </div>
-                      ) : (
-                        <span className="text-slate-500">-</span>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
-      </CardContent>
-    </Card>
+  const cell = (entry, category, tone) => (
+    entry ? (
+      <div className="flex flex-col gap-0.5">
+        <span className="font-bold text-slate-900 dark:text-white">{entry.managerName}</span>
+        <span className={`text-xs ${tone}`}>{formatCategoryValue(category, entry.value)}（第 {entry.week} 週）</span>
+      </div>
+    ) : <span className="text-slate-400">-</span>
   );
-}
 
-function WeeklyExtremes({
-  title,
-  description,
-  categories,
-  managers,
-  rowsByManager,
-  selectedWeek,
-  weekLabel,
-  weekRange,
-  type,
-}) {
   return (
-    <Card className="border-white/10 bg-white/5 backdrop-blur-sm shadow-2xl shadow-black/30 overflow-hidden">
-      <CardHeader className="space-y-2 border-b border-white/10 bg-white/5">
-        <div className="flex items-start justify-between gap-4 flex-wrap">
-          <div>
-            <CardTitle className="text-xl sm:text-2xl font-black text-white">{title}</CardTitle>
-            <p className="text-sm text-slate-300 mt-1">{description}</p>
-          </div>
-          <div className="text-right">
-            <div className="text-sm font-bold text-cyan-200">{weekLabel}</div>
-            <div className="text-xs text-slate-400">{weekRange}</div>
-          </div>
-        </div>
-      </CardHeader>
-      <CardContent className="p-4 sm:p-6">
-        <div className="grid gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {categories.map((category) => {
-            const abbr = getCategoryAbbr(category);
-            const rows = managers.map((manager) => {
-              const row = rowsByManager.get(String(manager.manager_id)) || normalizeStatRow({ manager_id: manager.manager_id });
-              return {
-                manager,
-                value: resolveCategoryValue(row, category, type),
-              };
-            });
-
-            const sorted = [...rows].sort((a, b) => compareCategoryValues(a.value, b.value, category, type));
-            const bestValue = sorted[0]?.value ?? 0;
-            const worstValue = sorted[sorted.length - 1]?.value ?? 0;
-            const normalizeComparableValue = (value) => (value === Number.POSITIVE_INFINITY ? Number.POSITIVE_INFINITY : (Number.isFinite(value) ? value : 0));
-            const bestComparable = normalizeComparableValue(bestValue);
-            const worstComparable = normalizeComparableValue(worstValue);
-            const bestManagers = rows.filter((entry) => Math.abs(normalizeComparableValue(entry.value) - bestComparable) < 1e-9).map((entry) => getManagerLabel(entry.manager));
-            const worstManagers = rows.filter((entry) => Math.abs(normalizeComparableValue(entry.value) - worstComparable) < 1e-9).map((entry) => getManagerLabel(entry.manager));
-
-            return (
-              <div key={category} className="rounded-2xl border border-white/10 bg-slate-950/40 p-3 sm:p-4 shadow-lg shadow-black/20">
-                <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
-                  <div>
-                    <div className="sticky left-0 z-20 inline-flex items-center rounded-md bg-[#020617] px-2 py-1 text-sm sm:text-base font-black text-white shadow-[8px_0_16px_-12px_rgba(0,0,0,0.9)]" title={category}>{abbr}</div>
-                    <div className={`text-[10px] uppercase tracking-[0.2em] mt-1 ${isLowerBetter(category, type) ? 'text-amber-300' : 'text-emerald-300'}`}>
-                      {isLowerBetter(category, type) ? 'Lower is better' : 'Higher is better'}
-                    </div>
-                  </div>
-                  <Badge variant="secondary" className="bg-white/10 text-white border border-white/10">
-                    {selectedWeek}
-                  </Badge>
-                </div>
-
-                <div className="space-y-2.5 sm:space-y-3">
-                  <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 p-2.5 sm:p-3">
-                    <div className="text-[10px] uppercase tracking-[0.25em] text-emerald-300 font-bold">Best</div>
-                    <div className="mt-1 font-mono text-emerald-200 text-sm sm:text-base">{formatCategoryValue(category, bestValue)}</div>
-                    <div className="mt-1 text-xs sm:text-sm font-bold text-white leading-snug break-words">{bestManagers.join(', ')}</div>
-                  </div>
-                  <div className="rounded-xl border border-rose-500/20 bg-rose-500/10 p-2.5 sm:p-3">
-                    <div className="text-[10px] uppercase tracking-[0.25em] text-rose-300 font-bold">Worst</div>
-                    <div className="mt-1 font-mono text-rose-200 text-sm sm:text-base">{formatCategoryValue(category, worstValue)}</div>
-                    <div className="mt-1 text-xs sm:text-sm font-bold text-white leading-snug break-words">{worstManagers.join(', ')}</div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </CardContent>
-    </Card>
+    <Panel title={title} description={description}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm">
+          <thead>
+            <tr>
+              <th className={`${STICKY_TH} !min-w-[90px]`}>項目</th>
+              <th className={`${TH} !text-left !text-emerald-600 dark:!text-emerald-300`}>最佳</th>
+              <th className={`${TH} !text-left !text-rose-600 dark:!text-rose-300`}>最差</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+            {categories.map((category) => {
+              const data = weeklyBestWorstByCategory[getCategoryRecordKey(type, category)];
+              if (!data) return null;
+              return (
+                <tr key={category} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                  <td className={STICKY_TD}>{getCategoryAbbr(category)}</td>
+                  <td className="min-w-[180px] px-3 py-3">{cell(data.best[0], category, 'text-emerald-600 dark:text-emerald-300')}</td>
+                  <td className="min-w-[180px] px-3 py-3">{cell(data.worst[0], category, 'text-rose-600 dark:text-rose-300')}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
   );
 }
 
@@ -440,7 +319,7 @@ export default function RecordBookPage() {
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [leagueName, setLeagueName] = useState('Record Book');
+  const [leagueName, setLeagueName] = useState('紀錄');
   const [schedule, setSchedule] = useState([]);
   const [availableWeeks, setAvailableWeeks] = useState([]);
   const [matchups, setMatchups] = useState([]);
@@ -461,7 +340,7 @@ export default function RecordBookPage() {
         const result = await response.json();
 
         if (!response.ok || !result.success) {
-          throw new Error(result.error || 'Failed to load record book');
+          throw new Error(result.error || '載入紀錄失敗');
         }
 
         setSchedule(result.schedule || []);
@@ -481,7 +360,7 @@ export default function RecordBookPage() {
         }
       } catch (fetchError) {
         console.error('Record book load error:', fetchError);
-        setError(fetchError.message || 'Failed to load record book');
+        setError(fetchError.message || '載入紀錄失敗');
       } finally {
         setLoading(false);
       }
@@ -699,95 +578,77 @@ export default function RecordBookPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex items-center justify-center px-4">
-        <div className="flex flex-col items-center gap-4">
-          <div className="h-14 w-14 rounded-full border-4 border-cyan-400 border-t-transparent animate-spin" />
-          <div className="text-cyan-200 font-black tracking-[0.2em] uppercase text-sm">Loading Record Book</div>
-        </div>
-      </div>
+      <PageLoader text="載入紀錄中…" />
     );
   }
 
   if (error) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 text-white flex items-center justify-center px-4">
-        <Card className="max-w-xl w-full border-red-500/20 bg-red-950/40 backdrop-blur-sm shadow-2xl shadow-black/40">
-          <CardHeader>
-            <CardTitle className="text-2xl font-black text-red-200">Failed to load record book</CardTitle>
-          </CardHeader>
-          <CardContent className="text-red-100">{error}</CardContent>
-        </Card>
-      </div>
-    );
+    return <StateScreen tone="red" title="無法載入紀錄" text={error} actionLabel="回首頁" />;
   }
 
-  const selectedWeekRange = selectedWeekMeta
-    ? `${selectedWeekMeta.week_start} to ${selectedWeekMeta.week_end}`
-    : 'No week selected';
-
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(34,211,238,0.15),_transparent_28%),radial-gradient(circle_at_top_right,_rgba(168,85,247,0.16),_transparent_30%),linear-gradient(135deg,_#020617_0%,_#111827_45%,_#0f172a_100%)] text-white">
-      <div className="mx-auto max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8 lg:py-8 space-y-6">
-        <div className="grid gap-6 xl:grid-cols-2">
-          <StatTable
-            title="Season Totals - Batting"
-            description="Frontend sums the raw weekly manager stats and recalculates rate categories from the season totals."
+    <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
+      <FormHero eyebrow="紀錄" title="聯盟紀錄" subtitle="球季累計數據、各類別的勝負紀錄，以及已結束週次中的最佳與最差表現。">
+        <Chip>{managerCount} 位玩家</Chip>
+        <Chip tone="cyan">已結束 {completedWeeks.length} / {weekCount} 週</Chip>
+        <Chip>{totalMatchups} 場對戰</Chip>
+      </FormHero>
+
+      <StatTable
+        title="球季累計・打擊"
+        description="把每週數據加總，比率類項目用累計數據重新計算。"
+        categories={sectionData.batter}
+        managers={managerList}
+        totalsByManager={totalsByManager}
+        type="batter"
+      />
+
+      <StatTable
+        title="球季累計・投球"
+        description="投球局數以出局數換算，累計的 ERA、WHIP 等比率才會正確。"
+        categories={sectionData.pitcher}
+        managers={managerList}
+        totalsByManager={totalsByManager}
+        type="pitcher"
+      />
+
+      <RecordTable
+        title="類別勝負紀錄・打擊"
+        description="每週對戰中，每個打擊項目各記一筆 勝-敗-和。"
+        categories={sectionData.batter}
+        managers={managerList}
+        recordsByManager={recordsByManager}
+        type="batter"
+      />
+
+      <RecordTable
+        title="類別勝負紀錄・投球"
+        description="每週對戰中，每個投球項目各記一筆 勝-敗-和。"
+        categories={sectionData.pitcher}
+        managers={managerList}
+        recordsByManager={recordsByManager}
+        type="pitcher"
+      />
+
+      {completedWeeks.length > 0 && (
+        <>
+          <AllCompletedWeeksBestWorst
+            title="歷史最佳／最差・打擊"
+            description="所有已結束的週次中，每個打擊項目的最佳與最差表現。"
             categories={sectionData.batter}
-            managers={managerList}
-            totalsByManager={totalsByManager}
+            weeklyBestWorstByCategory={weeklyBestWorstByCategory}
             type="batter"
           />
 
-          <StatTable
-            title="Season Totals - Pitching"
-            description="Pitching totals are accumulated from weekly rows, with IP converted from baseball outs for correct season rates."
+          <AllCompletedWeeksBestWorst
+            title="歷史最佳／最差・投球"
+            description="所有已結束的週次中，每個投球項目的最佳與最差表現。"
             categories={sectionData.pitcher}
-            managers={managerList}
-            totalsByManager={totalsByManager}
+            weeklyBestWorstByCategory={weeklyBestWorstByCategory}
             type="pitcher"
           />
-        </div>
-
-        <div className="grid gap-6 xl:grid-cols-2">
-          <RecordTable
-            title="Category Records - Batting"
-            description="Each matchup week contributes one W/L/T per active batting category."
-            categories={sectionData.batter}
-            managers={managerList}
-            recordsByManager={recordsByManager}
-            type="batter"
-          />
-
-          <RecordTable
-            title="Category Records - Pitching"
-            description="Each matchup week contributes one W/L/T per active pitching category."
-            categories={sectionData.pitcher}
-            managers={managerList}
-            recordsByManager={recordsByManager}
-            type="pitcher"
-          />
-        </div>
-
-        {completedWeeks.length > 0 && (
-          <div className="grid gap-6 xl:grid-cols-2">
-            <AllCompletedWeeksBestWorst
-              title="All Completed Weeks - Batting Best/Worst"
-              description="Across all completed weeks, the top and bottom performer in each batting category."
-              categories={sectionData.batter}
-              weeklyBestWorstByCategory={weeklyBestWorstByCategory}
-              type="batter"
-            />
-
-            <AllCompletedWeeksBestWorst
-              title="All Completed Weeks - Pitching Best/Worst"
-              description="Across all completed weeks, the top and bottom performer in each pitching category."
-              categories={sectionData.pitcher}
-              weeklyBestWorstByCategory={weeklyBestWorstByCategory}
-              type="pitcher"
-            />
-          </div>
-        )}
-      </div>
+        </>
+      )}
     </div>
   );
 }

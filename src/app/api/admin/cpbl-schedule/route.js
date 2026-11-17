@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase'; // Using standard client since public.schedule is typically public? 
+import supabase from '@/lib/supabaseServer'; // Using standard client since public.schedule is typically public? 
 // Or use admin client if inserting requires privileges?
 // User said "in admin", so let's use standard for now but check safety.
 // Actually, for inserts, admin client is safer/better if RLS is strict.
@@ -7,7 +7,11 @@ import supabase from '@/lib/supabase'; // Using standard client since public.sch
 // Wait, user provided 'supabaseAdmin.js' recently.
 import supabaseAdmin from '@/lib/supabaseAdmin';
 
+import { requireSiteAdmin } from '@/lib/auth'
 export async function POST(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json();
         const { schedules } = body;
@@ -51,6 +55,9 @@ export async function POST(request) {
 }
 
 export async function GET(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const { searchParams } = new URL(request.url);
         const dateParam = searchParams.get('date');
@@ -79,6 +86,9 @@ export async function GET(request) {
 }
 
 export async function PUT(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json();
         const { uuid, updates, reschedule } = body;

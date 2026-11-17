@@ -1,4 +1,6 @@
-// Navbar.js
+// Navbar.js — 左側導覽列
+// 桌面：固定在左側的側邊欄（寬 16rem）；手機：頂部精簡列 + 從左側滑出的抽屜（內容與桌面相同）。
+// 側邊欄永遠是深色，與頁面的深／淺色主題無關。
 'use client'
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
@@ -8,6 +10,50 @@ import { clearHomeBootstrapCache } from '@/lib/homeBootstrapClient'
 import { clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/navbarBootstrapClient'
 import { getCreateLeagueDisabled } from '@/lib/systemSettingsClient'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/usernameClient'
+import { getRoleLabel } from '@/lib/roles'
+import ThemeToggle from '@/components/ThemeToggle'
+
+// 聯盟狀態點（只用來快速分辨進行中與否）
+const STATUS_DOT = {
+  'pre-draft': 'bg-amber-400',
+  'drafting now': 'bg-amber-400 animate-pulse',
+  'post-draft & pre-season': 'bg-sky-400',
+  'pre-season': 'bg-sky-400',
+  'in season': 'bg-emerald-400',
+  'playoffs': 'bg-cyan-400 animate-pulse',
+  'post-season': 'bg-cyan-400 animate-pulse',
+  'finished': 'bg-slate-500',
+}
+
+// 聯盟底下的子頁面
+const LEAGUE_PAGES = [
+  { key: 'overview', label: '總覽', path: '', match: (p, base) => p === base },
+  { key: 'players', label: '球員', path: '/players', match: (p) => p.includes('/players') },
+  { key: 'roster', label: '陣容', path: '/roster', match: (p) => p.includes('/roster') },
+  { key: 'matchups', label: '對戰', path: '/matchups', match: (p) => p.includes('/matchups') },
+  { key: 'record', label: '紀錄', path: '/record_book', match: (p) => p.includes('/record_book') },
+  { key: 'settings', label: '聯盟設定', path: '/league_settings', match: (p) => p.includes('/league_settings') || p.includes('/edit_league_settings') },
+]
+
+const Icon = ({ d, className = 'w-[18px] h-[18px]' }) => (
+  <svg className={className} fill="none" stroke="currentColor" strokeWidth={1.8} viewBox="0 0 24 24">
+    <path strokeLinecap="round" strokeLinejoin="round" d={d} />
+  </svg>
+)
+const ICONS = {
+  home: 'M3 12l9-9 9 9M5 10v10a1 1 0 001 1h3v-6h6v6h3a1 1 0 001-1V10',
+  trophy: 'M8 21h8m-4-4v4M7 4h10v5a5 5 0 01-10 0V4zM7 6H4v1a3 3 0 003 3m10-4h3v1a3 3 0 01-3 3',
+  plus: 'M12 5v14M5 12h14',
+  users: 'M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z',
+  chevron: 'M9 5l7 7-7 7',
+  clock: 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z',
+  copy: 'M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 4h8a2 2 0 012 2v8a2 2 0 01-2 2h-8a2 2 0 01-2-2v-8a2 2 0 012-2z',
+  user: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+  admin: 'M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4',
+  logout: 'M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1',
+  menu: 'M4 6h16M4 12h16M4 18h16',
+  close: 'M6 18L18 6M6 6l12 12',
+}
 
 export default function Navbar() {
   const router = useRouter()
@@ -16,106 +62,84 @@ export default function Navbar() {
   const [userId, setUserId] = useState('')
   const [isLoading, setIsLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
   const [leagues, setLeagues] = useState([])
-  const [leagueDropdownOpen, setLeagueDropdownOpen] = useState(false)
-  const [currentLeague, setCurrentLeague] = useState(null)
-  const [expandedDesktopLeagueId, setExpandedDesktopLeagueId] = useState(null)
-  const [expandedMobileLeagueId, setExpandedMobileLeagueId] = useState(null)
   const [taiwanTime, setTaiwanTime] = useState('')
-  const [userDropdownOpen, setUserDropdownOpen] = useState(false)
   const [createLeagueDisabled, setCreateLeagueDisabled] = useState(false)
-  const [copyToast, setCopyToast] = useState({
-    show: false,
-    title: '',
-    description: '',
-    isError: false,
-  })
+  const [userMenuOpen, setUserMenuOpen] = useState(false)
+  const [mobileOpen, setMobileOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(false)
+  const [expandedIds, setExpandedIds] = useState([])
+  const [copyToast, setCopyToast] = useState({ show: false, title: '', description: '', isError: false })
 
-  const navigateTo = (path, { closeDropdown = false, closeMenuPanel = false } = {}) => {
-    if (closeDropdown) setLeagueDropdownOpen(false)
-    if (closeMenuPanel) setMenuOpen(false)
-    window.location.href = path
+  // 目前所在的聯盟（網址 /league/[leagueId]/...）
+  const currentLeagueId = pathname?.match(/^\/league\/([^\/]+)/)?.[1] || null
+  const creationOpen = true // 建立／加入截止日已暫時取消（原本是 2026-04-16）
+
+  // 收合狀態：記在瀏覽器，並寫到 <html data-sidebar>，讓版面留白跟著變
+  useEffect(() => {
+    try { setCollapsed(localStorage.getItem('sidebar') === 'collapsed') } catch (e) { }
+  }, [])
+  const toggleCollapsed = () => {
+    const next = !collapsed
+    document.documentElement.classList.add('sidebar-anim')
+    setTimeout(() => document.documentElement.classList.remove('sidebar-anim'), 400)
+    setCollapsed(next)
+    if (next) document.documentElement.dataset.sidebar = 'collapsed'
+    else delete document.documentElement.dataset.sidebar
+    try { localStorage.setItem('sidebar', next ? 'collapsed' : 'expanded') } catch (e) { }
   }
 
-  // Update Taiwan time every second
+  // 台灣時間
   useEffect(() => {
     const updateTime = () => {
-      const now = new Date();
-      const options = {
-        timeZone: 'Asia/Taipei',
-        hour: 'numeric',
-        minute: '2-digit',
-        hour12: false
-      };
-      const timeString = now.toLocaleString('en-US', options);
-      setTaiwanTime(timeString);
-    };
+      setTaiwanTime(new Date().toLocaleTimeString('zh-TW', { timeZone: 'Asia/Taipei', hour: '2-digit', minute: '2-digit', hour12: false }))
+    }
+    updateTime()
+    const interval = setInterval(updateTime, 1000)
+    return () => clearInterval(interval)
+  }, [])
 
-    updateTime(); // Initial update
-    const interval = setInterval(updateTime, 1000); // Update every second
-
-    return () => clearInterval(interval);
-  }, []);
-
-  // Fetch user's leagues
   const fetchLeagues = useCallback((uid) => {
     fetchManagerLeagues(uid)
-      .then((leaguesData) => {
-        setLeagues(leaguesData)
-      })
+      .then((leaguesData) => setLeagues(leaguesData))
       .catch(err => console.error('Failed to fetch leagues:', err))
   }, [])
 
+  const clearUser = () => {
+    setUserId('')
+    setUserName('')
+    setIsAdmin(false)
+    setLeagues([])
+  }
+
   const hydrateFromLegacy = useCallback(async () => {
     try {
-      const disabled = await getCreateLeagueDisabled()
-      setCreateLeagueDisabled(disabled)
-
+      setCreateLeagueDisabled(await getCreateLeagueDisabled())
       const currentUser = await getCurrentUsername()
 
-      if (!currentUser) {
-        setUserId('')
-        setUserName('')
-        setIsAdmin(false)
-        setLeagues([])
+      if (!currentUser || !currentUser.name) {
+        clearUser()
         return
       }
-
-      if (currentUser.name) {
-        setUserId(currentUser.userId)
-        setUserName(currentUser.name)
-        setIsAdmin(currentUser.is_admin || false)
-        fetchLeagues(currentUser.userId)
-      } else {
-        setUserId('')
-        setUserName('')
-        setIsAdmin(false)
-        setLeagues([])
-      }
+      setUserId(currentUser.userId)
+      setUserName(currentUser.name)
+      setIsAdmin(currentUser.is_admin || false)
+      fetchLeagues(currentUser.userId)
     } catch (err) {
       console.error('Failed to fetch navbar legacy data:', err)
-      setUserId('')
-      setUserName('')
-      setIsAdmin(false)
-      setLeagues([])
+      clearUser()
     }
   }, [fetchLeagues])
 
   const hydrateFromBootstrap = useCallback(async (forceRefresh = false) => {
     try {
       const data = await getNavbarBootstrap({ forceRefresh })
-
       setCreateLeagueDisabled(Boolean(data.createLeagueDisabled))
 
       if (data.isGuest || !data.user) {
-        setUserId('')
-        setUserName('')
-        setIsAdmin(false)
-        setLeagues([])
+        clearUser()
         return
       }
-
       setUserId(data.user.userId || '')
       setUserName(data.user.name || '')
       setIsAdmin(Boolean(data.user.is_admin))
@@ -125,626 +149,320 @@ export default function Navbar() {
     }
   }, [hydrateFromLegacy])
 
-  // Close dropdown when clicking outside
   useEffect(() => {
-    const handleClickOutside = (e) => {
-      if (leagueDropdownOpen && !e.target.closest('.league-dropdown')) {
-        setLeagueDropdownOpen(false)
-      }
-      if (userDropdownOpen && !e.target.closest('.user-dropdown')) {
-        setUserDropdownOpen(false)
-      }
-    }
-    document.addEventListener('click', handleClickOutside)
-    return () => document.removeEventListener('click', handleClickOutside)
-  }, [leagueDropdownOpen, userDropdownOpen])
-
-  // 當使用者登入或登出時，更新 navbar 顯示
-  useEffect(() => {
-    hydrateFromBootstrap()
-      .finally(() => setIsLoading(false))
+    hydrateFromBootstrap().finally(() => setIsLoading(false))
   }, [hydrateFromBootstrap])
 
-  // 監聽全局 auth 改變事件，讓 Navbar 可以在登入/登出時立即更新
+  // 登入／登出時立即更新
   useEffect(() => {
-    const handler = () => {
-      hydrateFromBootstrap(true)
-    }
-
+    const handler = () => hydrateFromBootstrap(true)
     window.addEventListener('auth-changed', handler)
     return () => window.removeEventListener('auth-changed', handler)
   }, [hydrateFromBootstrap])
 
-  // 監聽 leagues 改變事件，當 league 被刪除或離開時更新列表
+  // 聯盟被刪除或退出時更新清單
   useEffect(() => {
-    const handler = () => {
-      if (userId) {
-        fetchLeagues(userId)
-      }
-    }
-
+    const handler = () => { if (userId) fetchLeagues(userId) }
     window.addEventListener('leagues-changed', handler)
     return () => window.removeEventListener('leagues-changed', handler)
   }, [userId, fetchLeagues])
 
-  // 監測當前路徑，如果在 league/[leagueId] 底下，設定當前聯盟
+  // 換頁時收起手機抽屜與使用者選單
   useEffect(() => {
-    const match = pathname?.match(/^\/league\/([^\/]+)/)
-    if (match && match[1]) {
-      const leagueId = match[1]
-      const found = leagues.find(l => l.league_id === leagueId)
-      setCurrentLeague(found || null)
-    } else {
-      setCurrentLeague(null)
-    }
-  }, [pathname, leagues])
+    setMobileOpen(false)
+    setUserMenuOpen(false)
+  }, [pathname])
+
+  // 點選單外面就關閉使用者選單
+  useEffect(() => {
+    if (!userMenuOpen) return
+    const handleClickOutside = (e) => { if (!e.target.closest('.user-menu-area')) setUserMenuOpen(false) }
+    document.addEventListener('mousedown', handleClickOutside)
+    return () => document.removeEventListener('mousedown', handleClickOutside)
+  }, [userMenuOpen])
+
+  // 手機抽屜開啟時鎖住背景捲動
+  useEffect(() => {
+    document.body.style.overflow = mobileOpen ? 'hidden' : ''
+    return () => { document.body.style.overflow = '' }
+  }, [mobileOpen])
 
   useEffect(() => {
     if (!copyToast.show) return
-
-    const timer = setTimeout(() => {
-      setCopyToast((prev) => ({ ...prev, show: false }))
-    }, 2500)
-
+    const timer = setTimeout(() => setCopyToast((prev) => ({ ...prev, show: false })), 2500)
     return () => clearTimeout(timer)
   }, [copyToast.show])
-
 
   const handleLogout = async () => {
     await fetch('/api/logout', { method: 'POST' })
     clearHomeBootstrapCache()
     clearNavbarBootstrapCache()
     clearUsernameCache()
-    // 在登出時清除 userId 並跳轉到登錄頁面
-    setUserId('')  // 更新 userId
-    setUserName('')  // 清空用戶名稱
-    setIsAdmin(false)
-    setLeagues([])  // 清空 leagues
-    localStorage.removeItem('user_id')  // 清除 localStorage 中的 user_id
+    clearUser()
+    localStorage.removeItem('user_id')
     router.push('/login')
   }
 
-  const handleCopyManagerId = async () => {
+  const handleCopyUserId = async () => {
     if (!userId) {
-      setCopyToast({
-        show: true,
-        title: 'Copy Failed',
-        description: 'Manager ID is not ready yet. Please try again.',
-        isError: true,
-      })
+      setCopyToast({ show: true, title: '複製失敗', description: '使用者 ID 還沒載入完成，請稍後再試。', isError: true })
       return
     }
-
     try {
       await navigator.clipboard.writeText(userId)
-      setUserDropdownOpen(false)
-      setMenuOpen(false)
-      setCopyToast({
-        show: true,
-        title: 'Copied',
-        description: `Manager ID copied: ${userId}`,
-        isError: false,
-      })
+      setUserMenuOpen(false)
+      setCopyToast({ show: true, title: '已複製', description: `使用者 ID：${userId}`, isError: false })
     } catch (err) {
-      console.error('Failed to copy manager ID:', err)
-      setCopyToast({
-        show: true,
-        title: 'Copy Failed',
-        description: 'Unable to copy Manager ID. Please copy it manually.',
-        isError: true,
-      })
+      console.error('Failed to copy user ID:', err)
+      setCopyToast({ show: true, title: '複製失敗', description: '無法自動複製，請手動複製。', isError: true })
     }
   }
 
-  return (
-    <nav className="sticky top-0 z-[50] bg-gradient-to-r from-slate-900 via-blue-900 to-slate-900 text-white shadow-2xl border-b border-blue-500/30">
-      <div className="absolute inset-0 bg-[linear-gradient(to_right,#4f46e510_1px,transparent_1px),linear-gradient(to_bottom,#4f46e510_1px,transparent_1px)] bg-[size:14px_24px] pointer-events-none"></div>
+  const toggleExpanded = (leagueId) => {
+    setExpandedIds((prev) => prev.includes(leagueId) ? prev.filter((id) => id !== leagueId) : [...prev, leagueId])
+  }
+  const isExpanded = (leagueId) => leagueId === currentLeagueId || expandedIds.includes(leagueId)
 
-      <div className="relative px-3 sm:px-6 py-2 sm:py-4 flex items-center justify-between">
-        <Link
-          href="/home"
-          className="flex items-center space-x-3 group"
-          onClick={(e) => {
-            e.preventDefault()
-            window.location.href = '/home'
-          }}
-        >
-          <div className="relative">
-            <div className="absolute inset-0 bg-blue-500 blur-xl opacity-50 group-hover:opacity-75 transition-opacity"></div>
-            <div className="relative flex items-center justify-center w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-br from-blue-500 to-cyan-400 rounded-lg shadow-lg">
-              <span className="text-base sm:text-xl font-bold">⚾</span>
-            </div>
-          </div>
-          <div className="whitespace-nowrap text-sm sm:text-lg font-bold tracking-wider bg-gradient-to-r from-blue-400 to-cyan-300 bg-clip-text text-transparent">
-            CPBL FANTASY
-          </div>
-        </Link>
+  // ── 側邊欄內容（桌面側邊欄與手機抽屜共用）──────────────────────────
+  const itemBase = 'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm font-medium transition-colors'
+  const itemIdle = 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'
+  const itemActive = 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300'
+
+  const renderSidebarBody = ({ desktop = false, rail = false } = {}) => (
+    <>
+      {/* 品牌 */}
+      <a href="/home" title="CPBL Fantasy" className={`flex items-center gap-3 h-16 shrink-0 border-b border-slate-200 dark:border-slate-800 group ${rail ? 'justify-center' : 'px-5'}`}>
+        <span className="flex items-center justify-center w-9 h-9 rounded-xl bg-gradient-to-br from-cyan-400 to-sky-600 text-lg shadow-lg shadow-cyan-500/20">⚾</span>
+        {!rail && <span className="text-[15px] font-black tracking-wider text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-300 transition-colors">CPBL FANTASY</span>}
+      </a>
+
+      {/* 導覽 */}
+      <nav className={`flex-1 overflow-y-auto py-4 space-y-5 ${rail ? 'px-2' : 'px-3'}`}>
+        <div className="space-y-1">
+          <a href="/home" title="首頁" className={`${itemBase} ${rail ? 'justify-center px-0' : ''} ${pathname === '/home' ? itemActive : itemIdle}`}>
+            <Icon d={ICONS.home} />
+            {!rail && '首頁'}
+          </a>
+        </div>
 
         {userName && (
-          <div className="hidden lg:flex items-center space-x-1">
-            {(() => {
-            const leagueIdMatch = pathname?.match(/^\/league\/([^\/]+)/);
-            const activeLeagueId = leagueIdMatch ? leagueIdMatch[1] : currentLeague?.league_id;
-
-            if (activeLeagueId) {
-              return (
-                <>
-                  <a
-                    href={`/league/${activeLeagueId}`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname === `/league/${activeLeagueId}`
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
-                  >
-                    OVERVIEW
+          <div>
+            <div className={`flex items-center mb-2 ${rail ? 'justify-center' : 'justify-between px-3'}`}>
+              {rail ? <span className="w-6 border-t border-slate-200 dark:border-slate-800"></span> : <span className="text-[11px] font-bold tracking-[0.15em] text-slate-500">我的聯盟</span>}
+              {creationOpen && !rail && (
+                <div className="flex items-center gap-1">
+                  <a href="/public_league" title="加入公開聯盟" className="p-1 rounded-md text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
+                    <Icon d={ICONS.users} className="w-4 h-4" />
                   </a>
                   <a
-                    href={`/league/${activeLeagueId}/players`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname?.includes('/players')
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
+                    href={createLeagueDisabled ? undefined : '/create_league'}
+                    title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : '建立新聯盟'}
+                    className={`p-1 rounded-md transition-colors ${createLeagueDisabled ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : 'text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5'}`}
                   >
-                    PLAYERS
+                    <Icon d={ICONS.plus} className="w-4 h-4" />
                   </a>
-                  <a
-                    href={`/league/${activeLeagueId}/roster`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname?.includes('/roster')
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
-                  >
-                    ROSTER
-                  </a>
-                  <a
-                    href={`/league/${activeLeagueId}/matchups`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname?.includes('/matchups')
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
-                  >
-                    MATCHUPS
-                  </a>
-                  <a
-                    href={`/league/${activeLeagueId}/record_book`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname?.includes('/record_book')
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
-                  >
-                    RECORD
-                  </a>
-                  <a
-                    href={`/league/${activeLeagueId}/league_settings`}
-                    className={`px-4 py-2 rounded-lg font-medium text-sm transition-all duration-200 ${pathname?.includes('/league_settings') || pathname?.includes('/edit_league_settings')
-                      ? 'bg-blue-500/30 text-cyan-300 border border-blue-500/50'
-                      : 'hover:bg-white/10 hover:text-cyan-300'
-                      }`}
-                  >
-                    LEAGUE SETTINGS
-                  </a>
-                </>
-              );
-            }
-              return null;
-            })()}
-
-            <div className="relative league-dropdown">
-            <button
-              onClick={() => setLeagueDropdownOpen(!leagueDropdownOpen)}
-              className="px-4 py-2 rounded-lg font-medium text-sm hover:bg-white/10 hover:text-cyan-300 transition-all duration-200 flex items-center gap-1.5"
-            >
-              {currentLeague ? (
-                <>
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-yellow-300 via-pink-400 to-purple-400 font-black text-base drop-shadow-lg">
-                    {currentLeague.league_name}
-                  </span>
-                  <span className="text-white/50">|</span>
-                  <span>LEAGUES</span>
-                </>
-              ) : (
-                'LEAGUES'
+                </div>
               )}
-              <svg className={`w-4 h-4 transition-transform duration-200 ${leagueDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-              </svg>
-            </button>
-            {leagueDropdownOpen && (
-              <div className="absolute top-full right-0 mt-2 bg-slate-800/95 backdrop-blur-xl text-white rounded-xl shadow-2xl min-w-[260px] z-50 border border-blue-500/30 overflow-hidden">
-                {new Date() < new Date('2026-04-16') ? (
-                  <>
-                    <Link
-                      href="/public_league"
-                      className="flex items-center gap-3 px-4 py-3 bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 transition-all duration-200 border-b border-purple-400/30"
-                      onClick={(e) => {
-                        e.preventDefault()
-                        setLeagueDropdownOpen(false)
-                        window.location.href = '/public_league'
-                      }}
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      <span className="font-bold text-sm">JOIN PUBLIC LEAGUE</span>
-                    </Link>
-                    <Link
-                      href={createLeagueDisabled ? '#' : '/create_league'}
-                      className={`flex items-center gap-3 px-4 py-3 transition-all duration-200 border-b ${createLeagueDisabled
-                        ? 'bg-gray-600/40 border-gray-500/40 opacity-70 cursor-not-allowed'
-                        : 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 border-blue-400/30'
-                        }`}
-                      onClick={(e) => {
-                        e.preventDefault()
-                        setLeagueDropdownOpen(false)
-                        if (!createLeagueDisabled) {
-                          window.location.href = '/create_league'
-                        }
-                      }}
-                      title={createLeagueDisabled ? 'Create league is currently disabled by admin' : ''}
-                    >
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                      </svg>
-                      <span className="font-bold text-sm">CREATE NEW LEAGUE</span>
-                    </Link>
-                  </>
-                ) : (
-                  <div className="px-4 py-3 text-slate-400 text-sm text-center border-b border-slate-700/50">
-                    League creation period has ended
-                  </div>
-                )}
-
-                {leagues.length > 0 ? (
-                  <div className="max-h-[400px] overflow-y-auto">
-                    {leagues.map((league, index) => (
-                      <div
-                        key={league.league_id}
-                        className={`${index !== leagues.length - 1 ? 'border-b border-slate-700/50' : ''}`}
-                      >
-                        <button
-                          onClick={() => setExpandedDesktopLeagueId(expandedDesktopLeagueId === league.league_id ? null : league.league_id)}
-                          className="w-full px-4 py-3 hover:bg-blue-500/20 transition-all duration-200 text-left"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <div>
-                              <div className="font-bold text-sm text-cyan-300">{league.league_name}</div>
-                              <div className="text-xs text-slate-400 mt-0.5">{league.nickname}</div>
-                            </div>
-                            <svg className={`w-4 h-4 text-slate-400 transition-transform ${expandedDesktopLeagueId === league.league_id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                            </svg>
-                          </div>
-                        </button>
-                        {expandedDesktopLeagueId === league.league_id && (
-                          <div className="px-4 pb-3 grid grid-cols-2 gap-2 bg-slate-900/40">
-                            <button onClick={() => navigateTo(`/league/${league.league_id}`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Overview</button>
-                            <button onClick={() => navigateTo(`/league/${league.league_id}/players`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Players</button>
-                            <button onClick={() => navigateTo(`/league/${league.league_id}/roster`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Roster</button>
-                            <button onClick={() => navigateTo(`/league/${league.league_id}/matchups`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Matchups</button>
-                            <button onClick={() => navigateTo(`/league/${league.league_id}/record_book`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Record</button>
-                            <button onClick={() => navigateTo(`/league/${league.league_id}/league_settings`, { closeDropdown: true })} className="text-left text-xs px-2.5 py-1.5 rounded-md bg-white/5 hover:bg-blue-500/20 text-slate-200">Settings</button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="px-4 py-3 text-sm text-slate-400 text-center">
-                    No leagues yet
-                  </div>
-                )}
-              </div>
-            )}
             </div>
+
+            {rail ? (
+              <ul className="space-y-1.5">
+                {leagues.map((league) => {
+                  const isCurrent = league.league_id === currentLeagueId
+                  return (
+                    <li key={league.league_id} className="relative">
+                      <a
+                        href={`/league/${league.league_id}`}
+                        title={league.league_name}
+                        className={`flex items-center justify-center h-10 rounded-lg text-sm font-black transition-colors ${isCurrent ? 'bg-cyan-500/15 text-cyan-700 dark:text-cyan-300' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'}`}
+                      >
+                        {String(league.league_name || '?').charAt(0).toUpperCase()}
+                      </a>
+                      <span className={`absolute top-1 right-1.5 w-2 h-2 rounded-full ${STATUS_DOT[league.status] || 'bg-slate-500'}`}></span>
+                    </li>
+                  )
+                })}
+              </ul>
+            ) : leagues.length === 0 ? (
+              <p className="px-3 py-2 text-xs text-slate-500">
+                {isLoading ? '載入中…' : '還沒有加入任何聯盟'}
+              </p>
+            ) : (
+              <ul className="space-y-1">
+                {leagues.map((league) => {
+                  const expanded = isExpanded(league.league_id)
+                  const isCurrent = league.league_id === currentLeagueId
+                  const base = `/league/${league.league_id}`
+                  return (
+                    <li key={league.league_id}>
+                      <button
+                        type="button"
+                        onClick={() => toggleExpanded(league.league_id)}
+                        className={`w-full ${itemBase} ${isCurrent ? 'text-slate-900 dark:text-white' : itemIdle} justify-between`}
+                      >
+                        <span className="flex items-center gap-2.5 min-w-0">
+                          <span className={`shrink-0 w-2 h-2 rounded-full ${STATUS_DOT[league.status] || 'bg-slate-500'}`}></span>
+                          <span className="truncate font-semibold">{league.league_name}</span>
+                        </span>
+                        <Icon d={ICONS.chevron} className={`shrink-0 w-3.5 h-3.5 text-slate-500 transition-transform ${expanded ? 'rotate-90' : ''}`} />
+                      </button>
+
+                      {expanded && (
+                        <ul className="mt-1 mb-2 ml-[19px] pl-3 border-l border-slate-200 dark:border-slate-800 space-y-0.5">
+                          {LEAGUE_PAGES.map((page) => {
+                            const active = isCurrent && page.match(pathname || '', base)
+                            return (
+                              <li key={page.key}>
+                                <a
+                                  href={`${base}${page.path}`}
+                                  className={`block rounded-md px-3 py-1.5 text-[13px] font-medium transition-colors ${active ? itemActive : 'text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/5 hover:text-slate-900 dark:hover:text-white'}`}
+                                >
+                                  {page.label}
+                                </a>
+                              </li>
+                            )
+                          })}
+                          {league.role && (
+                            <li className="px-3 pt-1 text-[11px] text-slate-400 dark:text-slate-600">我的身分：{getRoleLabel(league.role)}</li>
+                          )}
+                        </ul>
+                      )}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
           </div>
         )}
+      </nav>
 
-        <div className="hidden lg:flex items-center space-x-3">
-          {taiwanTime && (
-            <div className="flex items-center gap-2 px-4 py-2 bg-gradient-to-r from-blue-500/10 to-cyan-500/10 rounded-lg border border-blue-500/20">
-              <svg className="w-4 h-4 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-              <span className="text-sm font-medium text-cyan-300">Taiwan Time:</span>
-              <span className="text-sm font-bold text-white">{taiwanTime}</span>
+      {/* 底部：時間、主題、使用者 */}
+      <div className="shrink-0 border-t border-slate-200 dark:border-slate-800 p-3 space-y-3">
+        <div className={`flex items-center gap-2 ${rail ? 'flex-col' : 'justify-between'}`}>
+          {!rail && (
+            <div className="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <Icon d={ICONS.clock} className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+              <span>台灣時間</span>
+              <span className="font-bold text-slate-900 dark:text-white tabular-nums">{taiwanTime}</span>
             </div>
           )}
-          {isLoading ? (
-            <div className="flex items-center gap-2 px-4 py-1.5 bg-white/5 rounded-lg border border-white/10">
-              <div className="w-6 h-6 rounded-full bg-slate-600 animate-pulse"></div>
-              <div className="w-16 h-4 bg-slate-600 rounded animate-pulse"></div>
-            </div>
-          ) : userName ? (
-            <div className="relative user-dropdown">
+          <div className={`flex items-center gap-1 ${rail ? 'flex-col' : ''}`}>
+            <ThemeToggle className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
+            {desktop && (
               <button
-                onClick={() => setUserDropdownOpen(!userDropdownOpen)}
-                className="flex items-center gap-2 px-4 py-1.5 bg-white/5 rounded-lg border border-white/10 hover:bg-white/10 transition-all duration-200"
+                type="button"
+                onClick={toggleCollapsed}
+                title={rail ? '展開側邊欄' : '收合側邊欄'}
+                aria-label={rail ? '展開側邊欄' : '收合側邊欄'}
+                className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors"
               >
-                <div className="w-6 h-6 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-xs font-bold shadow-lg shadow-blue-500/20">
-                  {userName.charAt(0).toUpperCase()}
-                </div>
-                <span className="text-sm font-medium">{userName}</span>
-                <svg className={`w-4 h-4 text-slate-400 transition-transform duration-200 ${userDropdownOpen ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                </svg>
+                <Icon d="M11 19l-7-7 7-7m8 14l-7-7 7-7" className={`w-4 h-4 transition-transform ${rail ? 'rotate-180' : ''}`} />
               </button>
-
-              {/* Dropdown Menu */}
-              {userDropdownOpen && (
-                <div className="absolute right-0 top-full mt-2 w-48 bg-slate-800 text-white rounded-xl shadow-2xl border border-blue-500/30 overflow-hidden z-50">
-                  <button
-                    onClick={handleCopyManagerId}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-blue-500/20 transition-colors border-b border-white/5 text-left"
-                  >
-                    <svg className="w-5 h-5 text-emerald-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2M10 10h8a2 2 0 012 2v8a2 2 0 01-2 2h-8a2 2 0 01-2-2v-8a2 2 0 012-2z" />
-                    </svg>
-                    <span className="text-sm font-medium">Copy My Manager ID</span>
-                  </button>
-                  <Link
-                    href="/profile"
-                    className="flex items-center gap-3 px-4 py-3 hover:bg-blue-500/20 transition-colors border-b border-white/5"
-                    onClick={() => setUserDropdownOpen(false)}
-                  >
-                    <svg className="w-5 h-5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                    </svg>
-                    <span className="text-sm font-medium">Profile Settings</span>
-                  </Link>
-                  {isAdmin && (
-                    <Link
-                      href="/admin"
-                      className="flex items-center gap-3 px-4 py-3 hover:bg-blue-500/20 transition-colors border-b border-white/5"
-                      onClick={() => setUserDropdownOpen(false)}
-                    >
-                      <svg className="w-5 h-5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                      </svg>
-                      <span className="text-sm font-medium">Admin Dashboard</span>
-                    </Link>
-                  )}
-                  <button
-                    onClick={() => { setUserDropdownOpen(false); handleLogout(); }}
-                    className="w-full flex items-center gap-3 px-4 py-3 hover:bg-red-500/10 text-red-300 hover:text-red-200 transition-colors text-left"
-                  >
-                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                    </svg>
-                    <span className="text-sm font-medium">Logout</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          ) : (
-            <Link
-              href="/login"
-              className="px-4 py-2 rounded-lg font-medium text-sm bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 transition-all duration-200"
-            >
-              Login
-            </Link>
-          )}
+            )}
+          </div>
         </div>
 
-        <div className="lg:hidden flex items-center">
-          {userName ? (
-            <button
-              onClick={() => setMenuOpen(!menuOpen)}
-              className="p-2 rounded-lg hover:bg-white/10 transition-all duration-200"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" className="w-6 h-6">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16" />
-              </svg>
-            </button>
-          ) : (
-            <Link
-              href="/login"
-              className="px-3 py-1.5 rounded-lg font-medium text-sm bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500 transition-all duration-200"
-            >
-              Login
-            </Link>
-          )}
-        </div>
-      </div>
-
-      {menuOpen && userName && (
-        <div className="fixed inset-0 z-[999] lg:hidden" onClick={() => setMenuOpen(false)}>
-          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
-          <div className="absolute right-0 top-0 h-full w-72 max-w-[80vw] bg-gradient-to-br from-slate-900 via-blue-900 to-slate-900 shadow-2xl flex flex-col" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 py-3 border-b border-blue-500/30">
-              <div className="flex items-center gap-3">
-                {userName && (
-                  <>
-                    <div className="w-8 h-8 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 flex items-center justify-center text-sm font-bold">
-                      {userName.charAt(0).toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="text-sm font-semibold">{userName}</div>
-                      <div className="text-xs text-blue-300/70">Manager</div>
-                    </div>
-                  </>
-                )}
-              </div>
-              <button onClick={() => setMenuOpen(false)} className="p-2 rounded-lg hover:bg-white/10 transition-colors">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-
-            {/* Action buttons - right after header */}
-            <div className="px-3 py-2 border-b border-blue-500/30 flex gap-1.5">
-              <Link
-                href="/profile"
-                className="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-blue-500/20 text-cyan-300 hover:bg-blue-500/30 transition-all text-xs font-medium border border-blue-500/30"
-                onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = '/profile'; }}
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z" />
-                </svg>
-                Profile
-              </Link>
-              {isAdmin && (
-                <Link
-                  href="/admin"
-                  className="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-purple-500/20 text-purple-300 hover:bg-purple-500/30 transition-all text-xs font-medium border border-purple-500/30"
-                  onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = '/admin'; }}
-                >
-                  <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4" />
-                  </svg>
-                  Admin
+        {isLoading ? (
+          <div className="flex items-center gap-3 rounded-xl bg-slate-100 dark:bg-white/5 px-3 py-2.5">
+            <div className="w-9 h-9 rounded-full bg-slate-200 dark:bg-slate-700 animate-pulse"></div>
+            <div className="w-24 h-4 bg-slate-200 dark:bg-slate-700 rounded animate-pulse"></div>
+          </div>
+        ) : userName ? (
+          <div className="relative user-menu-area">
+            {userMenuOpen && (
+              <div className={`absolute bottom-full left-0 mb-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-2xl overflow-hidden z-10 ${rail ? 'w-56' : 'right-0'}`}>
+                <button onClick={handleCopyUserId} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors text-left">
+                  <Icon d={ICONS.copy} className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                  複製我的使用者 ID
+                </button>
+                <Link href="/profile" className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
+                  <Icon d={ICONS.user} className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
+                  個人資料設定
                 </Link>
-              )}
-              <button
-                onClick={() => { setMenuOpen(false); handleLogout(); }}
-                className="flex-1 flex items-center justify-center gap-1.5 px-2 py-2 rounded-lg bg-red-500/20 text-red-300 hover:bg-red-500/30 transition-all text-xs font-medium border border-red-500/30"
-              >
-                <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-                </svg>
-                Logout
-              </button>
-            </div>
-
-            <div className="px-3 py-2 border-b border-blue-500/30">
-              <button
-                onClick={handleCopyManagerId}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 transition-all text-sm font-medium border border-emerald-500/30"
-              >
-                <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2M10 10h8a2 2 0 012 2v8a2 2 0 01-2 2h-8a2 2 0 01-2-2v-8a2 2 0 012-2z" />
-                </svg>
-                Copy Manager ID
-              </button>
-            </div>
-
-            <div className="overflow-y-auto flex-1 p-3 space-y-1">
-              {currentLeague ? (
-                <>
-                  <div className="text-xs text-blue-300/70 mb-2 px-3 font-semibold tracking-wider">LEAGUE NAV</div>
-                  <Link
-                    href={`/league/${currentLeague.league_id}`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname === `/league/${currentLeague.league_id}` ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}`; }}
-                  >
-                    OVERVIEW
+                {isAdmin && (
+                  <Link href="/admin" className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
+                    <Icon d={ICONS.admin} className="w-4 h-4 text-sky-600 dark:text-sky-400" />
+                    網站後台
                   </Link>
-                  <Link
-                    href={`/league/${currentLeague.league_id}/players`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname?.includes('/players') ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}/players`; }}
-                  >
-                    PLAYERS
-                  </Link>
-                  <Link
-                    href={`/league/${currentLeague.league_id}/roster`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname?.includes('/roster') ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}/roster`; }}
-                  >
-                    ROSTER
-                  </Link>
-                  <Link
-                    href={`/league/${currentLeague.league_id}/matchups`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname?.includes('/matchups') ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}/matchups`; }}
-                  >
-                    MATCHUPS
-                  </Link>
-                  <Link
-                    href={`/league/${currentLeague.league_id}/record_book`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname?.includes('/record_book') ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}/record_book`; }}
-                  >
-                    RECORD
-                  </Link>
-                  <Link
-                    href={`/league/${currentLeague.league_id}/league_settings`}
-                    className={`block px-3 py-2.5 rounded-lg transition-colors font-medium text-sm ${pathname?.includes('/league_settings') || pathname?.includes('/edit_league_settings') ? 'bg-white/10 text-cyan-300' : 'hover:bg-white/10'}`}
-                    onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = `/league/${currentLeague.league_id}/league_settings`; }}
-                  >
-                    SETTINGS
-                  </Link>
-                </>
-              ) : null}
-
-
-              <div className="border-t border-blue-500/30 mt-3 pt-3">
-                <div className="text-xs text-blue-300/70 mb-2 px-3 font-semibold tracking-wider">MY LEAGUES</div>
-
-                {new Date() < new Date('2026-04-16') ? (
-                  <>
-                    <Link href="/public_league" className="flex items-center gap-2 px-3 py-2.5 mb-1 rounded-lg bg-gradient-to-r from-purple-600 to-pink-600 hover:from-purple-500 hover:to-pink-500 transition-all duration-200 font-medium text-sm" onClick={(e) => { e.preventDefault(); setMenuOpen(false); window.location.href = '/public_league'; }}>
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" />
-                      </svg>
-                      <span className="text-sm font-bold">JOIN PUBLIC LEAGUE</span>
-                    </Link>
-                    <Link href={createLeagueDisabled ? '#' : '/create_league'} className={`flex items-center gap-2 px-3 py-2.5 mb-1 rounded-lg transition-all duration-200 font-medium text-sm ${createLeagueDisabled ? 'bg-gray-600/40 opacity-70 cursor-not-allowed' : 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-500 hover:to-cyan-500'}`} onClick={(e) => { e.preventDefault(); setMenuOpen(false); if (!createLeagueDisabled) window.location.href = '/create_league'; }} title={createLeagueDisabled ? 'Create league is currently disabled by admin' : ''}>
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-                      </svg>
-                      <span className="text-sm font-bold">CREATE NEW LEAGUE</span>
-                    </Link>
-                  </>
-                ) : (
-                  <div className="px-4 py-3 mb-2 text-slate-400 text-sm text-center">
-                    League creation period has ended
-                  </div>
                 )}
-
-                {leagues.length > 0 ? (
-                  leagues.map(league => (
-                    <div key={league.league_id} className="mb-1.5 rounded-lg border border-white/5 bg-white/[0.02]">
-                      <button
-                        onClick={() => setExpandedMobileLeagueId(expandedMobileLeagueId === league.league_id ? null : league.league_id)}
-                        className="w-full px-3 py-2.5 text-left hover:bg-white/10 transition-colors rounded-lg"
-                      >
-                        <div className="flex items-center justify-between gap-2">
-                          <div>
-                            <div className="font-bold text-sm text-cyan-300">{league.league_name}</div>
-                            <div className="text-xs text-slate-400 mt-0.5">{league.nickname}</div>
-                          </div>
-                          <svg className={`w-4 h-4 text-slate-400 transition-transform ${expandedMobileLeagueId === league.league_id ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                          </svg>
-                        </div>
-                      </button>
-                      {expandedMobileLeagueId === league.league_id && (
-                        <div className="px-3 pb-3 grid grid-cols-2 gap-1.5">
-                          <button onClick={() => navigateTo(`/league/${league.league_id}`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Overview</button>
-                          <button onClick={() => navigateTo(`/league/${league.league_id}/players`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Players</button>
-                          <button onClick={() => navigateTo(`/league/${league.league_id}/roster`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Roster</button>
-                          <button onClick={() => navigateTo(`/league/${league.league_id}/matchups`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Matchups</button>
-                          <button onClick={() => navigateTo(`/league/${league.league_id}/record_book`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Record</button>
-                          <button onClick={() => navigateTo(`/league/${league.league_id}/league_settings`, { closeMenuPanel: true })} className="text-left text-xs px-2 py-1.5 rounded bg-white/5 hover:bg-blue-500/20">Settings</button>
-                        </div>
-                      )}
-                    </div>
-                  ))
-                ) : (
-                  <div className="px-4 py-3 text-sm text-slate-400 text-center">No leagues yet</div>
-                )}
+                <button onClick={handleLogout} className="w-full flex items-center gap-3 px-4 py-2.5 text-sm text-red-600 dark:text-red-300 hover:bg-red-500/10 transition-colors text-left border-t border-slate-200 dark:border-slate-800">
+                  <Icon d={ICONS.logout} className="w-4 h-4" />
+                  登出
+                </button>
               </div>
+            )}
+            <button
+              onClick={() => setUserMenuOpen(!userMenuOpen)}
+              title={rail ? userName : undefined}
+              className={`w-full flex items-center gap-3 rounded-xl bg-slate-100 dark:bg-white/5 hover:bg-slate-100 dark:hover:bg-white/10 py-2.5 transition-colors text-left ${rail ? 'justify-center px-0' : 'px-3'}`}
+            >
+              <span className="shrink-0 w-9 h-9 rounded-full bg-gradient-to-br from-cyan-400 to-sky-600 flex items-center justify-center text-sm font-black text-white">
+                {userName.charAt(0).toUpperCase()}
+              </span>
+              {!rail && (
+                <>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-bold text-slate-900 dark:text-white">{userName}</span>
+                    <span className="block text-[11px] text-slate-500">{isAdmin ? '網站管理員' : '玩家'}</span>
+                  </span>
+                  <Icon d="M5 15l7-7 7 7" className={`shrink-0 w-4 h-4 text-slate-500 transition-transform ${userMenuOpen ? '' : 'rotate-180'}`} />
+                </>
+              )}
+            </button>
+          </div>
+        ) : (
+          <Link href="/login" title="登入" className="block w-full text-center rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 font-bold text-sm py-2.5 transition-colors shadow-lg shadow-cyan-500/20">
+            {rail ? '→' : '登入'}
+          </Link>
+        )}
+      </div>
+    </>
+  )
 
+  return (
+    <>
+      {/* 桌面：固定側邊欄 */}
+      <aside className="sidebar-aside hidden lg:flex fixed inset-y-0 left-0 z-40 w-64 flex-col bg-white/90 backdrop-blur-xl dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200">
+        {renderSidebarBody({ desktop: true, rail: collapsed })}
+      </aside>
 
-            </div>
+      {/* 手機：頂部精簡列 */}
+      <header className="lg:hidden sticky top-0 z-50 flex items-center justify-between h-14 px-3 bg-white/90 backdrop-blur-xl dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white">
+        <a href="/home" className="flex items-center gap-2.5">
+          <span className="flex items-center justify-center w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-400 to-sky-600 text-base">⚾</span>
+          <span className="text-sm font-black tracking-wider">CPBL FANTASY</span>
+        </a>
+        <div className="flex items-center gap-1">
+          <ThemeToggle className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
+          <button onClick={() => setMobileOpen(true)} aria-label="開啟選單" className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">
+            <Icon d={ICONS.menu} className="w-6 h-6" />
+          </button>
+        </div>
+      </header>
+
+      {/* 手機：左側滑出抽屜 */}
+      {mobileOpen && (
+        <div className="fixed inset-0 z-[999] lg:hidden" onClick={() => setMobileOpen(false)}>
+          <div className="absolute inset-0 bg-black/60 backdrop-blur-sm"></div>
+          <div className="absolute left-0 top-0 h-full w-72 max-w-[85vw] flex flex-col bg-white dark:bg-slate-950 border-r border-slate-200 dark:border-slate-800 text-slate-700 dark:text-slate-200 shadow-2xl" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => setMobileOpen(false)} aria-label="關閉選單" className="absolute top-3.5 right-3 p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white z-10">
+              <Icon d={ICONS.close} className="w-5 h-5" />
+            </button>
+            {renderSidebarBody()}
           </div>
         </div>
       )}
 
       {copyToast.show && (
-        <div className="fixed top-20 right-4 z-[1001] animate-fadeIn">
-          <div
-            className={`max-w-sm rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-md ${copyToast.isError
-              ? 'bg-red-600/90 border-red-400/40 text-red-50'
-              : 'bg-emerald-600/90 border-emerald-400/40 text-emerald-50'
-              }`}
-          >
+        <div className="fixed top-20 right-4 z-[1001]">
+          <div className={`max-w-sm rounded-xl border px-4 py-3 shadow-2xl backdrop-blur-md ${copyToast.isError
+            ? 'bg-red-600/90 border-red-400/40 text-red-50'
+            : 'bg-emerald-600/90 border-emerald-400/40 text-emerald-50'}`}>
             <div className="font-bold text-sm">{copyToast.title}</div>
             <div className="text-xs mt-1 opacity-90 break-all">{copyToast.description}</div>
           </div>
         </div>
       )}
-    </nav>
+    </>
   )
 }

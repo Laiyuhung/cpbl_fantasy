@@ -1,9 +1,12 @@
 'use client';
+import PageLoader from '@/components/PageLoader';
+import { StateScreen } from '@/components/leagueForm/ui';
 
 import { useEffect, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { getLeagueOverview } from '@/lib/leagueOverviewClient';
 import { getCurrentUsername } from '@/lib/usernameClient';
+import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
 
 export default function LeagueLayout({ children }) {
   const params = useParams();
@@ -19,6 +22,11 @@ export default function LeagueLayout({ children }) {
 
   useEffect(() => {
     if (!leagueId) return;
+
+    // /roster 頁的資料不依賴下面的權限檢查：先平行開始載入（結果存在 rosterBootstrapClient 的快取，頁面掛載時直接拿）
+    if ((pathname || '').endsWith('/roster')) {
+      getRosterBootstrap(leagueId).catch(() => {}); // prefetch
+    }
 
     // 如果是 join 頁面，不需要檢查權限
     if (pathname.includes('/join')) {
@@ -54,7 +62,10 @@ export default function LeagueLayout({ children }) {
           return;
         }
 
-        const result = await getLeagueOverview(leagueId);
+        // 選秀頁只需要成員清單來確認身分：用輕量的 /api/league/[id]（約 0.3–0.6 秒）取代很重的 overview-bootstrap（約 2–8 秒）
+        const result = (pathname || '').endsWith('/draft')
+          ? await (await fetch(`/api/league/${leagueId}`)).json()
+          : await getLeagueOverview(leagueId);
 
         if (result.success && result.members) {
           const isMember = result.members.some(m => m.manager_id === currentUserId);
@@ -90,41 +101,24 @@ export default function LeagueLayout({ children }) {
   // Loading state
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-20 h-20 mx-auto mb-6 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-          <div className="text-xl text-purple-300">Loading...</div>
-        </div>
-      </div>
+      <PageLoader fullScreen text="載入中…" />
     );
   }
 
-  // Access denied state
+  // 沒有權限／找不到聯盟
   if (accessDenied) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 flex items-center justify-center p-8">
-        <div className="bg-gradient-to-br from-red-600/20 to-red-800/20 backdrop-blur-lg border border-red-500/30 rounded-2xl p-8 shadow-2xl max-w-md">
-          <div className="text-center">
-            <svg className="w-16 h-16 mx-auto mb-4 text-red-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
-            </svg>
-            <div className="text-xl font-bold text-red-300 mb-2">{error}</div>
-            <div className="mt-4">
-              <a
-                href="/home"
-                className="inline-block bg-gradient-to-r from-purple-500 to-blue-500 hover:from-purple-600 hover:to-blue-600 text-white font-bold px-6 py-3 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300"
-              >
-                Back to Home
-              </a>
-            </div>
-          </div>
-        </div>
-      </div>
+      <StateScreen
+        tone="red"
+        title="無法進入這個聯盟"
+        text={error || '你不是這個聯盟的成員。'}
+        actionLabel="回首頁"
+      />
     );
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
+    <div className="min-h-screen">
       {/* Sub Navigation */}
 
 

@@ -3,6 +3,9 @@ import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
 import { getLeagueOverview } from '@/lib/leagueOverviewClient';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { normalizeRosterPositions } from '@/lib/rosterSlots';
+import TradeProposalDialog from '@/components/TradeProposalDialog';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
 function toAbbr(team) {
     switch (team) {
@@ -755,13 +758,6 @@ export default function LeagueDailyRoster({
         return validPositions.length > 0 ? validPositions.join(', ') : 'NA';
     };
 
-    const getPlayerPhoto = (player) => `/photo/${player.name || player.player_id}.png`;
-    const handleImageError = (e, player) => {
-        if (!e.target.src.endsWith('/photo/defaultPlayer.png')) {
-            e.target.src = '/photo/defaultPlayer.png';
-        }
-    };
-
     // Trade Validation - matches players page logic
     const validateTradeRoster = (currentRoster, losingPlayerIds, gainingPlayerIds, settings, gainingRoster) => {
         if (!settings || !settings.roster_positions) return [];
@@ -887,119 +883,43 @@ export default function LeagueDailyRoster({
         const theirViolations = validateTradeRoster(tradeTheirRoster, selectedTheirPlayers, selectedMyPlayers, leagueSettings, tradeMyRoster);
         const isValid = myViolations.length === 0 && theirViolations.length === 0 && selectedMyPlayers.length > 0 && selectedTheirPlayers.length > 0;
 
-        return createPortal(
-            <div className="fixed inset-0 z-[1001] flex items-center justify-center bg-black/40 backdrop-blur-sm p-4">
-                <div className="bg-gradient-to-br from-purple-700/90 to-blue-800/90 border border-purple-400/40 rounded-2xl shadow-2xl w-full max-w-2xl relative max-h-[90vh] flex flex-col">
-                    <div className="flex items-center justify-between px-4 sm:px-6 py-3 sm:py-4 border-b border-purple-400/20 bg-gradient-to-r from-purple-600/80 to-blue-700/80 rounded-t-2xl shrink-0">
-                        <h2 className="text-lg sm:text-2xl font-black text-white flex items-center gap-2">
-                            <span className="text-2xl sm:text-3xl">⇌</span> Trade Proposal
-                        </h2>
-                        <button className="text-purple-200 hover:text-white text-2xl font-bold" onClick={() => setShowTradeModal(false)}>×</button>
-                    </div>
-
-                    {isFetchingTradeData ? (
-                        <div className="flex-1 flex flex-col items-center justify-center min-h-[300px]">
-                            <div className="w-12 h-12 border-4 border-purple-400 border-t-transparent rounded-full animate-spin mb-4"></div>
-                            <div className="text-purple-200 font-bold">Loading rosters...</div>
-                        </div>
-                    ) : (
-                        <>
-                            <div className="flex justify-between px-4 sm:px-6 pt-3 sm:pt-4 pb-2 shrink-0">
-                                <div className="font-bold text-sm sm:text-base text-purple-200">{myNick}</div>
-                                <div className="font-bold text-sm sm:text-base text-pink-200">{theirNick}</div>
-                            </div>
-
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-6 px-4 sm:px-6 pb-2 flex-1 min-h-0 overflow-hidden">
-                                <div className="flex flex-col max-h-[40vh] sm:h-full overflow-hidden">
-                                    <h3 className="text-purple-300 font-bold mb-2 shrink-0">My Players</h3>
-                                    <div className="flex-1 overflow-y-auto pr-1 space-y-2 custom-scrollbar">
-                                        {myPlayers.length === 0 && <div className="text-gray-400 p-2 italic">No tradable players</div>}
-                                        {myPlayers.map(player => {
-                                            const isSelected = selectedMyPlayers.includes(player.player_id);
-                                            const currentSlot = player.position || '-';
-                                            return (
-                                                <label key={player.player_id} className={`flex items-center gap-3 p-2 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-purple-600/20 border-purple-400' : 'bg-slate-800/40 border-slate-700 hover:bg-slate-800/80'}`}>
-                                                    <input type="checkbox" className="hidden" checked={isSelected} onChange={e => setSelectedMyPlayers(val => e.target.checked ? [...val, player.player_id] : val.filter(id => id !== player.player_id))} />
-                                                    <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${isSelected ? 'bg-purple-500 border-purple-500' : 'border-slate-500'}`}>
-                                                        {isSelected && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                                                    </div>
-                                                    <div className="w-10 h-10 rounded-full bg-slate-900 overflow-hidden border border-slate-600 shrink-0">
-                                                        <img src={getPlayerPhoto(player)} alt={player.name || 'Player'} className="w-full h-full object-cover" onError={(e) => handleImageError(e, player)} />
-                                                    </div>
-                                                    <div className="flex flex-col min-w-0">
-                                                        <div className={`font-bold text-sm truncate ${isSelected ? 'text-white' : 'text-slate-200'}`}>{player.name || 'Unknown'}</div>
-                                                        <div className="text-xs text-slate-400 flex items-center gap-1.5 truncate">
-                                                            <span className={`${getTeamColor(player.team)} font-bold`}>{toAbbr(player.team)}</span>
-                                                            <span className="w-1 h-1 rounded-full bg-slate-600"></span>
-                                                            <span>{filterPositions(player)}</span>
-                                                            <span className="text-yellow-400 font-bold ml-1">({currentSlot})</span>
-                                                        </div>
-                                                    </div>
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                                <div className="flex flex-col max-h-[40vh] sm:h-full overflow-hidden">
-                                    <h3 className="text-pink-300 font-bold mb-2 shrink-0">Their Players</h3>
-                                    <div className="flex-1 overflow-y-auto pr-1 space-y-2 custom-scrollbar">
-                                        {theirPlayers.length === 0 && <div className="text-gray-400 p-2 italic">No tradable players</div>}
-                                        {theirPlayers.map(player => {
-                                            const isSelected = selectedTheirPlayers.includes(player.player_id);
-                                            const currentSlot = player.position || '-';
-                                            return (
-                                                <label key={player.player_id} className={`flex items-center gap-3 p-2 rounded-xl border transition-all cursor-pointer ${isSelected ? 'bg-pink-600/20 border-pink-400' : 'bg-slate-800/40 border-slate-700 hover:bg-slate-800/80'}`}>
-                                                    <input type="checkbox" className="hidden" checked={isSelected} onChange={e => setSelectedTheirPlayers(val => e.target.checked ? [...val, player.player_id] : val.filter(id => id !== player.player_id))} />
-                                                    <div className={`w-5 h-5 rounded-full border flex items-center justify-center ${isSelected ? 'bg-pink-500 border-pink-500' : 'border-slate-500'}`}>
-                                                        {isSelected && <svg className="w-3 h-3 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>}
-                                                    </div>
-                                                    <div className="w-10 h-10 rounded-full bg-slate-900 overflow-hidden border border-slate-600 shrink-0">
-                                                        <img src={getPlayerPhoto(player)} alt={player.name || 'Player'} className="w-full h-full object-cover" onError={(e) => handleImageError(e, player)} />
-                                                    </div>
-                                                    <div className="flex flex-col min-w-0">
-                                                        <div className={`font-bold text-sm truncate ${isSelected ? 'text-white' : 'text-slate-200'}`}>{player.name || 'Unknown'}</div>
-                                                        <div className="text-xs text-slate-400 flex items-center gap-1.5 truncate">
-                                                            <span className={`${getTeamColor(player.team)} font-bold`}>{toAbbr(player.team)}</span>
-                                                            <span className="w-1 h-1 rounded-full bg-slate-600"></span>
-                                                            <span>{filterPositions(player)}</span>
-                                                            <span className="text-yellow-400 font-bold ml-1">({currentSlot})</span>
-                                                        </div>
-                                                    </div>
-                                                </label>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            </div>
-
-                            {(myViolations.length > 0 || theirViolations.length > 0) && (
-                                <div className="px-4 sm:px-6 pb-2">
-                                    <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3">
-                                        <h4 className="text-red-300 font-bold text-sm mb-1">⚠ Roster Violations</h4>
-                                        <ul className="text-xs text-red-200 list-disc list-inside space-y-0.5">
-                                            {myViolations.map((v, i) => <li key={`my-${i}`}>You: {v}</li>)}
-                                            {theirViolations.map((v, i) => <li key={`their-${i}`}>{theirNick}: {v}</li>)}
-                                        </ul>
-                                    </div>
-                                </div>
-                            )}
-
-                            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center px-4 sm:px-6 py-3 sm:py-4 border-t border-purple-400/20 bg-gradient-to-r from-purple-700/60 to-blue-800/60 rounded-b-2xl shrink-0 gap-2 sm:gap-0">
-                                <div className="text-[10px] sm:text-xs text-purple-200/60 italic">* Received players are assumed to occupy Active (BN) slots.</div>
-                                <div className="flex gap-2 sm:gap-3 w-full sm:w-auto justify-end">
-                                    <button className="px-4 sm:px-6 py-2 rounded-lg bg-gray-300 hover:bg-gray-400 text-gray-800 text-sm font-semibold" onClick={() => setShowTradeModal(false)} disabled={tradeLoading}>Cancel</button>
-                                    <button className={`px-4 sm:px-6 py-2 rounded-lg text-sm font-bold shadow flex items-center gap-2 ${isValid && !tradeLoading ? 'bg-blue-600 hover:bg-blue-700 text-white' : 'bg-slate-600 text-slate-400 cursor-not-allowed'}`} onClick={handleSubmitTrade} disabled={tradeLoading || !isValid}>
-                                        {tradeLoading && <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin"></div>}
-                                        {tradeLoading ? 'Submitting...' : 'Submit Trade'}
-                                    </button>
-                                </div>
-                            </div>
-                        </>
-                    )}
-                </div>
-            </div>,
-            document.body
+        return (
+          <TradeProposalDialog
+            isOpen
+            onClose={() => setShowTradeModal(false)}
+            loadingRosters={isFetchingTradeData}
+            myNick={myNick}
+            theirNick={theirNick}
+            myPlayers={myPlayers}
+            theirPlayers={theirPlayers}
+            selectedMyIds={selectedMyPlayers}
+            selectedTheirIds={selectedTheirPlayers}
+            onToggleMy={(id, checked) => setSelectedMyPlayers((val) => checked ? [...val, id] : val.filter((x) => x !== id))}
+            onToggleTheir={(id, checked) => setSelectedTheirPlayers((val) => checked ? [...val, id] : val.filter((x) => x !== id))}
+            myViolations={myViolations}
+            theirViolations={theirViolations}
+            isValid={isValid}
+            submitting={tradeLoading}
+            onSubmit={handleSubmitTrade}
+          />
         );
+      };
+
+    // 沒放球員的先發格要顯示 Empty（跟 /roster 頁一樣）
+    const ACTIVE_SLOT_ORDER = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'SP', 'RP', 'P'];
+    const SLOT_SORT = [...ACTIVE_SLOT_ORDER, 'BN', 'IL', 'NA'];
+    const withEmptySlots = (players, groupSlots) => {
+        const config = normalizeRosterPositions(leagueSettings?.roster_positions) || {};
+        const result = [...players];
+        groupSlots.forEach((pos) => {
+            const limit = parseInt(config[pos], 10) || 0;
+            const have = players.filter((x) => x.position === pos).length;
+            for (let i = have; i < limit; i++) {
+                result.push({ id: `empty-${pos}-${i}`, player_id: 'empty', position: pos, name: 'Empty', isEmpty: true });
+            }
+        });
+        const rank = (x) => { const i = SLOT_SORT.indexOf(x.position); return i === -1 ? 99 : i; };
+        return result.sort((a, b) => rank(a) - rank(b));
     };
 
     const renderPlayerRow = (p) => {
@@ -1106,7 +1026,7 @@ export default function LeagueDailyRoster({
                 );
             }
         } else if (!isEmpty && !p.game_info) {
-            gameInfoEl = <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">No game</span>;
+            gameInfoEl = <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">無賽事</span>;
         }
 
         // Stats — horizontal scroll, vertical chip layout
@@ -1114,7 +1034,7 @@ export default function LeagueDailyRoster({
 
         const statsRow = !isEmpty && displayCats.length > 0 ? (
             <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: '#4b5563 transparent' }}>
-                <div className="flex items-end gap-x-4 flex-nowrap min-w-max">
+                <div className="flex items-stretch gap-1.5 flex-nowrap min-w-max">
                     {displayCats.map((cat) => {
                         const abbr = parseStatKey(cat);
                         const val = getStatValue(p, cat);
@@ -1122,7 +1042,7 @@ export default function LeagueDailyRoster({
                         const isFp = abbr === 'FP';
                         const isForced = !statCats.includes(cat);
                         return (
-                            <div key={abbr} className="flex flex-col items-center flex-shrink-0">
+                            <div key={abbr} className="flex min-w-[2.4rem] flex-shrink-0 flex-col items-center rounded-md bg-slate-900/60 px-1.5 py-1">
                                 <span className={`text-[9px] font-semibold leading-none tracking-wide ${isFp ? 'text-amber-300' : isForced ? 'text-slate-600' : 'text-slate-500'}`}>{abbr}</span>
                                 <span className={`text-xs font-mono font-bold leading-tight mt-0.5 ${isFp ? 'text-amber-300' : isForced ? 'text-slate-500' : (isZeroOrDash ? 'text-slate-600' : 'text-cyan-200')}`}>{val}</span>
                             </div>
@@ -1132,57 +1052,76 @@ export default function LeagueDailyRoster({
             </div>
         ) : null;
 
+        const slot = p.position;
+        const slotTone = isEmpty
+            ? 'border-dashed border-slate-700 bg-transparent text-slate-500'
+            : slot === 'BN' ? 'border-slate-600 bg-slate-700/60 text-slate-300'
+            : slot === 'NA' ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
+            : slot === 'IL' ? 'border-red-500/30 bg-red-500/15 text-red-300'
+            : 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300';
+
         return (
-            <div key={p.id || `empty-${p.position}-${Math.random()}`} className="py-2.5 border-b border-white/5 last:border-0 hover:bg-white/5 px-2 transition-colors">
-                <div className="flex items-start gap-3">
-                    {/* Position badge */}
-                    <span className={`w-8 flex-shrink-0 text-center text-xs font-bold mt-0.5 ${['BN', 'NA', 'IL'].includes(p.position) ? 'text-slate-500' : 'text-purple-400'}`}>
-                        {p.position}
-                    </span>
+            <div
+                key={p.id || `empty-${p.position}-${Math.random()}`}
+                className={`flex gap-3 rounded-xl border px-3 py-2.5 transition-colors ${isEmpty ? 'items-center border-dashed border-white/10' : 'items-start border-white/5 bg-slate-800/30 hover:bg-slate-800/60'}`}
+            >
+                <span className={`flex h-8 w-11 flex-shrink-0 items-center justify-center rounded-lg border text-xs font-black ${slotTone} ${isEmpty ? '' : 'mt-1'}`}>
+                    {p.position}
+                </span>
 
-                    <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
-                        {/* Row 1: Name + Team + Badges + Game Info */}
-                        <div className="flex items-center gap-1 flex-wrap">
-                            <span
-                                className={`text-sm font-bold ${isEmpty ? 'text-slate-600 italic' : 'text-slate-100 cursor-pointer hover:text-purple-300 transition-colors'}`}
-                                onClick={() => !isEmpty && setSelectedPlayerModal(p)}
-                            >
-                                {name}
-                            </span>
-                            {statBadges}
-                            {!isEmpty && (
-                                <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">
-                                    - {positionEligibility}
+                {isEmpty ? (
+                    <span className="text-sm font-bold italic text-slate-500">Empty</span>
+                ) : (
+                    <>
+                        <PlayerAvatar player={p} />
+
+                        <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
+                            {/* 第一行：姓名、球隊、狀態標籤、先發標示 */}
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <span
+                                    className="cursor-pointer text-sm font-bold text-slate-100 transition-colors hover:text-cyan-300"
+                                    onClick={() => setSelectedPlayerModal(p)}
+                                >
+                                    {name}
                                 </span>
-                            )}
-                            {!isEmpty && p.team && (
-                                <span className={`${getTeamColor(p.team)} font-bold text-[10px] flex-shrink-0`}>{teamAbbr}</span>
-                            )}
-                            {gameInfoEl}
-                            {!isEmpty && startingBadge}
-                        </div>
+                                {p.team && (
+                                    <span className={`${getTeamColor(p.team)} text-[11px] font-bold flex-shrink-0`}>{teamAbbr}</span>
+                                )}
+                                {statBadges}
+                                {startingBadge}
+                            </div>
 
-                        {/* Row 2: Stats with horizontal scroll */}
-                        {statsLoading && !isEmpty ? (
-                            <div className="text-[9px] text-slate-600 italic mt-1">Loading...</div>
-                        ) : statsRow}
-                    </div>
-                </div>
+                            {/* 第二行：可守位置、比賽資訊 */}
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1 gap-y-0.5">
+                                <span className="text-[11px] text-slate-500">{positionEligibility}</span>
+                                {gameInfoEl}
+                            </div>
+
+                            {/* 第三行：數據（可橫向捲動） */}
+                            {statsLoading ? (
+                                <div className="mt-1 text-[10px] italic text-slate-600">載入中…</div>
+                            ) : statsRow}
+                        </div>
+                    </>
+                )}
             </div>
         );
     };
 
+    const displayBatters = withEmptySlots(rosterData.batters, ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util']);
+    const displayPitchers = withEmptySlots(rosterData.pitchers, ['SP', 'RP', 'P']);
+
     return (
-        <div className="bg-gradient-to-br from-slate-900/50 to-purple-900/20 backdrop-blur-md rounded-3xl border border-white/5 p-4 sm:p-6 shadow-xl w-full relative">
-            <h3 className="text-xl font-black text-white mb-4 uppercase tracking-wider flex items-center gap-2">
-                <span className="w-2 h-6 bg-cyan-500 rounded-full"></span>
-                Daily Roster
+        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-xl w-full relative">
+            <h3 className="text-lg font-black text-white mb-4 tracking-wide flex items-center gap-2">
+                <span className="w-1.5 h-5 bg-cyan-500 rounded-full"></span>
+                玩家每日陣容
             </h3>
 
             {/* Controls — Date + Manager on same row */}
             <div className="flex items-center gap-2 mb-6">
                 {/* Date Selector */}
-                <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1 border border-white/10 flex-shrink-0" ref={dateControlRef}>
+                <div className="flex items-center gap-1 bg-slate-800/80 rounded-xl p-1 border border-white/10 flex-shrink-0" ref={dateControlRef}>
                     <button onClick={() => handleDateChange(-1)} disabled={!canGoPrev} className={`p-1.5 rounded transition-colors ${canGoPrev ? 'hover:bg-white/10 text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                     </button>
@@ -1211,7 +1150,7 @@ export default function LeagueDailyRoster({
                             }}
                             className="flex items-center gap-1.5 px-2 py-1 hover:bg-white/5 rounded transition-colors"
                         >
-                            <svg className="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
                             <span className="text-sm font-bold text-white font-mono">{formatDate(selectedDate)}</span>
@@ -1220,18 +1159,18 @@ export default function LeagueDailyRoster({
                         {/* Calendar — rendered via portal to escape stacking context */}
                         {showDatePicker && createPortal(
                             <div className="fixed inset-0 z-[890]" onClick={() => setShowDatePicker(false)}>
-                                <div className="fixed bg-slate-900 border border-purple-500/50 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
+                                <div className="fixed bg-slate-900 border border-cyan-500/40 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
                                     <div className="flex justify-between items-center mb-4">
-                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-purple-300">
+                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-cyan-300">
                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                                         </button>
-                                        <span className="text-white font-bold text-sm">{viewDate.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</span>
-                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-purple-300">
+                                        <span className="text-white font-bold text-sm">{viewDate.toLocaleString('zh-TW', { year: 'numeric', month: 'long' })}</span>
+                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-cyan-300">
                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                         </button>
                                     </div>
                                     <div className="grid grid-cols-7 mb-2">
-                                        {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
+                                        {['日', '一', '二', '三', '四', '五', '六'].map(d => (
                                             <div key={d} className="text-center text-xs font-bold text-slate-500">{d}</div>
                                         ))}
                                     </div>
@@ -1249,9 +1188,9 @@ export default function LeagueDailyRoster({
                                                     onClick={(e) => { e.stopPropagation(); if (isAvailable) { setSelectedDate(dateStr); setShowDatePicker(false); } }}
                                                     disabled={!isAvailable}
                                                     className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-all
-                                                        ${isSelected ? 'bg-purple-600 text-white shadow-lg scale-110' : ''}
+                                                        ${isSelected ? 'bg-cyan-500 text-slate-950 shadow-lg scale-110' : ''}
                                                         ${!isSelected && isToday && isAvailable ? 'border border-green-500 text-green-400' : ''}
-                                                        ${!isSelected && !isToday && isAvailable ? 'text-slate-300 hover:bg-purple-500/20 hover:text-white' : ''}
+                                                        ${!isSelected && !isToday && isAvailable ? 'text-slate-300 hover:bg-cyan-500/20 hover:text-white' : ''}
                                                         ${!isAvailable ? 'text-slate-700 cursor-not-allowed opacity-40' : ''}
                                                     `}>{day}</button>
                                             );
@@ -1272,9 +1211,9 @@ export default function LeagueDailyRoster({
                 <select
                     value={selectedManagerId}
                     onChange={(e) => setSelectedManagerId(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-800 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors"
+                    className="flex-1 min-w-0 bg-slate-800/80 border border-white/10 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
                 >
-                    <option value="">Select Manager...</option>
+                    <option value="">選擇玩家…</option>
                     {members && members.map(m => (
                         <option key={m.manager_id} value={m.manager_id}>{m.nickname}</option>
                     ))}
@@ -1283,24 +1222,25 @@ export default function LeagueDailyRoster({
 
             {/* Content */}
             {!selectedManagerId ? (
-                <div className="h-48 flex items-center justify-center text-slate-500 text-sm italic">
-                    Select a manager to view roster
+                <div className="h-48 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/10 text-center">
+                    <span className="text-2xl">👥</span>
+                    <span className="text-slate-400 text-sm">選擇一位玩家，查看他當天的陣容</span>
                 </div>
             ) : loading ? (
                 <div className="h-64 flex items-center justify-center">
                     <div className="w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
                 </div>
             ) : (
-                <div className="space-y-6 max-h-[700px] overflow-y-auto pr-1 custom-scrollbar">
+                <div className="space-y-6 max-h-[640px] overflow-y-auto pr-1 custom-scrollbar">
                     {/* Batters */}
                     <div>
-                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2 border-b border-white/10 pb-1 flex justify-between">
-                            <span>Batters</span>
-                            <span className="text-[10px] opacity-70">{rosterData.batters.length} Players</span>
+                        <h4 className="text-sm font-black text-slate-300 tracking-wide mb-2 border-b border-white/10 pb-1.5 flex justify-between items-end">
+                            <span>打者</span>
+                            <span className="text-[11px] font-medium text-slate-500">{rosterData.batters.length} 人</span>
                         </h4>
                         <div className="mb-3 overflow-x-auto pb-1">
                             <div className="inline-flex items-center gap-2 min-w-max">
-                                <span className="px-2 py-1 rounded bg-pink-500/20 text-pink-200 border border-pink-500/30 text-[11px] font-bold">Batter Total</span>
+                                <span className="px-2 py-1 rounded bg-pink-500/20 text-pink-200 border border-pink-500/30 text-[11px] font-bold">打者合計</span>
                                 {batterCategoryTotals.map((item) => (
                                     <span key={`overview-b-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
                                         {item.abbr}: {item.value}
@@ -1308,22 +1248,22 @@ export default function LeagueDailyRoster({
                                 ))}
                             </div>
                         </div>
-                        <div className="flex flex-col">
-                            {rosterData.batters.length === 0 ? (
-                                <div className="text-slate-600 text-xs italic py-2">No batters found</div>
-                            ) : rosterData.batters.map(renderPlayerRow)}
+                        <div className="flex flex-col gap-1.5">
+                            {displayBatters.length === 0 ? (
+                                <div className="text-slate-600 text-xs italic py-2">沒有打者</div>
+                            ) : displayBatters.map(renderPlayerRow)}
                         </div>
                     </div>
 
                     {/* Pitchers */}
                     <div>
-                        <h4 className="text-xs font-black text-slate-500 uppercase tracking-widest mb-2 border-b border-white/10 pb-1 flex justify-between">
-                            <span>Pitchers</span>
-                            <span className="text-[10px] opacity-70">{rosterData.pitchers.length} Players</span>
+                        <h4 className="text-sm font-black text-slate-300 tracking-wide mb-2 border-b border-white/10 pb-1.5 flex justify-between items-end">
+                            <span>投手</span>
+                            <span className="text-[11px] font-medium text-slate-500">{rosterData.pitchers.length} 人</span>
                         </h4>
                         <div className="mb-3 overflow-x-auto pb-1">
                             <div className="inline-flex items-center gap-2 min-w-max">
-                                <span className="px-2 py-1 rounded bg-orange-500/20 text-orange-200 border border-orange-500/30 text-[11px] font-bold">Pitcher Total</span>
+                                <span className="px-2 py-1 rounded bg-orange-500/20 text-orange-200 border border-orange-500/30 text-[11px] font-bold">投手合計</span>
                                 {pitcherCategoryTotals.map((item) => (
                                     <span key={`overview-p-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
                                         {item.abbr}: {item.value}
@@ -1331,10 +1271,10 @@ export default function LeagueDailyRoster({
                                 ))}
                             </div>
                         </div>
-                        <div className="flex flex-col">
-                            {rosterData.pitchers.length === 0 ? (
-                                <div className="text-slate-600 text-xs italic py-2">No pitchers found</div>
-                            ) : rosterData.pitchers.map(renderPlayerRow)}
+                        <div className="flex flex-col gap-1.5">
+                            {displayPitchers.length === 0 ? (
+                                <div className="text-slate-600 text-xs italic py-2">沒有投手</div>
+                            ) : displayPitchers.map(renderPlayerRow)}
                         </div>
                     </div>
                 </div>

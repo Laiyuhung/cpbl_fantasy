@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { getLeagueOverview } from '@/lib/leagueOverviewClient'
 import { getCurrentUsername } from '@/lib/usernameClient'
+import { useTheme } from '@/lib/theme'
 
 export default function GuardLayout({ children }) {
   const pathname = usePathname()
@@ -15,6 +16,9 @@ export default function GuardLayout({ children }) {
 
   const [emailVerified, setEmailVerified] = useState(true)
   const [isRestricted, setIsRestricted] = useState(false)
+
+  // 每一頁都套用使用者選的深／淺色主題（不只登入頁）
+  useTheme()
 
   useEffect(() => {
     // 避免重複重定向
@@ -31,10 +35,12 @@ export default function GuardLayout({ children }) {
       '/register',
       '/forgot-password',
       '/verify-email',
+      '/reset-password',
       '/maintenance',
     ]
 
     const pathIsProfile = pathname === '/profile'
+    const isChangePasswordPage = pathname === '/change-password'
     const isPublicPage = publicPages.includes(pathname) || pathname.match(/^\/league\/[^\/]+\/join$/)
 
     if (!loggedIn && !isPublicPage) {
@@ -47,8 +53,10 @@ export default function GuardLayout({ children }) {
       return;
     }
 
-    // Skip verification check for public pages to avoid issues with old/invalid cookies
-    if (isPublicPage) {
+    // Skip verification check for public pages to avoid issues with old/invalid cookies。
+    // change-password 也跳過：該頁自己會檢查登入狀態，不需要 guard 再多打一次 API，
+    // 避免兩邊的檢查和跳轉互相打架。
+    if (isPublicPage || isChangePasswordPage) {
       return;
     }
 
@@ -113,36 +121,46 @@ export default function GuardLayout({ children }) {
   if (!isReady) return null
 
   const isDraftPage = /^\/league\/[^/]+\/draft(?:\/|$)/.test(pathname)
-  const showNavbar = pathname !== '/login' && !isDraftPage && (isLoggedIn || pathname === '/home')
+  const showNavbar = pathname !== '/login' && pathname !== '/change-password' && !isDraftPage && (isLoggedIn || pathname === '/home')
 
   return (
     <>
+      {/* 全站背景：青色光暈＋淡格線（和登入頁相同語彙），固定在內容後面 */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
+        <div className="absolute -top-40 -left-40 h-[480px] w-[480px] rounded-full bg-cyan-400/20 blur-3xl dark:bg-cyan-500/10" />
+        <div className="absolute -bottom-40 -right-40 h-[480px] w-[480px] rounded-full bg-sky-400/20 blur-3xl dark:bg-sky-600/10" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#94a3b830_1px,transparent_1px),linear-gradient(to_bottom,#94a3b830_1px,transparent_1px)] bg-[size:40px_40px] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)]" />
+      </div>
+
       {showNavbar && <Navbar />}
 
       {/* Blurred Overlay for Unverified Users */}
       {isRestricted && (
-        <div className="fixed inset-0 z-[100] backdrop-blur-xl bg-slate-900/80 flex items-center justify-center p-4">
-          <div className="bg-slate-900 border border-purple-500/30 p-8 rounded-2xl shadow-2xl max-w-md w-full text-center">
-            <div className="mx-auto w-16 h-16 bg-yellow-500/20 rounded-full flex items-center justify-center mb-6">
-              <svg className="w-8 h-8 text-yellow-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div className="fixed inset-0 z-[100] backdrop-blur-xl bg-slate-950/80 flex items-center justify-center p-4">
+          <div className="bg-slate-900 border border-slate-700 p-8 rounded-2xl shadow-2xl max-w-md w-full text-center">
+            <div className="mx-auto w-16 h-16 bg-amber-500/15 rounded-full flex items-center justify-center mb-6">
+              <svg className="w-8 h-8 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
               </svg>
             </div>
-            <h2 className="text-2xl font-bold text-white mb-2">Email Verification Required</h2>
-            <p className="text-slate-400 mb-8">
-              Please verify your email address to access the full features of CPBL Fantasy. Check your inbox for the verification link.
+            <h2 className="text-2xl font-bold text-white mb-2">請先驗證電子信箱</h2>
+            <p className="text-slate-400 mb-8 leading-relaxed">
+              完成信箱驗證後才能使用 CPBL Fantasy 的完整功能。請到信箱點擊驗證連結，找不到的話請檢查垃圾郵件匣，也可以到個人資料頁重新寄送。
             </p>
             <button
               onClick={() => router.push('/profile')}
-              className="w-full py-3 px-4 bg-gradient-to-r from-blue-600 to-purple-600 hover:from-blue-500 hover:to-purple-500 text-white font-bold rounded-xl transition-all shadow-lg shadow-blue-500/25"
+              className="w-full py-3 px-4 bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold rounded-xl transition-all shadow-lg shadow-cyan-500/25"
             >
-              Go to Profile Settings
+              前往個人資料設定
             </button>
           </div>
         </div>
       )}
 
-      {children}
+      {/* 有側邊欄時，桌面版內容要讓出左側空間（寬度見 globals.css 的 .sidebar-pad，會隨收合狀態改變） */}
+      <div className={showNavbar ? 'sidebar-pad' : ''}>
+        {children}
+      </div>
     </>
   )
 }

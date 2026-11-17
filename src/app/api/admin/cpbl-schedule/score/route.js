@@ -1,7 +1,11 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 
+import { requireSiteAdmin } from '@/lib/auth'
 export async function PUT(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json();
         const { uuid, away_team_score, home_team_score } = body;

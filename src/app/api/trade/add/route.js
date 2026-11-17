@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import { requireSelf } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer'
 import { checkEliminatedStatus } from '@/lib/checkEliminated'
 
 // ➤ 新增一筆 trade_discussion 紀錄
@@ -20,6 +21,10 @@ export async function POST(req) {
       initiator_received,
       receiver_received
     })
+
+    // 發起人必須就是登入的人（不能代別人發起交易）
+    const { errorResponse: authError } = await requireSelf(initiator_id)
+    if (authError) return authError
 
     // ✅ 基本參數檢查
     if (!initiator_id || !receiver_id || !Array.isArray(initiator_received) || !Array.isArray(receiver_received)) {

@@ -1,12 +1,11 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin';
 
 const SETTING_KEY = 'disable_create_league';
 
 async function requireAdmin() {
-  const cookieStore = await cookies();
-  const userId = cookieStore.get('user_id')?.value;
+  const userId = await getSessionUserId()
 
   if (!userId) {
     return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };

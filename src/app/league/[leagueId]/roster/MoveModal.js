@@ -1,4 +1,7 @@
 import React from 'react';
+import { getNaLimit } from '@/lib/rosterSlots';
+import ModalShell from '@/components/ModalShell';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
 export default function MoveModal({
     isOpen,
@@ -108,7 +111,7 @@ export default function MoveModal({
         }).length;
 
         if (projectedActiveForeignerCount > limit) {
-            return { isValid: false, message: `Exceeds Active Foreigner Limit (${limit})` };
+            return { isValid: false, message: `超過外籍球員先發上限（${limit}）` };
         }
 
         // 2. Validate Total Active Limit
@@ -134,7 +137,7 @@ export default function MoveModal({
         });
 
         if (projectedActiveCount > activeLimit) {
-            return { isValid: false, message: `Exceeds Total Active Roster Size (${activeLimit})` };
+            return { isValid: false, message: `超過先發名單人數上限（${activeLimit}）` };
         }
 
         return { isValid: true };
@@ -227,165 +230,135 @@ export default function MoveModal({
     };
 
     return (
-        <div className="fixed inset-0 z-[100] flex items-center justify-center p-4" onClick={onClose}>
-            <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+        <ModalShell
+            isOpen={isOpen}
+            onClose={onClose}
+            title="移動球員"
+            subtitle={
+                <span className="inline-flex items-center gap-2">
+                    <PlayerAvatar player={player} size="h-6 w-6" textSize="text-[10px]" />
+                    <span><span className="font-bold text-white">{player.name}</span>（目前在 {player.position}），要移到哪裡？</span>
+                </span>
+            }
+            maxWidth="max-w-lg"
+            zIndex="z-[100000]"
+        >
+            <div className="space-y-2.5">
+                {options.map(pos => {
+                    // 不能移到原本的位置
+                    if (pos === player.position) return null;
 
-            <div className="bg-slate-900 border border-purple-500/30 rounded-2xl p-6 max-w-lg w-full shadow-2xl relative z-10" onClick={e => e.stopPropagation()}>
-                <div className="flex justify-between items-start mb-6">
-                    <div>
-                        <h3 className="text-xl font-bold text-white">Move Player</h3>
-                        <p className="text-purple-300">
-                            Moving <span className="font-bold text-white">{player.name}</span> ({player.position})
-                        </p>
-                    </div>
-                    <button onClick={onClose} className="text-slate-400 hover:text-white">
-                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                    </button>
-                </div>
+                    // 這個守位目前的球員／空格
+                    const occupants = roster.filter(p => p.position === pos && !p.isEmpty);
+                    const empties = roster.filter(p => p.position === pos && p.isEmpty);
 
-                <div className="space-y-3 max-h-[60vh] overflow-y-auto pr-2 custom-scrollbar">
-                    {options.map(pos => {
-                        // Prevent moving to same position (LF -> LF)
-                        if (pos === player.position) return null;
+                    // 格數上限（NA 格的鍵新資料叫 'NA'、舊資料叫 'Minor'，由 getNaLimit 處理）
+                    const limit = pos === 'NA'
+                        ? getNaLimit(rosterPositionsConfig)
+                        : (rosterPositionsConfig?.[pos] || 0);
 
-                        // Find Occupant(s) at this position
-                        const occupants = roster.filter(p => p.position === pos && !p.isEmpty);
-                        const empties = roster.filter(p => p.position === pos && p.isEmpty);
-
-                        // Check Limit
-                        // For NA / Minor, keys might vary ('Minor' vs 'NA'). Usually settings use 'Minor'.
-                        // rosterPositionsConfig usually has keys like 'C', '1B', ..., 'Minor'
-                        let limitKey = pos;
-                        if (pos === 'NA') limitKey = 'Minor'; // Map NA to Minor key
-                        const limit = rosterPositionsConfig?.[limitKey] || 0;
-
-                        // Check Total Active Fullness
-                        // If moving FROM NA TO Active check global active limit
-                        let isTotalActiveFull = false;
-                        if (!isActivePos(player.position) && isActivePos(pos)) {
-                            const activeLimit = Object.entries(rosterPositionsConfig || {}).reduce((sum, [k, v]) => {
-                                return isActivePos(k) ? sum + (parseInt(v) || 0) : sum;
-                            }, 0);
-                            const currentActiveCount = roster.filter(p => isActivePos(p.position) && !p.isEmpty).length;
-                            if (currentActiveCount >= activeLimit) {
-                                isTotalActiveFull = true;
-                            }
+                    // 從 NA 移到先發時，要檢查先發名單總人數
+                    let isTotalActiveFull = false;
+                    if (!isActivePos(player.position) && isActivePos(pos)) {
+                        const activeLimit = Object.entries(rosterPositionsConfig || {}).reduce((sum, [k, v]) => {
+                            return isActivePos(k) ? sum + (parseInt(v) || 0) : sum;
+                        }, 0);
+                        const currentActiveCount = roster.filter(p => isActivePos(p.position) && !p.isEmpty).length;
+                        if (currentActiveCount >= activeLimit) {
+                            isTotalActiveFull = true;
                         }
+                    }
 
-                        const isSlotFull = (pos !== 'BN') && (occupants.length >= limit);
-                        // Force Swap Mode if slot is full OR (Total Active Limit is reached for Active moves)
-                        const showSwapMode = isSlotFull || (isActivePos(pos) && isTotalActiveFull);
+                    const isSlotFull = (pos !== 'BN') && (occupants.length >= limit);
+                    // 格子滿了（或先發名單已滿）就只能交換
+                    const showSwapMode = isSlotFull || (isActivePos(pos) && isTotalActiveFull);
 
-                        // Render Logic
-                        if (showSwapMode) {
-                            // Full: Show Swap Options for EACH occupant
-                            // Filter occupants that can be swapped
-                            const swappableOccupants = occupants.filter(occ => canSwapOccupant(occ, pos));
-                            
-                            // If no swappable occupants, skip this position
-                            if (swappableOccupants.length === 0) return null;
-                            
-                            return (
-                                <div key={pos} className="space-y-2">
-                                    {swappableOccupants.map(occ => {
-                                        const validation = validateMove(pos, occ.player_id);
-                                        return (
-                                            <button
-                                                key={`${pos}-${occ.id}`}
-                                                onClick={() => !validation.isValid ? null : onMove(pos, occ.player_id)}
-                                                className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all group ${!validation.isValid
-                                                    ? 'bg-red-900/40 border-red-500/50 cursor-not-allowed opacity-80'
-                                                    : 'bg-slate-800/60 hover:bg-slate-700/80 border-purple-500/20 hover:border-orange-500/50'
-                                                    }`}
-                                            >
-                                                <div className="flex items-center gap-3">
-                                                    <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-black text-sm ${!validation.isValid ? 'bg-red-800 text-red-200' : 'bg-orange-600 text-white group-hover:bg-orange-500'}`}>
-                                                        {pos}
-                                                    </div>
-                                                    <div className="text-left">
-                                                        <div className="text-sm font-bold text-white">
-                                                            Swap: {occ.name}
-                                                        </div>
-                                                        {!validation.isValid && (
-                                                            <div className="text-xs text-red-300 font-bold mt-0.5">
-                                                                ⚠️ {validation.message}
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                            )
-                        } else {
-                            // Not Full (or BN), show single Move button
-                            let infoLabel = 'Empty';
-                            let infoColor = 'text-green-400';
-                            let buttonColor = 'bg-purple-600 text-white group-hover:bg-purple-500';
+                    const tile = 'flex h-10 w-12 shrink-0 items-center justify-center rounded-lg text-sm font-black';
 
-                            if (pos === 'BN' || pos === 'NA') {
-                                infoLabel = `${occupants.length} Player${occupants.length !== 1 ? 's' : ''}`;
-                                infoColor = 'text-slate-400';
-                                if (pos === 'BN') buttonColor = 'bg-slate-700 text-slate-200 group-hover:bg-slate-600';
-                            } else if (empties.length > 0) {
-                                infoLabel = 'Open Slot';
-                                infoColor = 'text-green-400';
-                            } else if (occupants.length > 0) {
-                                const target = occupants[0]; // Just show first
-                                infoLabel = `Swap: ${target.name}`;
-                                infoColor = 'text-yellow-400';
-                            }
+                    if (showSwapMode) {
+                        // 滿了：對每位球員提供交換
+                        const swappableOccupants = occupants.filter(occ => canSwapOccupant(occ, pos));
 
-                            const validation = validateMove(pos); // No swap target for simple move (or target is 'first occupant' logically but strictly 'move to slot')
-                            // Wait, if moving to BN (which has occupants), it's NOT a swap with specific player usually, just "Add to BN". BN has unlimited? No, limited by `rosterPositionsConfig['BN']`.
-                            // But handleMovePlayer API: if target BN and BN full? Modal logic says `isFull = (pos !== 'BN')`. So BN is treated as never full?
-                            // Actually `rosterPositionsConfig['BN']` is usually 100 or something, but user set 6.
-                            // If BN is full, we should probably force swap.
-                            // But logic above `const isFull = (pos !== 'BN')` explicitly excludes BN from 'Full' logic?
-                            // This means BN button is always singular "Target: BN".
-                            // If BN is technically full, backend might error or logic handles it?
-                            // Assuming BN is handled as "Add if space, Error if not? Or Swap if full?".
-                            // The current logic implies 'BN' is infinite or handled differently.
-                            // Let's assume validation applies.
+                        // 沒有可以交換的人就不顯示這個守位
+                        if (swappableOccupants.length === 0) return null;
 
-                            return (
-                                <button
-                                    key={pos}
-                                    onClick={() => !validation.isValid ? null : onMove(pos)}
-                                    disabled={pos === player.position || !validation.isValid}
-                                    className={`w-full flex items-center justify-between p-3 rounded-xl border transition-all group ${pos === player.position
-                                        ? 'bg-slate-800/50 border-slate-700 opacity-50 cursor-default'
-                                        : !validation.isValid
-                                            ? 'bg-red-900/40 border-red-500/50 cursor-not-allowed opacity-80'
-                                            : 'bg-slate-800/80 hover:bg-slate-700 border-purple-500/20 hover:border-purple-500/50'
-                                        }`}
-                                >
-                                    <div className="flex items-center gap-3">
-                                        <div className={`w-10 h-10 rounded-lg flex items-center justify-center font-black text-sm ${pos === player.position ? 'bg-slate-700 text-slate-400' : !validation.isValid ? 'bg-red-800 text-red-200' : buttonColor}`}>
-                                            {pos}
-                                        </div>
-                                        <div className="text-left">
-                                            <div className="text-sm font-bold text-white">
-                                                Target: {pos}
+                        return (
+                            <div key={pos} className="space-y-2">
+                                {swappableOccupants.map(occ => {
+                                    const validation = validateMove(pos, occ.player_id);
+                                    return (
+                                        <button
+                                            key={`${pos}-${occ.id}`}
+                                            onClick={() => !validation.isValid ? null : onMove(pos, occ.player_id)}
+                                            className={`group flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${!validation.isValid
+                                                ? 'cursor-not-allowed border-red-300 bg-red-50 opacity-80 dark:border-red-500/40 dark:bg-red-500/10'
+                                                : 'border-slate-200 bg-white hover:border-amber-400 hover:bg-amber-50 dark:border-white/10 dark:bg-white/5 dark:hover:border-amber-400/60 dark:hover:bg-amber-500/10'
+                                                }`}
+                                        >
+                                            <div className={`${tile} ${!validation.isValid ? 'bg-red-200 text-red-700 dark:bg-red-500/30 dark:text-red-200' : 'bg-amber-500 text-white group-hover:bg-amber-400'}`}>
+                                                {pos}
                                             </div>
-                                            {!validation.isValid && (
-                                                <div className="text-xs text-red-300 font-bold mt-0.5">
-                                                    ⚠️ {validation.message}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </div>
+                                            <PlayerAvatar player={occ} size="h-9 w-9" textSize="text-xs" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="truncate text-sm font-bold text-slate-900 dark:text-white">與 {occ.name} 交換</div>
+                                                {!validation.isValid && (
+                                                    <div className="mt-0.5 text-xs font-bold text-red-600 dark:text-red-300">⚠️ {validation.message}</div>
+                                                )}
+                                            </div>
+                                        </button>
+                                    );
+                                })}
+                            </div>
+                        );
+                    } else {
+                        // 還有空間（或是 BN）：直接移過去
+                        let infoLabel = 'Empty';
+                        let infoColor = 'text-emerald-600 dark:text-emerald-400';
+                        let tileColor = 'bg-cyan-500 text-slate-950 group-hover:bg-cyan-400';
 
-                                    <div className={`text-xs font-mono font-medium max-w-[200px] truncate ${infoColor}`}>
-                                        {infoLabel}
-                                    </div>
-                                </button>
-                            );
+                        if (pos === 'BN' || pos === 'NA') {
+                            infoLabel = `${occupants.length} 位球員`;
+                            infoColor = 'text-slate-500 dark:text-slate-400';
+                            if (pos === 'BN') tileColor = 'bg-slate-300 text-slate-800 group-hover:bg-slate-200 dark:bg-slate-600 dark:text-slate-100 dark:group-hover:bg-slate-500';
+                            if (pos === 'NA') tileColor = 'bg-amber-500 text-white group-hover:bg-amber-400';
+                        } else if (empties.length > 0) {
+                            infoLabel = '有空格';
+                            infoColor = 'text-emerald-600 dark:text-emerald-400';
+                        } else if (occupants.length > 0) {
+                            const target = occupants[0]; // 只顯示第一位
+                            infoLabel = `交換：${target.name}`;
+                            infoColor = 'text-amber-600 dark:text-yellow-400';
                         }
-                    })}
-                </div>
+
+                        const validation = validateMove(pos); // 單純移動，沒有指定交換對象
+
+                        return (
+                            <button
+                                key={pos}
+                                onClick={() => !validation.isValid ? null : onMove(pos)}
+                                disabled={pos === player.position || !validation.isValid}
+                                className={`group flex w-full items-center gap-3 rounded-xl border p-3 text-left transition-colors ${pos === player.position
+                                    ? 'cursor-default border-slate-200 bg-slate-100 opacity-50 dark:border-white/10 dark:bg-white/5'
+                                    : !validation.isValid
+                                        ? 'cursor-not-allowed border-red-300 bg-red-50 opacity-80 dark:border-red-500/40 dark:bg-red-500/10'
+                                        : 'border-slate-200 bg-white hover:border-cyan-400 hover:bg-cyan-50 dark:border-white/10 dark:bg-white/5 dark:hover:border-cyan-400/60 dark:hover:bg-cyan-500/10'
+                                    }`}
+                            >
+                                <div className={`${tile} ${pos === player.position ? 'bg-slate-300 text-slate-500 dark:bg-slate-700 dark:text-slate-400' : !validation.isValid ? 'bg-red-200 text-red-700 dark:bg-red-500/30 dark:text-red-200' : tileColor}`}>
+                                    {pos}
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-bold text-slate-900 dark:text-white">移到 {pos}</div>
+                                    {!validation.isValid && (
+                                        <div className="mt-0.5 text-xs font-bold text-red-600 dark:text-red-300">⚠️ {validation.message}</div>
+                                    )}
+                                </div>
+                                <div className={`max-w-[10rem] truncate text-xs font-semibold ${infoColor}`}>{infoLabel}</div>
+                            </button>
+                        );
+                    }
+                })}
             </div>
-        </div>
+        </ModalShell>
     );
 }

@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 
 function toAbbr(team) {
     switch (team) {
@@ -232,13 +233,13 @@ export default function AdminLeagueRostersPage() {
 
     const getTeamColor = (team) => {
         switch (team) {
-            case '統一獅': return 'text-orange-400';
-            case '富邦悍將': return 'text-blue-400';
-            case '台鋼雄鷹': return 'text-green-400';
-            case '味全龍': return 'text-red-400';
-            case '樂天桃猿': return 'text-rose-400';
-            case '中信兄弟': return 'text-yellow-400';
-            default: return 'text-slate-400';
+            case '統一獅': return 'text-orange-600 dark:text-orange-400';
+            case '富邦悍將': return 'text-sky-600 dark:text-sky-400';
+            case '台鋼雄鷹': return 'text-green-600 dark:text-green-400';
+            case '味全龍': return 'text-red-600 dark:text-red-400';
+            case '樂天桃猿': return 'text-rose-600 dark:text-rose-400';
+            case '中信兄弟': return 'text-yellow-600 dark:text-yellow-400';
+            default: return 'text-slate-500 dark:text-slate-400';
         }
     };
 
@@ -254,12 +255,10 @@ export default function AdminLeagueRostersPage() {
         const key = parseStatKey(statKey).toLowerCase();
         const val = row[key];
         if (val === undefined || val === null) return '-';
-        if (key === 'fp') {
-            const parsed = Number(val);
-            return Number.isFinite(parsed) ? parsed.toFixed(2) : '-';
-        }
-        if (Number(val) === 0) return <span className="text-slate-600">0</span>;
-        return val;
+        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+        const shown = formatStatDisplayValue(val, parseStatKey(statKey));
+        if (shown === val && Number(val) === 0) return <span className="text-slate-600 dark:text-slate-400">0</span>;
+        return shown;
     };
 
     const isFantasyPoints = scoringType === 'Head-to-Head Fantasy Points';
@@ -293,13 +292,8 @@ export default function AdminLeagueRostersPage() {
     const formatCategoryTotal = (abbr, value) => {
         if (value === 'INF') return 'INF';
         if (abbr === 'IP') return formatOutsToIp(value);
-        if (abbr === 'FP') return Number(value || 0).toFixed(2);
-
-        const threeDecimals = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'OBPA', 'WIN%']);
-        const twoDecimals = new Set(['ERA', 'WHIP', 'K/9', 'BB/9', 'K/BB', 'H/9']);
-
-        if (threeDecimals.has(abbr)) return Number(value || 0).toFixed(3);
-        if (twoDecimals.has(abbr)) return Number(value || 0).toFixed(2);
+        const formatted = formatStatDisplayValue(value ?? 0, abbr);
+        if (formatted !== (value ?? 0)) return formatted;
 
         const rounded = Math.round(Number(value || 0));
         return Math.abs(Number(value || 0) - rounded) < 0.000001 ? String(rounded) : Number(value || 0).toFixed(2);
@@ -492,19 +486,19 @@ export default function AdminLeagueRostersPage() {
         let gameInfoEl = null;
         if (!isEmpty && p.game_info) {
             if (p.game_info.is_postponed) {
-                gameInfoEl = <span className="text-[11px] text-red-400 font-bold flex-shrink-0 ml-1">PPD</span>;
+                gameInfoEl = <span className="text-[11px] text-red-600 dark:text-red-400 font-bold flex-shrink-0 ml-1">PPD</span>;
             } else if (p.game_info.away_team_score != null && p.game_info.home_team_score != null) {
                 const myScore = p.game_info.is_home ? p.game_info.home_team_score : p.game_info.away_team_score;
                 const oppScore = p.game_info.is_home ? p.game_info.away_team_score : p.game_info.home_team_score;
                 const result = myScore > oppScore ? 'W' : myScore < oppScore ? 'L' : 'T';
-                const resultColor = result === 'W' ? 'text-green-400' : result === 'L' ? 'text-red-400' : 'text-cyan-300';
+                const resultColor = result === 'W' ? 'text-green-600 dark:text-green-400' : result === 'L' ? 'text-red-600 dark:text-red-400' : 'text-cyan-700 dark:text-cyan-300';
                 const vsAt = p.game_info.is_home ? 'vs' : '@';
                 const opp = p.game_info.opponent || '';
                 gameInfoEl = (
                     <span className="flex items-center gap-1 flex-shrink-0 ml-1 font-mono text-[11px]">
                         <span className={`font-bold ${resultColor}`}>{myScore}:{oppScore} {result}</span>
-                        <span className="text-cyan-400">{vsAt}</span>
-                        <span className="text-cyan-400 font-bold">{opp}</span>
+                        <span className="text-cyan-600 dark:text-cyan-400">{vsAt}</span>
+                        <span className="text-cyan-600 dark:text-cyan-400 font-bold">{opp}</span>
                     </span>
                 );
             } else {
@@ -527,7 +521,7 @@ export default function AdminLeagueRostersPage() {
                 }
 
                 gameInfoEl = (
-                    <span className="flex items-center gap-1 flex-shrink-0 ml-1 text-cyan-400 font-mono text-[11px]">
+                    <span className="flex items-center gap-1 flex-shrink-0 ml-1 text-cyan-600 dark:text-cyan-400 font-mono text-[11px]">
                         {datePrefix && <span>{datePrefix}</span>}
                         <span className="font-bold">{timeStr}</span>
                         <span>{vsAt}</span>
@@ -536,7 +530,7 @@ export default function AdminLeagueRostersPage() {
                 );
             }
         } else if (!isEmpty && !p.game_info) {
-            gameInfoEl = <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">No game</span>;
+            gameInfoEl = <span className="text-[10px] text-slate-500 dark:text-slate-400 flex-shrink-0 ml-1">無賽事</span>;
         }
 
         // Stats
@@ -553,8 +547,8 @@ export default function AdminLeagueRostersPage() {
                         const isForced = !statCats.includes(cat);
                         return (
                             <div key={abbr} className="flex flex-col items-center flex-shrink-0">
-                                <span className={`text-[9px] font-semibold leading-none tracking-wide ${isFp ? 'text-amber-300' : isForced ? 'text-slate-600' : 'text-slate-500'}`}>{abbr}</span>
-                                <span className={`text-xs font-mono font-bold leading-tight mt-0.5 ${isFp ? 'text-amber-300' : isForced ? 'text-slate-500' : (isZeroOrDash ? 'text-slate-600' : 'text-cyan-200')}`}>{val}</span>
+                                <span className={`text-[9px] font-semibold leading-none tracking-wide ${isFp ? 'text-amber-700 dark:text-amber-300' : isForced ? 'text-slate-600 dark:text-slate-400' : 'text-slate-500'}`}>{abbr}</span>
+                                <span className={`text-xs font-mono font-bold leading-tight mt-0.5 ${isFp ? 'text-amber-700 dark:text-amber-300' : isForced ? 'text-slate-500' : (isZeroOrDash ? 'text-slate-600 dark:text-slate-400' : 'text-cyan-700 dark:text-cyan-200')}`}>{val}</span>
                             </div>
                         );
                     })}
@@ -563,17 +557,17 @@ export default function AdminLeagueRostersPage() {
         ) : null;
 
         return (
-            <div key={p.id || `empty-${p.position}-${Math.random()}`} className="py-2.5 border-b border-white/5 last:border-0 hover:bg-white/15 px-2 transition-colors">
+            <div key={p.id || `empty-${p.position}-${Math.random()}`} className="py-2.5 border-b border-slate-200 dark:border-white/5 last:border-0 hover:bg-slate-100 dark:hover:bg-white/10 px-2 transition-colors">
                 <div className="flex items-start gap-3">
                     {/* Position badge */}
-                    <span className={`w-8 flex-shrink-0 text-center text-xs font-bold mt-0.5 ${['BN', 'NA', 'IL'].includes(p.position) ? 'text-slate-500' : 'text-purple-400'}`}>
+                    <span className={`w-8 flex-shrink-0 text-center text-xs font-bold mt-0.5 ${['BN', 'NA', 'IL'].includes(p.position) ? 'text-slate-500' : 'text-cyan-600 dark:text-cyan-400'}`}>
                         {p.position}
                     </span>
 
                     <div className="flex flex-col min-w-0 flex-1 overflow-hidden">
                         {/* Row 1: Name + Team + Game Info */}
                         <div className="flex items-center gap-1 flex-wrap">
-                            <span className={`text-sm font-bold ${isEmpty ? 'text-slate-600 italic' : 'text-slate-100 cursor-pointer hover:text-purple-300 transition-colors'}`}>
+                            <span className={`text-sm font-bold ${isEmpty ? 'text-slate-600 dark:text-slate-400 italic' : 'text-slate-800 dark:text-slate-100 cursor-pointer hover:text-cyan-700 dark:hover:text-cyan-300 transition-colors'}`}>
                                 {name}
                             </span>
                             {!isEmpty && p.team && (
@@ -584,7 +578,7 @@ export default function AdminLeagueRostersPage() {
 
                         {/* Row 2: Stats with horizontal scroll */}
                         {statsLoading && !isEmpty ? (
-                            <div className="text-[9px] text-slate-600 italic mt-1">Loading...</div>
+                            <div className="text-[9px] text-slate-600 dark:text-slate-400 italic mt-1">載入中…</div>
                         ) : statsRow}
                     </div>
                 </div>
@@ -593,18 +587,18 @@ export default function AdminLeagueRostersPage() {
     };
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 sm:p-6 lg:p-8 space-y-8 animate-fadeIn max-w-[1600px] mx-auto">
-            <div className="bg-gradient-to-br from-slate-800/80 to-purple-800/40 backdrop-blur-md rounded-3xl border border-white/5 p-4 sm:p-6 shadow-xl w-full relative">
-                <h3 className="text-xl font-black text-white mb-4 uppercase tracking-wider flex items-center gap-2">
+        <div className="min-h-screen p-4 sm:p-6 lg:p-8 space-y-8 animate-fadeIn max-w-[1600px] mx-auto">
+            <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-xl w-full relative">
+                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-4 uppercase tracking-wider flex items-center gap-2">
                     <span className="w-2 h-6 bg-cyan-500 rounded-full"></span>
-                    Admin Roster Overview
+                    陣容總覽（管理員）
                 </h3>
 
                 {/* Controls — Date + Manager on same row */}
                 <div className="flex items-center gap-2 mb-6">
                     {/* Date Selector */}
-                    <div className="flex items-center gap-1 bg-slate-800 rounded-lg p-1 border border-white/10 flex-shrink-0" ref={dateControlRef}>
-                        <button onClick={() => handleDateChange(-1)} disabled={!canGoPrev} className={`p-1.5 rounded transition-colors ${canGoPrev ? 'hover:bg-white/10 text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
+                    <div className="flex items-center gap-1 bg-slate-100 dark:bg-slate-800 rounded-lg p-1 border border-slate-200 dark:border-white/10 flex-shrink-0" ref={dateControlRef}>
+                        <button onClick={() => handleDateChange(-1)} disabled={!canGoPrev} className={`p-1.5 rounded transition-colors ${canGoPrev ? 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300' : 'text-slate-700 dark:text-slate-300 cursor-not-allowed'}`}>
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                         </button>
 
@@ -630,29 +624,29 @@ export default function AdminLeagueRostersPage() {
                                     }
                                     setShowDatePicker(!showDatePicker);
                                 }}
-                                className="flex items-center gap-1.5 px-2 py-1 hover:bg-white/5 rounded transition-colors"
+                                className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded transition-colors"
                             >
-                                <svg className="w-3.5 h-3.5 text-purple-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <svg className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                 </svg>
-                                <span className="text-sm font-bold text-white font-mono">{formatDate(selectedDate)}</span>
+                                <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{formatDate(selectedDate)}</span>
                             </button>
 
                             {/* Calendar — rendered via portal to escape stacking context */}
                             {showDatePicker && createPortal(
                                 <div className="fixed inset-0 z-[890]" onClick={() => setShowDatePicker(false)}>
-                                    <div className="fixed bg-slate-900 border border-purple-500/50 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
+                                    <div className="fixed bg-white dark:bg-slate-900 border border-cyan-500/50 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
                                         <div className="flex justify-between items-center mb-4">
-                                            <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-purple-300">
+                                            <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded text-cyan-700 dark:text-cyan-300">
                                                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                                             </button>
-                                            <span className="text-white font-bold text-sm">{viewDate.toLocaleString('en-US', { month: 'long', year: 'numeric' })}</span>
-                                            <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-purple-300">
+                                            <span className="text-slate-900 dark:text-white font-bold text-sm">{viewDate.toLocaleString('zh-TW', { year: 'numeric', month: 'long' })}</span>
+                                            <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded text-cyan-700 dark:text-cyan-300">
                                                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                             </button>
                                         </div>
                                         <div className="grid grid-cols-7 mb-2">
-                                            {['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].map(d => (
+                                            {['日', '一', '二', '三', '四', '五', '六'].map(d => (
                                                 <div key={d} className="text-center text-xs font-bold text-slate-500">{d}</div>
                                             ))}
                                         </div>
@@ -670,10 +664,10 @@ export default function AdminLeagueRostersPage() {
                                                         onClick={(e) => { e.stopPropagation(); if (isAvailable) { setSelectedDate(dateStr); setShowDatePicker(false); } }}
                                                         disabled={!isAvailable}
                                                         className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-all
-                                                            ${isSelected ? 'bg-purple-600 text-white shadow-lg scale-110' : ''}
-                                                            ${!isSelected && isToday && isAvailable ? 'border border-green-500 text-green-400' : ''}
-                                                            ${!isSelected && !isToday && isAvailable ? 'text-slate-300 hover:bg-purple-500/20 hover:text-white' : ''}
-                                                            ${!isAvailable ? 'text-slate-700 cursor-not-allowed opacity-40' : ''}
+                                                            ${isSelected ? 'bg-cyan-600 text-white shadow-lg scale-110' : ''}
+                                                            ${!isSelected && isToday && isAvailable ? 'border border-green-500 text-green-600 dark:text-green-400' : ''}
+                                                            ${!isSelected && !isToday && isAvailable ? 'text-slate-600 dark:text-slate-300 hover:bg-cyan-500/20 hover:text-slate-900 dark:hover:text-white' : ''}
+                                                            ${!isAvailable ? 'text-slate-700 dark:text-slate-300 cursor-not-allowed opacity-40' : ''}
                                                         `}>{day}</button>
                                                 );
                                             })}
@@ -684,7 +678,7 @@ export default function AdminLeagueRostersPage() {
                             )}
                         </div>
 
-                        <button onClick={() => handleDateChange(1)} disabled={!canGoNext} className={`p-1.5 rounded transition-colors ${canGoNext ? 'hover:bg-white/10 text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
+                        <button onClick={() => handleDateChange(1)} disabled={!canGoNext} className={`p-1.5 rounded transition-colors ${canGoNext ? 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-600 dark:text-slate-300' : 'text-slate-700 dark:text-slate-300 cursor-not-allowed'}`}>
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                         </button>
                     </div>
@@ -693,9 +687,9 @@ export default function AdminLeagueRostersPage() {
                     <select
                         value={selectedManagerId}
                         onChange={(e) => setSelectedManagerId(e.target.value)}
-                        className="flex-1 min-w-0 bg-slate-800 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-purple-500 transition-colors"
+                        className="flex-1 min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
                     >
-                        <option value="">Select Manager...</option>
+                        <option value="">選擇玩家…</option>
                         {members && members.map(m => (
                             <option key={m.manager_id} value={m.manager_id}>{m.nickname}</option>
                         ))}
@@ -705,7 +699,7 @@ export default function AdminLeagueRostersPage() {
                 {/* Content */}
                 {!selectedManagerId ? (
                     <div className="h-48 flex items-center justify-center text-slate-500 text-sm italic">
-                        Select a manager to view roster
+                        選擇一位玩家，查看他當天的陣容
                     </div>
                 ) : loading ? (
                     <div className="h-64 flex items-center justify-center">
@@ -714,16 +708,16 @@ export default function AdminLeagueRostersPage() {
                 ) : (
                     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                         {/* Batters */}
-                        <div className="bg-slate-800/60 rounded-2xl border border-white/10 overflow-hidden shadow-lg p-4">
-                            <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-white/10 pb-2 flex justify-between">
-                                <span>Batters</span>
+                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden shadow-lg p-4">
+                            <h4 className="text-sm font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-200 dark:border-white/10 pb-2 flex justify-between">
+                                <span>打者</span>
                                 <span className="text-xs opacity-70">{rosterData.batters.length}</span>
                             </h4>
                             <div className="mb-3 overflow-x-auto pb-1">
                                 <div className="inline-flex items-center gap-2 min-w-max">
-                                    <span className="px-2 py-1 rounded bg-pink-500/20 text-pink-200 border border-pink-500/30 text-[11px] font-bold">Batter Total</span>
+                                    <span className="px-2 py-1 rounded bg-cyan-500/20 text-cyan-700 dark:text-cyan-200 border border-cyan-500/30 text-[11px] font-bold">打者合計</span>
                                     {batterCategoryTotals.map((item) => (
-                                        <span key={`admin-b-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
+                                        <span key={`admin-b-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700/50 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600/50 text-[11px] font-mono font-bold">
                                             {item.abbr}: {item.value}
                                         </span>
                                     ))}
@@ -731,22 +725,22 @@ export default function AdminLeagueRostersPage() {
                             </div>
                             <div className="flex flex-col">
                                 {rosterData.batters.length === 0 ? (
-                                    <div className="text-slate-600 text-xs italic py-2">No batters found</div>
+                                    <div className="text-slate-600 dark:text-slate-400 text-xs italic py-2">沒有打者</div>
                                 ) : rosterData.batters.map(renderPlayerRow)}
                             </div>
                         </div>
 
                         {/* Pitchers */}
-                        <div className="bg-slate-800/60 rounded-2xl border border-white/10 overflow-hidden shadow-lg p-4">
-                            <h4 className="text-sm font-black text-slate-400 uppercase tracking-widest mb-4 border-b border-white/10 pb-2 flex justify-between">
-                                <span>Pitchers</span>
+                        <div className="bg-slate-50 dark:bg-slate-800/60 rounded-2xl border border-slate-200 dark:border-white/10 overflow-hidden shadow-lg p-4">
+                            <h4 className="text-sm font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest mb-4 border-b border-slate-200 dark:border-white/10 pb-2 flex justify-between">
+                                <span>投手</span>
                                 <span className="text-xs opacity-70">{rosterData.pitchers.length}</span>
                             </h4>
                             <div className="mb-3 overflow-x-auto pb-1">
                                 <div className="inline-flex items-center gap-2 min-w-max">
-                                    <span className="px-2 py-1 rounded bg-orange-500/20 text-orange-200 border border-orange-500/30 text-[11px] font-bold">Pitcher Total</span>
+                                    <span className="px-2 py-1 rounded bg-orange-500/20 text-orange-700 dark:text-orange-200 border border-orange-500/30 text-[11px] font-bold">投手合計</span>
                                     {pitcherCategoryTotals.map((item) => (
-                                        <span key={`admin-p-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
+                                        <span key={`admin-p-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-100 dark:bg-slate-700/50 text-slate-800 dark:text-slate-100 border border-slate-300 dark:border-slate-600/50 text-[11px] font-mono font-bold">
                                             {item.abbr}: {item.value}
                                         </span>
                                     ))}
@@ -754,7 +748,7 @@ export default function AdminLeagueRostersPage() {
                             </div>
                             <div className="flex flex-col">
                                 {rosterData.pitchers.length === 0 ? (
-                                    <div className="text-slate-600 text-xs italic py-2">No pitchers found</div>
+                                    <div className="text-slate-600 dark:text-slate-400 text-xs italic py-2">沒有投手</div>
                                 ) : rosterData.pitchers.map(renderPlayerRow)}
                             </div>
                         </div>

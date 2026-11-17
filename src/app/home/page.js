@@ -8,11 +8,214 @@ import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { getHomeBootstrap } from '@/lib/homeBootstrapClient';
 import { getCreateLeagueDisabled } from '@/lib/systemSettingsClient';
 import { fetchManagerLeagues } from '@/lib/leaguesClient';
+import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles';
+
+// ── 聯盟狀態：顯示文字與配色 ─────────────────────────────
+const STATUS_META = {
+  'pre-draft': { label: '選秀前', dot: 'bg-amber-400', text: 'text-amber-700 dark:text-amber-300' },
+  'drafting now': { label: '選秀中', dot: 'bg-amber-400 animate-pulse', text: 'text-amber-700 dark:text-amber-300' },
+  'post-draft & pre-season': { label: '季前', dot: 'bg-sky-400', text: 'text-sky-700 dark:text-sky-300' },
+  'pre-season': { label: '季前', dot: 'bg-sky-400', text: 'text-sky-700 dark:text-sky-300' },
+  'in season': { label: '賽季中', dot: 'bg-emerald-400 animate-pulse', text: 'text-emerald-700 dark:text-emerald-300' },
+  'playoffs': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', text: 'text-cyan-700 dark:text-cyan-300' },
+  'post-season': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', text: 'text-cyan-700 dark:text-cyan-300' },
+  'finished': { label: '已結束', dot: 'bg-slate-400', text: 'text-slate-500 dark:text-slate-400' },
+};
+const UNKNOWN_STATUS = { label: '未知', dot: 'bg-slate-400', text: 'text-slate-500 dark:text-slate-400' };
+const ACTIVE_STATUSES = ['in season', 'playoffs', 'post-season', 'drafting now'];
+
+const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
+
+const cardClass = 'bg-white border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 border rounded-2xl';
+const primaryButtonClass = 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/25';
+const disabledButtonClass = 'bg-white/10 text-white/40 cursor-not-allowed';
+
+// 對戰結果：過去週次是「獲勝／落敗」，進行中是「領先／落後」
+function getMatchupVerdict(matchup) {
+  const diff = matchup.myScore - matchup.opponentScore;
+  if (diff === 0) return { label: '平手', className: 'text-cyan-700 bg-cyan-50 dark:text-cyan-300 dark:bg-cyan-500/10' };
+  if (matchup.isPastWeek) {
+    return diff > 0
+      ? { label: '獲勝', className: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/10' }
+      : { label: '落敗', className: 'text-slate-600 bg-slate-100 dark:text-slate-400 dark:bg-slate-800' };
+  }
+  return diff > 0
+    ? { label: '領先', className: 'text-emerald-700 bg-emerald-50 dark:text-emerald-300 dark:bg-emerald-500/10' }
+    : { label: '落後', className: 'text-amber-700 bg-amber-50 dark:text-amber-300 dark:bg-amber-500/10' };
+}
+
+function formatRecord(stats) {
+  return stats ? `${stats.wins}-${stats.losses}-${stats.ties}` : '0-0-0';
+}
+
+// ── 小元件 ───────────────────────────────────────────────
+
+function SectionHeading({ children, count }) {
+  return (
+    <h2 className="flex items-center gap-2.5 text-lg sm:text-xl font-black text-slate-900 dark:text-white tracking-wide">
+      <span className="w-1.5 h-5 bg-cyan-500 rounded-full"></span>
+      {children}
+      {typeof count === 'number' && count > 0 && (
+        <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-300">{count}</span>
+      )}
+    </h2>
+  );
+}
+
+function StatTile({ label, value, hint }) {
+  return (
+    <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3 backdrop-blur">
+      <div className="text-[11px] font-bold tracking-wider text-cyan-200/70">{label}</div>
+      <div className="mt-1 text-2xl font-black text-white tabular-nums leading-none whitespace-nowrap">{value}</div>
+      {hint && <div className="mt-1 text-[11px] text-white/50">{hint}</div>}
+    </div>
+  );
+}
+
+// 計分板的一列：頭像 + 隊名 + 戰績 + 比分；leading 那列有亮條
+function ScoreRow({ name, stats, score, leading, dimmed, isMe }) {
+  return (
+    <div className={`relative flex items-center gap-3 px-3 py-2.5 rounded-lg ${leading ? 'bg-cyan-50 dark:bg-cyan-500/10' : ''}`}>
+      {leading && <span className="absolute left-0 top-2 bottom-2 w-1 rounded-full bg-cyan-500"></span>}
+      <span className={`shrink-0 w-8 h-8 rounded-full flex items-center justify-center text-sm font-black ${isMe
+        ? 'bg-gradient-to-br from-cyan-400 to-sky-600 text-white'
+        : 'bg-slate-200 text-slate-600 dark:bg-slate-700 dark:text-slate-200'}`}>
+        {(name || '?').charAt(0).toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className={`truncate text-sm sm:text-base font-bold ${dimmed ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}`}>
+          {name}
+          {isMe && <span className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
+        </div>
+        <div className="text-[11px] text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          <span className="font-mono">{formatRecord(stats)}</span>
+          {stats?.rank ? <span className="ml-2">第 {stats.rank} 名</span> : null}
+        </div>
+      </div>
+      <span className={`shrink-0 text-2xl sm:text-3xl font-black tabular-nums ${dimmed ? 'text-slate-400 dark:text-slate-600' : 'text-slate-900 dark:text-white'}`}>
+        {score}
+      </span>
+    </div>
+  );
+}
+
+function LeagueCard({ league }) {
+  const status = STATUS_META[league.status] || UNKNOWN_STATUS;
+  const matchup = league.matchup;
+  const verdict = matchup ? getMatchupVerdict(matchup) : null;
+  const myLead = matchup ? matchup.myScore - matchup.opponentScore : 0;
+
+  return (
+    <Link
+      href={`/league/${league.league_id}`}
+      className={`group flex flex-col ${cardClass} overflow-hidden transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-500/60 dark:hover:border-cyan-500/50 hover:shadow-xl hover:shadow-cyan-500/10`}
+    >
+      {/* 標題列 */}
+      <div className="flex items-center justify-between gap-3 px-4 sm:px-5 pt-4 pb-3 border-b border-slate-100 dark:border-slate-800">
+        <div className="min-w-0">
+          <h3 className="truncate text-base sm:text-lg font-black text-slate-900 group-hover:text-cyan-600 dark:text-white dark:group-hover:text-cyan-300 transition-colors">
+            {league.league_name}
+          </h3>
+          {league.role && (
+            <span className={`inline-block mt-0.5 text-[11px] font-bold px-1.5 py-px rounded border ${ROLE_BADGE_CLASSES[league.role] || ROLE_BADGE_CLASSES.member}`}>
+              {getRoleLabel(league.role)}
+            </span>
+          )}
+        </div>
+        <span className={`shrink-0 flex items-center gap-1.5 text-xs font-bold ${status.text}`}>
+          <span className={`w-2 h-2 rounded-full ${status.dot}`}></span>
+          {status.label}
+        </span>
+      </div>
+
+      {/* 內容 */}
+      <div className="flex-1 px-2 sm:px-3 py-3">
+        {league.status === 'pre-draft' ? (
+          <div className="flex items-center gap-3 px-2 py-3">
+            <span className="shrink-0 w-10 h-10 rounded-xl bg-amber-100 text-amber-600 dark:bg-amber-500/15 dark:text-amber-300 flex items-center justify-center">
+              <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+                <path strokeLinecap="round" strokeLinejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+              </svg>
+            </span>
+            <div>
+              <div className="text-[11px] font-bold tracking-wider text-slate-500">選秀時間</div>
+              <div className="text-base font-black text-slate-900 dark:text-white">
+                {league.draft_time ? new Date(league.draft_time).toLocaleString('zh-TW', {
+                  month: 'numeric', day: 'numeric', weekday: 'short', hour: '2-digit', minute: '2-digit', hour12: false
+                }) : '尚未設定'}
+              </div>
+            </div>
+          </div>
+        ) : matchup ? (
+          <div className="space-y-1">
+            <ScoreRow name={league.nickname} stats={league.stats} score={matchup.myScore} leading={myLead > 0} dimmed={myLead < 0 && matchup.isPastWeek} isMe />
+            <ScoreRow name={matchup.opponentName} stats={matchup.opponentStats} score={matchup.opponentScore} leading={myLead < 0} dimmed={myLead > 0 && matchup.isPastWeek} />
+          </div>
+        ) : (
+          <div className="px-2 py-5 text-center text-sm text-slate-500">等待球季開始…</div>
+        )}
+      </div>
+
+      {/* 底部 */}
+      <div className="flex items-center justify-between px-4 sm:px-5 py-2.5 text-xs border-t border-slate-100 bg-slate-50/70 dark:border-slate-800 dark:bg-slate-950/40">
+        <span className="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+          {matchup?.week ? <span>第 {matchup.week} 週</span> : <span>{league.nickname}</span>}
+          {verdict && <span className={`font-bold px-2 py-0.5 rounded ${verdict.className}`}>{verdict.label}</span>}
+        </span>
+        <span className="flex items-center gap-1 font-bold text-cyan-600 dark:text-cyan-300 opacity-70 group-hover:opacity-100 transition-opacity">
+          進入聯盟
+          <svg className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+          </svg>
+        </span>
+      </div>
+    </Link>
+  );
+}
+
+function LinkCard({ href, title, subtitle, icon, external = true }) {
+  return (
+    <a
+      href={href}
+      {...(external ? { target: '_blank', rel: 'noopener noreferrer' } : {})}
+      className="group flex items-center gap-3 rounded-xl border px-3 py-2.5 transition-colors bg-slate-50 border-slate-200 hover:border-cyan-500/60 hover:bg-white dark:bg-slate-800/40 dark:border-slate-800 dark:hover:border-cyan-500/50 dark:hover:bg-slate-800/70"
+    >
+      <span className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center bg-cyan-500/10 text-cyan-600 dark:text-cyan-300">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-slate-900 dark:text-white">{title}</span>
+        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{subtitle}</span>
+      </span>
+      <svg className="shrink-0 w-4 h-4 text-slate-400 group-hover:text-cyan-500 transition-colors" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+      </svg>
+    </a>
+  );
+}
+
+// 主視覺右側的棒球場內野線稿
+function DiamondArt() {
+  return (
+    <svg className="pointer-events-none absolute -right-10 -bottom-16 w-[340px] h-[340px] text-cyan-300/10" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
+      <path d="M100 20 L180 100 L100 180 L20 100 Z" />
+      <path d="M100 55 L145 100 L100 145 L55 100 Z" />
+      <circle cx="100" cy="100" r="9" />
+      <path d="M20 100 A113 113 0 0 1 180 100" />
+      <rect x="94" y="14" width="12" height="12" transform="rotate(45 100 20)" />
+      <rect x="174" y="94" width="12" height="12" transform="rotate(45 180 100)" />
+      <rect x="14" y="94" width="12" height="12" transform="rotate(45 20 100)" />
+    </svg>
+  );
+}
+
+// ── 頁面 ─────────────────────────────────────────────────
 
 export default function HomePage() {
   const [leagues, setLeagues] = useState([])
   const [loading, setLoading] = useState(true)
   const [isGuest, setIsGuest] = useState(false)
+  const [userName, setUserName] = useState('')
   const [showWeekRule, setShowWeekRule] = useState(false)
   const [createLeagueDisabled, setCreateLeagueDisabled] = useState(false)
   const [announcements, setAnnouncements] = useState(null)
@@ -50,6 +253,7 @@ export default function HomePage() {
       try {
         const data = await getHomeBootstrap();
         setIsGuest(Boolean(data.isGuest));
+        setUserName(data.user?.name || '');
         setLeagues(data.leagues || []);
         setCreateLeagueDisabled(Boolean(data.createLeagueDisabled));
         setAnnouncements(data.announcements || []);
@@ -65,245 +269,209 @@ export default function HomePage() {
     fetchHomeBootstrap();
   }, []);
 
+  const canCreateLeague = !createLeagueDisabled && !isGuest;
+  const creationOpen = true // 建立／加入截止日已暫時取消（原本是 2026-04-16）;
+
+  // 主視覺的個人數據
+  const activeCount = leagues.filter(l => ACTIVE_STATUSES.includes(l.status)).length;
+  const ranks = leagues.map(l => l.stats?.rank).filter(Boolean);
+  const bestRank = ranks.length ? Math.min(...ranks) : null;
+  const totals = leagues.reduce((acc, l) => ({
+    wins: acc.wins + (l.stats?.wins || 0),
+    losses: acc.losses + (l.stats?.losses || 0),
+    ties: acc.ties + (l.stats?.ties || 0),
+  }), { wins: 0, losses: 0, ties: 0 });
+
+  const today = new Date();
+  const todayLabel = `${today.getMonth() + 1}月${today.getDate()}日 週${WEEKDAYS[today.getDay()]}`;
+
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 sm:p-8">
-      <div className="max-w-[1600px] mx-auto">
+    <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950 transition-colors">
+      {/* 背景格線 */}
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#94a3b825_1px,transparent_1px),linear-gradient(to_bottom,#94a3b825_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+
+      <div className="relative max-w-[1500px] mx-auto px-4 sm:px-8 py-5 sm:py-8">
         {!loading && <AnnouncementBanner initialAnnouncements={announcements} />}
 
+        {/* ── 主視覺：兩種主題下都是深色的「轉播面板」── */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-cyan-950 border border-slate-800 shadow-xl shadow-slate-900/20 mb-8">
+          <div className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-cyan-500/20 blur-3xl"></div>
+          <DiamondArt />
 
+          <div className="relative p-6 sm:p-9">
+            {loading ? (
+              <div className="h-28 flex items-center">
+                <div className="w-8 h-8 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
+              </div>
+            ) : isGuest ? (
+              <div className="max-w-2xl">
+                <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">CPBL FANTASY</p>
+                <h1 className="mt-3 text-3xl sm:text-5xl font-black text-white leading-tight">
+                  打造你的<span className="text-cyan-300">中職夢幻球隊</span>
+                </h1>
+                <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed">
+                  選秀、排陣容、交易、搶 waiver。用中華職棒的真實比賽數據，跟朋友打一整季。
+                </p>
+                <div className="mt-6 flex flex-wrap gap-3">
+                  <Link href="/register" className={`font-bold py-2.5 px-6 rounded-xl transition-all ${primaryButtonClass}`}>
+                    免費註冊
+                  </Link>
+                  <Link href="/login" className="font-bold py-2.5 px-6 rounded-xl transition-all bg-white/10 hover:bg-white/15 text-white border border-white/15">
+                    登入
+                  </Link>
+                </div>
+                <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+                  {['即時線上選秀', '每日排先發', '每週對戰計分', '聯盟自訂規則'].map(item => (
+                    <li key={item} className="flex items-center gap-2">
+                      <svg className="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+                      </svg>
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : (
+              <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
+                <div className="min-w-0">
+                  <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">{todayLabel}</p>
+                  <h1 className="mt-2 text-3xl sm:text-4xl font-black text-white truncate">
+                    嗨，{userName || '玩家'}
+                  </h1>
+                  <p className="mt-2 text-sm text-slate-300">
+                    {leagues.length === 0
+                      ? '你還沒有加入任何聯盟。'
+                      : activeCount > 0
+                        ? `你有 ${activeCount} 個聯盟正在進行中，記得排好今天的先發。`
+                        : '目前沒有進行中的聯盟，下個球季見。'}
+                  </p>
+
+                  <div className="mt-5 flex flex-wrap items-center gap-2.5">
+                    {creationOpen ? (
+                      <>
+                        <Link
+                          href={canCreateLeague ? '/create_league' : '#'}
+                          onClick={(e) => { if (!canCreateLeague) e.preventDefault(); }}
+                          title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : ''}
+                          className={`flex items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all ${canCreateLeague ? primaryButtonClass : disabledButtonClass}`}
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" /></svg>
+                          建立新聯盟
+                        </Link>
+                        <Link href="/public_league" className="flex items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all bg-white/10 hover:bg-white/15 text-white border border-white/15">
+                          加入公開聯盟
+                        </Link>
+                      </>
+                    ) : (
+                      <span className="text-xs text-slate-400 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5">本季聯盟建立期間已結束</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 lg:w-[520px] shrink-0">
+                  <StatTile label="我的聯盟" value={leagues.length} />
+                  <StatTile label="進行中" value={activeCount} />
+                  <StatTile label="最佳名次" value={bestRank ? `第 ${bestRank}` : '—'} />
+                  <StatTile label="總戰績" value={`${totals.wins}-${totals.losses}`} hint={totals.ties ? `${totals.ties} 和` : '勝-敗'} />
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* ── 主要內容 ── */}
         <div className="flex flex-col lg:flex-row lg:items-start gap-8">
-          {/* Left Column: League List */}
-          <div className="flex-1">
-            {/* Header Row */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-6 gap-3">
-              <h2 className="text-xl sm:text-2xl font-black text-white uppercase tracking-wider flex items-center gap-3">
-                <span className="w-1.5 h-6 bg-purple-400 rounded-full"></span>
-                My Leagues
-              </h2>
-              <div className="flex items-center gap-2">
-                {new Date() < new Date('2026-04-16') ? (
-                  <>
-                    <Link
-                      href={isGuest ? '#' : '/public_league'}
-                      onClick={(e) => {
-                        if (isGuest) {
-                          e.preventDefault();
-                        }
-                      }}
-                      className={`text-white font-bold py-2 px-3 sm:px-4 rounded-lg transition-all shadow-lg flex items-center gap-2 text-xs sm:text-sm ${isGuest
-                        ? 'bg-gray-500 cursor-not-allowed opacity-70'
-                        : 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 hover:shadow-blue-500/50'
-                        }`}
-                      title={isGuest ? 'Please login to use this feature' : ''}
-                    >
-                      <svg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                      <span className="hidden sm:inline">Join Public League</span>
-                      <span className="sm:hidden">Join</span>
-                    </Link>
-                    <Link
-                      href={createLeagueDisabled || isGuest ? '#' : '/create_league'}
-                      onClick={(e) => {
-                        if (createLeagueDisabled || isGuest) {
-                          e.preventDefault();
-                        }
-                      }}
-                      className={`text-white font-bold py-2 px-3 sm:px-4 rounded-lg transition-all shadow-lg flex items-center gap-2 text-xs sm:text-sm ${createLeagueDisabled || isGuest
-                        ? 'bg-gray-500 cursor-not-allowed opacity-70'
-                        : 'bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 hover:shadow-green-500/50'
-                        }`}
-                      title={createLeagueDisabled ? 'Create league is currently disabled by admin' : isGuest ? 'Please login to use this feature' : ''}
-                    >
-                      <svg className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" /></svg>
-                      <span className="hidden sm:inline">Create New League</span>
-                      <span className="sm:hidden">Create</span>
-                    </Link>
-                  </>
-                ) : (
-                  <span className="text-slate-500 text-sm">League creation period has ended</span>
+          {/* 左：我的聯盟 */}
+          <div className="flex-1 min-w-0">
+            <div className="mb-4">
+              <SectionHeading count={leagues.length}>我的聯盟</SectionHeading>
+            </div>
+
+            {loading ? (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {[0, 1].map(i => (
+                  <div key={i} className={`${cardClass} h-44 animate-pulse`}></div>
+                ))}
+              </div>
+            ) : leagues.length === 0 ? (
+              <div className="text-center py-12 px-6 rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-white/60 dark:bg-slate-900/40">
+                <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-cyan-500/10 text-2xl flex items-center justify-center">⚾</div>
+                <p className="text-slate-600 dark:text-slate-300 font-bold">
+                  {isGuest ? '登入後就能看到你的聯盟' : '你還沒有加入任何聯盟'}
+                </p>
+                <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                  {isGuest ? '聯盟對戰、名次和今日戰況都會顯示在這裡。' : '請朋友把聯盟的邀請連結傳給你，或等下個球季自己開一個。'}
+                </p>
+                {isGuest && (
+                  <Link href="/login" className={`inline-block mt-5 font-bold py-2 px-6 rounded-xl transition-all ${primaryButtonClass}`}>
+                    前往登入
+                  </Link>
+                )}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+                {leagues.map((league) => (
+                  <LeagueCard key={league.league_id} league={league} />
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* 右：賽程與連結 */}
+          <aside className="w-full lg:w-[360px] shrink-0 lg:sticky lg:top-6 space-y-6">
+            <div>
+              <div className="mb-4">
+                <SectionHeading>中職賽程</SectionHeading>
+              </div>
+              <CpblScheduleWidget initialDate={scheduleDate} initialGames={scheduleGames} />
+
+              <div className="mt-3">
+                <button
+                  onClick={() => setShowWeekRule(prev => !prev)}
+                  className="flex items-center gap-1.5 text-xs font-bold text-amber-700 hover:text-amber-600 dark:text-amber-300/90 dark:hover:text-amber-200 transition-colors"
+                >
+                  <svg className={`w-3 h-3 transition-transform duration-200 ${showWeekRule ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
+                  </svg>
+                  週次順延規則
+                </button>
+                {showWeekRule && (
+                  <div className="mt-2 rounded-xl border px-3 py-2 bg-amber-50 border-amber-300 dark:bg-amber-500/10 dark:border-amber-300/40">
+                    <p className="text-xs sm:text-sm font-semibold leading-relaxed text-amber-800 dark:text-amber-100">
+                      若有任一球隊在單一 fantasy 週內無法打滿 3 場比賽，之後所有週次將順延一週。
+                    </p>
+                  </div>
                 )}
               </div>
             </div>
 
             <div>
-              {loading ? (
-                <div className="text-center py-12">
-                  <div className="w-12 h-12 mx-auto mb-4 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                  <div className="text-purple-300">Loading leagues...</div>
-                </div>
-              ) : leagues.length === 0 ? (
-                <div className="text-center py-12 text-purple-300/70 text-lg">
-                  {isGuest ? 'login to view' : 'You are not a member of any leagues yet'}
-                </div>
-              ) : (
-                <div className="space-y-4">
-                  {leagues.map((league) => (
-                    <Link
-                      key={league.league_id}
-                      href={`/league/${league.league_id}`}
-                      className="block group relative bg-gradient-to-br from-slate-800/90 to-slate-900/90 backdrop-blur-sm border border-white/10 hover:border-purple-500/40 rounded-2xl overflow-hidden transition-all duration-300 hover:shadow-[0_0_40px_rgba(168,85,247,0.15)] h-full"
-                    >
-                      <div className="p-5 h-full flex flex-col">
-                        {/* Header: League Name */}
-                        <div className="flex items-center justify-between mb-4">
-                          <h3 className="text-base sm:text-xl font-black text-white group-hover:text-purple-300 transition-colors truncate pr-2">
-                            {league.league_name}
-                          </h3>
-                          <span className={`shrink-0 px-2.5 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${league.status === 'in season' ? 'bg-green-500/10 text-green-400 border-green-500/20' :
-                            league.status === 'pre-draft' ? 'bg-yellow-500/10 text-yellow-400 border-yellow-500/20' :
-                              league.status === 'post-season' || league.status === 'playoffs' ? 'bg-purple-500/10 text-purple-400 border-purple-500/20' :
-                                'bg-slate-700/40 text-slate-400 border-slate-600'
-                            }`}>
-                            {league.status?.replace('-', ' ') || 'Unknown'}
-                          </span>
-                        </div>
-
-                        {/* Content */}
-                        {league.status === 'pre-draft' ? (
-                          <div className="flex flex-col items-center justify-center flex-1 py-2">
-                            <span className="text-[10px] font-bold text-slate-500 uppercase tracking-wider mb-1">Draft Time</span>
-                            <span className="text-white font-mono font-bold text-lg">
-                              {league.draft_time ? new Date(league.draft_time).toLocaleString('en-US', {
-                                month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true
-                              }) : 'TBD'}
-                            </span>
-                          </div>
-                        ) : league.matchup ? (
-                          <div className="flex items-center justify-center gap-3 sm:gap-6 mt-1">
-                            {/* Left: My Team */}
-                            <div className="text-right w-[35%] min-w-0">
-                              <div className="font-bold text-sm sm:text-base text-blue-300 truncate leading-tight">
-                                {league.nickname}
-                              </div>
-                              {league.stats && (
-                                <div className="text-xs font-bold text-slate-400 font-mono mt-0.5">
-                                  {league.stats.wins}-{league.stats.losses}-{league.stats.ties}
-                                  <span className="text-slate-600 mx-1">|</span>
-                                  <span className="text-slate-500">
-                                    {league.stats.rank}{
-                                      (league.stats.rank % 100 >= 11 && league.stats.rank % 100 <= 13) ? 'th' :
-                                        (league.stats.rank % 10 === 1) ? 'st' :
-                                          (league.stats.rank % 10 === 2) ? 'nd' :
-                                            (league.stats.rank % 10 === 3) ? 'rd' : 'th'
-                                    }
-                                  </span>
-                                </div>
-                              )}
-                            </div>
-
-                            {/* Center: Score */}
-                            <div className="flex items-center justify-center gap-2 shrink-0 bg-slate-900/50 px-3 py-1.5 rounded-lg border border-white/5">
-                              <span className={`text-xl font-black tabular-nums ${league.matchup.isPastWeek
-                                ? (league.matchup.myScore > league.matchup.opponentScore ? 'text-green-400' : league.matchup.myScore < league.matchup.opponentScore ? 'text-slate-500' : 'text-cyan-300')
-                                : 'text-cyan-300'
-                                }`}>
-                                {league.matchup.myScore}
-                              </span>
-                              <span className="text-[10px] font-bold text-slate-600 uppercase">vs</span>
-                              <span className={`text-xl font-black tabular-nums ${league.matchup.isPastWeek
-                                ? (league.matchup.opponentScore > league.matchup.myScore ? 'text-green-400' : league.matchup.opponentScore < league.matchup.myScore ? 'text-slate-500' : 'text-cyan-300')
-                                : 'text-cyan-300'
-                                }`}>
-                                {league.matchup.opponentScore}
-                              </span>
-                            </div>
-
-                            {/* Right: Opponent */}
-                            <div className="text-left w-[35%] min-w-0">
-                              <div className="font-bold text-sm sm:text-base text-blue-300 truncate leading-tight">
-                                {league.matchup.opponentName}
-                              </div>
-                              {league.matchup.opponentStats ? (
-                                <div className="text-xs font-bold text-slate-400 font-mono mt-0.5">
-                                  <span className="text-slate-500">
-                                    {league.matchup.opponentStats.rank}{
-                                      (league.matchup.opponentStats.rank % 100 >= 11 && league.matchup.opponentStats.rank % 100 <= 13) ? 'th' :
-                                        (league.matchup.opponentStats.rank % 10 === 1) ? 'st' :
-                                          (league.matchup.opponentStats.rank % 10 === 2) ? 'nd' :
-                                            (league.matchup.opponentStats.rank % 10 === 3) ? 'rd' : 'th'
-                                    }
-                                  </span>
-                                  <span className="text-slate-600 mx-1">|</span>
-                                  {league.matchup.opponentStats.wins}-{league.matchup.opponentStats.losses}-{league.matchup.opponentStats.ties}
-                                </div>
-                              ) : (
-                                <div className="text-xs font-bold text-slate-400 font-mono mt-0.5">
-                                  0-0-0
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="text-center text-slate-500 text-sm py-2">
-                            Waiting for season start...
-                          </div>
-                        )}
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Right Column: CPBL Schedule */}
-          <div className="w-full lg:w-[350px] shrink-0">
-            <div className="bg-gradient-to-br from-slate-900/50 to-purple-900/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-4 sm:p-6 shadow-2xl sticky top-8">
-              <h2 className="text-xl sm:text-2xl font-black text-white mb-4 sm:mb-6 uppercase tracking-wider flex items-center gap-3">
-                <span className="w-1.5 h-6 bg-purple-400 rounded-full"></span>
-                CPBL Schedule
-              </h2>
-              <p className="-mt-2 mb-4 text-sm text-purple-200/90 leading-relaxed">
-                贊助連結：
-                <a
-                  href="https://portaly.cc/cpblfantasy"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                >
-                  https://portaly.cc/cpblfantasy
-                </a>
-              </p>
-              <CpblScheduleWidget initialDate={scheduleDate} initialGames={scheduleGames} />
-              <p className="mt-4 text-sm text-purple-200/90 leading-relaxed">
-                This is the Discord group link:{' '}
-                <a
-                  href="https://discord.gg/WD7WH6aF"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                >
-                  https://discord.gg/WD7WH6aF
-                </a>
-              </p>
-              <div className="mt-3">
-                <button
-                  onClick={() => setShowWeekRule(prev => !prev)}
-                  className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-amber-300/80 hover:text-amber-200 transition-colors"
-                >
-                  <svg className={`w-3 h-3 transition-transform duration-200 ${showWeekRule ? 'rotate-90' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M9 5l7 7-7 7" />
-                  </svg>
-                  Week Extension Rule
-                </button>
-                {showWeekRule && (
-                  <div className="mt-2 rounded-xl border border-amber-300/50 bg-amber-500/10 px-3 py-2">
-                    <p className="text-xs sm:text-sm text-amber-100 font-semibold leading-relaxed">
-                      If any team cannot complete 3 games within a fantasy week, all subsequent weeks will be pushed back by one week.
-                    </p>
-                  </div>
-                )}
+              <div className="mb-4">
+                <SectionHeading>社群與支援</SectionHeading>
               </div>
-              <p className="mt-4 text-sm text-purple-200/90 leading-relaxed">
-                Feedback and optimization suggestions, contact{' '}
-                <a
+              <div className="space-y-2">
+                <LinkCard
+                  href="https://discord.gg/WD7WH6aF"
+                  title="Discord 群組"
+                  subtitle="找人組聯盟、回報問題"
+                  icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z" /></svg>}
+                />
+                <LinkCard
+                  href="https://portaly.cc/cpblfantasy"
+                  title="贊助支持"
+                  subtitle="portaly.cc/cpblfantasy"
+                  icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>}
+                />
+                <LinkCard
                   href="mailto:fantasycpbl@gmail.com"
-                  className="font-semibold text-cyan-300 hover:text-cyan-200 underline underline-offset-2"
-                >
-                  fantasycpbl@gmail.com
-                </a>
-              </p>
+                  external={false}
+                  title="意見回饋"
+                  subtitle="fantasycpbl@gmail.com"
+                  icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>}
+                />
+              </div>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
     </div>

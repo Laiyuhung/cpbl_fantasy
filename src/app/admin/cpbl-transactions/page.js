@@ -29,14 +29,14 @@ function parseDate(raw) {
 }
 
 const ACTION_COLORS = {
-    '升一軍': 'bg-green-900/50 text-green-300',
-    '升': 'bg-green-900/50 text-green-300',
-    '降二軍': 'bg-orange-900/50 text-orange-300',
-    '降': 'bg-orange-900/50 text-orange-300',
-    '新登錄': 'bg-blue-900/50 text-blue-300',
-    '登錄': 'bg-blue-900/50 text-blue-300',
-    '註銷': 'bg-red-900/50 text-red-300',
-    '除役': 'bg-red-900/50 text-red-300',
+    '升一軍': 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
+    '升': 'bg-green-100 text-green-800 dark:bg-green-900/50 dark:text-green-300',
+    '降二軍': 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+    '降': 'bg-orange-100 text-orange-800 dark:bg-orange-900/50 dark:text-orange-300',
+    '新登錄': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300',
+    '登錄': 'bg-cyan-100 text-cyan-800 dark:bg-cyan-900/50 dark:text-cyan-300',
+    '註銷': 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
+    '除役': 'bg-red-100 text-red-800 dark:bg-red-900/50 dark:text-red-300',
 }
 
 export default function CpblTransactionsPage() {
@@ -66,14 +66,14 @@ export default function CpblTransactionsPage() {
                 const res = await fetch('/api/username', { method: 'POST' })
                 const data = await res.json()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
-                    alert('You do not have admin privileges')
+                    alert('你沒有管理員權限')
                     router.push('/home')
                     return
                 }
                 setIsAdmin(true)
             } catch (err) {
                 console.error('Failed to check admin status:', err)
-                alert('Failed to check permissions')
+                alert('無法確認權限')
                 router.push('/home')
             } finally {
                 setCheckingAdmin(false)
@@ -227,8 +227,8 @@ export default function CpblTransactionsPage() {
 
     if (checkingAdmin) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-                <div className="text-xl text-white">Loading...</div>
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <div className="text-xl text-slate-900 dark:text-white">載入中…</div>
             </div>
         )
     }
@@ -236,24 +236,24 @@ export default function CpblTransactionsPage() {
     if (!isAdmin) return null
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8">
+        <div className="p-8">
             <div className="max-w-5xl mx-auto">
                 {/* Header */}
-                <div className="mb-8 bg-gradient-to-r from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-8 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 mb-8 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-8 shadow-2xl backdrop-blur">
                     <div className="flex items-center justify-between">
-                        <h1 className="text-4xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent">
+                        <h1 className="text-4xl font-black text-slate-900 dark:text-white">
                             CPBL 升降登錄
                         </h1>
                         <button
                             onClick={() => router.push('/admin')}
-                            className="px-4 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white rounded-lg border border-slate-500/30 transition-colors"
+                            className="px-4 py-2 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-600/50 text-slate-900 dark:text-white rounded-lg border border-slate-200 dark:border-slate-700 transition-colors"
                         >
-                            ← Back to Admin
+                            ← 返回後台
                         </button>
                     </div>
-                    <p className="text-slate-400 mt-2 text-sm">
+                    <p className="text-slate-500 dark:text-slate-400 mt-2 text-sm">
                         貼上 CPBL 官網異動資料，系統自動解析並寫入 real_life_transactions。
-                        <span className="text-yellow-400 ml-2">當日重送會覆蓋該日所有異動。</span>
+                        <span className="text-yellow-600 dark:text-yellow-400 ml-2">當日重送會覆蓋該日所有異動。</span>
                     </p>
                     <div className="mt-4 flex items-center gap-3">
                         <label className="flex items-center gap-2 cursor-pointer">
@@ -261,9 +261,9 @@ export default function CpblTransactionsPage() {
                                 type="checkbox"
                                 checked={batchMode}
                                 onChange={(e) => setBatchMode(e.target.checked)}
-                                className="w-4 h-4 rounded border-slate-500 bg-slate-700 text-purple-500 focus:ring-purple-500"
+                                className="w-4 h-4 rounded border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-700/60 text-cyan-500 focus:ring-cyan-500/60"
                             />
-                            <span className="text-purple-300 text-sm font-semibold">分次插入模式</span>
+                            <span className="text-cyan-700 dark:text-cyan-300 text-sm font-semibold">分次插入模式</span>
                         </label>
                         <span className="text-slate-500 text-xs">（不刪除當日資料，直接疊加，避免大量資料時 timeout）</span>
                     </div>
@@ -271,16 +271,16 @@ export default function CpblTransactionsPage() {
 
                 {/* Message Modal */}
                 {message.text && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-100/70 dark:bg-black/20 backdrop-blur-sm">
                         <div className={`relative max-w-lg w-full mx-4 p-8 rounded-2xl shadow-2xl ${message.type === 'success'
-                            ? 'bg-gradient-to-br from-green-900 to-green-800 border-2 border-green-400'
-                            : 'bg-gradient-to-br from-red-900 to-red-800 border-2 border-red-400'
+                            ? 'bg-green-600 hover:bg-green-500 border-2 border-green-400'
+                            : 'bg-red-600 hover:bg-red-500 border-2 border-red-400'
                             }`}>
                             <div className="text-center">
-                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                                     {message.type === 'success' ? '✓' : '✗'}
                                 </div>
-                                <div className={`text-lg font-bold mb-6 whitespace-pre-line text-left ${message.type === 'success' ? 'text-green-200' : 'text-red-200'}`}>
+                                <div className={`text-lg font-bold mb-6 whitespace-pre-line text-left ${message.type === 'success' ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
                                     {message.text}
                                 </div>
                                 <button
@@ -298,28 +298,28 @@ export default function CpblTransactionsPage() {
                 )}
 
                 {/* Input Section */}
-                <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 mb-6 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 mb-6 shadow-2xl backdrop-blur">
                     {/* Fallback Date Picker */}
                     <div className="mb-6">
-                        <label className="block text-purple-300 text-sm font-semibold mb-2">
+                        <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">
                             備用日期 <span className="text-slate-500 font-normal">（當貼上內容不含日期時使用）</span>
                         </label>
                         <input
                             type="date"
                             value={fallbackDate}
                             onChange={(e) => setFallbackDate(e.target.value)}
-                            className="w-full md:w-64 bg-slate-800/60 border border-purple-500/30 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                            className="w-full md:w-64 bg-white dark:bg-slate-800/60 border border-cyan-200 dark:border-cyan-500/30 text-slate-900 dark:text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500/60"
                         />
                     </div>
 
                     {/* Format hint */}
-                    <div className="mb-4 p-3 bg-slate-800/40 border border-slate-600/40 rounded-lg">
-                        <p className="text-slate-300 text-sm font-semibold mb-1">📋 格式說明</p>
-                        <p className="text-slate-400 text-xs">
+                    <div className="mb-4 p-3 bg-slate-50/80 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-700 rounded-lg">
+                        <p className="text-slate-700 dark:text-slate-300 text-sm font-semibold mb-1">📋 格式說明</p>
+                        <p className="text-slate-500 dark:text-slate-400 text-xs">
                             直接從 CPBL 官網複製異動表格貼上（Tab 分隔），日期合併儲存格會自動繼承
                         </p>
                         <p className="text-slate-500 text-xs mt-1">
-                            格式：<span className="text-purple-300">日期 [Tab] 球員名 [Tab] 球隊 [Tab] 異動事件</span>
+                            格式：<span className="text-cyan-700 dark:text-cyan-300">日期 [Tab] 球員名 [Tab] 球隊 [Tab] 異動事件</span>
                         </p>
                         <p className="text-slate-500 text-xs">
                             支援：升一軍→PROMOTION、降二軍→DEMOTION、新登錄→NEW_REGISTRATION、註銷→DEREGISTERED
@@ -328,12 +328,12 @@ export default function CpblTransactionsPage() {
 
                     {/* Text Area */}
                     <div className="mb-4">
-                        <label className="block text-purple-300 text-sm font-semibold mb-2">異動內容（貼上純文字）</label>
+                        <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">異動內容（貼上純文字）</label>
                         <textarea
                             value={text}
                             onChange={(e) => setText(e.target.value)}
                             placeholder={"2026/3/31\t張翔\t統一獅\t升一軍\n\t陳重羽\t統一獅\t降二軍"}
-                            className="w-full h-64 bg-slate-800/60 border border-purple-500/30 text-white p-4 rounded-lg font-mono text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 placeholder-slate-500 resize-none"
+                            className="w-full h-64 bg-white dark:bg-slate-800/60 border border-cyan-200 dark:border-cyan-500/30 text-slate-900 dark:text-white p-4 rounded-lg font-mono text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 placeholder-slate-400 resize-none"
                         />
                     </div>
 
@@ -341,9 +341,9 @@ export default function CpblTransactionsPage() {
                     <button
                         onClick={handleSubmit}
                         disabled={loading || validCount === 0}
-                        className={`px-8 py-3 rounded-lg font-bold text-white transition-all ${loading || validCount === 0
-                            ? 'bg-slate-600 cursor-not-allowed opacity-50'
-                            : 'bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 shadow-lg hover:shadow-purple-500/25'
+                        className={`px-8 py-3 rounded-lg font-bold text-slate-900 dark:text-white transition-all ${loading || validCount === 0
+                            ? 'bg-slate-100 dark:bg-slate-700/60 cursor-not-allowed opacity-50'
+                            : 'bg-cyan-600 hover:bg-cyan-500 shadow-lg hover:shadow-cyan-500/25 dark:bg-cyan-500 dark:hover:bg-cyan-400'
                             }`}
                     >
                         {loading ? '處理中...' : `送出升降異動 (${validCount} 筆)`}
@@ -352,14 +352,14 @@ export default function CpblTransactionsPage() {
 
                 {/* Preview */}
                 {preview.length > 0 && (
-                    <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl">
-                        <h2 className="text-lg font-bold text-purple-300 mb-4">
+                    <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 shadow-2xl backdrop-blur">
+                        <h2 className="text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-4">
                             預覽 ({validCount}/{preview.length} 筆有效)
                         </h2>
                         <div className="overflow-x-auto">
                             <table className="w-full text-sm">
                                 <thead>
-                                    <tr className="text-left text-slate-400 border-b border-slate-600">
+                                    <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
                                         <th className="pb-2 pr-3">#</th>
                                         <th className="pb-2 pr-3">日期</th>
                                         <th className="pb-2 pr-3">球員</th>
@@ -370,21 +370,21 @@ export default function CpblTransactionsPage() {
                                 </thead>
                                 <tbody>
                                     {preview.map((row, idx) => (
-                                        <tr key={idx} className={`border-b border-slate-700/50 ${!row.valid ? 'opacity-50' : ''}`}>
+                                        <tr key={idx} className={`border-b border-slate-200 dark:border-slate-700 ${!row.valid ? 'opacity-50' : ''}`}>
                                             <td className="py-2 pr-3 text-slate-500">{row.line}</td>
-                                            <td className="py-2 pr-3 text-slate-300 text-xs">{row.date || '-'}</td>
-                                            <td className="py-2 pr-3 text-white font-medium">{row.name || '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-300">{row.team || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300 text-xs">{row.date || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-900 dark:text-white font-medium">{row.name || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300">{row.team || '-'}</td>
                                             <td className="py-2 pr-3">
-                                                <span className={`px-2 py-0.5 rounded text-xs font-semibold ${ACTION_COLORS[row.action] || 'bg-slate-700 text-slate-300'
+                                                <span className={`px-2 py-0.5 rounded text-xs font-semibold ${ACTION_COLORS[row.action] || 'bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300'
                                                     }`}>
                                                     {row.action || '-'}
                                                 </span>
                                             </td>
                                             <td className="py-2">
                                                 {row.valid
-                                                    ? <span className="text-green-400 text-xs">✓</span>
-                                                    : <span className="text-red-400 text-xs">✗ {row.reason}</span>
+                                                    ? <span className="text-green-600 dark:text-green-400 text-xs">✓</span>
+                                                    : <span className="text-red-600 dark:text-red-400 text-xs">✗ {row.reason}</span>
                                                 }
                                             </td>
                                         </tr>
@@ -396,22 +396,22 @@ export default function CpblTransactionsPage() {
                 )}
 
                 {/* Daily existing transactions */}
-                <div className="mt-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl">
-                    <h2 className="text-lg font-bold text-cyan-300 mb-3">
+                <div className="bg-white/90 dark:bg-slate-900/70 mt-6 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 shadow-2xl backdrop-blur">
+                    <h2 className="text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-3">
                         {fallbackDate} 已登錄完整資訊
                     </h2>
 
                     {loadingDailyTransactions ? (
-                        <div className="text-slate-300 text-sm">載入中...</div>
+                        <div className="text-slate-700 dark:text-slate-300 text-sm">載入中...</div>
                     ) : dailyTransactionsError ? (
-                        <div className="text-red-300 text-sm">{dailyTransactionsError}</div>
+                        <div className="text-red-700 dark:text-red-300 text-sm">{dailyTransactionsError}</div>
                     ) : dailyTransactions.length === 0 ? (
-                        <div className="text-slate-400 text-sm">當日尚無異動資料</div>
+                        <div className="text-slate-500 dark:text-slate-400 text-sm">當日尚無異動資料</div>
                     ) : (
                         <div className="overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
                             <table className="text-sm min-w-[1700px]">
                                 <thead>
-                                    <tr className="text-left text-slate-400 border-b border-slate-600">
+                                    <tr className="text-left text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
                                         <th className="pb-2 pr-3">id</th>
                                         <th className="pb-2 pr-3">transaction_date</th>
                                         <th className="pb-2 pr-3">player_name</th>
@@ -426,21 +426,21 @@ export default function CpblTransactionsPage() {
                                 </thead>
                                 <tbody>
                                     {dailyTransactions.map((row) => (
-                                        <tr key={row.id} className="border-b border-slate-700/50 align-top">
-                                            <td className="py-2 pr-3 text-slate-300 text-xs break-all">{row.id}</td>
-                                            <td className="py-2 pr-3 text-slate-300">{row.transaction_date || '-'}</td>
-                                            <td className="py-2 pr-3 text-white font-medium">{row.player_name || '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-300">{row.player_team || '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-400 text-xs break-all">{row.player_id || '-'}</td>
+                                        <tr key={row.id} className="border-b border-slate-200 dark:border-slate-700 align-top">
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300 text-xs break-all">{row.id}</td>
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300">{row.transaction_date || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-900 dark:text-white font-medium">{row.player_name || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300">{row.player_team || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-500 dark:text-slate-400 text-xs break-all">{row.player_id || '-'}</td>
                                             <td className="py-2 pr-3">
-                                                <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-700 text-slate-200">
+                                                <span className="px-2 py-0.5 rounded text-xs font-semibold bg-slate-100 dark:bg-slate-700/60 text-slate-800 dark:text-slate-200">
                                                     {row.transaction_type || '-'}
                                                 </span>
                                             </td>
-                                            <td className="py-2 pr-3 text-slate-300">{row.current_status || '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-400 text-xs whitespace-pre-wrap">{row.notes || '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-400 text-xs">{row.created_at ? new Date(row.created_at).toLocaleString('zh-TW') : '-'}</td>
-                                            <td className="py-2 pr-3 text-slate-400 text-xs">{row.status_updated_at ? new Date(row.status_updated_at).toLocaleString('zh-TW') : '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-700 dark:text-slate-300">{row.current_status || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-500 dark:text-slate-400 text-xs whitespace-pre-wrap">{row.notes || '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-500 dark:text-slate-400 text-xs">{row.created_at ? new Date(row.created_at).toLocaleString('zh-TW') : '-'}</td>
+                                            <td className="py-2 pr-3 text-slate-500 dark:text-slate-400 text-xs">{row.status_updated_at ? new Date(row.status_updated_at).toLocaleString('zh-TW') : '-'}</td>
                                         </tr>
                                     ))}
                                 </tbody>

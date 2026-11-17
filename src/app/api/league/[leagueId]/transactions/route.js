@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
@@ -7,7 +8,9 @@ const supabase = createClient(
 );
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
 
     try {
         // 1. Fetch transactions and waiver claims

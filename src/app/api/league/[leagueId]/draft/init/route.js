@@ -1,17 +1,21 @@
+import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { getActiveRosterLimit } from '@/lib/rosterSlots';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
 
     try {
         const body = await request.json().catch(() => ({})); // Handle empty body
         const { managerId } = body;
+        const { errorResponse: authError } = await requireSelf(managerId);
+        if (authError) return authError;
 
         // 0. Verify Commissioner Role
         if (managerId) {
@@ -89,11 +93,8 @@ export async function POST(request, { params }) {
             [shuffledMembers[i], shuffledMembers[j]] = [shuffledMembers[j], shuffledMembers[i]];
         }
 
-        // 2. Calculate Total Rounds (exclude Minor positions)
-        const rosterConfig = settings.roster_positions || {};
-        const totalRounds = Object.entries(rosterConfig)
-            .filter(([position]) => !position.includes('Minor'))  // Exclude Minor positions
-            .reduce((sum, [, count]) => sum + (parseInt(count) || 0), 0);
+        // 2. Calculate Total Rounds：NA 格不算選秀輪數
+        const totalRounds = getActiveRosterLimit(settings.roster_positions || {});
 
         // 3. Generate Picks (Snake Draft)
         const picks = [];

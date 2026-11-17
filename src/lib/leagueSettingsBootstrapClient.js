@@ -39,7 +39,7 @@ async function fetchLegacySettingsBootstrap(leagueId) {
       success: false,
       isAuthorized: false,
       currentUserRole,
-      error: 'Access denied. Only Commissioner or Co-Commissioner can edit league settings.',
+      error: '沒有權限：只有管理員或共同管理員可以編輯聯盟設定。',
     };
   }
 

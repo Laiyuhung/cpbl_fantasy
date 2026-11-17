@@ -1,10 +1,27 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
+import supabaseAdmin from '@/lib/supabaseAdmin';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
+
+
+// 選秀的「推進」（開始選秀、設時限、時限到了自動選秀）優先交給資料庫的 draft_tick_league：
+// 排程每 10 秒也會跑同一支函式，所以沒人在線時選秀也會前進（見 supabase/migrations/20261118_*.sql）。
+// 這裡每次有人讀取狀態時順便呼叫一次，並標記「選秀室有人」。
+// 如果資料庫還沒套用那份 migration（函式不存在），就回傳 ok:false，改走下面舊的 JavaScript 流程。
+async function runDraftTick(leagueId) {
+    try {
+        const { data, error } = await supabaseAdmin.rpc('draft_tick_league', { p_league_id: leagueId, p_engage: true });
+        if (error) return { ok: false, error };
+        return { ok: true, result: data };
+    } catch (error) {
+        return { ok: false, error };
+    }
+}
 
 // Helper: Pick Best Ranked Available Player
 async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], requestUrl = null) {
@@ -57,7 +74,9 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], req
 }
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
 
     try {
         // 1. Fetch core state in parallel
@@ -110,9 +129,15 @@ export async function GET(request, { params }) {
         if (remainingPicks > 0) {
 
             // Check if we should START the draft
+            let sqlEngine = false; // true = 由資料庫負責推進；false = 資料庫函式還沒建立，走舊流程
             if (startTime && now >= startTime) {
+                const tick = await runDraftTick(leagueId);
+                if (tick.ok) {
+                    sqlEngine = true;
+                    if (leagueStatus === 'pre-draft') leagueStatus = 'drafting now';
+                }
                 // Time arrived! Ensure status is 'drafting now'
-                if (leagueStatus !== 'drafting now') {
+                if (!sqlEngine && leagueStatus !== 'drafting now') {
                     console.log('[DraftState] Time arrived. Switching to "drafting now"...');
                     await supabase.from('league_statuses').update({ status: 'drafting now' }).eq('league_id', leagueId);
                     leagueStatus = 'drafting now';
@@ -186,6 +211,8 @@ export async function GET(request, { params }) {
                 return NextResponse.json({ status: 'completed' });
             }
 
+            // ── 以下是舊的 JavaScript 流程（資料庫函式不存在時的備援）──
+            if (!sqlEngine) {
             // Get Pick Duration
             let duration = 60; // Default
             if (settings?.live_draft_pick_time) {
@@ -407,6 +434,8 @@ export async function GET(request, { params }) {
                         }
                     }
                 }
+            }
+
             }
 
             // Return Active State

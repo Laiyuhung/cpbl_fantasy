@@ -1,3 +1,46 @@
+// 持有率要掃全站所有聯盟的持有紀錄（數千筆），但數字變動很慢，
+// 所以算一次後在伺服器記憶體裡留 60 秒，期間的請求直接共用。
+const CACHE_TTL_MS = 60 * 1000;
+let cachedMap = null; // { map, expiresAt }
+let inFlight = null;
+
+/**
+ * 取得 { player_id: 持有率百分比 }。60 秒內重複呼叫不會再查資料庫；
+ * 同時進來的多個請求也只會查一次。數字最多延遲 60 秒反映最新狀況。
+ */
+export async function getRosterPercentageMap(supabase) {
+  if (cachedMap && cachedMap.expiresAt > Date.now()) {
+    return cachedMap.map;
+  }
+  if (inFlight) return inFlight;
+
+  inFlight = (async () => {
+    const [rosterRes, leagueRes, testLeagueRes, statusRes] = await Promise.all([
+      supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team'),
+      supabase.from('league_settings').select('league_id'),
+      supabase.from('test_league').select('league_id'),
+      supabase.from('league_statuses').select('league_id, status'),
+    ]);
+
+    const map = buildRosterPercentageMap({
+      rosterRows: rosterRes.data || [],
+      leagueRows: leagueRes.data || [],
+      statusRows: statusRes.data || [],
+      testLeagueRows: testLeagueRes.data || [],
+    });
+
+    // 查詢失敗時不要把空結果快取起來
+    if (!rosterRes.error && !leagueRes.error && !testLeagueRes.error && !statusRes.error) {
+      cachedMap = { map, expiresAt: Date.now() + CACHE_TTL_MS };
+    }
+    return map;
+  })().finally(() => {
+    inFlight = null;
+  });
+
+  return inFlight;
+}
+
 export function buildRosterPercentageMap({ rosterRows = [], leagueRows = [], statusRows = [], testLeagueRows = [] } = {}) {
   const testLeagueIds = new Set((testLeagueRows || []).map((row) => row.league_id));
   const activeLeagueIds = new Set(

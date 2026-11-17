@@ -1,17 +1,20 @@
+import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
 
     try {
         const body = await request.json();
         const { managerId, playerId } = body;
+        const { errorResponse: authError } = await requireSelf(managerId);
+        if (authError) return authError;
 
         // 1. Get Current Active Pick + settings in parallel
         const [{ data: currentPicks, error }, { data: settings, error: settingsError }] = await Promise.all([

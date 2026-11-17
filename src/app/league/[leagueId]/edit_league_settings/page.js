@@ -1,11 +1,17 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import supabase from '@/lib/supabase';
-import AmericanDatePicker from '@/components/AmericanDatePicker';
-import DraftTimeline from '@/components/DraftTimeline';
-import DraftTimelineInline from '@/components/DraftTimelineInline';
+// 編輯聯盟設定。送出到資料庫的內容與舊版完全相同，只有畫面重新設計。
+import { useCallback, useEffect, useState } from 'react';
+import PageLoader from '@/components/PageLoader';
+import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
+import { STATUS_LABELS, translateError } from '@/components/leagueForm/labels';
+import {
+  FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
+} from '@/components/leagueForm/ui';
 import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
+
+const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
+
 
 const cloneSettings = (settings) => JSON.parse(JSON.stringify(settings));
 
@@ -24,7 +30,7 @@ const baseSettings = {
   },
   waivers: {
     'Waiver Players Time': '2 days',
-    'Allow minor players from waivers or free agents to be added directly to the minor slot': 'No',
+    'Allow non-major players from waivers or free agents to be added directly to the NA slot': 'No',
     'Post Draft Waiver Time': '1 day',
   },
   trading: {
@@ -53,7 +59,7 @@ const baseSettings = {
       'RP': 1,
       'P': 1,
       'BN': 1,
-      'Minor': 1,
+      'NA': 1,
     },
   },
   scoring: {
@@ -82,7 +88,7 @@ const settingOptions = {
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
   'Trade Deadline': ['No trade deadline', 'June 15, 2026', 'July 1, 2026', 'July 15, 2026', 'August 1, 2026', 'August 7, 2026', 'August 15, 2026', 'August 30, 2026'],
   'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
-  'Allow minor players from waivers or free agents to be added directly to the minor slot': ['Yes', 'No'],
+  'Allow non-major players from waivers or free agents to be added directly to the NA slot': ['Yes', 'No'],
   'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],
   'Trade Reject Time': ['1 day', '2 days', '3 days'],
   'Trade Reject percentage needed': ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'],
@@ -165,15 +171,6 @@ const settingOptions = {
   'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
 };
 
-const getSettingDescription = (key) => {
-  if (key === 'Foreigner On Team Limit') {
-    return 'Total foreigners allowed on the roster (including Minor/NA slots)';
-  }
-  if (key === 'Foreigner Active Limit') {
-    return 'Maximum number of foreign players allowed in active slots (excluding Minor/NA slots)';
-  }
-  return null;
-};
 
 // Helper function to check if a category is average-based (incompatible with Fantasy Points)
 const isAverageBasedCategory = (category) => {
@@ -195,17 +192,6 @@ const isAverageBasedCategory = (category) => {
 };
 
 
-const sections = [
-  { key: 'general', label: 'General Settings', icon: '⚙️' },
-  { key: 'acquisitions', label: 'Acquisitions & Trading', icon: '🔄' },
-  { key: 'waivers', label: 'Waiver Settings', icon: '📋' },
-  { key: 'trading', label: 'Trade Settings', icon: '🤝' },
-  { key: 'roster', label: 'Roster Settings', icon: '👥' },
-  { key: 'scoring', label: 'Scoring Settings', icon: '📊' },
-  { key: 'playoffs', label: 'Playoff Settings', icon: '🏆' },
-  { key: 'league', label: 'League Settings', icon: '🏟️' },
-];
-
 // SchedulePreview 元件：根據設定值實時推算schedule_date表中的週次
 function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleChange, initialScheduleData = [] }) {
   const [allScheduleData, setAllScheduleData] = useState(initialScheduleData || []);
@@ -226,18 +212,15 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
     const fetchAllSchedule = async () => {
       try {
         setLoading(true);
-        const { data, error: queryError } = await supabase
-          .from('schedule_date')
-          .select('*')
-          .order('week_id', { ascending: true });
-
-        if (queryError) {
+        const res = await fetch('/api/schedule-dates');
+        const json = await res.json().catch(() => ({}));
+        if (!res.ok || !json.success) {
           setError('Failed to load schedule data');
           setAllScheduleData([]);
           return;
         }
 
-        setAllScheduleData(data || []);
+        setAllScheduleData(json.data || []);
         setError(null);
       } catch (err) {
         setError('Error fetching schedule');
@@ -433,127 +416,11 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
 
   }, [allScheduleData, settings, onValidationChange]);
 
-  if (loading) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-        <h2 className="text-lg sm:text-2xl font-bold text-white mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-purple-300">Loading schedule data...</p>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="mb-8 p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-        <h2 className="text-2xl font-bold text-white mb-4">📅 Schedule Preview</h2>
-        <p className="text-red-400">{error}</p>
-      </div>
-    );
-  }
-
-  if (!settings?.scoring?.['Start Scoring On']) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-        <h2 className="text-lg sm:text-2xl font-bold text-white mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-purple-300">Please set &quot;Start Scoring On&quot; to see the schedule preview</p>
-      </div>
-    );
-  }
-
-  if (filteredSchedule.length === 0) {
-    return (
-      <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-        <h2 className="text-lg sm:text-2xl font-bold text-white mb-3 sm:mb-4">📅 Schedule Preview</h2>
-        <p className="text-purple-300">No schedule data available for the selected dates</p>
-      </div>
-    );
-  }
-
-  const formatDateShort = (dateStr) => {
-    if (!dateStr) return '';
-    const parts = dateStr.includes('-') ? dateStr.split('-') : dateStr.split('.');
-    if (parts.length === 3) {
-      const m = parseInt(parts[1]);
-      const d = parseInt(parts[2]);
-      return `${m}/${d}`;
-    }
-    return dateStr;
-  };
-
-  return (
-    <div className="mb-8 p-3 sm:p-6 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl">
-      <h2 className="text-lg sm:text-2xl font-bold text-white mb-3 sm:mb-4">📅 Schedule Preview</h2>
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs sm:text-sm border-collapse">
-          <thead>
-            <tr className="bg-slate-800/60 border-b-2 border-purple-500/30">
-              <th className="px-2 sm:px-4 py-2 text-left font-semibold text-purple-300">Week</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-semibold text-purple-300 hidden sm:table-cell">Type</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-semibold text-purple-300">Start</th>
-              <th className="px-2 sm:px-4 py-2 text-left font-semibold text-purple-300">End</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredSchedule.map((week, index) => (
-              <tr
-                key={index}
-                className={`border-b border-purple-500/20 ${week.week_type === 'playoffs'
-                  ? 'bg-purple-500/20 hover:bg-purple-500/30'
-                  : week.week_type === 'makeup'
-                    ? 'bg-yellow-500/20 hover:bg-yellow-500/30'
-                    : week.week_type === 'preparation'
-                      ? 'bg-green-500/20 hover:bg-green-500/30'
-                      : 'bg-slate-800/20 hover:bg-slate-800/40'
-                  }`}
-              >
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-white font-medium">
-                  <div className="flex items-center gap-1.5">
-                    {week.week_label}
-                    <span className={`sm:hidden inline-block w-2 h-2 rounded-full ${week.week_type === 'playoffs' ? 'bg-purple-400' : week.week_type === 'makeup' ? 'bg-yellow-400' : week.week_type === 'preparation' ? 'bg-green-400' : 'bg-blue-400'}`}></span>
-                  </div>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-200 hidden sm:table-cell">
-                  <span className={`px-2 py-1 rounded text-xs font-semibold ${week.week_type === 'playoffs'
-                    ? 'bg-purple-500/80 text-purple-100'
-                    : week.week_type === 'makeup'
-                      ? 'bg-yellow-500/80 text-yellow-100'
-                      : week.week_type === 'preparation'
-                        ? 'bg-green-500/80 text-green-100'
-                        : 'bg-blue-500/80 text-blue-100'
-                    }`}>
-                    {week.week_type === 'playoffs' ? 'Playoffs' : week.week_type === 'makeup' ? 'Makeup' : week.week_type === 'preparation' ? 'Preparation' : 'Regular'}
-                  </span>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-200">
-                  <span className="sm:hidden">{formatDateShort(week.week_start)}</span>
-                  <span className="hidden sm:inline">{week.week_start}</span>
-                </td>
-                <td className="px-2 sm:px-4 py-1.5 sm:py-2 text-purple-200">
-                  <span className="sm:hidden">{formatDateShort(week.week_end)}</span>
-                  <span className="hidden sm:inline">{week.week_end}</span>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        {/* Mobile dot legend */}
-        <div className="sm:hidden flex flex-wrap gap-3 mt-3 px-1 text-xs text-purple-300">
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-blue-400"></span>Regular</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-purple-400"></span>Playoffs</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-yellow-400"></span>Makeup</div>
-          <div className="flex items-center gap-1"><span className="inline-block w-2 h-2 rounded-full bg-green-400"></span>Preparation</div>
-        </div>
-        {scheduleValidationError && (
-          <div className="mt-4 p-3 bg-red-500/20 border border-red-500/50 rounded text-sm text-red-300">
-            <p className="font-semibold">❌ {scheduleValidationError}</p>
-          </div>
-        )}
-        <div className="mt-4 p-3 bg-blue-500/20 border border-blue-500/30 rounded text-sm text-purple-200">
-          <p className="font-semibold">Total: {filteredSchedule.length} weeks</p>
-        </div>
-      </div>
-    </div>
-  );
+  if (loading) return <SchedulePreviewCard state="loading" />;
+  if (error) return <SchedulePreviewCard state="error" error={error} />;
+  if (!settings?.scoring?.['Start Scoring On']) return <SchedulePreviewCard state="need-start" />;
+  if (filteredSchedule.length === 0) return <SchedulePreviewCard state="empty" />;
+  return <SchedulePreviewCard state="ok" rows={filteredSchedule} validationError={scheduleValidationError} />;
 }
 
 const isoToLocalInput = (iso) => {
@@ -584,7 +451,7 @@ const mapDbToSettings = (data) => ({
   },
   waivers: {
     'Waiver Players Time': data.waiver_players_unfreeze_time ?? baseSettings.waivers['Waiver Players Time'],
-    'Allow minor players from waivers or free agents to be added directly to the minor slot': data.allow_injured_to_injury_slot ?? baseSettings.waivers['Allow minor players from waivers or free agents to be added directly to the minor slot'],
+    'Allow non-major players from waivers or free agents to be added directly to the NA slot': data.allow_injured_to_injury_slot ?? baseSettings.waivers['Allow non-major players from waivers or free agents to be added directly to the NA slot'],
     'Post Draft Waiver Time': data.post_draft_players_unfreeze_time ?? baseSettings.waivers['Post Draft Waiver Time'],
   },
   trading: {
@@ -641,13 +508,14 @@ const EditLeagueSettingsPage = ({ params }) => {
   const [bootstrapScheduleData, setBootstrapScheduleData] = useState([]);
   const [bootstrapReady, setBootstrapReady] = useState(false);
 
-  const handleScheduleValidation = (error) => {
+  // 要穩定的函式身分：SchedulePreview 的 effect 會依賴它們，否則每次渲染都會重跑而無限更新
+  const handleScheduleValidation = useCallback((error) => {
     setScheduleError(error);
-  };
+  }, []);
 
-  const handleScheduleChange = (data) => {
+  const handleScheduleChange = useCallback((data) => {
     setScheduleData(data);
-  };
+  }, []);
 
   // Check if draft order has been generated and fetch it
   useEffect(() => {
@@ -658,64 +526,22 @@ const EditLeagueSettingsPage = ({ params }) => {
     const checkDraftOrder = async () => {
       if (!leagueId) return;
 
-      // 檢查是否有任何選秀權已被使用（player_id 不為 null）
-      const { data: usedPicks, error: usedPicksError } = await supabase
-        .from('draft_picks')
-        .select('pick_number, player_id')
-        .eq('league_id', leagueId)
-        .not('player_id', 'is', null)
-        .limit(1);
-
-      if (usedPicksError) {
-        console.error('Error checking used picks:', usedPicksError);
-      }
-
-      const hasDraftStarted = usedPicks && usedPicks.length > 0;
-      setHasDraftOrder(hasDraftStarted);
-
-      // Fetch picks to see if draft order exists
-      const { data: picks, error: picksError } = await supabase
-        .from('draft_picks')
-        .select('pick_number, manager_id')
-        .eq('league_id', leagueId)
-        .eq('round_number', 1)
-        .order('pick_number', { ascending: true });
-
-      if (picksError) {
-        console.error('Error fetching draft picks:', picksError);
-        return;
-      }
-
-      if (picks && picks.length > 0) {
-        // Fetch nicknames from league_members
-        const managerIds = [...new Set(picks.map(p => p.manager_id))];
-        const { data: members, error: membersError } = await supabase
-          .from('league_members')
-          .select('manager_id, nickname')
-          .eq('league_id', leagueId)
-          .in('manager_id', managerIds);
-
-        if (membersError) {
-          console.error('Error fetching members:', membersError);
+      try {
+        const res = await fetch(`/api/league/${leagueId}/draft-order`);
+        const json = await res.json();
+        if (!res.ok || !json.success) {
+          console.error('Error fetching draft order:', json.error);
+          return;
         }
-
-        // Create a map of manager_id to nickname
-        const nicknameMap = {};
-        if (members) {
-          members.forEach(m => {
-            nicknameMap[m.manager_id] = m.nickname;
-          });
+        setHasDraftOrder(Boolean(json.hasDraftStarted));
+        if (json.draftOrder && json.draftOrder.length > 0) {
+          setDraftOrder(json.draftOrder);
+        } else {
+          setHasDraftOrder(false);
+          setDraftOrder([]);
         }
-
-        // Extract unique managers in draft order
-        const uniqueManagers = picks.map(p => ({
-          pick_number: p.pick_number,
-          manager_id: p.manager_id,
-          nickname: nicknameMap[p.manager_id] || 'Unknown Manager'
-        }));
-        setDraftOrder(uniqueManagers);
-      } else {
-        setHasDraftOrder(false);
+      } catch (err) {
+        console.error('Error fetching draft order:', err);
       }
     };
     checkDraftOrder();
@@ -1023,8 +849,8 @@ const EditLeagueSettingsPage = ({ params }) => {
   const handleRosterPositionChange = (position, value) => {
     let numValue = parseInt(value) || 0;
 
-    // Enforce limits: Minor max 5, others max 10
-    const limit = position === 'Minor' ? 5 : 10;
+    // Enforce limits: NA max 5, others max 10
+    const limit = position === 'NA' ? 5 : 10;
     if (numValue > limit) numValue = limit;
     if (numValue < 0) numValue = 0;
 
@@ -1221,18 +1047,18 @@ const EditLeagueSettingsPage = ({ params }) => {
 
     // Validate Roster Positions
     const nonMinorTotal = Object.entries(settings.roster['Roster Positions'])
-      .filter(([pos]) => pos !== 'Minor')
+      .filter(([pos]) => pos !== 'NA')
       .reduce((sum, [, cnt]) => sum + cnt, 0);
-    const minorCount = settings.roster['Roster Positions']['Minor'] || 0;
+    const minorCount = settings.roster['Roster Positions']['NA'] || 0;
 
     if (nonMinorTotal > 25) {
-      errors.push('❌ Non-Minor total positions cannot exceed 25');
+      errors.push('❌ Active (non-NA) positions cannot exceed 25');
     }
     if (minorCount > 5) {
-      errors.push('❌ Minor positions cannot exceed 5');
+      errors.push('❌ NA slots cannot exceed 5');
     }
     if (nonMinorTotal === 0) {
-      errors.push('❌ At least one non-Minor roster position is required');
+      errors.push('❌ At least one active (non-NA) roster position is required');
     }
 
     // Validate Start Scoring On
@@ -1311,13 +1137,13 @@ const EditLeagueSettingsPage = ({ params }) => {
         setCurrentUserRole(payload.currentUserRole || '');
 
         if (!payload.isAuthorized) {
-          setError(payload.error || 'Access denied. Only Commissioner or Co-Commissioner can edit league settings.');
+          setError(payload.error || '沒有權限：只有管理員或共同管理員可以編輯聯盟設定。');
           setIsAuthorized(false);
           return;
         }
 
         if (!payload.settings) {
-          setError('Failed to load league settings');
+          setError('載入聯盟設定失敗');
           setIsAuthorized(false);
           return;
         }
@@ -1331,7 +1157,7 @@ const EditLeagueSettingsPage = ({ params }) => {
         setDraftOrder(Array.isArray(payload.draftOrder) ? payload.draftOrder : []);
         setBootstrapReady(Boolean(payload.apiIntegrationBeta));
       } catch (err) {
-        setError(err.message || 'Failed to load league settings');
+        setError(err.message || '載入聯盟設定失敗');
       } finally {
         setLoading(false);
       }
@@ -1374,484 +1200,116 @@ const EditLeagueSettingsPage = ({ params }) => {
           window.location.href = `/league/${leagueId}`;
         }, 2000);
       } else {
-        setSaveMessage(`❌ Update failed: ${result.error || 'Unknown error'}`);
+        setSaveMessage(`❌ 更新失敗：${result.error || '未知錯誤'}`);
       }
     } catch (err) {
       console.error('Update error:', err);
-      setSaveMessage(`❌ Update failed: ${err.message}`);
+      setSaveMessage(`❌ 更新失敗：${err.message}`);
     } finally {
       setIsSaving(false);
     }
   };
 
+
   if (loading) {
-    return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8 flex items-center justify-center">
-        <div className="text-center">
-          <div className="w-20 h-20 mx-auto mb-6 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-          <div className="text-xl text-purple-300">Loading league settings...</div>
-        </div>
-      </div>
-    );
+    return <PageLoader text="載入聯盟設定中…" />;
   }
 
   if (error) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-8 flex items-center justify-center">
-        <div className="bg-gradient-to-br from-red-600/20 to-red-800/20 backdrop-blur-lg border border-red-500/30 rounded-2xl p-8 shadow-2xl text-center max-w-md">
-          <div className="text-6xl mb-4">🚫</div>
-          <div className="text-2xl font-bold text-red-300 mb-4">Access Denied</div>
-          <div className="text-red-400 mb-6">{error}</div>
-          <a
-            href="/home"
-            className="inline-block bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
-          >
-            Return to Home
-          </a>
-        </div>
-      </div>
+      <StateScreen
+        tone="red"
+        title="無法開啟聯盟設定"
+        text={error}
+        actionLabel="回首頁"
+      />
     );
   }
 
+  const isHidden = (section, key) =>
+    (section === 'playoffs' && settings.playoffs['Playoffs'] === 'No playoffs' &&
+      ['Playoffs start', 'Playoff Reseeding', 'Lock Eliminated Teams'].includes(key)) ||
+    (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
+    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
+      ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
+
+  const weightErrors = hasWeightErrors();
+  const saveBlocked = isSaving || scheduleError || weightErrors;
+  const isSuccessMessage = saveMessage.includes('✅');
+  const statusNote = {
+    'pre-draft': { tone: 'info', text: '選秀前：所有設定都可以修改。' },
+    'post-draft & pre-season': { tone: 'warn', text: '選秀已結束：選秀、隊伍數、計分方式、陣容、外籍球員限制等設定已鎖定，只能修改其餘項目。' },
+    'in-season': { tone: 'warn', text: '賽季進行中：只能修改聯盟名稱。' },
+  }[status];
+
   return (
     <>
-      {/* 成功動畫遮罩 */}
-      {showSuccessAnimation && (
-        <div className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/60 backdrop-blur-sm animate-fadeIn">
-          <div className="bg-white rounded-2xl p-12 shadow-2xl text-center animate-scaleIn">
-            <div className="mb-6 animate-bounce">
-              <svg className="w-24 h-24 mx-auto text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-            <h2 className="text-3xl font-bold text-gray-900 mb-2">League Settings Updated!</h2>
-            <p className="text-gray-600 text-lg">Redirecting to your league page...</p>
-          </div>
-        </div>
-      )}
+      {showSuccessAnimation && <SuccessOverlay title="聯盟設定已更新！" text="正在回到聯盟頁面…" />}
 
-      <style jsx>{`
-        @keyframes fadeIn {
-          from { opacity: 0; }
-          to { opacity: 1; }
-        }
-        @keyframes scaleIn {
-          from { transform: scale(0.8); opacity: 0; }
-          to { transform: scale(1); opacity: 1; }
-        }
-        .animate-fadeIn {
-          animation: fadeIn 0.3s ease-out;
-        }
-        .animate-scaleIn {
-          animation: scaleIn 0.4s ease-out;
-        }
-        @media (max-width: 639px) {
-          .settings-table tr {
-            display: flex;
-            flex-direction: column;
-          }
-          .settings-table td {
-            width: 100% !important;
-            padding-left: 1rem !important;
-            padding-right: 1rem !important;
-          }
-          .settings-table td:first-child {
-            padding-bottom: 0.25rem !important;
-          }
-          .settings-table td:last-child {
-            padding-top: 0.25rem !important;
-          }
-        }
-      `}</style>
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
+        <FormHero eyebrow="聯盟設定" title="編輯聯盟設定" subtitle="調整這個聯盟的規則。標示「已鎖定」的項目在目前階段不能再修改。">
+          <Chip tone="cyan">目前階段：{STATUS_LABELS[status] || status || '未知'}</Chip>
+          {hasDraftOrder && <Chip tone="amber">選秀順序已產生</Chip>}
+        </FormHero>
 
-      {activeHelpKey && (
-        <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn" onClick={() => setActiveHelpKey(null)}>
-          <div className="bg-slate-900 border border-purple-500/30 rounded-2xl p-6 shadow-2xl max-w-md w-full animate-scaleIn" onClick={e => e.stopPropagation()}>
-            <div className="flex justify-between items-start mb-4">
-              <h3 className="text-xl font-bold text-white">{activeHelpKey}</h3>
-              <button
-                onClick={() => setActiveHelpKey(null)}
-                className="text-gray-400 hover:text-white transition-colors"
-              >
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <p className="text-purple-200 leading-relaxed">
-              {getSettingDescription(activeHelpKey)}
-            </p>
-            <div className="mt-6 flex justify-end">
-              <button
-                onClick={() => setActiveHelpKey(null)}
-                className="px-4 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white rounded-lg transition-all font-medium shadow-lg"
-              >
-                Got it
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+        <div className="mt-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
+          <SectionNav sectionKeys={SECTION_KEYS} />
 
-      <div className="relative max-w-7xl mx-auto space-y-6 sm:space-y-8 p-4 sm:p-8 pt-20 sm:pt-24 z-0">
-        <div className="mb-6 sm:mb-8 bg-gradient-to-r from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-4 sm:p-8 shadow-2xl">
-          <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent mb-2 sm:mb-4">Edit League Settings</h1>
-          <div className="mt-2 inline-flex items-center gap-2 px-3 py-1 rounded-full bg-purple-500/30 text-purple-200 text-sm font-semibold border border-purple-500/50">
-            <span>Status:</span>
-            <span>{status || 'unknown'}</span>
-          </div>
-        </div>
+          <div className="min-w-0 space-y-5">
+            {statusNote && <Notice tone={statusNote.tone}>{statusNote.text}</Notice>}
 
-        <div className="space-y-8">
-          {sections.map((section) => (
-            <div
-              key={section.key}
-              className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl overflow-hidden"
-            >
-              <div className="bg-gradient-to-r from-blue-600/80 to-cyan-600/80 backdrop-blur-sm p-4 sm:p-6 border-b border-blue-400/30">
-                <h2 className="flex items-center gap-2 sm:gap-3 text-xl sm:text-3xl font-black text-white">
-                  <span className="text-lg sm:text-2xl">{section.icon}</span>
-                  {section.label}
-                </h2>
-              </div>
-              <div className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full settings-table">
-                    <tbody>
-                      {Object.entries(settings[section.key]).map(([key, value], index) => {
-                        if (
-                          section.key === 'playoffs' &&
-                          settings.playoffs['Playoffs'] === 'No playoffs' &&
-                          ['Playoffs start', 'Playoff Reseeding', 'Lock Eliminated Teams'].includes(key)
-                        ) {
-                          return null;
-                        }
-                        if (section.key === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') {
-                          return null;
-                        }
-                        if (
-                          section.key === 'general' &&
-                          settings.general['Draft Type'] !== 'Live Draft' &&
-                          ['Live Draft Pick Time', 'Live Draft Time'].includes(key)
-                        ) {
-                          return null;
-                        }
-                        return (
-                          <tr
-                            key={key}
-                            className={`${index % 2 === 0 ? 'bg-slate-900/40' : 'bg-slate-800/40'
-                              } hover:bg-purple-500/20 transition-colors border-b border-purple-500/20`}
-                          >
-                            <td className="px-4 sm:px-6 py-3 sm:py-4 font-bold text-purple-200 w-2/5 text-sm sm:text-base">
-                              <div className="flex items-center gap-2">
-                                <span>{key}</span>
-                                {section.key === 'general' &&
-                                  key === 'Live Draft Time' &&
-                                  settings.general['Draft Type'] === 'Live Draft' &&
-                                  value &&
-                                  !dateValidationErrors.draftTimeError &&
-                                  draftTimeConflicts.length === 0 && (
-                                    <span className="text-emerald-400 font-black" title="時間可安排">✓</span>
-                                  )}
-                                {getSettingDescription(key) && (
-                                  <button
-                                    onClick={() => setActiveHelpKey(key)}
-                                    className="cursor-help text-purple-400 hover:text-purple-200 bg-purple-500/20 rounded-full w-5 h-5 flex items-center justify-center text-xs font-bold border border-purple-500/50 transition-colors"
-                                    type="button"
-                                  >
-                                    ?
-                                  </button>
-                                )}
-                              </div>
-                            </td>
-                            <td className="px-4 sm:px-6 py-3 sm:py-4 text-purple-300 w-3/5">
-                              {isMultilineField(key) ? (
-                                <div>
-                                  <textarea
-                                    value={value}
-                                    onChange={(e) =>
-                                      handleSettingChange(section.key, key, e.target.value)
-                                    }
-                                    disabled={isFieldDisabled(section.key, key)}
-                                    rows="3"
-                                    className={`w-full px-3 py-2 bg-slate-800/60 border rounded-md text-white placeholder-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent font-mono text-sm disabled:bg-slate-700/40 disabled:cursor-not-allowed disabled:text-gray-500 ${!isFieldDisabled(section.key, key) && (!value || value.trim() === '')
-                                      ? 'border-red-500 bg-red-900/30'
-                                      : 'border-purple-500/30'
-                                      }`}
-                                  />
-                                  {!isFieldDisabled(section.key, key) && (!value || value.trim() === '') && (
-                                    <p className="text-red-600 text-sm mt-1">required</p>
-                                  )}
-                                </div>
-                              ) : isDateTimeField(key) ? (
-                                <div className="space-y-3">
-                                  <AmericanDatePicker
-                                    value={value}
-                                    onChange={(newValue) => handleSettingChange(section.key, key, newValue)}
-                                    minDate={minDraftDateTime()}
-                                    disabled={settings.general['Draft Type'] !== 'Live Draft' || isFieldDisabled(section.key, key)}
-                                    className="w-full"
-                                  />
-                                  {settings.general['Draft Type'] === 'Live Draft' && (!value || value.trim() === '') && <p className="text-red-600 text-sm mt-1">required</p>}
-                                  {settings.general['Draft Type'] === 'Live Draft' && value && dateValidationErrors.draftTimeError && <p className="text-red-600 text-sm mt-1">{dateValidationErrors.draftTimeError}</p>}
-                                  
-                                  {/* Draft Timeline Inline */}
-                                  {settings.general['Draft Type'] === 'Live Draft' && (
-                                    <DraftTimelineInline
-                                      proposedTime={value || null}
-                                      excludeLeagueId={leagueId}
-                                      onConflictDetected={(conflicts) => {
-                                        setDraftTimeConflicts(conflicts || []);
-                                        if (conflicts.length > 0) {
-                                          setSaveMessage(`⚠️ 時間衝突：需要調整選秀時間以符合 1.5 小時間隔規則`);
-                                        }
-                                      }}
-                                    />
-                                  )}
-                                </div>
-                              ) : isRosterPositions(key) ? (
-                                <div className="space-y-4">
-                                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-                                    {Object.entries(value).map(([position, count]) => {
-                                      const nonMinorTotal = Object.entries(value)
-                                        .filter(([pos]) => pos !== 'Minor')
-                                        .reduce((sum, [, cnt]) => sum + cnt, 0);
-                                      const minorCount = value['Minor'] || 0;
-                                      const isOverLimit = position === 'Minor'
-                                        ? false
-                                        : nonMinorTotal > 25;
-                                      const isMinorOverLimit = position === 'Minor' && minorCount > 5;
-                                      const isDisabled = isFieldDisabled(section.key, key);
+            <LeagueSettingsSections
+              settings={settings}
+              sectionKeys={SECTION_KEYS}
+              settingOptions={settingOptions}
+              categoryWeights={categoryWeights}
+              onChange={handleSettingChange}
+              onToggleCategory={handleMultiSelectChange}
+              onWeightChange={handleWeightChange}
+              onRosterChange={handleRosterPositionChange}
+              isFieldDisabled={isFieldDisabled}
+              isHidden={isHidden}
+              dateErrors={dateValidationErrors}
+              minDraftDateTime={minDraftDateTime}
+              draftTimeConflicts={draftTimeConflicts}
+              onConflicts={(conflicts) => {
+                setDraftTimeConflicts(conflicts);
+                if (conflicts.length > 0) {
+                  setSaveMessage('⚠️ 時間衝突：需要調整選秀時間以符合 1.5 小時間隔規則');
+                }
+              }}
+              excludeLeagueId={leagueId}
+              maxCategories={30}
+              validateWeight={validateWeight}
+              isAverageBased={isAverageBasedCategory}
+            />
 
-                                      return (
-                                        <div key={position} className="flex flex-col gap-1">
-                                          <label className="text-sm font-medium text-purple-300">
-                                            {position}
-                                          </label>
-                                          <input
-                                            type="number"
-                                            min="0"
-                                            max={position === 'Minor' ? '5' : '10'}
-                                            value={count}
-                                            onChange={(e) =>
-                                              handleRosterPositionChange(position, e.target.value)
-                                            }
-                                            disabled={isDisabled}
-                                            className={`px-2 py-1 bg-slate-800/60 border rounded-md text-white focus:outline-none focus:ring-2 focus:ring-purple-500 disabled:bg-slate-700/40 disabled:cursor-not-allowed disabled:text-gray-500 ${isOverLimit || isMinorOverLimit
-                                              ? 'border-red-500 bg-red-900/30'
-                                              : 'border-purple-500/30'
-                                              }`}
-                                          />
-                                        </div>
-                                      );
-                                    })}
-                                  </div>
-                                  <div className="flex gap-4 text-sm">
-                                    <div className={`${Object.entries(value)
-                                      .filter(([pos]) => pos !== 'Minor')
-                                      .reduce((sum, [, cnt]) => sum + cnt, 0) > 25
-                                      ? 'text-red-400 font-semibold'
-                                      : 'text-purple-300'
-                                      }`}>
-                                      Non-Minor total: {
-                                        Object.entries(value)
-                                          .filter(([pos]) => pos !== 'Minor')
-                                          .reduce((sum, [, cnt]) => sum + cnt, 0)
-                                      } / 25 (max)
-                                    </div>
-                                    <div className={`${(value['Minor'] || 0) > 5
-                                      ? 'text-red-400 font-semibold'
-                                      : 'text-purple-300'
-                                      }`}>
-                                      Minor: {value['Minor'] || 0} / 5 (max)
-                                    </div>
-                                  </div>
-                                </div>
-                              ) : isMultiSelectField(key) ? (
-                                <div>
-                                  {settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && (
-                                    <div className="mb-2 p-2 bg-blue-500/20 border border-blue-500/30 rounded text-sm text-blue-300">
-                                      ℹ️ Set weights for each category (range: -10 to 10, max 1 decimal place, default: 1.0)
-                                    </div>
-                                  )}
-                                  <div className={`grid grid-cols-1 gap-2 p-3 border rounded-md ${!isFieldDisabled(section.key, key) && (!Array.isArray(value) || value.length === 0)
-                                    ? 'border-red-500 bg-red-900/30'
-                                    : 'border-purple-500/30 bg-slate-800/40'
-                                    }`}>
-                                    {settingOptions[key]?.map((option) => {
-                                      const isChecked = Array.isArray(value) && value.includes(option);
-                                      const categoryType = key === 'Batter Stat Categories' ? 'batter' : 'pitcher';
-                                      const currentWeight = categoryWeights[categoryType]?.[option] !== undefined
-                                        ? categoryWeights[categoryType][option]
-                                        : 1.0;
-                                      const showWeight = settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && isChecked;
-                                      const weightError = showWeight ? validateWeight(currentWeight) : null;
+            <SchedulePreview
+              leagueId={leagueId}
+              settings={settings}
+              initialScheduleData={bootstrapScheduleData}
+              onValidationChange={handleScheduleValidation}
+              onScheduleChange={handleScheduleChange}
+            />
 
-                                      // Disable average-based categories when Fantasy Points is selected
-                                      const isFantasyPoints = settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points';
-                                      const isDisabledDueToAverage = isFantasyPoints && isAverageBasedCategory(option);
-                                      const isDisabledDueToField = isFieldDisabled(section.key, key);
-                                      const isDisabledDueToLimit = (!Array.isArray(value) || !value.includes(option)) && ((Array.isArray(settings.scoring['Batter Stat Categories']) ? settings.scoring['Batter Stat Categories'].length : 0) + (Array.isArray(settings.scoring['Pitcher Stat Categories']) ? settings.scoring['Pitcher Stat Categories'].length : 0)) >= 30;
-                                      const isDisabled = isDisabledDueToField || isDisabledDueToAverage || isDisabledDueToLimit;
-
-                                      return (
-                                        <div key={option} className={`flex items-center gap-2 ${showWeight ? 'justify-between' : ''}`}>
-                                          <label className="flex items-center gap-2 text-purple-300 flex-1">
-                                            <input
-                                              type="checkbox"
-                                              checked={isChecked}
-                                              disabled={isDisabled}
-                                              onChange={(e) =>
-                                                handleMultiSelectChange(
-                                                  section.key,
-                                                  key,
-                                                  option,
-                                                  e.target.checked
-                                                )
-                                              }
-                                            />
-                                            <span className={isDisabledDueToField ? 'text-gray-500' : isDisabledDueToAverage ? 'text-gray-500' : 'text-purple-300'}>{option}</span>
-                                          </label>
-                                          {showWeight && (
-                                            <div className="flex flex-col gap-1">
-                                              <div className="flex items-center gap-1">
-                                                <span className="text-xs text-purple-400">Weight:</span>
-                                                <input
-                                                  type="number"
-                                                  min="-10"
-                                                  max="10"
-                                                  step="0.1"
-                                                  value={currentWeight}
-                                                  onChange={(e) => handleWeightChange(categoryType, option, e.target.value)}
-                                                  disabled={isFieldDisabled(section.key, key)}
-                                                  className={`w-20 px-2 py-1 bg-slate-700/60 border rounded text-white text-sm focus:outline-none focus:ring-2 disabled:bg-slate-700/40 disabled:cursor-not-allowed ${weightError ? 'border-red-500 focus:ring-red-500' : 'border-purple-500/30 focus:ring-purple-500'
-                                                    }`}
-                                                />
-                                              </div>
-                                              {weightError && (
-                                                <span className="text-xs text-red-400">{weightError}</span>
-                                              )}
-                                            </div>
-                                          )}
-                                        </div>
-                                      );
-                                    })}
-                                    <div className="text-xs text-purple-400 mt-2 col-span-full">
-                                      selected: {(
-                                        (Array.isArray(settings.scoring['Batter Stat Categories']) ? settings.scoring['Batter Stat Categories'].length : 0) +
-                                        (Array.isArray(settings.scoring['Pitcher Stat Categories']) ? settings.scoring['Pitcher Stat Categories'].length : 0)
-                                      )} / 30 (max)
-                                    </div>
-                                  </div>
-                                  {!isFieldDisabled(section.key, key) && (!Array.isArray(value) || value.length === 0) && (
-                                    <p className="text-red-600 text-sm mt-1">required - select at least one</p>
-                                  )}
-                                </div>
-                              ) : isTextField(key) ? (
-                                <div>
-                                  <input
-                                    type="text"
-                                    value={value}
-                                    onChange={(e) =>
-                                      handleSettingChange(section.key, key, e.target.value)
-                                    }
-                                    disabled={isFieldDisabled(section.key, key)}
-                                    className={`w-full px-3 py-2 bg-slate-800/60 border rounded-md text-white placeholder-purple-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-slate-700/40 disabled:cursor-not-allowed disabled:text-gray-500 ${!isFieldDisabled(section.key, key) && (!value || value.trim() === '')
-                                      ? 'border-red-500 bg-red-900/30'
-                                      : 'border-purple-500/30'
-                                      }`}
-                                  />
-                                  {!isFieldDisabled(section.key, key) && (!value || value.trim() === '') && (
-                                    <p className="text-red-600 text-sm mt-1">required</p>
-                                  )}
-                                </div>
-                              ) : (
-                                <div>
-                                  <select
-                                    value={value}
-                                    onChange={(e) =>
-                                      handleSettingChange(section.key, key, e.target.value)
-                                    }
-                                    disabled={isFieldDisabled(section.key, key)}
-                                    className={`w-full px-3 py-2 bg-slate-800/60 border rounded-md text-white focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-transparent disabled:bg-slate-700/40 disabled:cursor-not-allowed disabled:text-gray-500 ${(!isFieldDisabled(section.key, key) && (!value || value.trim() === '')) || (key === 'Start Scoring On' && dateValidationErrors.scoringDateError)
-                                      ? 'border-red-500 bg-red-900/30'
-                                      : 'border-purple-500/30'
-                                      }`}
-                                  >
-                                    {(() => {
-                                      const options = settingOptions[key];
-                                      return options?.map((option) => (
-                                        <option key={option} value={option}>
-                                          {option}
-                                        </option>
-                                      ));
-                                    })()}
-                                  </select>
-                                  {!isFieldDisabled(section.key, key) && (!value || value.trim() === '') && (
-                                    <p className="text-red-600 text-sm mt-1">required</p>
-                                  )}
-                                  {key === 'Start Scoring On' && value && dateValidationErrors.scoringDateError && (
-                                    <p className="text-red-600 text-sm mt-1">{dateValidationErrors.scoringDateError}</p>
-                                  )}
-                                </div>
-                              )}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+            <ActionBar
+              messages={(saveMessage || scheduleError || weightErrors) ? (
+                <div className="mb-3 space-y-2">
+                  {saveMessage && (
+                    <Notice tone={isSuccessMessage ? 'success' : 'error'}>
+                      {saveMessage.split('\n').map((line, i) => <div key={i}>{translateError(line)}</div>)}
+                    </Notice>
+                  )}
+                  {scheduleError && <Notice tone="warn">賽程驗證有誤，無法儲存：請檢查上方的賽程預覽。</Notice>}
+                  {weightErrors && <Notice tone="error">有權重不正確，無法儲存：請修正積分項目的權重。</Notice>}
                 </div>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        <div className="mt-8">
-          {/* 週次預覽表 - 從schedule_date表顯示，根據設定即時篩選 */}
-          <SchedulePreview leagueId={leagueId} settings={settings} initialScheduleData={bootstrapScheduleData} onValidationChange={handleScheduleValidation} onScheduleChange={handleScheduleChange} />
-        </div>
-
-
-
-        <div className="mt-6 sm:mt-8 flex flex-col sm:flex-row sm:justify-end gap-3 sm:gap-4">
-          {saveMessage && (
-            <div className={`px-4 py-2 rounded-md ${saveMessage.includes('✅')
-              ? 'bg-green-500/20 text-green-300 border border-green-500/50'
-              : 'bg-red-500/20 text-red-300 border border-red-500/50'
-              }`}>
-              {saveMessage.split('\n').map((line, i) => (
-                <div key={i}>{line}</div>
-              ))}
-            </div>
-          )}
-          {scheduleError && (
-            <div className="px-4 py-2 rounded-md bg-yellow-500/20 text-yellow-300 border border-yellow-500/50 text-sm">
-              Button disabled: Schedule validation error
-            </div>
-          )}
-          {hasWeightErrors() && (
-            <div className="px-4 py-2 rounded-md bg-red-500/20 text-red-300 border border-red-500/50 text-sm">
-              Button disabled: Invalid weight values detected
-            </div>
-          )}
-          <button
-            onClick={handleSave}
-            disabled={isSaving || scheduleError || hasWeightErrors()}
-            title={
-              scheduleError
-                ? 'Schedule validation failed - please check the Schedule preview below'
-                : hasWeightErrors()
-                  ? 'Please fix all weight validation errors'
-                  : ''
-            }
-            className={`px-6 py-2 font-semibold rounded-md transition-colors ${isSaving || scheduleError || hasWeightErrors()
-              ? 'bg-gray-600 text-gray-400 cursor-not-allowed'
-              : 'bg-gradient-to-r from-blue-600 to-cyan-600 hover:from-blue-700 hover:to-cyan-700 text-white shadow-lg'
-              }`}
-          >
-            {isSaving ? 'Saving...' : 'Update League Settings'}
-          </button>
+              ) : null}
+            >
+              <button type="button" onClick={handleSave} disabled={saveBlocked} className={PRIMARY_BTN}>
+                {isSaving ? '儲存中…' : '儲存設定'}
+              </button>
+            </ActionBar>
+          </div>
         </div>
       </div>
     </>

@@ -1,4 +1,4 @@
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 
 /**
  * 檢查玩家是否被淘汰並且聯盟鎖定淘汰球隊

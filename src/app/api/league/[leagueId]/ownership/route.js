@@ -1,13 +1,18 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
+import { syncRosterForward } from '@/lib/rosterSync';
+import { getNaLimit } from '@/lib/rosterSlots';
 
 // POST - 新增球員到隊伍（寫入 league_player_ownership）
 export async function POST(req, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await req.json();
     const { player_id, manager_id, position } = body;
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
 
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {
@@ -374,7 +379,7 @@ export async function POST(req, { params }) {
 
           if (!settingsError && leagueSettings) {
             const allowDirectToMinor = leagueSettings.allow_injured_to_injury_slot === 'Yes';
-            const minorLimit = leagueSettings.roster_positions?.['Minor'] || 0;
+            const minorLimit = getNaLimit(leagueSettings.roster_positions);
 
             if (allowDirectToMinor && minorLimit > 0) {
               // Fetch player's real life status
@@ -428,24 +433,21 @@ export async function POST(req, { params }) {
         console.log(`[AddPlayer] Final Target Position: ${targetPos}`);
 
 
-        // 生成每一天的資料
-        const rosterRows = [];
-        let currentDate = new Date(startDate);
+        // 生成每一天的資料：從今天（季前則從開季日）到本季最後一天，含頭尾
+        const seasonStartStr = String(firstWeek.week_start).slice(0, 10);
+        const seasonEndStr = String(lastWeek.week_end).slice(0, 10);
+        const todayStr = getTaiwanDateString();
+        const startDateStr = todayStr < seasonStartStr ? seasonStartStr : todayStr;
 
-        // 迴圈：currentDate <= seasonEnd
-        // 注意：seasonEnd 是 "Week+1" 的 end，即本季最後一天。
-        // 所以 <= seasonEnd 以包含這一天。
-        while (currentDate <= seasonEnd) {
+        const rosterRows = [];
+        for (let dateStr = startDateStr; dateStr <= seasonEndStr; dateStr = addTaiwanDays(dateStr, 1)) {
           rosterRows.push({
             league_id: leagueId,
             manager_id: manager_id,
             player_id: player_id,
-            game_date: currentDate.toISOString().split('T')[0], // YYYY-MM-DD
+            game_date: dateStr,
             position: targetPos // 使用動態決定的位置 (BN 或 Minor)
           });
-
-          // 加一天
-          currentDate.setDate(currentDate.getDate() + 1);
         }
 
         if (rosterRows.length > 0) {
@@ -456,7 +458,9 @@ export async function POST(req, { params }) {
           if (rosterError) {
             console.error('Failed to generate roster positions:', rosterError);
           } else {
-            console.log(`Generated ${rosterRows.length} roster positions for player ${player_id}`);
+            // 新增球員等於動了起始日的陣容，之後每一天都要照起始日
+            // （否則未來排過不同陣容的日子可能超出守位上限）
+            await syncRosterForward(supabase, { leagueId, managerId: manager_id, fromDate: startDateStr });
           }
         }
       }
@@ -481,7 +485,7 @@ export async function POST(req, { params }) {
 // GET - 獲取聯盟球員擁有權狀態
 export async function GET(req, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
 
     if (!leagueId) {
       return NextResponse.json(
@@ -520,9 +524,11 @@ export async function GET(req, { params }) {
 // DELETE - DROP 球員（設為 Waiver 或直接刪除）
 export async function DELETE(req, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await req.json();
     const { player_id, manager_id } = body;
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
 
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {
@@ -655,6 +661,13 @@ export async function DELETE(req, { params }) {
     if (rosterDeleteError) {
       console.error('Failed to cleanup roster positions:', rosterDeleteError);
       // 不阻擋 Drop 流程，僅記錄錯誤
+    } else {
+      // 釋出球員等於動了今天的陣容，之後每一天都要照今天
+      try {
+        await syncRosterForward(supabase, { leagueId, managerId: manager_id, fromDate: todayStr });
+      } catch (syncError) {
+        console.error('Failed to sync roster after drop:', syncError);
+      }
     }
 
     // 將 acquired_at (UTC) 轉換為台灣日期字串

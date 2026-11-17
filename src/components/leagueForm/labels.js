@@ -1,0 +1,134 @@
+// 建立／編輯聯盟表單的「顯示用」文字。
+// 只影響畫面：存進資料庫的永遠是原本的英文鍵與值（例如 'Live Draft'、'August 7, 2026'）。
+
+export const SECTION_META = {
+  general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },
+  acquisitions: { title: '異動限制', desc: '交易截止日與每週 Add 次數' },
+  waivers: { title: 'Waiver 設定', desc: '球員被釋出後多久才能被加入，以及 NA 格的加入規則' },
+  trading: { title: '交易設定', desc: '交易要不要審核、誰可以否決' },
+  roster: { title: '陣容設定', desc: '各守位格數、外籍球員與投球局數限制' },
+  scoring: { title: '計分設定', desc: '開始計分日與要計算的打者、投手數據' },
+  playoffs: { title: '季後賽設定', desc: '晉級隊數、開始日期與排名規則' },
+  league: { title: '聯盟可見度', desc: '是否公開，以及誰可以邀請新成員' },
+}
+
+export const FIELD_META = {
+  'League Name': { label: '聯盟名稱', hint: '之後仍可隨時修改' },
+  'Draft Type': { label: '選秀方式' },
+  'Live Draft Pick Time': { label: '每次選秀時限', hint: '輪到的玩家超過時間會自動選秀' },
+  'Live Draft Time': { label: '選秀時間', hint: '至少要是明天 00:00，且比開季早 2 天以上。同一時段最多 2 個聯盟同時選秀，其餘要間隔 90 分鐘以上。' },
+  'Max Teams': { label: '隊伍數' },
+  'Scoring Type': { label: '計分方式' },
+  'Trade Deadline': { label: '交易截止日', hint: '這天之後不能再交易' },
+  'Max Acquisitions per Week': { label: '每週最多 Add 次數', hint: '每隊每週能從 FA／Waiver 加入球員的次數' },
+  'Waiver Players Time': { label: 'Waiver 期間', hint: '球員被釋出後，要先經過這段時間才能被自由加入' },
+  'Allow non-major players from waivers or free agents to be added directly to the NA slot': {
+    label: '允許直接加入 NA 格',
+    hint: '開啟後，從 Waiver 或 FA 加入的非一軍球員可以直接放進 NA 格（NA 格有空位時）。',
+  },
+  'Post Draft Waiver Time': { label: '選秀後 Waiver 期間', hint: '選秀結束後，被釋出的球員要等多久才開放加入' },
+  'Trade Review': { label: '交易審核方式' },
+  'Trade Reject Time': { label: '否決期限', hint: '交易成立後，在這段時間內可以被否決' },
+  'Trade Reject percentage needed': { label: '否決所需比例', hint: '聯盟投票時，達到這個比例的玩家反對，交易就會被否決' },
+  'Min Innings pitched per team per week': { label: '每週最低投球局數', hint: '每隊每週至少要投到的局數' },
+  'Foreigner On Team Limit': { label: '外籍球員名單上限', hint: '名單上外籍球員的總數上限（包含 NA 格）' },
+  'Foreigner Active Limit': { label: '外籍球員先發上限', hint: '先發格（不含 NA 格）最多可放幾位外籍球員，不能超過名單上限' },
+  'Roster Positions': { label: '陣容守位', hint: '每個守位的格數。NA 格只能放非一軍球員。' },
+  'Start Scoring On': { label: '開始計分日', hint: '必須是未來的日期' },
+  'Batter Stat Categories': { label: '打者數據項目', hint: '至少選一項' },
+  'Pitcher Stat Categories': { label: '投手數據項目', hint: '至少選一項' },
+  'Playoffs': { label: '季後賽規模', hint: '晉級隊數不能超過隊伍數' },
+  'Playoffs start': { label: '季後賽開始日' },
+  'Playoff/ranking Tie-Breaker': { label: '同分排名規則' },
+  'Playoff Reseeding': { label: '季後賽重新排種', hint: '開啟後，每一輪結束都會依種子重新配對' },
+  'Lock Eliminated Teams': { label: '鎖定已淘汰隊伍', hint: '被淘汰的隊伍不能再異動陣容' },
+  'Make League Publicly Viewable': { label: '公開聯盟', hint: '開啟後，任何人都能在公開聯盟頁看到並加入這個聯盟' },
+  'Invite Permissions': { label: '邀請權限' },
+}
+
+export const fieldLabel = (key) => FIELD_META[key]?.label || key
+export const fieldHint = (key) => FIELD_META[key]?.hint || null
+
+const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, July: 7, August: 8, September: 9, October: 10, November: 11, December: 12 }
+
+const EXACT = {
+  'Live Draft': '線上即時選秀',
+  'Head-to-Head': '對戰制（Head-to-Head）',
+  'Head-to-Head One Win': '對戰制・單勝（Head-to-Head One Win）',
+  'Head-to-Head Fantasy Points': '對戰制・積分（Head-to-Head Fantasy Points）',
+  'No trade deadline': '無交易截止日',
+  'No maximum': '不限',
+  'No limit': '不限',
+  'No playoffs': '無季後賽',
+  'League votes': '聯盟投票',
+  'Commissioner reviews': '管理員審核',
+  'No review': '不審核',
+  'Higher seed wins': '種子較高者勝',
+  'Head-to-head': '直接對戰成績',
+  'Commissioner Only': '僅管理員',
+  'Managers can invite': '所有玩家都能邀請',
+  'Yes': '是',
+  'No': '否',
+}
+
+// 把資料庫用的值轉成畫面上的中文；認不得的原樣顯示。
+export function optionLabel(key, value) {
+  if (value === undefined || value === null || value === '') return value
+  const v = String(value)
+  if (key === 'Batter Stat Categories' || key === 'Pitcher Stat Categories') return v
+  if (EXACT[v]) return EXACT[v]
+  let m
+  if ((m = v.match(/^(\d+) Seconds?$/))) return `${m[1]} 秒`
+  if ((m = v.match(/^(\d+) Minutes?$/))) return `${m[1]} 分鐘`
+  if ((m = v.match(/^(\d+) days?$/))) return `${m[1]} 天`
+  if ((m = v.match(/^([A-Za-z]+) (\d+), (\d{4})$/)) && MONTHS[m[1]]) return `${m[3]}/${MONTHS[m[1]]}/${m[2]}`
+  if ((m = v.match(/^(\d{4})\.(\d+)\.(\d+)$/))) return `${m[1]}/${m[2]}/${m[3]}`
+  if ((m = v.match(/^(\d+) teams - (\d+) weeks?$/))) return `${m[1]} 隊・${m[2]} 週`
+  return v
+}
+
+export const STATUS_LABELS = {
+  'pre-draft': '選秀前',
+  'drafting now': '選秀中',
+  'post-draft & pre-season': '選秀後・開季前',
+  'pre-season': '開季前',
+  'in season': '賽季中',
+  'in-season': '賽季中',
+  'playoffs': '季後賽',
+  'post-season': '季後賽',
+  'finished': '已結束',
+}
+
+// 驗證訊息（程式內是英文）轉成畫面上的中文
+const ERROR_MAP = {
+  'Active (non-NA) positions cannot exceed 25': '先發守位（不含 NA）合計不能超過 25 格',
+  'NA slots cannot exceed 5': 'NA 格最多 5 格',
+  'At least one active (non-NA) roster position is required': '至少要有一個先發守位（不含 NA）',
+  'At least one Batter Stat Category is required': '至少要選一項打者數據',
+  'At least one Pitcher Stat Category is required': '至少要選一項投手數據',
+  'Start Scoring On must be a future date': '開始計分日必須是未來的日期',
+  'Start Scoring On has an invalid date': '開始計分日不是有效的日期',
+  'Start Scoring On has invalid format': '開始計分日格式不正確',
+  'Start Scoring On must be in YYYY.M.D format': '開始計分日格式必須是 YYYY.M.D',
+  'Live Draft Time must be at least tomorrow (00:00)': '選秀時間至少要是明天 00:00',
+  'Live Draft Time must be at least 2 days before season start': '選秀時間必須比開季日早 2 天以上',
+  'Live Draft Time is invalid': '選秀時間不是有效的時間',
+  'Foreigner Active Limit MUST be <= Foreigner On Team Limit': '外籍球員先發上限不能大於名單上限',
+  'Draft time conflict: at most 2 leagues can draft concurrently, and any additional draft must be at least 90 minutes apart':
+    '選秀時間衝突：同一時段最多 2 個聯盟同時選秀，其餘要間隔 90 分鐘以上',
+  'Weight is required': '請填寫權重',
+  'Invalid number': '不是有效的數字',
+  'Weight must be between -10 and 10': '權重必須介於 -10 到 10',
+  'Only 1 decimal place allowed': '權重最多小數一位',
+}
+
+export function translateError(raw) {
+  if (typeof raw !== 'string') return raw
+  const prefix = raw.startsWith('❌ ') ? '❌ ' : ''
+  const body = raw.replace(/^❌ /, '')
+  if (ERROR_MAP[body]) return prefix + ERROR_MAP[body]
+  let m
+  if ((m = body.match(/^(.+) is required$/))) return `${prefix}請填寫「${fieldLabel(m[1])}」`
+  if ((m = body.match(/^Playoff teams \((\d+)\) cannot exceed Max Teams \((\d+)\)$/))) return `${prefix}季後賽晉級隊數（${m[1]}）不能超過隊伍數（${m[2]}）`
+  return raw
+}

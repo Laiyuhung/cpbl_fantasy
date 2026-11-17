@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer';
 
 export async function GET(request, { params }) {
     try {
-        const { leagueId } = params;
+        const { leagueId } = await params;
+        const { errorResponse: authError } = await requireLeagueMember(leagueId);
+        if (authError) return authError;
 
         if (!leagueId) {
             return NextResponse.json(

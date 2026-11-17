@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import supabase from '../../../../../../lib/supabase';
-import { cookies } from 'next/headers';
+import supabase from '../../../../../../lib/supabaseServer';
+import { getSessionUserId } from '@/lib/auth';
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
 
 export async function GET(request, { params }) {
@@ -8,13 +8,11 @@ export async function GET(request, { params }) {
         const { leagueId } = await params;
 
         // 1. Admin check
-        const cookieStore = await cookies();
-        const userIdCookie = cookieStore.get('user_id');
+        const loggedInManagerId = await getSessionUserId();
 
-        if (!userIdCookie || !userIdCookie.value) {
+        if (!loggedInManagerId) {
             return NextResponse.json({ success: false, error: 'Unauthorized: No user cookie' }, { status: 401 });
         }
-        const loggedInManagerId = userIdCookie.value;
 
         const { data: adminRecord, error: adminError } = await supabase
             .from('admin')

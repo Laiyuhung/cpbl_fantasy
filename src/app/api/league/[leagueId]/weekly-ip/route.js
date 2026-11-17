@@ -1,8 +1,11 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer';
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('manager_id');
     const dateParam = searchParams.get('date');

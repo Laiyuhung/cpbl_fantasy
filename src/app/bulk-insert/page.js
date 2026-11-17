@@ -13,6 +13,16 @@ import {
   AlertDialogAction,
 } from "@/components/ui/alert-dialog"
 
+
+// 樣式（對齊登入頁淺色風格，深淺色並存）
+const CARD_CLS = 'rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm backdrop-blur dark:border-slate-800 dark:bg-slate-900/70'
+const H2_CLS = 'mb-4 text-lg font-black text-slate-900 dark:text-white'
+const LABEL_CLS = 'mb-1 block text-xs font-bold text-slate-500 dark:text-slate-400'
+const INPUT_CLS = 'rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-900 placeholder-slate-400 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white dark:placeholder-slate-500'
+const BTN_CLS = 'bg-cyan-600 font-bold text-white shadow-lg shadow-cyan-500/20 hover:bg-cyan-500 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400'
+const TH_CLS = 'border border-slate-200 bg-slate-50 px-2 py-1 text-xs font-bold text-slate-500 dark:border-slate-700 dark:bg-white/5 dark:text-slate-400'
+const TD_CLS = 'border border-slate-200 px-2 py-1 dark:border-slate-700'
+
 export default function BulkInsertPage() {
 
   const todayStr = new Date().toISOString().split('T')[0]
@@ -376,23 +386,28 @@ export default function BulkInsertPage() {
 
   return (
     <>
-      <div className="p-6">
-        <h1 className="text-xl font-bold mb-4">成績批次匯入</h1>
+      <div className="mx-auto max-w-5xl space-y-5 p-4 sm:p-6">
+        <div>
+          <h1 className="text-2xl font-black text-slate-900 dark:text-white">資料登錄工具</h1>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">成績、異動、賽程、獎金與球員資料的手動登錄。送出前請再確認內容。</p>
+        </div>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>成績批次匯入</h2>
 
         <div className="mb-4 flex gap-4 items-center flex-wrap">
           <div>
-            <label className="block text-sm mb-1">比賽日期</label>
+            <label className={LABEL_CLS}>比賽日期</label>
             <input
               type="date"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={date}
               onChange={e => setDate(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-sm mb-1">一軍</label>
+            <label className={LABEL_CLS}>一軍</label>
             <select
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={isMajor ? '1' : '0'}
               onChange={e => setIsMajor(e.target.value === '1')}
             >
@@ -401,9 +416,9 @@ export default function BulkInsertPage() {
             </select>
           </div>
           <div>
-            <label className="block text-sm mb-1">匯入類型</label>
+            <label className={LABEL_CLS}>匯入類型</label>
             <select
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={isPitcher ? 'pitcher' : 'batter'}
               onChange={e => setIsPitcher(e.target.value === 'pitcher')}
             >
@@ -414,76 +429,82 @@ export default function BulkInsertPage() {
         </div>
 
         <textarea
-          className="w-full h-96 border p-3 text-sm"
+          className={`${INPUT_CLS} h-96 w-full p-3 font-mono`}
           placeholder="貼上打者或投手數據..."
           value={text}
           onChange={e => setText(e.target.value)}
         />
-        <Button onClick={handleSubmit} className="mt-4">送出</Button>
+        <Button onClick={handleSubmit} className={`${BTN_CLS} mt-4`}>送出</Button>
 
         {/* 🔽 升降異動欄位 */}
-        <h2 className="text-lg font-bold mt-10 mb-2">球員升降登錄</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>球員升降登錄</h2>
         <div className="mb-3">
-          <label className="block text-sm mb-1">異動日期</label>
+          <label className={LABEL_CLS}>異動日期</label>
           <input
             type="date"
-            className="border px-3 py-1 rounded"
+            className={INPUT_CLS}
             value={moveDate}
             onChange={e => setMoveDate(e.target.value)}
           />
         </div>
         <textarea
-          className="w-full h-64 border p-3 text-sm"
+          className={`${INPUT_CLS} h-64 w-full p-3 font-mono`}
           placeholder="無須貼上日期"
           value={moveText}
           onChange={e => setMoveText(e.target.value)}
         />
-        <Button onClick={handleMovementSubmit} className="mt-4">送出升降異動</Button>
+        <Button onClick={handleMovementSubmit} className={`${BTN_CLS} mt-4`}>送出升降異動</Button>
 
 
-        <h2 className="text-lg font-bold mt-10 mb-2">登錄先發投手（明日）</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>登錄先發投手（明日）</h2>
         <div className="mb-3 flex gap-3 flex-wrap items-center">
           <div>
-            <label className="block text-sm mb-1">日期</label>
+            <label className={LABEL_CLS}>日期</label>
             <input
               type="date"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={starterDate}
               onChange={(e) => setStarterDate(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-sm mb-1">投手名稱</label>
+            <label className={LABEL_CLS}>投手名稱</label>
             <input
               type="text"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               placeholder="如：古林睿煬"
               value={starterName}
               onChange={(e) => setStarterName(e.target.value)}
             />
           </div>
-          <Button onClick={handleInsertStarter}>送出先發投手</Button>
+          <Button className={BTN_CLS} onClick={handleInsertStarter}>送出先發投手</Button>
         </div>
 
         <div className="mt-4 text-sm">
           <span className="font-semibold">明日已登錄先發：</span>
           {startingPitchers.length === 0
-            ? <span className="text-gray-500 ml-1">尚無資料</span>
+            ? <span className="text-slate-500 dark:text-slate-400 ml-1">尚無資料</span>
             : startingPitchers.map((p, i) => (
-                <span key={i} className="inline-block bg-blue-100 text-blue-700 font-medium px-2 py-0.5 rounded mr-2 mt-1">
+                <span key={i} className="inline-block bg-sky-100 dark:bg-sky-500/15 text-cyan-800 dark:text-cyan-300 font-medium px-2 py-0.5 rounded mr-2 mt-1">
                   {p.name}
                 </span>
               ))}
         </div>
 
-        <h2 className="text-lg font-bold mt-10 mb-2">今日打序登錄</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>今日打序登錄</h2>
         <div className="flex flex-wrap gap-4 mb-4">
           {/* 日期 */}
           <div>
-            <label className="block text-sm mb-1">日期</label>
+            <label className={LABEL_CLS}>日期</label>
             <input
               type="date"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={lineupDate}
               onChange={(e) => setLineupDate(e.target.value)}
             />
@@ -491,9 +512,9 @@ export default function BulkInsertPage() {
 
           {/* 球隊選單 */}
           <div>
-            <label className="block text-sm mb-1">球隊</label>
+            <label className={LABEL_CLS}>球隊</label>
             <select
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={lineupTeam}
               onChange={(e) => setLineupTeam(e.target.value)}
             >
@@ -515,7 +536,7 @@ export default function BulkInsertPage() {
               <label className="text-sm">第 {idx + 1} 棒</label>
               <input
                 type="text"
-                className="border w-full px-3 py-1 rounded"
+                className={`${INPUT_CLS} w-full`}
                 value={name}
                 onChange={(e) => handleBattingChange(idx, e.target.value)}
                 placeholder="球員名稱"
@@ -524,26 +545,28 @@ export default function BulkInsertPage() {
           ))}
         </div>
 
-        <Button onClick={handleSubmitLineup}>送出打序</Button>
+        <Button className={BTN_CLS} onClick={handleSubmitLineup}>送出打序</Button>
         
         <div className="mt-4 text-sm">
           <span className="font-semibold">今日已登錄打序球隊：</span>
           {submittedTeams.length === 0
-            ? <span className="text-gray-500 ml-1">尚無資料</span>
+            ? <span className="text-slate-500 dark:text-slate-400 ml-1">尚無資料</span>
             : submittedTeams.map((team, idx) => (
-                <span key={idx} className="inline-block bg-green-100 text-green-700 font-medium px-2 py-0.5 rounded mr-2 mt-1">
+                <span key={idx} className="inline-block bg-green-100 dark:bg-green-500/15 text-green-700 dark:text-green-300 font-medium px-2 py-0.5 rounded mr-2 mt-1">
                   {team}
                 </span>
               ))}
         </div>
 
 
-        <h2 className="text-lg font-bold mt-10 mb-2">獎金登錄</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>獎金登錄</h2>
         <div className="flex flex-wrap gap-4 mb-4">
           <div>
-            <label className="block text-sm mb-1">球隊（Manager）</label>
+            <label className={LABEL_CLS}>球隊（Manager）</label>
             <select
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               value={rewardManagerId}
               onChange={(e) => setRewardManagerId(e.target.value)}
             >
@@ -554,113 +577,115 @@ export default function BulkInsertPage() {
             </select>
           </div>
           <div>
-            <label className="block text-sm mb-1">事件</label>
+            <label className={LABEL_CLS}>事件</label>
             <input
               type="text"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               placeholder="如：單週冠軍"
               value={rewardEvent}
               onChange={(e) => setRewardEvent(e.target.value)}
             />
           </div>
           <div>
-            <label className="block text-sm mb-1">獎金金額</label>
+            <label className={LABEL_CLS}>獎金金額</label>
             <input
               type="number"
-              className="border px-3 py-1 rounded"
+              className={INPUT_CLS}
               placeholder="例如 1000"
               value={rewardAmount}
               onChange={(e) => setRewardAmount(e.target.value)}
             />
           </div>
         </div>
-        <Button onClick={handleSubmitReward}>送出獎金登錄</Button>
+        <Button className={BTN_CLS} onClick={handleSubmitReward}>送出獎金登錄</Button>
 
-        <h2 className="text-lg font-bold mt-10 mb-2">編輯每日賽程</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>編輯每日賽程</h2>
 
         <div className="flex items-center gap-4 mb-4">
           <input
             type="date"
             value={scheduleDate}
             onChange={(e) => setScheduleDate(e.target.value)}
-            className="border px-3 py-1 rounded"
+            className={INPUT_CLS}
           />
-          <Button onClick={loadScheduleByDate}>載入賽程</Button>
+          <Button className={BTN_CLS} onClick={loadScheduleByDate}>載入賽程</Button>
         </div>
 
         <ul className="text-sm mb-4 space-y-2">
           {schedules.map((game, idx) => (
-            <li key={idx} className="border p-2 rounded flex flex-col sm:flex-row sm:items-center sm:justify-between">
+            <li key={idx} className="flex flex-col rounded-lg border border-slate-200 p-2 dark:border-slate-700 sm:flex-row sm:items-center sm:justify-between">
               <div>
                 <span className="font-medium">{game.time}</span> ｜ {game.away} vs {game.home} ｜ {game.stadium}
               </div>
-              <Button size="sm" onClick={() => handleEditSchedule(game)}>編輯</Button>
+              <Button className={BTN_CLS} size="sm" onClick={() => handleEditSchedule(game)}>編輯</Button>
             </li>
           ))}
         </ul>
 
         {/* 編輯表單 */}
         {editingSchedule && (
-          <div className="border rounded p-4 space-y-3 bg-gray-50">
-            <h3 className="text-base font-semibold">編輯賽程</h3>
+          <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-slate-700 dark:bg-white/5">
+            <h3 className="text-base font-bold text-slate-900 dark:text-white">編輯賽程</h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
               <div>
-              <label className="block text-sm mb-1">日期</label>
+              <label className={LABEL_CLS}>日期</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.date}
                 type="date"
                 onChange={(e) => handleScheduleChange('date', e.target.value)}
               />
               </div>
               <div>
-              <label className="block text-sm mb-1">時間</label>
+              <label className={LABEL_CLS}>時間</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.time}
                 placeholder="時間，例如 18:35"
                 onChange={(e) => handleScheduleChange('time', e.target.value)}
               />
               </div>
               <div>
-              <label className="block text-sm mb-1">賽事編號</label>
+              <label className={LABEL_CLS}>賽事編號</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.game_no}
                 placeholder="Game No"
                 onChange={(e) => handleScheduleChange('game_no', e.target.value)}
               />
               </div>
               <div>
-              <label className="block text-sm mb-1">客隊</label>
+              <label className={LABEL_CLS}>客隊</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.away}
                 placeholder="客隊"
                 onChange={(e) => handleScheduleChange('away', e.target.value)}
               />
               </div>
               <div>
-              <label className="block text-sm mb-1">主隊</label>
+              <label className={LABEL_CLS}>主隊</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.home}
                 placeholder="主隊"
                 onChange={(e) => handleScheduleChange('home', e.target.value)}
               />
               </div>
               <div>
-              <label className="block text-sm mb-1">球場</label>
+              <label className={LABEL_CLS}>球場</label>
               <input
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.stadium}
                 placeholder="球場"
                 onChange={(e) => handleScheduleChange('stadium', e.target.value)}
               />
               </div>
               <select
-                className="border px-3 py-1 rounded"
+                className={INPUT_CLS}
                 value={editingSchedule.is_postponed ? '1' : '0'}
                 onChange={(e) => handleScheduleChange('is_postponed', e.target.value === '1')}
               >
@@ -670,19 +695,19 @@ export default function BulkInsertPage() {
               {editingSchedule.is_postponed && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
                   <input
-                    className="border px-3 py-1 rounded"
+                    className={INPUT_CLS}
                     placeholder="補賽日期，如 2025-05-25 或 待定"
                     value={editingSchedule.makeup_date || ''}
                     onChange={(e) => handleScheduleChange('makeup_date', e.target.value)}
                   />
                   <input
-                    className="border px-3 py-1 rounded"
+                    className={INPUT_CLS}
                     placeholder="補賽時間，如 18:35 或 待定"
                     value={editingSchedule.makeup_time || ''}
                     onChange={(e) => handleScheduleChange('makeup_time', e.target.value)}
                   />
                   <input
-                    className="border px-3 py-1 rounded"
+                    className={INPUT_CLS}
                     placeholder="補賽球場，如 洲際 或 待定"
                     value={editingSchedule.makeup_stadium || ''}
                     onChange={(e) => handleScheduleChange('makeup_stadium', e.target.value)}
@@ -693,49 +718,53 @@ export default function BulkInsertPage() {
             </div>
 
             <div className="flex gap-4 mt-3">
-              <Button onClick={handleSubmitSchedule}>送出修改</Button>
+              <Button className={BTN_CLS} onClick={handleSubmitSchedule}>送出修改</Button>
               <Button variant="outline" onClick={() => setEditingSchedule(null)}>取消</Button>
             </div>
           </div>
         )}
 
-        <h2 className="text-lg font-bold mt-10 mb-2">獨立新增補賽</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>獨立新增補賽</h2>
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-4">
-          <input className="border px-3 py-1 rounded" placeholder="Game No" value={newMakeupGame.game_no}
+          <input className={INPUT_CLS} placeholder="Game No" value={newMakeupGame.game_no}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, game_no: e.target.value })} />
-          <input className="border px-3 py-1 rounded" placeholder="日期" type="date" value={newMakeupGame.date}
+          <input className={INPUT_CLS} placeholder="日期" type="date" value={newMakeupGame.date}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, date: e.target.value })} />
-          <input className="border px-3 py-1 rounded" placeholder="時間" value={newMakeupGame.time}
+          <input className={INPUT_CLS} placeholder="時間" value={newMakeupGame.time}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, time: e.target.value })} />
-          <input className="border px-3 py-1 rounded" placeholder="客隊" value={newMakeupGame.away}
+          <input className={INPUT_CLS} placeholder="客隊" value={newMakeupGame.away}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, away: e.target.value })} />
-          <input className="border px-3 py-1 rounded" placeholder="主隊" value={newMakeupGame.home}
+          <input className={INPUT_CLS} placeholder="主隊" value={newMakeupGame.home}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, home: e.target.value })} />
-          <input className="border px-3 py-1 rounded" placeholder="球場" value={newMakeupGame.stadium}
+          <input className={INPUT_CLS} placeholder="球場" value={newMakeupGame.stadium}
             onChange={(e) => setNewMakeupGame({ ...newMakeupGame, stadium: e.target.value })} />
         </div>
-        <Button onClick={handleSubmitNewMakeupGame}>送出新增補賽</Button>
+        <Button className={BTN_CLS} onClick={handleSubmitNewMakeupGame}>送出新增補賽</Button>
 
 
-        <h2 className="text-lg font-bold mt-10 mb-2">補賽賽程查詢</h2>
-        <Button onClick={handleLoadMakeupGames}>載入補賽賽程</Button>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>補賽賽程查詢</h2>
+        <Button className={BTN_CLS} onClick={handleLoadMakeupGames}>載入補賽賽程</Button>
 
         {loadingMakeups ? (
-          <p className="text-sm mt-2 text-gray-500">載入中...</p>
+          <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">載入中...</p>
         ) : makeupGames.length === 0 ? (
-          <p className="text-sm mt-2 text-gray-500">尚無補賽資料</p>
+          <p className="text-sm mt-2 text-slate-500 dark:text-slate-400">尚無補賽資料</p>
         ) : (
           <div className="overflow-x-auto mt-3">
-            <table className="table-auto border text-sm min-w-full">
+            <table className="min-w-full table-auto border border-slate-200 text-sm dark:border-slate-700">
               <thead>
-                <tr className="bg-gray-100">
-                  <th className="border px-2 py-1">Game No</th>
-                  <th className="border px-2 py-1">場次</th>
-                  <th className="border px-2 py-1">日期</th>
-                  <th className="border px-2 py-1">時間</th>
-                  <th className="border px-2 py-1">對戰</th>
-                  <th className="border px-2 py-1">球場</th>
-                  <th className="border px-2 py-1">是否延期</th>
+                <tr>
+                  <th className={TH_CLS}>Game No</th>
+                  <th className={TH_CLS}>場次</th>
+                  <th className={TH_CLS}>日期</th>
+                  <th className={TH_CLS}>時間</th>
+                  <th className={TH_CLS}>對戰</th>
+                  <th className={TH_CLS}>球場</th>
+                  <th className={TH_CLS}>是否延期</th>
                 </tr>
               </thead>
               <tbody>
@@ -743,16 +772,16 @@ export default function BulkInsertPage() {
                   games.map((game, idx) => (
                     <tr key={`${gameNo}-${idx}`} className="text-center">
                       {idx === 0 && (
-                        <td className="border px-2 py-1 font-semibold" rowSpan={games.length}>
+                        <td className={`${TD_CLS} font-semibold`} rowSpan={games.length}>
                           {gameNo}
                         </td>
                       )}
-                      <td className="border px-2 py-1">{idx + 1}</td>
-                      <td className="border px-2 py-1">{game.date}</td>
-                      <td className="border px-2 py-1">{game.time}</td>
-                      <td className="border px-2 py-1">{game.away} vs {game.home}</td>
-                      <td className="border px-2 py-1">{game.stadium}</td>
-                      <td className="border px-2 py-1">{game.is_postponed ? '是（原延期）' : '否（補賽）'}</td>
+                      <td className={TD_CLS}>{idx + 1}</td>
+                      <td className={TD_CLS}>{game.date}</td>
+                      <td className={TD_CLS}>{game.time}</td>
+                      <td className={TD_CLS}>{game.away} vs {game.home}</td>
+                      <td className={TD_CLS}>{game.stadium}</td>
+                      <td className={TD_CLS}>{game.is_postponed ? '是（原延期）' : '否（補賽）'}</td>
                     </tr>
                   ))
                 ))}
@@ -762,46 +791,49 @@ export default function BulkInsertPage() {
 
         )}
 
-        <h2 className="text-lg font-bold mt-10 mb-2">投手違規名單登錄</h2>
+        </section>
+        <section className={CARD_CLS}>
+        <h2 className={H2_CLS}>投手違規名單登錄</h2>
         <div className="flex flex-wrap gap-4 mb-4 items-end">
           <div>
-            <label className="block text-sm mb-1">週次</label>
-            <select className="border px-3 py-1 rounded" value={violationWeek} onChange={e => setViolationWeek(e.target.value)}>
+            <label className={LABEL_CLS}>週次</label>
+            <select className={INPUT_CLS} value={violationWeek} onChange={e => setViolationWeek(e.target.value)}>
               <option value="">請選擇</option>
               {weeks.map(w => <option key={w} value={w}>{w}</option>)}
             </select>
           </div>
           <div>
-            <label className="block text-sm mb-1">球隊（Manager）</label>
-            <select className="border px-3 py-1 rounded" value={violationManagerId} onChange={e => setViolationManagerId(e.target.value)}>
+            <label className={LABEL_CLS}>球隊（Manager）</label>
+            <select className={INPUT_CLS} value={violationManagerId} onChange={e => setViolationManagerId(e.target.value)}>
               <option value="">請選擇</option>
               {managers.map(m => <option key={m.id} value={m.id}>{m.team_name}</option>)}
             </select>
           </div>
-          <Button onClick={handleAddViolation} disabled={violationLoading}>新增違規</Button>
+          <Button className={BTN_CLS} onClick={handleAddViolation} disabled={violationLoading}>新增違規</Button>
         </div>
         <div className="mb-6">
-          <h3 className="font-semibold mb-2">已登錄違規名單</h3>
-          <table className="table-auto border text-sm min-w-[300px]">
+          <h3 className="mb-2 font-bold text-slate-900 dark:text-white">已登錄違規名單</h3>
+          <table className="min-w-[300px] table-auto border border-slate-200 text-sm dark:border-slate-700">
             <thead>
-              <tr className="bg-gray-100">
-                <th className="border px-2 py-1">週次</th>
-                <th className="border px-2 py-1">球隊</th>
+              <tr>
+                <th className={TH_CLS}>週次</th>
+                <th className={TH_CLS}>球隊</th>
               </tr>
             </thead>
             <tbody>
               {violationList.length === 0 ? (
-                <tr><td colSpan={2} className="text-center text-gray-400">尚無資料</td></tr>
+                <tr><td colSpan={2} className="text-center text-slate-400 dark:text-slate-500">尚無資料</td></tr>
               ) : violationList.map(v => (
                 <tr key={v.id}>
-                  <td className="border px-2 py-1">{v.week}</td>
-                  <td className="border px-2 py-1">{v.managers?.team_name || v.manager_id}</td>
+                  <td className={TD_CLS}>{v.week}</td>
+                  <td className={TD_CLS}>{v.managers?.team_name || v.manager_id}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
 
+        </section>
       </div>
 
       {/* ✅ 提示結果 Dialog 共用 */}
@@ -820,7 +852,9 @@ export default function BulkInsertPage() {
       </AlertDialog>
 
       {/* 新增球員表單 */}
-      <h2 className="text-lg font-bold mt-10 mb-2">新增球員</h2>
+      <div className="mx-auto max-w-5xl px-4 pb-8 sm:px-6">
+      <section className={CARD_CLS}>
+      <h2 className={H2_CLS}>新增球員</h2>
       <form
         className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mb-8"
         onSubmit={async e => {
@@ -853,41 +887,43 @@ export default function BulkInsertPage() {
         }}
       >
         <div>
-          <label className="block text-sm mb-1">姓名</label>
-          <input name="Name" required className="border px-3 py-1 rounded w-full" placeholder="球員姓名" />
+          <label className={LABEL_CLS}>姓名</label>
+          <input name="Name" required className={`${INPUT_CLS} w-full`} placeholder="球員姓名" />
         </div>
         <div>
-          <label className="block text-sm mb-1">所屬球隊</label>
-          <input name="Team" required className="border px-3 py-1 rounded w-full" placeholder="所屬球隊" />
+          <label className={LABEL_CLS}>所屬球隊</label>
+          <input name="Team" required className={`${INPUT_CLS} w-full`} placeholder="所屬球隊" />
         </div>
         <div>
-          <label className="block text-sm mb-1">原名</label>
-          <input name="原名" required className="border px-3 py-1 rounded w-full" placeholder="原名" />
+          <label className={LABEL_CLS}>原名</label>
+          <input name="原名" required className={`${INPUT_CLS} w-full`} placeholder="原名" />
         </div>
         <div>
-          <label className="block text-sm mb-1">左/右投</label>
-          <input name="pitch_side" className="border px-3 py-1 rounded w-full" placeholder="左/右投" />
+          <label className={LABEL_CLS}>左/右投</label>
+          <input name="pitch_side" className={`${INPUT_CLS} w-full`} placeholder="左/右投" />
         </div>
         <div>
-          <label className="block text-sm mb-1">身份</label>
-          <select name="identity" required className="border px-3 py-1 rounded w-full">
+          <label className={LABEL_CLS}>身份</label>
+          <select name="identity" required className={`${INPUT_CLS} w-full`}>
             <option value="">請選擇</option>
             <option value="本土">本土</option>
             <option value="洋將">洋將</option>
           </select>
         </div>
         <div>
-          <label className="block text-sm mb-1">打/投</label>
-          <select name="B_or_P" required className="border px-3 py-1 rounded w-full">
+          <label className={LABEL_CLS}>打/投</label>
+          <select name="B_or_P" required className={`${INPUT_CLS} w-full`}>
             <option value="">請選擇</option>
             <option value="Batter">打者</option>
             <option value="Pitcher">投手</option>
           </select>
         </div>
         <div className="sm:col-span-2 md:col-span-3">
-          <button type="submit" className="bg-blue-600 text-white px-4 py-2 rounded">送出新增球員</button>
+          <button type="submit" className={`${BTN_CLS} rounded-lg px-4 py-2 text-sm`}>送出新增球員</button>
         </div>
       </form>
+      </section>
+      </div>
 
     </>
   )

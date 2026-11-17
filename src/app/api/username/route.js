@@ -1,9 +1,8 @@
-import { cookies } from 'next/headers'
-import supabase from '@/lib/supabase'
+import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/supabaseServer'
 
 async function getUsernamePayload() {
-  const cookieStore = cookies()
-  const user_id = cookieStore.get('user_id')?.value
+  const user_id = await getSessionUserId()
 
   if (!user_id) {
     return Response.json({ error: '未登入' }, { status: 401 })
@@ -12,7 +11,7 @@ async function getUsernamePayload() {
   const [managerRes, adminRes] = await Promise.all([
     supabase
       .from('managers')
-      .select('name, email_verified')
+      .select('name, email_verified, must_change_password')
       .eq('manager_id', user_id)
       .single(),
     supabase
@@ -38,6 +37,7 @@ async function getUsernamePayload() {
   return Response.json({
     name: data.name,
     email_verified: data.email_verified,
+    must_change_password: Boolean(data.must_change_password),
     is_admin,
     isAdmin: is_admin,
   })

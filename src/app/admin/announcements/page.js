@@ -48,7 +48,7 @@ export default function AdminAnnouncementsPage() {
         loadAnnouncements(userId);
       } catch (e) {
         console.error('Error checking access:', e);
-        setError('Failed to verify admin access');
+        setError('無法驗證管理員權限');
       } finally {
         setLoading(false);
       }
@@ -69,7 +69,7 @@ export default function AdminAnnouncementsPage() {
       }
     } catch (e) {
       console.error('Error loading announcements:', e);
-      setError('Error loading announcements');
+      setError('載入公告失敗');
     }
   };
 
@@ -109,7 +109,7 @@ export default function AdminAnnouncementsPage() {
       }
     } catch (e) {
       console.error('Error saving announcement:', e);
-      setError('Error saving announcement');
+      setError('儲存公告失敗');
     } finally {
       setSaving(false);
     }
@@ -152,7 +152,7 @@ export default function AdminAnnouncementsPage() {
       }
     } catch (e) {
       console.error('Error deleting announcement:', e);
-      setError('Error deleting announcement');
+      setError('刪除公告失敗');
     } finally {
       setDeleting(null);
     }
@@ -166,12 +166,12 @@ export default function AdminAnnouncementsPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center">
+      <div className="flex items-center justify-center min-h-[60vh]">
         <div className="text-center">
           <div className="inline-block animate-spin">
-            <div className="w-12 h-12 border-4 border-purple-500/30 border-t-purple-500 rounded-full"></div>
+            <div className="w-12 h-12 border-4 border-cyan-200 dark:border-cyan-500/30 border-t-cyan-500 rounded-full"></div>
           </div>
-          <p className="mt-4 text-slate-400">Loading...</p>
+          <p className="mt-4 text-slate-500 dark:text-slate-400">載入中…</p>
         </div>
       </div>
     );
@@ -182,36 +182,36 @@ export default function AdminAnnouncementsPage() {
   }
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 p-8">
+    <div className="p-8">
       <div className="max-w-4xl mx-auto">
         {/* Back Button */}
         <div className="mb-8">
           <button
             onClick={() => router.push('/admin')}
-            className="text-purple-400 hover:text-purple-300 flex items-center gap-2 transition-colors"
+            className="text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 flex items-center gap-2 transition-colors"
           >
             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
             </svg>
-            Back to Admin
+            返回後台
           </button>
         </div>
 
         {/* Header */}
-        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-8 shadow-2xl mb-8">
+        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-8 shadow-2xl mb-8 backdrop-blur">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-4xl font-black text-white mb-2">Announcements</h1>
-              <p className="text-slate-300">
-                Manage system announcements that all users will see
+              <h1 className="text-4xl font-black text-slate-900 dark:text-white mb-2">公告</h1>
+              <p className="text-slate-700 dark:text-slate-300">
+                管理所有使用者都會看到的系統公告
               </p>
             </div>
             {!showForm && (
               <button
                 onClick={() => setShowForm(true)}
-                className="bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-500 hover:to-emerald-500 text-white font-bold px-6 py-3 rounded-lg border border-green-500/30 shadow-lg shadow-green-500/30 transition-all"
+                className="bg-green-600 hover:bg-green-500 text-white font-bold px-6 py-3 rounded-lg border border-green-200 dark:border-green-500/30 shadow-lg shadow-green-500/30 transition-all"
               >
-                New Announcement
+                新增公告
               </button>
             )}
           </div>
@@ -219,49 +219,49 @@ export default function AdminAnnouncementsPage() {
 
         {/* Messages */}
         {message && (
-          <div className="mb-6 p-4 bg-green-500/20 border border-green-500/50 rounded-lg">
-            <p className="text-green-300 font-semibold">{message}</p>
+          <div className="mb-6 p-4 bg-green-50 dark:bg-green-500/20 border border-green-200 dark:border-green-500/30 rounded-lg">
+            <p className="text-green-700 dark:text-green-300 font-semibold">{message}</p>
           </div>
         )}
 
         {error && (
-          <div className="mb-6 p-4 bg-red-500/20 border border-red-500/50 rounded-lg">
-            <p className="text-red-300 font-semibold">{error}</p>
+          <div className="mb-6 p-4 bg-red-50 dark:bg-red-500/20 border border-red-200 dark:border-red-500/30 rounded-lg">
+            <p className="text-red-700 dark:text-red-300 font-semibold">{error}</p>
           </div>
         )}
 
         {/* Form */}
         {showForm && (
-          <div className="bg-gradient-to-br from-slate-800/80 to-slate-900/80 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-8 shadow-2xl mb-8">
-            <h2 className="text-2xl font-black text-white mb-6">
-              {editingId ? 'Edit Announcement' : 'Create New Announcement'}
+          <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-8 shadow-2xl mb-8 backdrop-blur">
+            <h2 className="text-2xl font-black text-slate-900 dark:text-white mb-6">
+              {editingId ? '編輯公告' : '建立新公告'}
             </h2>
 
             <form onSubmit={handleSubmit} className="space-y-6">
               <div>
-                <label className="block text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">
-                  Title
+                <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                  標題
                 </label>
                 <input
                   type="text"
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                  placeholder="Enter announcement title"
-                  className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/50 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/50 focus:bg-slate-700"
+                  placeholder="輸入公告標題"
+                  className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-200 dark:focus:border-cyan-500/30 focus:bg-slate-100 dark:focus:bg-slate-700/60"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">
-                  Content
+                <label className="block text-sm font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider mb-2">
+                  內容
                 </label>
                 <textarea
                   value={formData.content}
                   onChange={(e) => setFormData({ ...formData, content: e.target.value })}
-                  placeholder="Enter announcement content"
+                  placeholder="輸入公告內容"
                   rows={6}
-                  className="w-full px-4 py-3 bg-slate-700/50 border border-slate-600/50 rounded-lg text-white placeholder-slate-500 focus:outline-none focus:border-purple-500/50 focus:bg-slate-700 resize-none"
+                  className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-200 dark:focus:border-cyan-500/30 focus:bg-slate-100 dark:focus:bg-slate-700/60 resize-none"
                   required
                 />
               </div>
@@ -272,10 +272,10 @@ export default function AdminAnnouncementsPage() {
                   id="is_active"
                   checked={formData.is_active}
                   onChange={(e) => setFormData({ ...formData, is_active: e.target.checked })}
-                  className="w-5 h-5 rounded border-slate-600 bg-slate-700 text-purple-600 focus:ring-purple-500"
+                  className="w-5 h-5 rounded border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-700/60 text-cyan-600 focus:ring-cyan-500/60"
                 />
-                <label htmlFor="is_active" className="text-white font-semibold">
-                  Publish now (make active)
+                <label htmlFor="is_active" className="text-slate-900 dark:text-white font-semibold">
+                  立即發佈（設為啟用）
                 </label>
               </div>
 
@@ -283,23 +283,23 @@ export default function AdminAnnouncementsPage() {
                 <button
                   type="submit"
                   disabled={saving}
-                  className="flex-1 py-3 px-6 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold rounded-lg border border-purple-500/30 shadow-lg shadow-purple-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="bg-cyan-600 hover:bg-cyan-500 flex-1 py-3 px-6 text-white font-bold rounded-lg border border-cyan-200 dark:border-cyan-500/30 shadow-lg shadow-cyan-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                 >
                   {saving ? (
                     <span className="flex items-center justify-center gap-2">
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin"></div>
-                      Saving...
+                      儲存中…
                     </span>
                   ) : (
-                    editingId ? 'Update Announcement' : 'Create Announcement'
+                    editingId ? '更新公告' : '建立公告'
                   )}
                 </button>
                 <button
                   type="button"
                   onClick={handleCancel}
-                  className="px-6 py-3 bg-slate-700/50 hover:bg-slate-700 text-white font-bold rounded-lg border border-slate-600/50 transition-all"
+                  className="px-6 py-3 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-600/80 text-slate-900 dark:text-white font-bold rounded-lg border border-slate-200 dark:border-slate-700 transition-all"
                 >
-                  Cancel
+                  取消
                 </button>
               </div>
             </form>
@@ -309,34 +309,34 @@ export default function AdminAnnouncementsPage() {
         {/* Announcements List */}
         <div className="space-y-4">
           {announcements.length === 0 ? (
-            <div className="bg-gradient-to-br from-slate-800/80 to-slate-900/80 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-8 text-center">
-              <p className="text-slate-400">No announcements yet</p>
+            <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-8 text-center backdrop-blur">
+              <p className="text-slate-500 dark:text-slate-400">還沒有公告</p>
             </div>
           ) : (
             announcements.map((announcement) => (
               <div
                 key={announcement.id}
-                className="bg-gradient-to-br from-slate-800/80 to-slate-900/80 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-lg hover:border-purple-500/50 transition-all"
+                className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 shadow-sm hover:border-cyan-200 dark:hover:border-cyan-500/30 transition-all backdrop-blur"
               >
                 <div className="flex items-start justify-between mb-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-2">
-                      <h3 className="text-xl font-bold text-white">{announcement.title}</h3>
+                      <h3 className="text-xl font-bold text-slate-900 dark:text-white">{announcement.title}</h3>
                       <span
                         className={`px-3 py-1 rounded-full text-xs font-bold ${
                           announcement.is_active
-                            ? 'bg-green-500/20 text-green-300 border border-green-500/50'
-                            : 'bg-slate-500/20 text-slate-300 border border-slate-500/50'
+                            ? 'bg-green-50 dark:bg-green-500/20 text-green-700 dark:text-green-300 border border-green-200 dark:border-green-500/30'
+                            : 'bg-slate-200 dark:bg-slate-600/20 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        {announcement.is_active ? 'Active' : 'Draft'}
+                        {announcement.is_active ? '已發佈' : '草稿'}
                       </span>
                     </div>
-                    <p className="text-slate-400 text-sm mb-3 whitespace-pre-wrap">
+                    <p className="text-slate-500 dark:text-slate-400 text-sm mb-3 whitespace-pre-wrap">
                       {announcement.content}
                     </p>
                     <p className="text-slate-500 text-xs">
-                      Created: {new Date(announcement.created_at).toLocaleString('en-US')}
+                      建立時間：{new Date(announcement.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}
                     </p>
                   </div>
                 </div>
@@ -344,16 +344,16 @@ export default function AdminAnnouncementsPage() {
                 <div className="flex gap-3">
                   <button
                     onClick={() => handleEdit(announcement)}
-                    className="flex-1 px-4 py-2 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 font-bold rounded-lg border border-blue-500/50 transition-all"
+                    className="flex-1 px-4 py-2 bg-cyan-50 dark:bg-cyan-500/20 hover:bg-cyan-50 dark:hover:bg-cyan-500/30 text-cyan-700 dark:text-cyan-300 font-bold rounded-lg border border-cyan-200 dark:border-cyan-500/30 transition-all"
                   >
-                    Edit
+                    編輯
                   </button>
                   <button
                     onClick={() => handleDelete(announcement.id)}
                     disabled={deleting === announcement.id}
-                    className="flex-1 px-4 py-2 bg-red-600/20 hover:bg-red-600/30 text-red-300 font-bold rounded-lg border border-red-500/50 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+                    className="flex-1 px-4 py-2 bg-red-50 dark:bg-red-500/20 hover:bg-red-50 dark:hover:bg-red-500/30 text-red-700 dark:text-red-300 font-bold rounded-lg border border-red-200 dark:border-red-500/30 transition-all disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    {deleting === announcement.id ? 'Deleting...' : 'Delete'}
+                    {deleting === announcement.id ? '刪除中…' : '刪除'}
                   </button>
                 </div>
               </div>

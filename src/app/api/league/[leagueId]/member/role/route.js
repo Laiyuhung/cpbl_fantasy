@@ -1,22 +1,21 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 // PATCH: Update member's role
 export async function PATCH(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await request.json();
     const { manager_id, role } = body;
 
     // Get current user from cookies
-    const cookieStore = cookies();
-    const currentUserId = cookieStore.get('user_id')?.value;
+    const currentUserId = await getSessionUserId()
 
     if (!currentUserId) {
       return NextResponse.json(

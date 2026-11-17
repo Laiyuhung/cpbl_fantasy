@@ -3,7 +3,69 @@
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
+import PageLoader from '@/components/PageLoader';
+import PlayerAvatar from '@/components/PlayerAvatar';
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { STATUS_LABELS } from '@/components/leagueForm/labels';
+import supabase from '@/lib/supabase';
 import { useMaintenanceStatus } from '../../../../lib/useMaintenanceStatus';
+import { isNaSlotLabel } from '@/lib/rosterSlots';
+
+// ── 版面小元件與常數（只管外觀）────────────────────────────────────────
+const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };
+const TEAM_TONE = {
+    '統一獅': 'text-orange-600 dark:text-orange-400 border-orange-500/40',
+    '富邦悍將': 'text-blue-600 dark:text-blue-400 border-blue-500/40',
+    '樂天桃猿': 'text-rose-600 dark:text-rose-400 border-rose-500/40',
+    '中信兄弟': 'text-yellow-600 dark:text-yellow-400 border-yellow-500/40',
+    '味全龍': 'text-red-600 dark:text-red-400 border-red-500/40',
+    '台鋼雄鷹': 'text-green-600 dark:text-green-400 border-green-500/40',
+};
+const getTeamAbbr = (team) => TEAM_ABBR[team] || team?.substring(0, 2) || '-';
+const getTeamColor = (team) => TEAM_TONE[team] || 'text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-600';
+
+const CARD = 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/70 shadow-sm';
+const SELECT_CLS = 'rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 shrink-0';
+const ICON_BTN = 'flex items-center justify-center rounded-lg border border-slate-300 dark:border-white/10 bg-white dark:bg-white/5 text-slate-500 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-slate-900 dark:hover:text-white transition-colors';
+const PRIMARY_BTN_CLS = 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold shadow-sm shadow-cyan-500/20 transition-colors';
+const DISABLED_BTN_CLS = 'bg-slate-200 dark:bg-white/5 text-slate-400 dark:text-slate-600 cursor-not-allowed';
+
+function TeamChip({ team, className = '' }) {
+    return (
+        <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none ${getTeamColor(team)} ${className}`}>
+            {getTeamAbbr(team)}
+        </span>
+    );
+}
+
+function ForeignChip({ className = '' }) {
+    return (
+        <span title="外籍球員" className={`inline-flex items-center rounded border border-cyan-500/30 bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold leading-none text-cyan-600 dark:text-cyan-300 ${className}`}>F</span>
+    );
+}
+
+// 一軍／二軍／註銷等真實身分標籤（NA、DR、NR）
+function StatusChip({ player }) {
+    const status = (player?.real_life_status || '').toUpperCase();
+    if (!status || status === 'MAJOR') return null;
+    const isMinor = status === 'MINOR';
+    const label = isMinor ? 'NA' : status === 'DEREGISTERED' ? 'DR' : 'NR';
+    const tone = isMinor
+        ? 'bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 border-yellow-500/30'
+        : 'bg-red-500/15 text-red-700 dark:text-red-300 border-red-500/30';
+    return (
+        <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold leading-none ${tone}`} title={status}>{label}</span>
+    );
+}
+
+const isForeignPlayer = (p) => (p?.identity || '').toLowerCase() === 'foreigner';
+
+const formatTime = (seconds) => {
+    if (seconds >= 86400) return `${Math.floor(seconds / 86400)}天 ${Math.floor((seconds % 86400) / 3600)}時`;
+    if (seconds >= 3600) return `${Math.floor(seconds / 3600)}時 ${Math.floor((seconds % 3600) / 60)}分`;
+    if (seconds >= 60) return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+    return seconds;
+};
 
 export default function DraftPage() {
     const params = useParams();
@@ -36,10 +98,11 @@ export default function DraftPage() {
 
     // Data Resources
     const [rosterPositions, setRosterPositions] = useState({});
-    const [photoSrcMap, setPhotoSrcMap] = useState({});
-    const failedImages = useRef(new Set());
     const prevPickIdRef = useRef(null);
-    const resolvedIds = useRef(new Set());
+    // 即時推送：收到過推送後，輪詢才放慢成備援（30 秒）；推送斷線就恢復 5 秒
+    const realtimeLiveRef = useRef(false);
+    const refetchRef = useRef(null);
+    const POLL_MS = () => (realtimeLiveRef.current ? 30000 : 5000);
     const [members, setMembers] = useState([]);
 
     // Stats State
@@ -74,6 +137,17 @@ export default function DraftPage() {
     // League Status Gate
     const [leagueStatus, setLeagueStatus] = useState(null);
 
+    // 球員清單一次只畫一部分（按「顯示更多」再加），手機版與桌面版畫不同的版面
+    const [visibleCount, setVisibleCount] = useState(60);
+    const [isMobile, setIsMobile] = useState(false);
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 639px)');
+        const update = () => setIsMobile(mq.matches);
+        update();
+        mq.addEventListener('change', update);
+        return () => mq.removeEventListener('change', update);
+    }, []);
+
     // Fetch Manager ID
     useEffect(() => {
         const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
@@ -97,7 +171,7 @@ export default function DraftPage() {
                     setLeagueStatus(data.status);
                 }
             } catch (e) { console.error(e); }
-            if (active) setTimeout(checkStatus, 5000);
+            if (active) setTimeout(checkStatus, POLL_MS());
         };
         checkStatus();
         return () => { active = false; };
@@ -107,6 +181,10 @@ export default function DraftPage() {
     useEffect(() => {
         setFilterPos('All');
     }, [filterType]);
+
+    useEffect(() => {
+        setVisibleCount(60);
+    }, [searchTerm, filterType, filterPos, filterTeam, filterIdentity, sortConfig]);
 
     // Fetch Queue (No Polling - Event Based)
     useEffect(() => {
@@ -191,7 +269,7 @@ export default function DraftPage() {
                 const qData = await qRes.json();
                 if (qData.success) setQueue(qData.queue);
             } else {
-                alert('Add to queue failed');
+                alert('加入隊列失敗');
             }
         } catch (e) {
             console.error(e);
@@ -296,7 +374,7 @@ export default function DraftPage() {
                 }
                 return true;
             } else {
-                alert('Assignment failed: ' + data.error);
+                alert('指定失敗：' + data.error);
                 return false;
             }
         } catch (e) {
@@ -344,7 +422,7 @@ export default function DraftPage() {
         const availableSlots = [];
 
         Object.keys(rosterPositions)
-            .filter(slot => !slot.includes('Minor'))
+            .filter(slot => !isNaSlotLabel(slot))
             .forEach(slot => {
                 const count = rosterPositions[slot];
                 for (let idx = 0; idx < count; idx++) {
@@ -469,17 +547,56 @@ export default function DraftPage() {
                 console.error(e);
             } finally {
                 if (active && shouldContinue) {
-                    timeoutId = setTimeout(fetchState, 5000);
+                    timeoutId = setTimeout(fetchState, POLL_MS());
                 }
             }
         };
 
+        // 讓即時推送可以「立刻」重抓一次狀態
+        refetchRef.current = () => {
+            if (!active) return;
+            clearTimeout(timeoutId);
+            fetchState();
+        };
         fetchState();
         return () => {
             active = false;
+            refetchRef.current = null;
             clearTimeout(timeoutId);
         };
     }, [leagueId, router, leagueStatus, isUnderMaintenance]);
+
+    // 即時推送（Supabase Realtime / WebSocket）：選人、換下一位的時限、開始選秀都會推過來，
+    // 收到就立刻重抓狀態；斷線時輪詢（5 秒）會接手，分頁切回前景時也補抓一次。
+    useEffect(() => {
+        if (!leagueId || isUnderMaintenance) return;
+        let debounce;
+        const onChange = () => {
+            realtimeLiveRef.current = true;
+            clearTimeout(debounce);
+            debounce = setTimeout(() => refetchRef.current?.(), 120);
+        };
+        const channel = supabase
+            .channel(`draft-room-${leagueId}`)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'draft_picks', filter: `league_id=eq.${leagueId}` }, onChange)
+            .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'league_statuses', filter: `league_id=eq.${leagueId}` }, (payload) => {
+                if (payload?.new?.status) setLeagueStatus(payload.new.status);
+                onChange();
+            })
+            .subscribe((status) => {
+                if (status !== 'SUBSCRIBED') realtimeLiveRef.current = false;
+            });
+        const onVisible = () => {
+            if (document.visibilityState === 'visible') refetchRef.current?.();
+        };
+        document.addEventListener('visibilitychange', onVisible);
+        return () => {
+            clearTimeout(debounce);
+            document.removeEventListener('visibilitychange', onVisible);
+            realtimeLiveRef.current = false;
+            supabase.removeChannel(channel);
+        };
+    }, [leagueId, isUnderMaintenance]);
 
     // Timer Tick
     useEffect(() => {
@@ -490,20 +607,21 @@ export default function DraftPage() {
         return () => clearInterval(timer);
     }, []);
 
-    // Initial Load
+    // Initial Load（6 支請求同時發出，原本是分兩批依序）
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const [playersRes, settingsRes, leagueRes] = await Promise.all([
+                const timeWindow = '2025 Season';
+                const responses = await Promise.all([
                     fetch('/api/playerslist?available=true'),
                     fetch(`/api/league-settings?league_id=${leagueId}`),
-                    fetch(`/api/league/${leagueId}`)
+                    fetch(`/api/league/${leagueId}`),
+                    fetch(`/api/playerStats/batting-summary?time_window=${encodeURIComponent(timeWindow)}`),
+                    fetch(`/api/playerStats/pitching-summary?time_window=${encodeURIComponent(timeWindow)}`),
+                    fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`)
                 ]);
-
-                const playersData = await playersRes.json();
-                const settingsData = await settingsRes.json();
-                const leagueData = await leagueRes.json();
+                const [playersData, settingsData, leagueData, battingData, pitchingData, rankingsData] = await Promise.all(responses.map(r => r.json()));
 
                 if (playersData.success) setPlayers(playersData.players || []);
                 if (settingsData.success && settingsData.data) {
@@ -515,17 +633,6 @@ export default function DraftPage() {
                 if (leagueData.success && leagueData.members) {
                     setMembers(leagueData.members);
                 }
-
-                const timeWindow = '2025 Season';
-                const [battingRes, pitchingRes, rankingsRes] = await Promise.all([
-                    fetch(`/api/playerStats/batting-summary?time_window=${encodeURIComponent(timeWindow)}`),
-                    fetch(`/api/playerStats/pitching-summary?time_window=${encodeURIComponent(timeWindow)}`),
-                    fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`)
-                ]);
-
-                const battingData = await battingRes.json();
-                const pitchingData = await pitchingRes.json();
-                const rankingsData = await rankingsRes.json();
 
                 const statsMap = {};
                 if (battingData.success && battingData.stats) battingData.stats.forEach(s => statsMap[s.player_id] = s);
@@ -562,7 +669,7 @@ export default function DraftPage() {
     const getMemberNickname = (managerId) => {
         if (!managerId) return '-';
         const m = members.find(m => m.manager_id === managerId);
-        return m?.nickname || 'Unknown';
+        return m?.nickname || '未知';
     };
 
     const filterPositions = (player) => {
@@ -598,95 +705,7 @@ export default function DraftPage() {
         return val === '-' ? -999 : Number(val) || 0;
     };
 
-    const formatStat = (value) => {
-        if (value === '-' || value === null || value === undefined) return '-';
-        if (Number(value) === 0) return <span className="text-slate-500 font-bold">0</span>;
-        return value;
-    };
 
-    const getPlayerPhotoPaths = (player) => {
-        const paths = [];
-        if (player.name) paths.push(`/photo/${player.name}.png`);
-        if (player.original_name) player.original_name.split(',').forEach(a => a.trim() && paths.push(`/photo/${a.trim()}.png`));
-        if (player.player_id) paths.push(`/photo/${player.player_id}.png`);
-        paths.push('/photo/defaultPlayer.png');
-        return paths;
-    };
-
-    useEffect(() => {
-        let cancelled = false;
-        const resolvePhotos = async () => {
-            // Combine available players and picked players
-            const pickedPlayers = draftState?.picks?.map(p => p.player ? { ...p.player, player_id: p.player_id } : null).filter(Boolean) || [];
-            const allPlayers = [...players, ...pickedPlayers];
-
-            // Filter out players already in photoSrcMap or resolvedIds
-            const unprocessed = allPlayers.filter(p => !photoSrcMap[p.player_id] && !resolvedIds.current.has(p.player_id));
-            if (unprocessed.length === 0) return;
-
-            // Deduplicate new batch
-            const uniquePlayers = Array.from(new Map(unprocessed.map(p => [p.player_id, p])).values());
-
-            const batchPayload = uniquePlayers.map(p => ({
-                id: p.player_id,
-                candidates: getPlayerPhotoPaths(p).filter(path => !path.endsWith('/defaultPlayer.png'))
-            }));
-
-            // Mark as processing immediately to avoid re-entry
-            uniquePlayers.forEach(p => resolvedIds.current.add(p.player_id));
-
-            try {
-                const res = await fetch('/api/photo/resolve', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ players: batchPayload })
-                });
-                const data = await res.json();
-                if (data.results) {
-                    setPhotoSrcMap(prev => ({ ...prev, ...data.results }));
-                }
-            } catch (e) {
-                console.error("Photo resolve failed", e);
-                // Fallback locally
-                const fallback = Object.fromEntries(uniquePlayers.map(p => [p.player_id, '/photo/defaultPlayer.png']));
-                setPhotoSrcMap(prev => ({ ...prev, ...fallback }));
-            }
-        };
-        resolvePhotos();
-        return () => { cancelled = true; };
-    }, [players, draftState?.picks]);
-
-    const getPlayerPhoto = (player) => {
-        // 使用預解析的路徑，沒有就回退為預設
-        return photoSrcMap[player.player_id] || '/photo/defaultPlayer.png';
-    };
-
-    const handleImageError = (e, player) => {
-        const currentSrc = e.target.src;
-        const paths = getPlayerPhotoPaths(player);
-
-        let currentIndex = -1;
-        for (let i = 0; i < paths.length; i++) {
-            if (currentSrc.includes(paths[i])) {
-                currentIndex = i;
-                break;
-            }
-        }
-
-        const nextIndex = currentIndex + 1;
-        if (nextIndex < paths.length) {
-            const nextPath = paths[nextIndex];
-            if (nextPath.startsWith('http')) {
-                e.target.src = nextPath;
-            } else {
-                e.target.src = window.location.origin + nextPath;
-            }
-        } else {
-            failedImages.current.add(player.player_id);
-            e.target.onerror = null;
-            e.target.src = window.location.origin + '/photo/defaultPlayer.png';
-        }
-    };
 
     // ---------------------------------------------------------
     // Draft & Filtering Logic
@@ -710,7 +729,7 @@ export default function DraftPage() {
             player_id: p.player_id,  // Ensure player_id is available for stats lookup
             round: p.round_number,
             pick: p.pick_number,
-            name: p.player?.name || 'Unknown',
+            name: p.player?.name || '未知',
             team: p.player?.team || '',
             position_list: p.player?.position_list || '',
             batter_or_pitcher: p.player?.batter_or_pitcher || '',
@@ -730,7 +749,7 @@ export default function DraftPage() {
                 player_id: p.player_id,
                 round: p.round_number,
                 pick: p.pick_number,
-                name: p.player?.name || 'Unknown',
+                name: p.player?.name || '未知',
                 team: p.player?.team || '',
                 position_list: p.player?.position_list || '',
                 batter_or_pitcher: p.player?.batter_or_pitcher || '',
@@ -778,7 +797,7 @@ export default function DraftPage() {
             const data = await res.json();
 
             if (!data.success) {
-                alert('Pick failed: ' + data.error);
+                alert('選秀失敗：' + data.error);
                 setPickingId(null); // Re-enable on failure
                 setPickSubmitting(false);
             } else {
@@ -930,144 +949,7 @@ export default function DraftPage() {
         return rankings;
     }, [playerStats, filterType, batterStatCategories, pitcherStatCategories]);
 
-    // Helpers
-    const getTeamAbbr = (team) => {
-        switch (team) {
-            case '統一獅': return 'UL';
-            case '富邦悍將': return 'FG';
-            case '樂天桃猿': return 'RM';
-            case '中信兄弟': return 'B';
-            case '味全龍': return 'W';
-            case '台鋼雄鷹': return 'TSG';
-            default: return team?.substring(0, 2) || '-';
-        }
-    };
-
-    const getTeamColor = (team) => {
-        switch (team) {
-            case '統一獅': return 'text-orange-400 border-orange-500/50';
-            case '富邦悍將': return 'text-blue-400 border-blue-500/50';
-            case '樂天桃猿': return 'text-rose-400 border-rose-500/50';
-            case '中信兄弟': return 'text-yellow-400 border-yellow-500/50';
-            case '味全龍': return 'text-red-400 border-red-500/50';
-            case '台鋼雄鷹': return 'text-green-400 border-green-500/50';
-            default: return 'text-slate-400 border-slate-700';
-        }
-    };
-
-    const renderRealLifeStatusBadge = (player) => {
-        const status = (player?.real_life_status || '').toUpperCase();
-        if (!status || status === 'MAJOR') return null;
-
-        const isMinor = status === 'MINOR';
-        const isDeregistered = status === 'DEREGISTERED';
-        const label = isMinor ? 'NA' : isDeregistered ? 'DR' : 'NR';
-        const classes = isMinor
-            ? 'bg-yellow-500/20 text-yellow-300 border-yellow-500/30'
-            : isDeregistered
-                ? 'bg-red-500/20 text-red-300 border-red-500/30'
-                : 'bg-red-500/20 text-red-300 border-red-500/30';
-
-        return (
-            <span className={`px-1.5 py-0.5 rounded text-[10px] font-bold border ${classes}`} title={status}>
-                {label}
-            </span>
-        );
-    };
-
-    const formatTime = (seconds) => {
-        if (seconds >= 86400) return `${Math.floor(seconds / 86400)}d ${Math.floor((seconds % 86400) / 3600)}h`;
-        if (seconds >= 3600) return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
-        if (seconds >= 60) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
-        return seconds;
-    };
-
-    const renderQueueItem = (item, index) => {
-        const player = players.find(p => p.player_id === item.player_id) || item.player;
-        if (!player) return null;
-        const isBatter = player.batter_or_pitcher === 'batter';
-        const baseCats = isBatter ? batterStatCategories : pitcherStatCategories;
-        const forcedCat = isBatter ? 'At Bats (AB)' : 'Innings Pitched (IP)';
-        const forcedAbbr = isBatter ? 'AB' : 'IP';
-        const hasForced = baseCats.some(c => getStatAbbr(c) === forcedAbbr);
-        const cats = hasForced ? baseCats : [forcedCat, ...baseCats];
-        const showOriginalName = player.original_name && player.original_name !== player.name;
-
-        return (
-            <div key={item.queue_id} className="flex flex-col text-sm p-3 hover:bg-slate-800/50 rounded transition-colors group border-b border-slate-700/50">
-                <div className="flex justify-between items-start">
-                    <div className="flex items-center gap-2">
-                        <div className="flex flex-col items-center">
-                            <span className="text-purple-400 font-mono font-bold text-xs">{index + 1}</span>
-                            <div className="flex flex-col gap-0.5 mt-1">
-                                <button onClick={() => handleReorderQueue(index, 'up')} className="text-slate-500 hover:text-white px-1 leading-none text-xs">▲</button>
-                                <button onClick={() => handleReorderQueue(index, 'down')} className="text-slate-500 hover:text-white px-1 leading-none text-xs">▼</button>
-                            </div>
-                        </div>
-                        <div className="min-w-0 pr-1">
-                            <div className="flex items-baseline gap-1.5 sm:gap-2 flex-wrap">
-                                {playerRankings[player.player_id] && (
-                                    <span className="text-[10px] font-bold text-cyan-400">#{playerRankings[player.player_id]}</span>
-                                )}
-                                <span className="text-slate-200 font-bold group-hover:text-white text-sm sm:text-base truncate sm:whitespace-normal max-w-[120px] sm:max-w-none">{player.name}</span>
-                                <span className="text-[10px] sm:text-xs text-slate-400 font-mono shrink-0">{filterPositions(player)}</span>
-                                {player.identity?.toLowerCase() === 'foreigner' && (
-                                    <span className="text-[8px] sm:text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30 shrink-0">F</span>
-                                )}
-                                {renderRealLifeStatusBadge(player)}
-                                <span className={`px-1 py-0.5 sm:px-1.5 sm:py-0.5 rounded-[4px] text-[8px] sm:text-[9px] font-bold border leading-none shrink-0 ${getTeamColor(player.team)}`}>
-                                    {getTeamAbbr(player.team)}
-                                </span>
-                            </div>
-                            {showOriginalName && (
-                                <div className="text-[10px] text-slate-500 mt-0.5">{player.original_name}</div>
-                            )}
-                        </div>
-                    </div>
-                    <button disabled={queuingIds.has(item.player_id)} onClick={() => handleRemoveFromQueue(item.queue_id)} className="text-slate-500 hover:text-red-400 p-1 flex items-center justify-center w-6 h-6">
-                        {queuingIds.has(item.player_id) ? (
-                            <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-slate-500"></div>
-                        ) : '×'}
-                    </button>
-                </div>
-                <div className="flex gap-2 mt-2 text-[10px] text-slate-400 overflow-x-auto scrollbar-hide">
-                    {cats.map(cat => {
-                        const isForced = !baseCats.includes(cat);
-                        return (
-                            <div key={cat} className="flex flex-col items-center min-w-[30px]">
-                                <span className={`mb-0.5 ${isForced ? 'text-slate-600' : 'text-slate-600'}`}>{getStatAbbr(cat)}</span>
-                                <span className={`${isForced ? 'text-slate-500' : 'text-slate-300'}`}>{formatStat(getPlayerStat(player.player_id, cat))}</span>
-                            </div>
-                        );
-                    })}
-                </div>
-                <button
-                    onClick={() => handlePick(player.player_id)}
-                    disabled={pickSubmitting || !!pickingId || draftState?.status !== 'active' || draftState?.currentPick?.manager_id !== myManagerId || takenIds.has(player.player_id) || (player.identity?.toLowerCase() === 'foreigner' && foreignerLimit !== null && foreignerCount >= foreignerLimit)}
-                    className={`mt-2 w-full py-1 rounded text-xs font-bold transition-all flex items-center justify-center gap-2
-                        ${draftState?.status === 'active' && draftState?.currentPick?.manager_id === myManagerId && !takenIds.has(player.player_id) && !(player.identity?.toLowerCase() === 'foreigner' && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                            ? 'bg-green-600 hover:bg-green-500 text-white shadow-lg'
-                            : 'bg-slate-700 text-slate-500 cursor-not-allowed opacity-50'
-                        }`}
-                >
-                    {pickingId === player.player_id && (
-                        <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white"></div>
-                    )}
-                    {pickingId === player.player_id ? 'Drafting...'
-                        : (player.identity?.toLowerCase() === 'foreigner' && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                            ? 'LIMIT'
-                            : 'Draft'
-                    }
-                </button>
-            </div>
-        );
-    };
-
-    if (loading) return (
-        <div className="min-h-screen bg-slate-900 flex items-center justify-center">
-            <div className="animate-spin text-purple-500 text-4xl">⚾</div>
-        </div>
-    );
+    if (loading) return <PageLoader fullScreen text="載入選秀室中…" />;
 
     const baseStatCats = filterType === 'batter' ? batterStatCategories : pitcherStatCategories;
     const forcedStatCat = filterType === 'batter' ? 'At Bats (AB)' : 'Innings Pitched (IP)';
@@ -1075,12 +957,12 @@ export default function DraftPage() {
     const hasForcedStat = baseStatCats.some(c => getStatAbbr(c) === forcedStatAbbr);
     const currentStatCats = hasForcedStat ? baseStatCats : [forcedStatCat, ...baseStatCats];
 
-    // Filter Positions Options
+    // 守位篩選選項
     const getPosOptions = () => {
         const pitcherPos = ['SP', 'RP', 'P'];
         return Object.keys(rosterPositions)
             .filter(k => k !== 'BN' && k !== 'IL') // Exclude Bench and IL if needed
-            .filter(k => !k.includes('Minor')) // Exclude Minor explicitly as requested
+            .filter(k => !isNaSlotLabel(k)) // NA 格不能在選秀時指定
             .filter(k => {
                 if (filterType === 'pitcher') {
                     return pitcherPos.includes(k);
@@ -1090,24 +972,370 @@ export default function DraftPage() {
             });
     };
 
-    return (
-        <div className="h-screen bg-slate-900 text-white p-4 font-sans flex flex-col overflow-hidden relative">
+    // ---------------------------------------------------------
+    // 畫面（只管外觀；資料與動作都來自上面的邏輯）
+    // ---------------------------------------------------------
 
-            {/* Block access when league status is not 'drafting now' */}
+    // 計算型數據一律走共用格式（AVG .333、ERA 3.45、IP 9.1…）；0 以淡色顯示
+    const renderStat = (val, cat) => {
+        const shown = formatStatDisplayValue(val, getStatAbbr(cat));
+        if (shown === '-' || shown === null || shown === undefined) return '-';
+        if (typeof shown !== 'object' && Number(shown) === 0 && String(shown).trim() !== '') {
+            return <span className="font-bold text-slate-400 dark:text-slate-500">{shown}</span>;
+        }
+        return shown;
+    };
+
+    const isMyTurn = draftState?.status === 'active' && draftState?.currentPick?.manager_id === myManagerId;
+    const limitReachedFor = (p) => isForeignPlayer(p) && foreignerLimit !== null && foreignerCount >= foreignerLimit;
+    const pickDisabled = (p) => pickSubmitting || !!pickingId || !isMyTurn || takenIds.has(String(p.player_id)) || limitReachedFor(p);
+    const isForcedCat = (cat, batter) => (batter ? (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat)) : (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat)));
+    const catsFor = (isBatter) => {
+        const baseCats = isBatter ? batterStatCategories : pitcherStatCategories;
+        const forcedCat = isBatter ? 'At Bats (AB)' : 'Innings Pitched (IP)';
+        const hasForced = baseCats.some(c => getStatAbbr(c) === (isBatter ? 'AB' : 'IP'));
+        return hasForced ? baseCats : [forcedCat, ...baseCats];
+    };
+
+    const renderDraftButton = (player, wide = false) => {
+        const disabled = pickDisabled(player);
+        const limited = limitReachedFor(player);
+        return (
+            <button
+                onClick={() => handlePick(player.player_id)}
+                disabled={disabled}
+                className={`${wide ? 'w-full py-1.5' : 'px-3.5 py-1.5'} rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${disabled ? DISABLED_BTN_CLS : `${PRIMARY_BTN_CLS} active:scale-95`}`}
+            >
+                {pickingId === player.player_id && <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-900/40 border-t-slate-900" />}
+                {pickingId === player.player_id ? '選秀中…' : limited ? '已達上限' : '選秀'}
+            </button>
+        );
+    };
+
+    const renderQueueStar = (player, small = false) => {
+        const queued = isQueued(player.player_id);
+        return (
+            <button
+                onClick={() => queued ? handleRemoveFromQueue(queue.find(q => q.player_id === player.player_id)?.queue_id) : handleAddToQueue(player)}
+                disabled={queuingIds.has(player.player_id)}
+                className={`${small ? 'h-6 w-6 text-[11px]' : 'h-7 w-7 text-xs'} shrink-0 rounded-full flex items-center justify-center transition-colors ${queued ? 'bg-amber-400 text-slate-900' : 'bg-slate-100 dark:bg-white/10 text-slate-400 hover:text-amber-500'}`}
+                title={queued ? '從隊列移除' : '加入隊列'}
+            >
+                {queuingIds.has(player.player_id) ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" /> : (queued ? '★' : '☆')}
+            </button>
+        );
+    };
+
+    const renderRankTag = (playerId) => playerRankings[playerId]
+        ? <span className="text-[10px] font-black text-cyan-600 dark:text-cyan-400">#{playerRankings[playerId]}</span>
+        : null;
+
+    // 一排小數據（橫向可捲動）
+    const renderStatStrip = (player) => {
+        const isBatter = player.batter_or_pitcher === 'batter';
+        return (
+            <div className="mt-2 flex gap-1.5 overflow-x-auto scrollbar-hide">
+                {catsFor(isBatter).map(cat => (
+                    <div key={cat} className="flex min-w-[2.4rem] flex-col items-center rounded-md bg-slate-100 dark:bg-slate-800/70 px-1.5 py-1">
+                        <span className="text-[9px] font-semibold leading-none text-slate-500">{getStatAbbr(cat)}</span>
+                        <span className={`mt-0.5 font-mono text-[11px] font-bold leading-tight ${isForcedCat(cat, isBatter) ? 'text-slate-500' : 'text-slate-800 dark:text-slate-200'}`}>{renderStat(getPlayerStat(player.player_id, cat), cat)}</span>
+                    </div>
+                ))}
+            </div>
+        );
+    };
+
+    const renderQueueItem = (item, index) => {
+        const player = players.find(p => p.player_id === item.player_id) || item.player;
+        if (!player) return null;
+        const showOriginalName = player.original_name && player.original_name !== player.name;
+        const full = { ...player, player_id: item.player_id };
+        return (
+            <div key={item.queue_id} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3">
+                <div className="flex items-start gap-2.5">
+                    <div className="flex flex-col items-center gap-0.5">
+                        <span className="font-mono text-xs font-black text-cyan-600 dark:text-cyan-400">{index + 1}</span>
+                        <button onClick={() => handleReorderQueue(index, 'up')} className="px-1 text-[10px] leading-none text-slate-400 hover:text-slate-900 dark:hover:text-white">▲</button>
+                        <button onClick={() => handleReorderQueue(index, 'down')} className="px-1 text-[10px] leading-none text-slate-400 hover:text-slate-900 dark:hover:text-white">▼</button>
+                    </div>
+                    <PlayerAvatar player={full} size="h-9 w-9" textSize="text-xs" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {renderRankTag(player.player_id)}
+                            <span className="truncate text-sm font-bold text-slate-900 dark:text-white">{player.name}</span>
+                            <TeamChip team={player.team} />
+                            <StatusChip player={player} />
+                            {isForeignPlayer(player) && <ForeignChip />}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{filterPositions(player)}{showOriginalName ? ` ・ ${player.original_name}` : ''}</div>
+                    </div>
+                    <button disabled={queuingIds.has(item.player_id)} onClick={() => handleRemoveFromQueue(item.queue_id)} className="flex h-6 w-6 items-center justify-center text-slate-400 hover:text-red-500" aria-label="移出隊列">
+                        {queuingIds.has(item.player_id) ? <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" /> : '×'}
+                    </button>
+                </div>
+                {renderStatStrip(player)}
+                <div className="mt-2">{renderDraftButton(player, true)}</div>
+            </div>
+        );
+    };
+
+    const renderPickRow = (pick) => {
+        const pl = { ...pick.player, player_id: pick.player_id };
+        return (
+            <div key={pick.pick_id} className="flex items-center gap-2.5 rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-2">
+                <div className="flex min-w-[2.6rem] flex-col items-center">
+                    <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-xs font-black text-cyan-700 dark:text-cyan-300">#{pick.pick_number}</span>
+                    <span className="mt-0.5 max-w-[3.6rem] truncate text-[9px] text-slate-500" title={getMemberNickname(pick.manager_id)}>{getMemberNickname(pick.manager_id)}</span>
+                </div>
+                <PlayerAvatar player={pl} size="h-8 w-8" textSize="text-xs" />
+                <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                        {renderRankTag(pick.player_id)}
+                        <span className="truncate text-sm font-bold text-slate-900 dark:text-white">{pick.player?.name}</span>
+                        <StatusChip player={pick.player} />
+                        {isForeignPlayer(pick.player || pick) && <ForeignChip />}
+                    </div>
+                    <div className="text-[10px] text-slate-500">{filterPositions(pick.player || {})}</div>
+                </div>
+                <TeamChip team={pick.player?.team} />
+            </div>
+        );
+    };
+
+    const renderUpcomingRow = (pick) => (
+        <div key={pick.pick_id} className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-2">
+            <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-slate-500">第 {pick.pick_number} 順位</span>
+                {pick.manager_id === myManagerId
+                    ? <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">你</span>
+                    : <span className="text-sm font-bold text-slate-800 dark:text-slate-200">{getMemberNickname(pick.manager_id)}</span>}
+            </div>
+            <span className="text-[11px] text-slate-500">第 {pick.round_number} 輪</span>
+        </div>
+    );
+
+    const renderTeamPlayer = (p, i) => {
+        const showOriginalName = p.original_name && p.original_name !== p.name;
+        return (
+            <div key={i} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3">
+                <div className="flex items-center gap-2.5">
+                    <PlayerAvatar player={p} size="h-9 w-9" textSize="text-xs" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                            {renderRankTag(p.player_id)}
+                            <span className="text-sm font-bold text-slate-900 dark:text-white">{p.name}</span>
+                            <TeamChip team={p.team} />
+                            <StatusChip player={p} />
+                            {isForeignPlayer(p) && <ForeignChip />}
+                        </div>
+                        <div className="text-[11px] text-slate-500">{filterPositions(p)}{showOriginalName ? ` ・ ${p.original_name}` : ''}</div>
+                    </div>
+                </div>
+                {renderStatStrip(p)}
+            </div>
+        );
+    };
+
+    // 小型球員格（尚未指定位置的球員）
+    const renderUnassignedCard = (player, onClick) => (
+        <div
+            key={player.player_id}
+            onClick={onClick}
+            className={`rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-2.5 text-center ${onClick ? 'cursor-pointer hover:border-cyan-500/60 hover:bg-white dark:hover:bg-white/10 transition-colors' : ''}`}
+        >
+            <div className="flex flex-col items-center gap-1.5">
+                <PlayerAvatar player={player} size="h-10 w-10" textSize="text-sm" />
+                <div className="w-full">
+                    <div className="flex flex-wrap items-center justify-center gap-1 text-xs font-bold text-slate-900 dark:text-white">
+                        {renderRankTag(player.player_id)}
+                        <span className="truncate">{player.name}</span>
+                    </div>
+                    <div className="mt-1 flex flex-wrap items-center justify-center gap-1">
+                        <TeamChip team={player.team} />
+                        <StatusChip player={player} />
+                        {isForeignPlayer(player) && <ForeignChip />}
+                    </div>
+                    <div className="mt-0.5 truncate text-[10px] text-slate-500">{filterPositions(player)}</div>
+                </div>
+            </div>
+        </div>
+    );
+
+    // 陣容指定表（打者／投手／板凳）。我的陣容可以點空位指定、可移除；聯盟陣容只能看。
+    const renderRosterGroups = (isLeagueView) => {
+        const BATTER_POSITIONS = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'DH'];
+        const PITCHER_POSITIONS = ['SP', 'RP', 'P'];
+
+        const allSlots = Object.keys(rosterPositions).flatMap(slot => {
+            const count = rosterPositions[slot];
+            return Array.from({ length: count }).map((_, idx) => (count > 1 ? `${slot}${idx + 1}` : slot));
+        });
+        const batterSlots = [];
+        const pitcherSlots = [];
+        const benchSlots = [];
+        allSlots.forEach(slotKey => {
+            const label = slotKey.replace(/\d+$/, '');
+            if (BATTER_POSITIONS.includes(label)) batterSlots.push(slotKey);
+            else if (PITCHER_POSITIONS.includes(label)) pitcherSlots.push(slotKey);
+            else if (!isNaSlotLabel(label)) benchSlots.push(slotKey); // NA 格不列入板凳
+        });
+
+        const findAssignment = (slotKey) => (isLeagueView
+            ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
+            : getAssignedPlayer(slotKey));
+
+        const renderRow = (slotKey, statCatsOf) => {
+            const slotLabel = slotKey.replace(/\d+$/, '');
+            const assignment = findAssignment(slotKey);
+            const clickable = !assignment && !isLeagueView;
+            const isBatter = assignment?.batter_or_pitcher !== 'pitcher';
+            return (
+                <div
+                    key={slotKey}
+                    onClick={() => clickable && setAssignModalSlot(slotKey)}
+                    className={`flex items-center gap-2 border-b border-slate-100 dark:border-white/5 px-3 py-2 last:border-0 transition-colors ${assignment ? '' : clickable ? 'cursor-pointer hover:bg-cyan-500/5' : ''}`}
+                >
+                    <span className="w-11 shrink-0 rounded-md border border-cyan-500/30 bg-cyan-500/10 py-1 text-center text-[11px] font-black text-cyan-700 dark:text-cyan-300">{slotLabel}</span>
+                    {assignment ? (
+                        <>
+                            <PlayerAvatar player={assignment} size="h-8 w-8" textSize="text-xs" />
+                            <div className="w-36 shrink-0 min-w-0">
+                                <div className="flex items-center gap-1 truncate text-xs font-bold text-slate-900 dark:text-white">
+                                    {renderRankTag(assignment.player_id)}
+                                    <span className="truncate">{assignment.name}</span>
+                                </div>
+                                <div className="mt-0.5 flex items-center gap-1">
+                                    <TeamChip team={assignment.team} />
+                                    <StatusChip player={assignment} />
+                                    {isForeignPlayer(assignment) && <ForeignChip />}
+                                </div>
+                            </div>
+                            <div className="flex flex-1 gap-1 overflow-x-auto scrollbar-hide font-mono text-[11px]">
+                                {statCatsOf(isBatter).map(cat => (
+                                    <div key={cat} className={`w-[34px] shrink-0 text-center ${isForcedCat(cat, isBatter) ? 'text-slate-500' : 'text-slate-800 dark:text-slate-200'}`}>
+                                        {renderStat(getPlayerStat(assignment.player_id, cat), cat)}
+                                    </div>
+                                ))}
+                            </div>
+                            {!isLeagueView && (
+                                <button
+                                    onClick={(e) => { e.stopPropagation(); handleRemoveAssignment(assignment.assignment_id); }}
+                                    disabled={assigning}
+                                    className="shrink-0 px-1 text-xs font-bold text-slate-400 hover:text-red-500 disabled:opacity-50"
+                                    aria-label="移除指定"
+                                >
+                                    {assigning && assigningId === assignment.assignment_id
+                                        ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+                                        : '×'}
+                                </button>
+                            )}
+                        </>
+                    ) : (
+                        <span className="text-xs italic text-slate-400 dark:text-slate-500">Empty</span>
+                    )}
+                </div>
+            );
+        };
+
+        const renderGroup = (title, slots, isPitcher, tone) => {
+            if (!slots || slots.length === 0) return null;
+            const statCats = catsFor(!isPitcher);
+            return (
+                <div className="mb-5" key={title}>
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
+                        <span className={`h-4 w-1 rounded-full ${tone}`} />{title}
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+                        <div className="min-w-[520px]">
+                            <div className="flex items-center gap-2 border-b border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-1.5 text-[10px] font-bold text-slate-500">
+                                <span className="w-11 shrink-0 text-center">位置</span>
+                                <span className="w-8 shrink-0" />
+                                <span className="w-36 shrink-0">球員</span>
+                                <div className="flex flex-1 gap-1">
+                                    {statCats.map(cat => (
+                                        <div key={cat} className={`w-[34px] shrink-0 text-center ${isForcedCat(cat, !isPitcher) ? 'text-slate-400' : ''}`} title={cat}>{getStatAbbr(cat)}</div>
+                                    ))}
+                                </div>
+                                {!isLeagueView && <span className="w-4 shrink-0" />}
+                            </div>
+                            {slots.map(slotKey => renderRow(slotKey, (b) => catsFor(b)))}
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const renderBench = (slots) => {
+            if (!slots || slots.length === 0) return null;
+            return (
+                <div className="mb-5" key="Bench">
+                    <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
+                        <span className="h-4 w-1 rounded-full bg-slate-400" />板凳
+                    </h3>
+                    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
+                        <div className="min-w-[520px]">{slots.map(slotKey => renderRow(slotKey, (b) => catsFor(b)))}</div>
+                    </div>
+                </div>
+            );
+        };
+
+        return (
+            <>
+                {renderGroup('打者', batterSlots, false, 'bg-cyan-500')}
+                {renderGroup('投手', pitcherSlots, true, 'bg-sky-500')}
+                {renderBench(benchSlots)}
+            </>
+        );
+    };
+
+    const renderTabs = (tabs, current, onSelect, size = 'md') => (
+        <div className="flex gap-1 overflow-x-auto scrollbar-hide">
+            {tabs.map(tab => (
+                <button
+                    key={tab.key}
+                    onClick={() => onSelect(tab.key)}
+                    className={`whitespace-nowrap rounded-lg px-3 ${size === 'sm' ? 'py-1 text-xs' : 'py-1.5 text-sm'} font-bold transition-colors ${current === tab.key ? 'bg-cyan-500 text-slate-950' : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10'}`}
+                >
+                    {tab.label}
+                </button>
+            ))}
+        </div>
+    );
+
+    const collapseButton = (open, toggle) => (
+        <button onClick={toggle} className={`${ICON_BTN} h-7 w-7`} aria-label={open ? '收合' : '展開'}>
+            <svg className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={open ? 'M5 15l7-7 7 7' : 'M19 9l-7 7-7-7'} /></svg>
+        </button>
+    );
+
+    const finished = draftState?.status === 'complete' || draftState?.status === 'completed';
+    const visiblePlayers = filteredPlayers.slice(0, visibleCount);
+    const statusLabel = STATUS_LABELS[leagueStatus] || leagueStatus;
+
+    const renderModalShell = (title, onClose, children) => (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
+            <div className={`${CARD} flex max-h-[85vh] w-full max-w-lg flex-col rounded-b-none p-5 sm:rounded-b-2xl`} onClick={(e) => e.stopPropagation()}>
+                <h3 className="mb-4 text-lg font-black text-slate-900 dark:text-white">{title}</h3>
+                {children}
+            </div>
+        </div>
+    );
+
+    return (
+        <div className="relative flex h-screen flex-col overflow-hidden bg-slate-50 p-3 font-sans text-slate-900 dark:bg-slate-950 dark:text-slate-100 sm:p-4">
+
+            {/* 聯盟狀態不是「選秀中」時，鎖住選秀室 */}
             {leagueStatus !== null && leagueStatus !== 'drafting now' && (
-                <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/60" style={{ backdropFilter: 'blur(6px)' }}>
-                    <div className="bg-slate-900/95 border border-purple-500/30 rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
-                        <h2 className="text-xl font-black text-white mb-2">Draft Room Locked</h2>
-                        <p className="text-slate-400 text-sm mb-6">Current status: <span className="text-purple-300 font-bold">{leagueStatus}</span></p>
-                        <button
-                            onClick={() => router.push(`/league/${leagueId}`)}
-                            className="bg-purple-600 hover:bg-purple-500 text-white font-bold py-2 px-6 rounded-xl transition-all"
-                        >
-                            Back to League
-                        </button>
+                <div className="absolute inset-0 z-[100] flex items-center justify-center bg-slate-900/60 backdrop-blur-md">
+                    <div className={`${CARD} mx-4 w-full max-w-sm p-8 text-center`}>
+                        <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-cyan-500/15 text-2xl">🔒</div>
+                        <h2 className="mb-2 text-xl font-black text-slate-900 dark:text-white">選秀室尚未開放</h2>
+                        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">目前聯盟狀態：<span className="font-bold text-cyan-600 dark:text-cyan-300">{statusLabel}</span></p>
+                        <button onClick={() => router.push(`/league/${leagueId}`)} className={`${PRIMARY_BTN_CLS} rounded-xl px-6 py-2.5 text-sm`}>回到聯盟</button>
                     </div>
                 </div>
             )}
+
             <LegendModal
                 isOpen={showLegend}
                 onClose={() => setShowLegend(false)}
@@ -1115,1707 +1343,589 @@ export default function DraftPage() {
                 pitcherStats={pitcherStatCategories}
             />
 
-            <div className="mb-3 flex justify-start">
-                <button
-                    onClick={() => router.push('/home')}
-                    className="rounded-md border border-slate-600 bg-slate-800/80 px-3 py-1 text-[11px] font-bold tracking-wide text-slate-200 transition-colors hover:border-slate-400 hover:bg-slate-700"
-                >
-                    HOME
-                </button>
-            </div>
-
-            {/* Assignment Modal */}
-            {assignModalPlayer && (
-                <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onClick={() => !assigning && setAssignModalPlayer(null)}>
-                    <div className="bg-slate-800 rounded-xl p-6 max-w-md w-full border border-purple-500/30" onClick={(e) => e.stopPropagation()}>
-                        <h3 className="text-xl font-bold mb-4 text-purple-300">Assign {assignModalPlayer.name} to Slot</h3>
-                        {assigning ? (
-                            <div className="flex flex-col items-center justify-center py-12">
-                                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-purple-500 mb-4"></div>
-                                <div className="text-slate-400">Assigning...</div>
-                            </div>
-                        ) : (
-                            <>
-                                <div className="space-y-2 max-h-96 overflow-y-auto custom-scrollbar">
-                                    {getAvailableSlotsForPlayer(assignModalPlayer).map(slotInfo => {
-                                        const assignment = getAssignedPlayer(slotInfo.key);
-                                        return (
-                                            <button
-                                                key={slotInfo.key}
-                                                onClick={async () => {
-                                                    setAssigningId(slotInfo.key);
-                                                    const success = await handleAssignToSlot(assignModalPlayer.player_id, slotInfo.key);
-                                                    setAssigningId(null);
-                                                    if (success) setAssignModalPlayer(null);
-                                                }}
-                                                disabled={!!assignment || assigning}
-                                                className={`w-full p-3 rounded border text-left transition-colors relative ${assignment
-                                                    ? 'bg-slate-700/50 border-slate-600 text-slate-500 cursor-not-allowed'
-                                                    : 'bg-slate-700 border-slate-600 hover:border-purple-500 hover:bg-purple-900/30'
-                                                    }`}
-                                            >
-                                                {assigning && assigningId === slotInfo.key && (
-                                                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center rounded">
-                                                        <div className="animate-spin rounded-full h-5 w-5 border-b-2 border-white"></div>
-                                                    </div>
-                                                )}
-                                                <div className="flex items-center justify-between">
-                                                    <span className="font-mono font-bold text-purple-400">{slotInfo.display}</span>
-                                                    {assignment && <span className="text-xs text-slate-500">Occupied by {assignment.name}</span>}
-                                                </div>
-                                            </button>
-                                        );
-                                    })}
-                                </div>
-                                <button
-                                    onClick={() => setAssignModalPlayer(null)}
-                                    className="mt-4 w-full bg-slate-700 hover:bg-slate-600 text-white py-2 rounded transition-colors"
-                                >
-                                    Cancel
-                                </button>
-                            </>
-                        )}
+            {/* 指定位置視窗：選球員要放哪個位置 */}
+            {assignModalPlayer && renderModalShell(`把 ${assignModalPlayer.name} 放到哪個位置`, () => !assigning && setAssignModalPlayer(null), (
+                assigning ? (
+                    <div className="flex flex-col items-center justify-center py-12">
+                        <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
+                        <div className="text-sm text-slate-500">指定中…</div>
                     </div>
-                </div>
-            )}
-
-            {/* Assignment Modal - Select Player for Slot */}
-            {assignModalSlot && (
-                <div className="fixed inset-0 bg-black/70 flex items-center justify-center z-50" onClick={() => setAssignModalSlot(null)}>
-                    <div className="bg-slate-800 rounded-xl p-6 max-w-2xl w-full border border-purple-500/30 max-h-[80vh] overflow-hidden flex flex-col" onClick={(e) => e.stopPropagation()}>
-                        <h3 className="text-xl font-bold mb-4 text-purple-300">Select Player for {assignModalSlot.replace(/\d+$/, '')}</h3>
-                        <div className="space-y-2 overflow-y-auto custom-scrollbar flex-1">
-                            {getAvailablePlayersForSlot(assignModalSlot).length === 0 ? (
-                                <div className="text-center py-8 text-slate-500">
-                                    No available players for this position
-                                </div>
-                            ) : (
-                                getAvailablePlayersForSlot(assignModalSlot).map(player => (
+                ) : (
+                    <>
+                        <div className="custom-scrollbar space-y-2 overflow-y-auto">
+                            {getAvailableSlotsForPlayer(assignModalPlayer).map(slotInfo => {
+                                const assignment = getAssignedPlayer(slotInfo.key);
+                                return (
                                     <button
-                                        key={player.player_id}
+                                        key={slotInfo.key}
                                         onClick={async () => {
-                                            setAssigningId(player.player_id);
-                                            const success = await handleAssignToSlot(player.player_id, assignModalSlot);
+                                            setAssigningId(slotInfo.key);
+                                            const success = await handleAssignToSlot(assignModalPlayer.player_id, slotInfo.key);
                                             setAssigningId(null);
-                                            if (success) setAssignModalSlot(null);
+                                            if (success) setAssignModalPlayer(null);
                                         }}
-                                        disabled={assigning || assigningId === player.player_id}
-                                        className={`w-full p-3 rounded border bg-slate-700 border-slate-600 hover:border-purple-500 hover:bg-purple-900/30 text-left transition-colors ${assigning || assigningId === player.player_id ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                        disabled={!!assignment || assigning}
+                                        className={`relative w-full rounded-xl border p-3 text-left transition-colors ${assignment
+                                            ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-white/5 dark:bg-white/5 dark:text-slate-600'
+                                            : 'border-slate-200 bg-slate-50 hover:border-cyan-500 hover:bg-cyan-500/10 dark:border-white/10 dark:bg-white/5'}`}
                                     >
-                                        <div className="flex items-center gap-3">
-                                            <div className="w-10 h-10 rounded-full bg-slate-600 overflow-hidden border border-slate-500 shrink-0 relative">
-                                                {assigning && assigningId === player.player_id && (
-                                                    <div className="absolute inset-0 bg-black/50 flex items-center justify-center">
-                                                        <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-white"></div>
-                                                    </div>
-                                                )}                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                <img
-                                                    src={getPlayerPhoto(player)}
-                                                    onError={(e) => handleImageError(e, player)}
-                                                    className="w-full h-full object-cover"
-                                                />
-                                            </div>
-                                            <div className="flex-1">
-                                                <div className="font-bold text-slate-200">{player.name}</div>
-                                                <div className="text-xs text-slate-500">{filterPositions(player)}</div>
-                                            </div>
-                                            <div className={`text-xs px-2 py-1 rounded border ${getTeamColor(player.team)}`}>
-                                                {getTeamAbbr(player.team)}
-                                            </div>
+                                        <div className="flex items-center justify-between">
+                                            <span className="font-mono font-black text-cyan-700 dark:text-cyan-300">{slotInfo.display}</span>
+                                            {assignment && <span className="text-xs text-slate-500">已由 {assignment.name} 佔用</span>}
                                         </div>
                                     </button>
-                                ))
-                            )}
+                                );
+                            })}
                         </div>
-                        <button
-                            onClick={() => setAssignModalSlot(null)}
-                            className="mt-4 w-full bg-slate-700 hover:bg-slate-600 text-white py-2 rounded transition-colors"
-                        >
-                            Cancel
-                        </button>
-                    </div>
-                </div>
-            )}
+                        <button onClick={() => setAssignModalPlayer(null)} className="mt-4 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">取消</button>
+                    </>
+                )
+            ))}
 
-            {/* Header Area */}
-            <div className="flex flex-col md:flex-row gap-2 mb-2 items-stretch">
-                {/* Timer & On The Clock */}
-                <div className="bg-gradient-to-r from-slate-800 to-slate-900 border border-purple-500/30 rounded-xl shadow-lg p-2 sm:p-2.5 flex items-center shrink-0 min-w-0 sm:min-w-[220px] gap-2 sm:gap-3">
-                    <div className="flex flex-col items-center justify-center min-w-[60px] sm:min-w-[72px]">
-                        <div className={`text-xl sm:text-2xl font-mono font-black tracking-tighter tabular-nums drop-shadow-[0_0_10px_rgba(0,0,0,0.5)] ${timeLeft < 10 && draftState?.status !== 'pre-draft' && draftState?.status !== 'complete' && draftState?.status !== 'completed' ? 'text-red-500 animate-pulse' : 'text-green-400'}`}>
-                            {draftState?.status === 'complete' || draftState?.status === 'completed' ? (
-                                <span className="text-base sm:text-lg text-green-400 whitespace-nowrap">Finished</span>
+            {/* 指定球員視窗：這個位置要放誰 */}
+            {assignModalSlot && renderModalShell(`選擇要放在 ${assignModalSlot.replace(/\d+$/, '')} 的球員`, () => setAssignModalSlot(null), (
+                <>
+                    <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto">
+                        {getAvailablePlayersForSlot(assignModalSlot).length === 0 ? (
+                            <div className="py-8 text-center text-sm text-slate-500">沒有可以放在這個位置的球員</div>
+                        ) : (
+                            getAvailablePlayersForSlot(assignModalSlot).map(player => (
+                                <button
+                                    key={player.player_id}
+                                    onClick={async () => {
+                                        setAssigningId(player.player_id);
+                                        const success = await handleAssignToSlot(player.player_id, assignModalSlot);
+                                        setAssigningId(null);
+                                        if (success) setAssignModalSlot(null);
+                                    }}
+                                    disabled={assigning || assigningId === player.player_id}
+                                    className={`flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition-colors hover:border-cyan-500 hover:bg-cyan-500/10 dark:border-white/10 dark:bg-white/5 ${assigning || assigningId === player.player_id ? 'cursor-not-allowed opacity-50' : ''}`}
+                                >
+                                    <div className="relative">
+                                        <PlayerAvatar player={player} size="h-10 w-10" textSize="text-sm" />
+                                        {assigning && assigningId === player.player_id && (
+                                            <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
+                                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div className="flex-1">
+                                        <div className="font-bold text-slate-900 dark:text-white">{player.name}</div>
+                                        <div className="text-xs text-slate-500">{filterPositions(player)}</div>
+                                    </div>
+                                    <TeamChip team={player.team} />
+                                </button>
+                            ))
+                        )}
+                    </div>
+                    <button onClick={() => setAssignModalSlot(null)} className="mt-4 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">取消</button>
+                </>
+            ))}
+
+            {/* 頂部：回首頁、標題 */}
+            <div className="mb-2.5 flex shrink-0 items-center gap-3">
+                <button onClick={() => router.push('/home')} className={`${ICON_BTN} px-3 py-1.5 text-xs font-bold`}>← 回首頁</button>
+                <h1 className="text-base font-black tracking-wide text-slate-900 dark:text-white sm:text-lg">選秀室</h1>
+            </div>
+
+            {/* 倒數與輪到誰＋順位列 */}
+            <div className="mb-2.5 flex shrink-0 flex-col items-stretch gap-2.5 md:flex-row">
+                <div className="flex min-w-0 shrink-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-950 p-3 text-white shadow-lg md:min-w-[260px]">
+                    <div className="flex min-w-[76px] flex-col items-center justify-center">
+                        <div className={`font-mono text-2xl font-black tabular-nums tracking-tight sm:text-3xl ${timeLeft < 10 && draftState?.status !== 'pre-draft' && !finished ? 'animate-pulse text-red-400' : 'text-cyan-300'}`}>
+                            {finished ? (
+                                <span className="whitespace-nowrap text-lg text-emerald-300">已結束</span>
                             ) : timeLeft < 0 && draftState?.status !== 'pre-draft' ? (
-                                <span className="text-base sm:text-lg text-red-500 animate-pulse whitespace-nowrap">Auto...</span>
+                                <span className="animate-pulse whitespace-nowrap text-lg text-red-400">自動選秀…</span>
                             ) : (
                                 formatTime(timeLeft < 0 ? 0 : timeLeft)
                             )}
                         </div>
-                        <div className="text-[9px] sm:text-[9px] uppercase tracking-widest text-slate-500 font-semibold mt-0.5">
-                            {draftState?.status === 'pre-draft' ? 'Starts In' : (draftState?.status === 'complete' || draftState?.status === 'completed') ? '' : 'Time Left'}
+                        <div className="mt-0.5 text-[10px] font-semibold tracking-wide text-slate-400">
+                            {draftState?.status === 'pre-draft' ? '距離開始' : finished ? '' : '剩餘時間'}
                         </div>
                     </div>
 
-                    <div className="flex-1 flex flex-col justify-center border-l border-slate-700/50 pl-2 sm:pl-3 h-full min-w-0">
+                    <div className="flex min-w-0 flex-1 flex-col justify-center border-l border-white/10 pl-3">
                         {!draftState?.currentPick ? (
                             <>
-                                <div className="text-xs sm:text-xs font-bold text-slate-300 truncate">Draft Room</div>
+                                <div className="truncate text-sm font-bold text-slate-100">選秀室</div>
                                 {draftState?.status === 'pre-draft' && draftState.startTime && (
-                                    <div className="text-[10px] sm:text-[11px] text-slate-400 mt-0.5 sm:mt-1 truncate">
-                                        {new Date(draftState.startTime).toLocaleString('en-US', {
-                                            month: 'short', day: 'numeric',
-                                            hour: 'numeric', minute: '2-digit', hour12: true
-                                        })}
+                                    <div className="mt-0.5 truncate text-xs text-slate-400">
+                                        {new Date(draftState.startTime).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}
                                     </div>
                                 )}
                             </>
                         ) : (
-                            <div className="flex flex-col justify-center h-full gap-0.5">
-                                <div className="flex items-baseline gap-1.5 flex-wrap">
-                                    <span className="text-[9px] sm:text-[9px] text-slate-400 uppercase tracking-wide">On The Clock:</span>
-                                    <span className={`text-xs sm:text-xs font-bold truncate ${draftState.currentPick.manager_id === myManagerId ? 'text-yellow-300' : 'text-slate-200'}`}>
-                                        {draftState.currentPick.manager_id === myManagerId ? '🟢 YOU' : getMemberNickname(draftState.currentPick.manager_id)}
+                            <>
+                                <div className="flex flex-wrap items-baseline gap-1.5">
+                                    <span className="text-[10px] tracking-wide text-slate-400">輪到</span>
+                                    <span className={`truncate text-sm font-black ${isMyTurn ? 'text-amber-300' : 'text-slate-100'}`}>
+                                        {isMyTurn ? '🟢 你' : getMemberNickname(draftState.currentPick.manager_id)}
                                     </span>
                                 </div>
-                                <div className="text-[10px] sm:text-[11px] text-slate-400">
-                                    <span className="font-semibold text-purple-300">Rd {draftState.currentPick.round_number}</span> <span className="text-slate-500 mx-0.5">|</span> Pick {draftState.currentPick.pick_number}
+                                <div className="text-xs text-slate-400">
+                                    <span className="font-bold text-cyan-300">第 {draftState.currentPick.round_number} 輪</span>
+                                    <span className="mx-1 text-slate-600">|</span>第 {draftState.currentPick.pick_number} 順位
                                 </div>
-                            </div>
+                            </>
                         )}
                     </div>
                 </div>
 
-                {/* Draft Order Ticker */}
-                <div className="flex flex-1 gap-1.5 sm:gap-1.5 overflow-hidden bg-slate-900/80 border border-slate-700 rounded-xl p-1.5 sm:p-1.5 shadow-inner min-w-0">
-                    {/* Previous Pick */}
-                    <div className="flex items-center gap-1.5 sm:gap-2 border-r border-slate-700 pr-1.5 sm:pr-2 min-w-0 shrink-0">
-                        <span className="text-[9px] sm:text-[9px] font-bold text-slate-500 uppercase shrink-0">Prev:</span>
-                        {recentPicks.length > 0 ? (
-                            (() => {
-                                const lastPick = recentPicks[0];
-                                return (
-                                    <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 animate-fade-in pr-1 sm:pr-2">
-                                        <div className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-slate-800 overflow-hidden border border-slate-600 shrink-0">
-                                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                                            <img
-                                                src={getPlayerPhoto({ ...lastPick.player, player_id: lastPick.player_id })}
-                                                onError={(e) => handleImageError(e, { ...lastPick.player, player_id: lastPick.player_id })}
-                                                alt={lastPick.player?.name || 'Player'}
-                                                className="w-full h-full object-cover"
-                                            />
+                <div className={`${CARD} flex min-w-0 flex-1 gap-2 overflow-hidden p-2`}>
+                    <div className="flex min-w-0 shrink-0 items-center gap-2 border-r border-slate-200 pr-2 dark:border-white/10">
+                        <span className="shrink-0 text-[10px] font-bold text-slate-500">上一位</span>
+                        {recentPicks.length > 0 ? (() => {
+                            const lastPick = recentPicks[0];
+                            const pl = { ...lastPick.player, player_id: lastPick.player_id };
+                            return (
+                                <div className="flex min-w-0 items-center gap-2 pr-1">
+                                    <PlayerAvatar player={pl} size="h-8 w-8" textSize="text-xs" />
+                                    <div className="flex min-w-0 flex-col">
+                                        <div className="flex items-center gap-1.5">
+                                            <span className="truncate text-xs font-bold leading-none text-slate-900 dark:text-white">{lastPick.player?.name}</span>
+                                            <TeamChip team={lastPick.player?.team} />
                                         </div>
-                                        <div className="flex flex-col min-w-0">
-                                            <div className="flex items-baseline gap-1 sm:gap-1.5">
-                                                <span className="text-xs sm:text-xs font-bold text-slate-200 truncate leading-none">{lastPick.player?.name}</span>
-                                                <span className={`px-1 py-[1px] rounded-[3px] text-[7px] sm:text-[8px] font-bold border leading-none ${getTeamColor(lastPick.player?.team)}`}>
-                                                    {getTeamAbbr(lastPick.player?.team)}
-                                                </span>
-                                            </div>
-                                            <div className="text-[8px] sm:text-[8px] text-slate-500 truncate sm:mt-0.5 leading-tight">
-                                                {getMemberNickname(lastPick.manager_id)} <span className="hidden sm:inline">(#{lastPick.pick_number})</span>
-                                            </div>
+                                        <div className="mt-0.5 truncate text-[10px] leading-tight text-slate-500">
+                                            {getMemberNickname(lastPick.manager_id)} <span className="hidden sm:inline">(#{lastPick.pick_number})</span>
                                         </div>
                                     </div>
-                                );
-                            })()
-                        ) : (
-                            <span className="text-[10px] sm:text-xs text-slate-600 italic px-1 sm:px-2">None</span>
+                                </div>
+                            );
+                        })() : (
+                            <span className="px-1 text-xs italic text-slate-400">尚無</span>
                         )}
                     </div>
 
-                    {/* Up Next */}
-                    <div className="flex-1 flex items-center gap-1.5 sm:gap-2 overflow-x-auto scrollbar-hide min-w-0 pl-0.5 sm:pl-1">
-                        <span className="text-[9px] sm:text-[9px] font-bold text-slate-500 uppercase shrink-0 mr-0.5 sm:mr-1">Next:</span>
+                    <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto scrollbar-hide">
+                        <span className="mr-0.5 shrink-0 text-[10px] font-bold text-slate-500">接下來</span>
                         {draftState?.currentPick && (
-                            <div className="flex items-center gap-1 sm:gap-1.5 animate-pulse bg-purple-900/40 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded border border-purple-500/50 shrink-0">
-                                <span className="text-[9px] sm:text-[9px] font-mono text-purple-300">#{draftState.currentPick.pick_number}</span>
-                                <span className="text-[10px] sm:text-[10px] font-bold text-white">{getMemberNickname(draftState.currentPick.manager_id)}</span>
+                            <div className="flex shrink-0 animate-pulse items-center gap-1.5 rounded-lg border border-cyan-500/50 bg-cyan-500/10 px-2.5 py-1">
+                                <span className="font-mono text-[10px] text-cyan-700 dark:text-cyan-300">#{draftState.currentPick.pick_number}</span>
+                                <span className="text-[11px] font-bold text-slate-900 dark:text-white">{getMemberNickname(draftState.currentPick.manager_id)}</span>
                             </div>
                         )}
-                        {upcomingPicks.slice(0, 8).map((pick, i) => (
-                            <div key={pick.pick_id} className={`flex items-center gap-1 sm:gap-1.5 px-1.5 py-0.5 sm:px-2.5 sm:py-1 rounded border shrink-0 transition-colors ${pick.manager_id === myManagerId ? 'bg-green-900/30 border-green-500/50' : 'bg-slate-800/50 border-slate-700/50 hover:bg-slate-800'}`}>
-                                <span className="text-[9px] sm:text-[9px] font-mono text-slate-400">#{pick.pick_number}</span>
-                                <span className={`text-[10px] sm:text-[10px] font-bold ${pick.manager_id === myManagerId ? 'text-green-400' : 'text-slate-300'}`}>{getMemberNickname(pick.manager_id)}</span>
+                        {upcomingPicks.slice(0, 8).map((pick) => (
+                            <div key={pick.pick_id} className={`flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 ${pick.manager_id === myManagerId ? 'border-emerald-500/50 bg-emerald-500/10' : 'border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/5'}`}>
+                                <span className="font-mono text-[10px] text-slate-500">#{pick.pick_number}</span>
+                                <span className={`text-[11px] font-bold ${pick.manager_id === myManagerId ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-700 dark:text-slate-200'}`}>{getMemberNickname(pick.manager_id)}</span>
                             </div>
                         ))}
                     </div>
                 </div>
             </div>
 
-            {/* Main Tab Selector - MOBILE: 6 tabs, scrollable */}
-            <div className="flex justify-between items-end mb-2 border-b-2 border-slate-700">
-                {/* Mobile tabs */}
-                <div className="flex gap-1 overflow-x-auto scrollbar-hide lg:hidden" style={{ scrollbarWidth: 'none', msOverflowStyle: 'none' }}>
-                    {[
-                        { key: 'players', label: 'Players' },
-                        { key: 'roster', label: 'My Roster' },
-                        { key: 'queue', label: 'Queue' },
-                        { key: 'league_rosters', label: 'L.Rosters' },
-                        { key: 'picks', label: 'Picks' },
-                    ].map(tab => (
-                        <button
-                            key={tab.key}
-                            onClick={() => setMainTab(tab.key)}
-                            className={`px-3 py-2 text-[10px] font-bold uppercase tracking-wider transition-all whitespace-nowrap flex-shrink-0 -mb-[2px] ${mainTab === tab.key
-                                ? 'text-white border-b-2 border-purple-500 bg-slate-800/60'
-                                : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/30'
-                                } rounded-t-md`}
-                        >
-                            {tab.label}
-                        </button>
-                    ))}
+            {/* 分頁 */}
+            <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
+                <div className="lg:hidden min-w-0">
+                    {renderTabs([
+                        { key: 'players', label: '球員' },
+                        { key: 'roster', label: '我的陣容' },
+                        { key: 'queue', label: '隊列' },
+                        { key: 'league_rosters', label: '聯盟陣容' },
+                        { key: 'picks', label: '選秀紀錄' },
+                    ], mainTab, setMainTab, 'sm')}
                 </div>
-                {/* Desktop tabs */}
-                <div className="hidden lg:flex gap-1.5">
-                    <button
-                        onClick={() => setMainTab('players')}
-                        className={`px-3 py-1.5 text-[11px] md:text-xs font-bold uppercase tracking-wide transition-all -mb-[2px] ${mainTab === 'players'
-                            ? 'text-white border-b-2 border-purple-500 bg-slate-800/60'
-                            : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/30'
-                            } rounded-t-md`}
-                    >
-                        Players
-                    </button>
-                    <button
-                        onClick={() => setMainTab('roster')}
-                        className={`px-3 py-1.5 text-[11px] md:text-xs font-bold uppercase tracking-wide transition-all -mb-[2px] ${mainTab === 'roster'
-                            ? 'text-white border-b-2 border-purple-500 bg-slate-800/60'
-                            : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/30'
-                            } rounded-t-md`}
-                    >
-                        My Roster ({draftRosterAssignments.length})
-                    </button>
-                    <button
-                        onClick={() => setMainTab('league_rosters')}
-                        className={`px-3 py-1.5 text-[11px] md:text-xs font-bold uppercase tracking-wide transition-all -mb-[2px] ${mainTab === 'league_rosters'
-                            ? 'text-white border-b-2 border-purple-500 bg-slate-800/60'
-                            : 'text-slate-500 hover:text-slate-300 hover:bg-slate-800/30'
-                            } rounded-t-md`}
-                    >
-                        League Rosters
-                    </button>
+                <div className="hidden lg:block">
+                    {renderTabs([
+                        { key: 'players', label: '球員' },
+                        { key: 'roster', label: `我的陣容（${draftRosterAssignments.length}）` },
+                        { key: 'league_rosters', label: '聯盟陣容' },
+                    ], mainTab, setMainTab)}
                 </div>
 
-                {/* Foreigner Limit Hint */}
                 {foreignerLimit !== null && (
-                    <div className="bg-slate-800/80 px-2.5 py-1 rounded-t-lg border-t border-x border-slate-600 mb-0 text-[11px] font-bold text-slate-300 flex items-center gap-1.5">
-                        <span>Foreigners:</span>
-                        <span className={`text-xs ${foreignerLimit !== null && foreignerCount >= foreignerLimit ? "text-red-400" : "text-white"}`}>{foreignerCount}</span>
-                        <span className="text-slate-500">/</span>
-                        <span className="text-xs text-white">{foreignerLimit}</span>
-                        {foreignerLimit !== null && foreignerCount >= foreignerLimit && (
-                            <span className="ml-1.5 text-red-400 text-[10px] font-black uppercase tracking-wide animate-pulse border border-red-500/50 px-1 rounded bg-red-900/30">
-                                Limit Reached
-                            </span>
+                    <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                        <span>外籍球員</span>
+                        <span className={`text-xs ${foreignerCount >= foreignerLimit ? 'text-red-500' : 'text-slate-900 dark:text-white'}`}>{foreignerCount}</span>
+                        <span className="text-slate-400">/</span>
+                        <span className="text-xs text-slate-900 dark:text-white">{foreignerLimit}</span>
+                        {foreignerCount >= foreignerLimit && (
+                            <span className="ml-1 animate-pulse rounded border border-red-500/40 bg-red-500/10 px-1 text-[10px] font-black text-red-500">已達上限</span>
                         )}
                     </div>
                 )}
             </div>
 
             {mainTab === 'players' && (
-                <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0 overflow-hidden">
-                    {/* Center: Player Pool */}
-                    <div className="flex-[3] bg-slate-800/40 rounded-xl p-4 border border-slate-700 flex flex-col backdrop-blur-sm shadow-xl overflow-hidden">
-                        {/* Filter Bar */}
-                        <div className="bg-slate-900 p-2 rounded-lg border border-slate-700 mb-3 flex flex-col sm:flex-row flex-wrap gap-2 items-start sm:items-center justify-between shrink-0">
-                            {/* Row 1 on Mobile: B/P Switch and Legend */}
-                            <div className="flex items-center justify-between w-full sm:w-auto gap-2 shrink-0">
+                <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden lg:flex-row">
+                    {/* 球員池 */}
+                    <div className={`${CARD} flex min-w-0 flex-[3] flex-col overflow-hidden p-3 sm:p-4`}>
+                        {/* 篩選列 */}
+                        <div className="mb-3 flex shrink-0 flex-wrap items-center justify-between gap-2">
+                            <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
                                 <div className="flex items-center gap-2">
-                                    <span className="text-white font-bold text-sm">Players</span>
-                                    <span className="text-[9px] text-slate-500 font-mono bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 hidden sm:inline">2025 Stats</span>
+                                    <span className="text-sm font-black text-slate-900 dark:text-white">球員</span>
+                                    <span className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-white/10 dark:bg-white/5 sm:inline">2025 球季數據</span>
                                 </div>
-                                <div className="flex items-center gap-2 ml-auto sm:ml-0">
-                                    <div className="flex bg-slate-800 rounded p-0.5 border border-slate-700 shrink-0 relative z-10">
-                                        <button
-                                            className={`px-2 py-0.5 text-xs rounded transition-all ${filterType === 'batter' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-                                            onClick={() => {
-                                                setFilterType('batter');
-                                                if (batterStatCategories.length > 0) {
-                                                    setSortConfig({ key: batterStatCategories[0], direction: 'desc' });
-                                                }
-                                            }}
-                                        >Batter</button>
-                                        <button
-                                            className={`px-2 py-0.5 text-xs rounded transition-all ${filterType === 'pitcher' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'}`}
-                                            onClick={() => {
-                                                setFilterType('pitcher');
-                                                if (pitcherStatCategories.length > 0) {
-                                                    setSortConfig({ key: pitcherStatCategories[0], direction: 'desc' });
-                                                }
-                                            }}
-                                        >Pitcher</button>
+                                <div className="flex items-center gap-2">
+                                    <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/10 dark:bg-white/5">
+                                        {[{ k: 'batter', label: '打者', cats: batterStatCategories }, { k: 'pitcher', label: '投手', cats: pitcherStatCategories }].map(opt => (
+                                            <button
+                                                key={opt.k}
+                                                className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${filterType === opt.k ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}
+                                                onClick={() => {
+                                                    setFilterType(opt.k);
+                                                    if (opt.cats.length > 0) setSortConfig({ key: opt.cats[0], direction: 'desc' });
+                                                }}
+                                            >{opt.label}</button>
+                                        ))}
                                     </div>
-                                    <button
-                                        onClick={() => setShowLegend(true)}
-                                        className="bg-slate-800 border border-slate-600 text-purple-400 hover:text-white hover:bg-purple-600/50 hover:border-purple-500 px-2 py-1.5 sm:py-1 rounded text-[10px] transition-all font-bold shrink-0"
-                                    >
-                                        Legend
-                                    </button>
+                                    <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1.5 text-[11px] font-bold`}>名詞說明</button>
                                 </div>
                             </div>
 
-                            {/* Row 2 on Mobile: Search + Select Dropdowns */}
-                            <div className="flex flex-nowrap sm:flex-wrap gap-1.5 items-center w-full sm:w-auto overflow-x-auto custom-scrollbar shrink-0 pb-1 sm:pb-0">
+                            <div className="flex w-full flex-nowrap items-center gap-1.5 overflow-x-auto pb-1 sm:w-auto sm:flex-wrap sm:pb-0 custom-scrollbar">
                                 <input
-                                    className="bg-slate-800 border border-slate-600 rounded px-3 py-1.5 text-xs text-slate-200 w-32 sm:focus:w-48 transition-all outline-none focus:border-purple-500 shrink-0"
-                                    placeholder="Search..."
+                                    className={`${SELECT_CLS} w-36 transition-all sm:focus:w-52`}
+                                    placeholder="搜尋球員或球隊…"
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                 />
-
-                                <select
-                                    className="bg-slate-800 border border-slate-600 rounded px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-purple-500 w-28 sm:w-auto shrink-0"
-                                    value={filterTeam}
-                                    onChange={e => setFilterTeam(e.target.value)}
-                                >
-                                    <option value="All">All Teams</option>
-                                    <option value="中信兄弟">中信兄弟</option>
-                                    <option value="統一獅">統一獅</option>
-                                    <option value="樂天桃猿">樂天桃猿</option>
-                                    <option value="富邦悍將">富邦悍將</option>
-                                    <option value="味全龍">味全龍</option>
-                                    <option value="台鋼雄鷹">台鋼雄鷹</option>
+                                <select className={SELECT_CLS} value={filterTeam} onChange={e => setFilterTeam(e.target.value)}>
+                                    <option value="All">所有球隊</option>
+                                    {['中信兄弟', '統一獅', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'].map(t => <option key={t} value={t}>{t}</option>)}
                                 </select>
-
-                                <select
-                                    className="bg-slate-800 border border-slate-600 rounded px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-purple-500 w-[100px] sm:w-auto shrink-0"
-                                    value={filterPos}
-                                    onChange={e => setFilterPos(e.target.value)}
-                                >
-                                    <option value="All">All Positions</option>
+                                <select className={SELECT_CLS} value={filterPos} onChange={e => setFilterPos(e.target.value)}>
+                                    <option value="All">所有守位</option>
                                     {getPosOptions().map(k => <option key={k} value={k}>{k}</option>)}
                                 </select>
-
-                                <select
-                                    className="bg-slate-800 border border-slate-600 rounded px-2 py-1.5 text-xs text-slate-200 outline-none focus:border-purple-500 w-[70px] sm:w-auto shrink-0"
-                                    value={filterIdentity}
-                                    onChange={e => setFilterIdentity(e.target.value)}
-                                >
-                                    <option value="All">All</option>
-                                    <option value="Local">Local</option>
-                                    <option value="Foreign">Foreign</option>
+                                <select className={SELECT_CLS} value={filterIdentity} onChange={e => setFilterIdentity(e.target.value)}>
+                                    <option value="All">本土＋外籍</option>
+                                    <option value="Local">本土</option>
+                                    <option value="Foreign">外籍</option>
                                 </select>
                             </div>
                         </div>
 
-                        {/* Table */}
-                        <div className="flex-1 overflow-auto rounded-lg border border-slate-700 bg-slate-900/50 custom-scrollbar relative">
-                            <table className="w-full text-left border-collapse">
-                                <thead className="bg-slate-900/95 sticky top-0 z-10 text-[10px] text-slate-400 uppercase tracking-wider font-semibold shadow-md">
-                                    <tr>
-                                        <th className="p-2 border-b border-slate-700 w-12"></th>
-                                        <th className="p-2 border-b border-slate-700 min-w-[40px] sm:min-w-[50px] text-center cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('rank')}>
-                                            <div className="flex items-center justify-center gap-1">
-                                                Rank
-                                                {sortConfig.key === 'rank' && (<span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>)}
-                                            </div>
-                                        </th>
-                                        <th className="p-2 border-b border-slate-700 min-w-[250px] hidden sm:table-cell">Player</th>
-                                        <th className="p-2 border-b border-slate-700 min-w-[40px] sm:min-w-[60px] text-center cursor-pointer hover:text-white transition-colors" onClick={() => handleSort('roster_percentage')}>
-                                            <div className="flex items-center justify-center gap-1">
-                                                Ros%
-                                                {sortConfig.key === 'roster_percentage' && (<span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>)}
-                                            </div>
-                                        </th>
-                                        {currentStatCats.map(cat => (
-                                            <th key={cat} className="p-2 border-b border-slate-700 text-center min-w-[40px] cursor-pointer hover:text-white transition-colors"
-                                                onClick={() => handleSort(cat)}
-                                            >
-                                                <div className="flex items-center justify-center gap-1">
-                                                    {getStatAbbr(cat)}
-                                                    {sortConfig.key === cat && (<span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>)}
+                        {/* 清單 */}
+                        <div className="custom-scrollbar relative min-h-0 flex-1 overflow-auto rounded-xl border border-slate-200 dark:border-white/10">
+                            {filteredPlayers.length === 0 ? (
+                                <div className="flex h-40 items-center justify-center text-sm text-slate-500">沒有符合條件的球員</div>
+                            ) : isMobile ? (
+                                <div className="divide-y divide-slate-100 dark:divide-white/5">
+                                    {visiblePlayers.map(player => (
+                                        <div key={player.player_id} className="p-3">
+                                            <div className="flex items-center gap-2.5">
+                                                <PlayerAvatar player={player} size="h-9 w-9" textSize="text-xs" />
+                                                <div className="min-w-0 flex-1">
+                                                    <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+                                                        {renderRankTag(player.player_id)}
+                                                        <span className="text-sm font-bold text-slate-900 dark:text-white">{player.name}</span>
+                                                        <TeamChip team={player.team} />
+                                                        <StatusChip player={player} />
+                                                        {isForeignPlayer(player) && <ForeignChip />}
+                                                    </div>
+                                                    <div className="text-[11px] text-slate-500">{filterPositions(player)} ・ 擁有率 {player.roster_percentage ?? 0}%</div>
                                                 </div>
+                                                {renderQueueStar(player, true)}
+                                                {renderDraftButton(player)}
+                                            </div>
+                                            <div className="mt-2 flex gap-1.5 overflow-x-auto scrollbar-hide">
+                                                {currentStatCats.map(cat => {
+                                                    const isForced = !baseStatCats.includes(cat);
+                                                    const rank = !isForced && cpblStatRankings[String(player.player_id)]?.[getStatAbbr(cat).toLowerCase()];
+                                                    return (
+                                                        <div key={cat} className="flex min-w-[2.5rem] flex-col items-center rounded-md bg-slate-100 px-1.5 py-1 dark:bg-slate-800/70">
+                                                            <span className="text-[9px] font-semibold leading-none text-slate-500">{getStatAbbr(cat)}</span>
+                                                            <span className={`mt-0.5 font-mono text-[11px] font-bold leading-tight ${isForced ? 'text-slate-500' : 'text-slate-800 dark:text-slate-200'}`}>{renderStat(getPlayerStat(player.player_id, cat), cat)}</span>
+                                                            {rank && rank <= 15 && <span className="font-sans text-[9px] font-black leading-none text-amber-500">{getOrdinal(rank)}</span>}
+                                                        </div>
+                                                    );
+                                                })}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            ) : (
+                                <table className="w-full border-collapse text-left">
+                                    <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-bold text-slate-500 shadow-sm dark:bg-slate-800">
+                                        <tr>
+                                            <th className="w-24 p-2" />
+                                            <th className="min-w-[56px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort('rank')}>
+                                                <span className="inline-flex items-center justify-center gap-1">排名{sortConfig.key === 'rank' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
                                             </th>
-                                        ))}
-                                    </tr>
-                                </thead>
-                                <tbody>
-                                    {filteredPlayers.map(player => {
-                                        const isForeigner = player.identity?.toLowerCase() === 'foreigner';
-                                        const showOriginalName = player.original_name && player.original_name !== player.name;
-
-                                        return (
-                                            <React.Fragment key={player.player_id}>
-                                                <tr className="group hover:bg-slate-700/40 transition-colors border-b border-slate-800/50">
-                                                    {/* Desktop Action - no rowSpan */}
-                                                    <td className="p-2 align-middle text-center hidden sm:table-cell">
-                                                        <div className="flex flex-col items-center gap-1">
-                                                            <button
-                                                                onClick={() => handlePick(player.player_id)}
-                                                                disabled={pickSubmitting || !!pickingId || draftState?.status !== 'active' || draftState?.currentPick?.manager_id !== myManagerId || takenIds.has(String(player.player_id)) || (isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)}
-                                                                className={`px-2 sm:px-4 py-1 sm:py-1.5 rounded-[4px] text-[10px] sm:text-xs font-bold shadow-md transition-all flex items-center gap-1
-                                                            ${draftState?.status === 'active' && draftState?.currentPick?.manager_id === myManagerId && !pickSubmitting && !pickingId && !(isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                                                                        ? 'bg-green-600 hover:bg-green-500 text-white hover:scale-105 active:scale-95'
-                                                                        : 'bg-slate-700/50 text-slate-600 cursor-not-allowed'
-                                                                    }`}
-                                                            >
-                                                                {pickingId === player.player_id && (
-                                                                    <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white"></div>
-                                                                )}
-                                                                {pickingId === player.player_id ? '...'
-                                                                    : (isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                                                                        ? 'LIMIT'
-                                                                        : 'DRAFT'
-                                                                }
-                                                            </button>
-                                                        </div>
-                                                    </td>
-                                                    {/* Mobile Action - rowSpan=2 */}
-                                                    <td className="p-2 align-middle text-center sm:hidden" rowSpan={2}>
-                                                        <div className="flex flex-col items-center gap-1">
-                                                            <button
-                                                                onClick={() => handlePick(player.player_id)}
-                                                                disabled={pickSubmitting || !!pickingId || draftState?.status !== 'active' || draftState?.currentPick?.manager_id !== myManagerId || takenIds.has(String(player.player_id)) || (isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)}
-                                                                className={`px-2 sm:px-4 py-1 sm:py-1.5 rounded-[4px] text-[10px] sm:text-xs font-bold shadow-md transition-all flex items-center gap-1
-                                                            ${draftState?.status === 'active' && draftState?.currentPick?.manager_id === myManagerId && !pickSubmitting && !pickingId && !(isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                                                                        ? 'bg-green-600 hover:bg-green-500 text-white hover:scale-105 active:scale-95'
-                                                                        : 'bg-slate-700/50 text-slate-600 cursor-not-allowed'
-                                                                    }`}
-                                                            >
-                                                                {pickingId === player.player_id && (
-                                                                    <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white"></div>
-                                                                )}
-                                                                {pickingId === player.player_id ? '...'
-                                                                    : (isForeigner && foreignerLimit !== null && foreignerCount >= foreignerLimit)
-                                                                        ? 'LIMIT'
-                                                                        : 'DRAFT'
-                                                                }
-                                                            </button>
-                                                        </div>
-                                                    </td>
-
-                                                    {/* Rank - desktop only in row 1 */}
-                                                    <td className="p-2 text-center text-sm font-bold text-slate-400 hidden sm:table-cell">
-                                                        {playerRankings[player.player_id] || '-'}
-                                                    </td>
-
-                                                    {/* Desktop: Player Info */}
-                                                    <td className="p-2 hidden sm:table-cell">
+                                            <th className="min-w-[250px] p-2">球員</th>
+                                            <th className="min-w-[64px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort('roster_percentage')}>
+                                                <span className="inline-flex items-center justify-center gap-1">擁有率{sortConfig.key === 'roster_percentage' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
+                                            </th>
+                                            {currentStatCats.map(cat => (
+                                                <th key={cat} className="min-w-[44px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort(cat)}>
+                                                    <span className="inline-flex items-center justify-center gap-1">{getStatAbbr(cat)}{sortConfig.key === cat && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
+                                                </th>
+                                            ))}
+                                        </tr>
+                                    </thead>
+                                    <tbody>
+                                        {visiblePlayers.map(player => {
+                                            const showOriginalName = player.original_name && player.original_name !== player.name;
+                                            return (
+                                                <tr key={player.player_id} className="border-b border-slate-100 transition-colors hover:bg-cyan-500/5 dark:border-white/5">
+                                                    <td className="p-2 text-center">{renderDraftButton(player)}</td>
+                                                    <td className="p-2 text-center text-sm font-bold text-slate-500">{playerRankings[player.player_id] || '-'}</td>
+                                                    <td className="p-2">
                                                         <div className="flex items-center gap-3">
-                                                            <div className="w-10 h-10 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shadow-sm relative shrink-0">
-                                                                <img
-                                                                    src={getPlayerPhoto(player)}
-                                                                    onError={(e) => handleImageError(e, player)}
-                                                                    alt={player.name}
-                                                                    className="w-full h-full object-cover"
-                                                                />
-                                                            </div>
-                                                            <div className="flex flex-col">
-                                                                <div className="flex items-baseline gap-2">
-                                                                    <span className="font-bold text-slate-200 text-base">{player.name}</span>
-                                                                    <span className="text-slate-400 text-sm">- {filterPositions(player)}</span>
-                                                                    <span className={`px-1.5 py-0.5 rounded-[4px] text-[10px] font-bold border leading-none ${getTeamColor(player.team)}`}>
-                                                                        {getTeamAbbr(player.team)}
-                                                                    </span>
-                                                                    <button
-                                                                        onClick={() => isQueued(player.player_id) ? handleRemoveFromQueue(queue.find(q => q.player_id === player.player_id)?.queue_id) : handleAddToQueue(player)}
-                                                                        disabled={queuingIds.has(player.player_id)}
-                                                                        className={`ml-1 w-6 h-6 rounded-full flex items-center justify-center transition-colors text-xs shrink-0 ${isQueued(player.player_id) ? 'bg-purple-600 text-white' : 'bg-slate-700/50 text-slate-400 hover:bg-slate-600 hover:text-amber-400'}`}
-                                                                        title={isQueued(player.player_id) ? "Remove from Queue" : "Add to Queue"}
-                                                                    >
-                                                                        {queuingIds.has(player.player_id) ? (
-                                                                            <div className="animate-spin rounded-full h-3 w-3 border-b-2 border-white"></div>
-                                                                        ) : (
-                                                                            isQueued(player.player_id) ? '★' : '☆'
-                                                                        )}
-                                                                    </button>
+                                                            <PlayerAvatar player={player} size="h-10 w-10" textSize="text-sm" />
+                                                            <div className="flex min-w-0 flex-col">
+                                                                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                                                    <span className="text-sm font-bold text-slate-900 dark:text-white">{player.name}</span>
+                                                                    <span className="text-xs text-slate-500">{filterPositions(player)}</span>
+                                                                    <TeamChip team={player.team} />
+                                                                    <StatusChip player={player} />
+                                                                    {isForeignPlayer(player) && <ForeignChip />}
+                                                                    {renderQueueStar(player)}
                                                                 </div>
-                                                                <div className="flex items-center gap-2 mt-0.5">
-                                                                    {showOriginalName && (
-                                                                        <span className="text-[10px] text-slate-500">{player.original_name}</span>
-                                                                    )}
-                                                                    <div className="flex gap-1">
-                                                                        {renderRealLifeStatusBadge(player)}
-                                                                        {isForeigner && (
-                                                                            <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
+                                                                {showOriginalName && <span className="text-[10px] text-slate-500">{player.original_name}</span>}
                                                             </div>
                                                         </div>
                                                     </td>
-
-                                                    {/* Mobile: Player Info spanning Rank + all stat columns */}
-                                                    <td className="py-2 sm:hidden" colSpan={currentStatCats.length + 1}>
-                                                        <div className="sticky left-0 w-[calc(100vw-2rem)] px-3">
-                                                            <div className="flex items-center gap-2">
-                                                                <div className="w-8 h-8 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shadow-sm relative shrink-0">
-                                                                    <img
-                                                                        src={getPlayerPhoto(player)}
-                                                                        onError={(e) => handleImageError(e, player)}
-                                                                        alt={player.name}
-                                                                        className="w-full h-full object-cover"
-                                                                    />
-                                                                </div>
-                                                                <div className="flex flex-col">
-                                                                    <div className="flex items-center gap-1 flex-wrap">
-                                                                        <span className="font-bold text-slate-200 text-sm flex-wrap">{player.name}</span>
-                                                                        <span className="text-slate-400 text-xs">- {filterPositions(player)}</span>
-                                                                        <span className={`px-1 py-0.5 rounded-[3px] text-[9px] font-bold border leading-none ${getTeamColor(player.team)}`}>
-                                                                            {getTeamAbbr(player.team)}
-                                                                        </span>
-                                                                        {renderRealLifeStatusBadge(player)}
-                                                                        {isForeigner && (
-                                                                            <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                                        )}
-                                                                        <button
-                                                                            onClick={() => isQueued(player.player_id) ? handleRemoveFromQueue(queue.find(q => q.player_id === player.player_id)?.queue_id) : handleAddToQueue(player)}
-                                                                            disabled={queuingIds.has(player.player_id)}
-                                                                            className={`w-5 h-5 rounded-full flex items-center justify-center transition-colors text-[10px] shrink-0 ${isQueued(player.player_id) ? 'bg-purple-600 text-white' : 'bg-slate-700/50 text-slate-400 hover:bg-slate-600 hover:text-amber-400'}`}
-                                                                        >
-                                                                            {queuingIds.has(player.player_id) ? (
-                                                                                <div className="animate-spin rounded-full h-2 w-2 border-b-2 border-white"></div>
-                                                                            ) : (
-                                                                                isQueued(player.player_id) ? '★' : '☆'
-                                                                            )}
-                                                                        </button>
-                                                                    </div>
-                                                                    {showOriginalName && (
-                                                                        <span className="text-[10px] text-slate-500">{player.original_name}</span>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </td>
-
-                                                    {/* Desktop: Rostered % */}
-                                                    <td className="p-2 text-center text-sm font-bold text-slate-400 hidden sm:table-cell">
-                                                        {player.roster_percentage ?? 0}%
-                                                    </td>
-
-                                                    {/* Desktop: Stats */}
+                                                    <td className="p-2 text-center text-sm font-bold text-slate-500">{player.roster_percentage ?? 0}%</td>
                                                     {currentStatCats.map(cat => {
                                                         const val = getPlayerStat(player.player_id, cat);
                                                         const isForced = !baseStatCats.includes(cat);
-                                                        const statAbbr = getStatAbbr(cat).toLowerCase();
-                                                        const rank = !isForced && cpblStatRankings[String(player.player_id)]?.[statAbbr];
-
+                                                        const rank = !isForced && cpblStatRankings[String(player.player_id)]?.[getStatAbbr(cat).toLowerCase()];
                                                         return (
-                                                            <td key={cat} className={`p-2 relative text-center text-xs font-mono py-2 hidden sm:table-cell ${isForced ? 'text-slate-500' : 'text-slate-300'}`}>
-                                                                <div className="w-full text-center">{formatStat(val)}</div>
+                                                            <td key={cat} className={`relative p-2 text-center font-mono text-xs ${isForced ? 'text-slate-500' : 'text-slate-800 dark:text-slate-200'}`}>
+                                                                <div className="w-full text-center">{renderStat(val, cat)}</div>
                                                                 {rank && rank <= 15 && (
-                                                                    <div className="absolute left-0 right-0 bottom-0.5 text-[11px] font-black text-amber-500 font-sans tracking-wide leading-none">{getOrdinal(rank)}</div>
+                                                                    <div className="absolute inset-x-0 bottom-0.5 font-sans text-[11px] font-black leading-none tracking-wide text-amber-500">{getOrdinal(rank)}</div>
                                                                 )}
                                                             </td>
                                                         );
                                                     })}
                                                 </tr>
-                                                {/* Mobile: Stats Row */}
-                                                <tr className="sm:hidden border-b border-slate-700/50">
-                                                    {/* Rank cell on mobile row 2 */}
-                                                    <td className="px-1 py-1 text-center text-[10px] font-bold text-slate-400">
-                                                        {playerRankings[player.player_id] || '-'}
-                                                    </td>
-                                                    <td className="px-1 py-1 text-center text-[10px] font-bold text-slate-400">
-                                                        {player.roster_percentage ?? 0}%
-                                                    </td>
-                                                    {currentStatCats.map(cat => {
-                                                        const val = getPlayerStat(player.player_id, cat);
-                                                        const isForced = !baseStatCats.includes(cat);
-                                                        const statAbbr = getStatAbbr(cat).toLowerCase();
-                                                        const rank = !isForced && cpblStatRankings[String(player.player_id)]?.[statAbbr];
-
-                                                        return (
-                                                            <td key={cat} className={`px-1 py-1 relative text-center text-[10px] font-mono ${isForced ? 'text-slate-500' : 'text-slate-300'}`}>
-                                                                <div>{formatStat(val)}</div>
-                                                                {rank && rank <= 15 && (
-                                                                    <div className="text-[8px] font-black text-amber-500 font-sans leading-none">{getOrdinal(rank)}</div>
-                                                                )}
-                                                            </td>
-                                                        );
-                                                    })}
-                                                </tr>
-                                            </React.Fragment>
-                                        );
-                                    })}
-                                </tbody>
-                            </table>
+                                            );
+                                        })}
+                                    </tbody>
+                                </table>
+                            )}
+                            {filteredPlayers.length > visibleCount && (
+                                <div className="p-3 text-center">
+                                    <button onClick={() => setVisibleCount(c => c + 60)} className={`${ICON_BTN} px-4 py-2 text-xs font-bold`}>
+                                        顯示更多（{visibleCount} / {filteredPlayers.length}）
+                                    </button>
+                                </div>
+                            )}
                         </div>
                     </div>
 
-                    {/* Right: Info Panels (desktop only) */}
-                    <div className="hidden lg:flex flex-1 flex-col gap-4 min-w-[300px] lg:max-w-[350px]">
-                        {/* Draft History / Future Sidebar */}
-                        <div className={`bg-slate-800/40 rounded-xl border border-slate-700 flex flex-col backdrop-blur-sm shadow-xl transition-all duration-300 overflow-hidden ${isSidebarHistoryOpen ? (isSidebarTeamOpen ? 'h-1/2' : 'flex-1') : 'h-[42px] shrink-0 flex-none'
-                            }`}>
-                            <div className="flex justify-between items-center px-4 pt-3 pb-2 border-b border-slate-700/50">
-                                <div className="flex gap-4">
-                                    <button onClick={() => setSidebarTab('history')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${sidebarTab === 'history' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                                        Recent
-                                    </button>
-                                    <button onClick={() => setSidebarTab('future')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${sidebarTab === 'future' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                                        Upcoming
-                                    </button>
-                                </div>
-                                <button
-                                    onClick={() => setSidebarHistoryOpen(!isSidebarHistoryOpen)}
-                                    className="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md p-1.5 transition-all flex items-center justify-center w-7 h-7 border border-slate-600/50 hover:border-slate-500"
-                                >
-                                    {isSidebarHistoryOpen ? (
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-                                    ) : (
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                                    )}
-                                </button>
+                    {/* 右側面板（桌面） */}
+                    <div className="hidden min-w-[300px] flex-1 flex-col gap-3 lg:flex lg:max-w-[360px]">
+                        <div className={`${CARD} flex flex-col overflow-hidden transition-all duration-300 ${isSidebarHistoryOpen ? (isSidebarTeamOpen ? 'h-1/2' : 'flex-1') : 'h-[52px] flex-none shrink-0'}`}>
+                            <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 dark:border-white/10">
+                                {renderTabs([{ key: 'history', label: '近期選秀' }, { key: 'future', label: '後續順位' }], sidebarTab, setSidebarTab, 'sm')}
+                                {collapseButton(isSidebarHistoryOpen, () => setSidebarHistoryOpen(!isSidebarHistoryOpen))}
                             </div>
-
                             {isSidebarHistoryOpen && (
-                                <div className="flex-1 overflow-y-auto space-y-1 p-4 pt-2 pr-1 custom-scrollbar">
+                                <div className="custom-scrollbar flex-1 space-y-1.5 overflow-y-auto p-3">
                                     {sidebarTab === 'history' ? (
                                         <>
-                                            {recentPicks.length === 0 && <div className="text-slate-500 text-sm text-center py-4">No picks yet</div>}
-                                            {recentPicks.map(pick => (
-                                                <div key={pick.pick_id} className="bg-slate-900/80 p-2 rounded-lg border border-slate-700 flex items-center gap-2">
-                                                    <div className="flex flex-col items-center min-w-[30px]">
-                                                        <div className="text-xs font-mono text-purple-400 font-bold bg-purple-900/20 px-1.5 py-0.5 rounded">
-                                                            #{pick.pick_number}
-                                                        </div>
-                                                        <div className="text-[9px] text-slate-500 mt-0.5 max-w-[60px] truncate" title={getMemberNickname(pick.manager_id)}>
-                                                            {getMemberNickname(pick.manager_id)}
-                                                        </div>
-                                                    </div>
-                                                    <div className="w-8 h-8 rounded-full bg-slate-800 overflow-hidden border border-slate-600 shrink-0">
-                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                        <img
-                                                            src={getPlayerPhoto({ ...pick.player, player_id: pick.player_id })}
-                                                            onError={(e) => handleImageError(e, { ...pick.player, player_id: pick.player_id })}
-                                                            alt={pick.player?.name || 'Player'}
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                    </div>
-                                                    <div className="flex-1 min-w-0">
-                                                        <div className="text-sm font-bold text-slate-200 truncate flex items-center gap-1">
-                                                            {playerRankings[pick.player_id] && (
-                                                                <span className="text-[10px] font-bold text-cyan-400 mr-1">#{playerRankings[pick.player_id]}</span>
-                                                            )}
-                                                            {pick.player?.name}
-                                                            {renderRealLifeStatusBadge(pick.player)}
-                                                            {(pick.player?.identity || pick.identity)?.toLowerCase() === 'foreigner' && (
-                                                                <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-500">{filterPositions(pick.player || {})}</div>
-                                                    </div>
-                                                    <span className={`text-[10px] px-1.5 py-0.5 rounded border ${getTeamColor(pick.player?.team)} shrink-0`}>
-                                                        {getTeamAbbr(pick.player?.team)}
-                                                    </span>
-                                                </div>
-                                            ))}
+                                            {recentPicks.length === 0 && <div className="py-4 text-center text-sm text-slate-500">還沒有人選秀</div>}
+                                            {recentPicks.map(renderPickRow)}
                                         </>
                                     ) : (
                                         <>
-                                            {upcomingPicks.length === 0 && <div className="text-slate-500 text-sm text-center py-4">No remaining picks</div>}
-                                            {upcomingPicks.map(pick => (
-                                                <div key={pick.pick_id} className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex justify-between items-center">
-                                                    <div className="flex items-center gap-2">
-                                                        <span className="text-xs font-mono text-slate-400">Pick {pick.pick_number}</span>
-                                                        {pick.manager_id === myManagerId ? (
-                                                            <span className="text-sm font-bold text-green-400">You</span>
-                                                        ) : (
-                                                            <span className="text-sm font-bold text-slate-300">{getMemberNickname(pick.manager_id)}</span>
-                                                        )}
-                                                    </div>
-                                                    <div className="text-[10px] text-slate-500">Rd {pick.round_number}</div>
-                                                </div>
-                                            ))}
+                                            {upcomingPicks.length === 0 && <div className="py-4 text-center text-sm text-slate-500">沒有後續順位了</div>}
+                                            {upcomingPicks.map(renderUpcomingRow)}
                                         </>
                                     )}
                                 </div>
                             )}
                         </div>
 
-                        {/* My Team & Queue & Roster Tabs */}
-                        <div className={`bg-slate-800/40 rounded-xl border border-slate-700 flex flex-col backdrop-blur-sm shadow-xl transition-all duration-300 overflow-hidden ${isSidebarTeamOpen ? (isSidebarHistoryOpen ? 'h-1/2' : 'flex-1') : 'h-[42px] shrink-0 flex-none'
-                            }`}>
-                            <div className="flex justify-between items-center px-4 pt-3 pb-2 border-b border-slate-700/50">
-                                <div className="flex gap-4">
-                                    <button onClick={() => setActiveTab('team')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${activeTab === 'team' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                                        Team
-                                    </button>
-                                    <button onClick={() => setActiveTab('queue')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${activeTab === 'queue' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                                        Queue
-                                    </button>
-                                    <button onClick={() => setActiveTab('roster')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${activeTab === 'roster' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                                        Roster
-                                    </button>
-                                </div>
-
-                                <button
-                                    onClick={() => setSidebarTeamOpen(!isSidebarTeamOpen)}
-                                    className="text-slate-400 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md p-1.5 transition-all flex items-center justify-center w-7 h-7 border border-slate-600/50 hover:border-slate-500"
-                                >
-                                    {isSidebarTeamOpen ? (
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 15l7-7 7 7" /></svg>
-                                    ) : (
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-                                    )}
-                                </button>
+                        <div className={`${CARD} flex flex-col overflow-hidden transition-all duration-300 ${isSidebarTeamOpen ? (isSidebarHistoryOpen ? 'h-1/2' : 'flex-1') : 'h-[52px] flex-none shrink-0'}`}>
+                            <div className="flex items-center justify-between border-b border-slate-200 px-3 py-2 dark:border-white/10">
+                                {renderTabs([{ key: 'team', label: '我的隊伍' }, { key: 'queue', label: '隊列' }, { key: 'roster', label: '陣容' }], activeTab, setActiveTab, 'sm')}
+                                {collapseButton(isSidebarTeamOpen, () => setSidebarTeamOpen(!isSidebarTeamOpen))}
                             </div>
-
                             {isSidebarTeamOpen && (
-                                <div className="flex-1 overflow-y-auto space-y-1 p-4 pt-2 pr-1 custom-scrollbar">
+                                <div className="custom-scrollbar flex-1 space-y-1.5 overflow-y-auto p-3">
                                     {activeTab === 'team' ? (
                                         <>
-                                            {myTeam.length === 0 && <div className="text-slate-500 text-sm text-center py-4">Your roster is empty</div>}
-                                            {myTeam.map((p, i) => {
-                                                const isBatter = p.batter_or_pitcher === 'batter';
-                                                const baseCats = isBatter ? batterStatCategories : pitcherStatCategories;
-                                                const forcedCat = isBatter ? 'At Bats (AB)' : 'Innings Pitched (IP)';
-                                                const hasForced = baseCats.some(c => getStatAbbr(c) === (isBatter ? 'AB' : 'IP'));
-                                                const cats = hasForced ? baseCats : [forcedCat, ...baseCats];
-                                                const showOriginalName = p.original_name && p.original_name !== p.name;
-                                                return (
-                                                    <div key={i} className="flex flex-col text-sm p-3 hover:bg-slate-800/50 rounded transition-colors group border-b border-slate-700/50">
-                                                        <div className="flex justify-between items-start">
-                                                            <div className="flex items-center gap-2">
-                                                                <div className="w-8 h-8 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shadow-sm relative shrink-0">
-                                                                    <img
-                                                                        src={getPlayerPhoto(p)}
-                                                                        onError={(e) => handleImageError(e, p)}
-                                                                        alt={p.name}
-                                                                        className="w-full h-full object-cover"
-                                                                    />
-                                                                </div>
-                                                                <div>
-                                                                    <div className="flex items-baseline gap-2">
-                                                                        {playerRankings[p.player_id] && (
-                                                                            <span className="text-[10px] font-bold text-cyan-400">#{playerRankings[p.player_id]}</span>
-                                                                        )}
-                                                                        <span className="text-slate-200 font-bold group-hover:text-white text-base">{p.name}</span>
-                                                                        <span className="text-xs text-slate-400 font-mono">{filterPositions(p)}</span>
-                                                                        {renderRealLifeStatusBadge(p)}
-                                                                        {p.identity?.toLowerCase() === 'foreigner' && (
-                                                                            <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                                        )}
-                                                                        <span className={`px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold border leading-none ${getTeamColor(p.team)}`}>
-                                                                            {getTeamAbbr(p.team)}
-                                                                        </span>
-                                                                    </div>
-                                                                    {showOriginalName && (
-                                                                        <div className="text-[10px] text-slate-500 mt-0.5">{p.original_name}</div>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                        <div className="flex gap-2 mt-2 text-[10px] text-slate-400 overflow-x-auto scrollbar-hide">
-                                                            {cats.map(cat => {
-                                                                const isForced = isBatter
-                                                                    ? (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat))
-                                                                    : (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat));
-
-                                                                return (
-                                                                    <div key={cat} className="flex flex-col items-center min-w-[30px]">
-                                                                        <span className={`mb-0.5 ${isForced ? 'text-slate-500/60' : 'text-slate-600'}`}>{getStatAbbr(cat)}</span>
-                                                                        <span className={`${isForced ? 'text-slate-500' : 'text-slate-300'}`}>{formatStat(getPlayerStat(p.player_id, cat))}</span>
-                                                                    </div>
-                                                                );
-                                                            })}
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
+                                            {myTeam.length === 0 && <div className="py-4 text-center text-sm text-slate-500">你的隊伍還沒有球員</div>}
+                                            {myTeam.map(renderTeamPlayer)}
                                         </>
                                     ) : activeTab === 'queue' ? (
                                         <>
-                                            {queue.length === 0 && <div className="text-slate-500 text-sm text-center py-4 text-xs italic">
-                                                Players in queue will be auto-drafted if time expires.<br />
-                                                Drag & drop or use arrows to reorder.
-                                            </div>}
+                                            {queue.length === 0 && (
+                                                <div className="py-4 text-center text-xs italic leading-relaxed text-slate-500">
+                                                    時間到時，隊列裡的球員會自動幫你選秀。<br />用箭頭調整順序。
+                                                </div>
+                                            )}
                                             {queue.map((item, i) => renderQueueItem(item, i))}
                                         </>
                                     ) : (
-                                        <>
-                                            {/* Roster Grid */}
-                                            <div className="space-y-2">
-                                                {Object.keys(rosterPositions)
-                                                    .filter(slot => !slot.includes('Minor'))
-                                                    .map(slot => {
-                                                        const count = rosterPositions[slot];
-                                                        return Array.from({ length: count }).map((_, idx) => {
-                                                            const slotKey = count > 1 ? `${slot}${idx + 1}` : slot;
-                                                            const assignment = getAssignedPlayer(slotKey);
-
-                                                            return (
-                                                                <div key={slotKey} className="bg-slate-900/80 p-2 rounded-lg border border-slate-700 flex items-center gap-2">
-                                                                    <div className="flex flex-col items-center min-w-[30px]">
-                                                                        <div className="text-xs font-mono text-purple-400 font-bold bg-purple-900/20 px-1.5 py-0.5 rounded">
-                                                                            {slot}
+                                        <div className="space-y-1.5">
+                                            {Object.keys(rosterPositions)
+                                                .filter(slot => !isNaSlotLabel(slot))
+                                                .map(slot => {
+                                                    const count = rosterPositions[slot];
+                                                    return Array.from({ length: count }).map((_, idx) => {
+                                                        const slotKey = count > 1 ? `${slot}${idx + 1}` : slot;
+                                                        const assignment = getAssignedPlayer(slotKey);
+                                                        return (
+                                                            <div key={slotKey} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-white/5">
+                                                                <span className="w-10 shrink-0 rounded-md bg-cyan-500/10 py-1 text-center text-[11px] font-black text-cyan-700 dark:text-cyan-300">{slot}</span>
+                                                                {assignment ? (
+                                                                    <>
+                                                                        <PlayerAvatar player={assignment} size="h-8 w-8" textSize="text-xs" />
+                                                                        <div className="min-w-0 flex-1">
+                                                                            <div className="flex items-center gap-1 truncate text-sm font-bold text-slate-900 dark:text-white">
+                                                                                {renderRankTag(assignment.player_id)}
+                                                                                <span className="truncate">{assignment.name}</span>
+                                                                            </div>
+                                                                            <div className="mt-0.5 flex items-center gap-1">
+                                                                                <TeamChip team={assignment.team} />
+                                                                                <StatusChip player={assignment} />
+                                                                                {isForeignPlayer(assignment) && <ForeignChip />}
+                                                                                <span className="text-[10px] text-slate-500">{filterPositions(assignment)}</span>
+                                                                            </div>
                                                                         </div>
-                                                                    </div>
-                                                                    {assignment ? (
-                                                                        <>
-                                                                            <div className="w-8 h-8 rounded-full bg-slate-800 overflow-hidden border border-slate-600 shrink-0">
-                                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                                <img
-                                                                                    src={getPlayerPhoto(assignment)}
-                                                                                    onError={(e) => handleImageError(e, assignment)}
-                                                                                    className="w-full h-full object-cover"
-                                                                                />
-                                                                            </div>
-                                                                            <div className="flex-1 min-w-0">
-                                                                                <div className="text-sm font-bold text-slate-200 truncate flex items-center gap-1">
-                                                                                    {playerRankings[assignment.player_id] && (
-                                                                                        <span className="text-[10px] font-bold text-cyan-400 mr-0.5">#{playerRankings[assignment.player_id]}</span>
-                                                                                    )}
-                                                                                    {assignment.name}
-                                                                                    {renderRealLifeStatusBadge(assignment)}
-                                                                                    <span className={`px-1.5 py-0.5 rounded-[4px] text-[9px] font-bold border leading-none ${getTeamColor(assignment.team)}`}>
-                                                                                        {getTeamAbbr(assignment.team)}
-                                                                                    </span>
-                                                                                    {assignment.identity?.toLowerCase() === 'foreigner' && (
-                                                                                        <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                                                    )}
-                                                                                </div>
-                                                                                <div className="text-[10px] text-slate-500">{filterPositions(assignment)}</div>
-                                                                            </div>
-                                                                            <button
-                                                                                onClick={() => handleRemoveAssignment(assignment.assignment_id)}
-                                                                                disabled={assigning}
-                                                                                className="text-slate-500 hover:text-red-400 text-xs px-2 disabled:opacity-50"
-                                                                            >
-                                                                                {assigning && assigningId === assignment.assignment_id ? (
-                                                                                    <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-slate-400"></div>
-                                                                                ) : '×'}
-                                                                            </button>
-                                                                        </>
-                                                                    ) : (
-                                                                        <div className="text-slate-600 text-xs italic">Empty</div>
-                                                                    )}
-                                                                </div>
-                                                            );
-                                                        });
-                                                    })}
-                                            </div>
-                                        </>
+                                                                        <button
+                                                                            onClick={() => handleRemoveAssignment(assignment.assignment_id)}
+                                                                            disabled={assigning}
+                                                                            className="px-2 text-xs text-slate-400 hover:text-red-500 disabled:opacity-50"
+                                                                            aria-label="移除指定"
+                                                                        >
+                                                                            {assigning && assigningId === assignment.assignment_id
+                                                                                ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
+                                                                                : '×'}
+                                                                        </button>
+                                                                    </>
+                                                                ) : (
+                                                                    <span className="text-xs italic text-slate-400">Empty</span>
+                                                                )}
+                                                            </div>
+                                                        );
+                                                    });
+                                                })}
+                                        </div>
                                     )}
                                 </div>
                             )}
                         </div>
-
                     </div>
                 </div>
             )}
 
+            {/* 我的陣容：把選到的球員指定到守位 */}
             {mainTab === 'roster' && (
-                <div className="bg-slate-800/40 rounded-xl p-6 border border-slate-700 backdrop-blur-sm shadow-xl overflow-auto" style={{ height: 'calc(100vh - 230px)' }}>
-                    <div className="flex items-center gap-3 mb-2">
-                        <h2 className="text-xl font-bold text-purple-300">Roster Assignment ({draftRosterAssignments.length})</h2>
-                        <button
-                            onClick={() => setShowLegend(true)}
-                            className="px-2 py-0.5 rounded-full bg-blue-500/30 hover:bg-blue-500/50 border border-blue-400/50 text-blue-300 text-[10px] font-bold tracking-wider transition-colors"
-                        >
-                            LEGEND
-                        </button>
+                <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
+                    <div className="mb-1 flex items-center gap-3">
+                        <h2 className="text-lg font-black text-slate-900 dark:text-white">陣容指定（{draftRosterAssignments.length}）</h2>
+                        <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1 text-[11px] font-bold`}>名詞說明</button>
                     </div>
-                    <p className="text-xs text-slate-400 mb-4">Click on empty slots to assign players</p>
+                    <p className="mb-4 text-xs text-slate-500">點空位，為它選一位球員。</p>
 
-                    {/* Unassigned Players Section (Moved to Top) */}
                     {myTeam.filter(p => !isPlayerAssigned(p.player_id)).length > 0 && (
-                        <>
-                            <div className="border-b border-slate-700 pb-4 mb-4">
-                                <h3 className="text-lg font-bold mb-2 text-slate-300">Unassigned Players ({myTeam.filter(p => !isPlayerAssigned(p.player_id)).length})</h3>
-                                <p className="text-xs text-slate-400 mb-3">Click on a player to assign them to a position</p>
-                                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-                                    {myTeam.filter(p => !isPlayerAssigned(p.player_id)).map((player) => {
-                                        const isBatter = player.batter_or_pitcher === 'batter';
-                                        return (
-                                            <div
-                                                key={player.player_id}
-                                                onClick={() => setAssignModalPlayer(player)}
-                                                className="bg-slate-900/60 p-2 rounded-lg border border-slate-700/50 hover:border-purple-500/50 transition-all cursor-pointer hover:bg-slate-800/80"
-                                            >
-                                                <div className="flex flex-col items-center gap-1">
-                                                    <div className="w-10 h-10 rounded-full bg-slate-700 overflow-hidden border-2 border-slate-600 shrink-0 relative">
-                                                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                        <img
-                                                            src={getPlayerPhoto(player)}
-                                                            onError={(e) => handleImageError(e, player)}
-                                                            className="w-full h-full object-cover"
-                                                        />
-                                                    </div>
-                                                    <div className="text-center w-full">
-                                                        <div className="text-xs font-bold text-slate-200 truncate flex items-center justify-center gap-1">
-                                                            {playerRankings[player.player_id] && (
-                                                                <span className="text-[10px] font-bold text-cyan-400">#{playerRankings[player.player_id]}</span>
-                                                            )}
-                                                            {player.name}
-                                                            {renderRealLifeStatusBadge(player)}
-                                                            <span className={`px-1 py-0.5 rounded-[4px] text-[8px] font-bold border leading-none ${getTeamColor(player.team)}`}>
-                                                                {getTeamAbbr(player.team)}
-                                                            </span>
-                                                            {player.identity?.toLowerCase() === 'foreigner' && (
-                                                                <span className="text-[8px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                            )}
-                                                        </div>
-                                                        <div className="text-[10px] text-slate-500 truncate">{filterPositions(player)}</div>
-
-
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                        <div className="mb-5 border-b border-slate-200 pb-5 dark:border-white/10">
+                            <h3 className="mb-1 text-sm font-black text-slate-800 dark:text-slate-100">尚未指定位置的球員（{myTeam.filter(p => !isPlayerAssigned(p.player_id)).length}）</h3>
+                            <p className="mb-3 text-xs text-slate-500">點球員，把他放到某個位置。</p>
+                            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                                {myTeam.filter(p => !isPlayerAssigned(p.player_id)).map(player => renderUnassignedCard(player, () => setAssignModalPlayer(player)))}
                             </div>
-                        </>
+                        </div>
                     )}
 
-                    {/* Roster Tables Helper */}
-                    {(() => {
-                        const BATTER_POSITIONS = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util'];
-                        const PITCHER_POSITIONS = ['SP', 'RP', 'P'];
-
-                        // Helper to render a table for a group of positions
-                        const renderTable = (title, slots, isPitcher) => {
-                            if (!slots || slots.length === 0) return null;
-                            const baseCats = isPitcher ? pitcherStatCategories : batterStatCategories;
-                            const forcedCat = isPitcher ? 'Innings Pitched (IP)' : 'At Bats (AB)';
-                            const hasForced = baseCats.some(c => getStatAbbr(c) === (isPitcher ? 'IP' : 'AB'));
-                            const statCats = hasForced ? baseCats : [forcedCat, ...baseCats];
-
-                            return (
-                                <div className="mb-6" key={title}>
-                                    <h3 className="text-md font-bold text-purple-300 mb-2 border-l-4 border-purple-500 pl-2">{title}</h3>
-                                    <div className="bg-slate-900/40 rounded-lg border border-slate-700/50 overflow-x-auto">
-                                        <div className="min-w-[450px]">
-                                            {/* Header Row */}
-                                            <div className="flex bg-slate-800/60 p-2 text-xs font-bold text-slate-400 border-b border-slate-700">
-                                                <div className="w-10 text-center shrink-0">Slot</div>
-                                                <div className="w-32 pl-2 shrink-0">Player</div>
-                                                <div className="flex gap-1">
-                                                    {statCats && statCats.length > 0 ? statCats.map(cat => {
-                                                        const isForced = isPitcher
-                                                            ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                            : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-                                                        return (
-                                                            <div key={cat} className={`w-[28px] text-center text-[9px] ${isForced ? 'text-slate-600' : ''}`} title={cat}>{getStatAbbr(cat)}</div>
-                                                        );
-                                                    }) : (
-                                                        <div className="text-slate-600 text-[10px] italic">Stats</div>
-                                                    )}
-                                                    {/* Remove Button Placeholder for alignment if needed, though usually fixed width */}
-                                                    <div className="w-12 text-center text-[9px]">Action</div>
-                                                </div>
-                                            </div>
-
-                                            {/* Rows */}
-                                            {slots.map((slotKey, idx) => {
-                                                // Handle slotKey vs slot label
-                                                // slotKey might be 'Of1', 'Of2' etc. or just 'C'
-                                                // We need to parse valid slot label for display
-                                                // Actually inputs here are specific slot KEYS (unique)
-                                                const slotLabel = slotKey.replace(/\d+$/, '');
-
-                                                // Determine assignment
-                                                // For My Roster: getAssignedPlayer(slotKey)
-                                                // For League Rosters: viewingRosterAssignments.find...
-                                                // We need to pass the context or assignment list
-                                                // Let's rely on a getter passed in or check context
-
-                                                const isLeagueView = mainTab === 'league_rosters';
-                                                const assignment = isLeagueView
-                                                    ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
-                                                    : getAssignedPlayer(slotKey);
-
-                                                return (
-                                                    <div
-                                                        key={slotKey}
-                                                        onClick={() => !assignment && !isLeagueView && setAssignModalSlot(slotKey)}
-                                                        className={`flex items-center p-2 border-b border-slate-700/30 last:border-0 transition-all ${assignment
-                                                            ? 'bg-slate-900/80'
-                                                            : isLeagueView ? 'bg-slate-900/10' : 'bg-slate-900/20 cursor-pointer hover:bg-slate-800/50'
-                                                            }`}
-                                                    >
-                                                        <div className="w-10 text-center shrink-0">
-                                                            <span className="font-mono font-bold text-stone-500 text-[10px]">{slotLabel}</span>
-                                                        </div>
-
-                                                        {assignment ? (
-                                                            <>
-                                                                <div className="w-32 shrink-0 flex items-center gap-1.5 pl-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shrink-0">
-                                                                        <img
-                                                                            src={getPlayerPhoto(assignment)}
-                                                                            onError={(e) => handleImageError(e, assignment)}
-                                                                            className="w-full h-full object-cover"
-                                                                        />
-                                                                    </div>
-                                                                    <div className="min-w-0 flex-1">
-                                                                        <div className="text-[10px] font-bold text-slate-200 truncate flex items-center gap-0.5">
-                                                                            {playerRankings[assignment.player_id] && (
-                                                                                <span className="text-[8px] font-bold text-cyan-400">#{playerRankings[assignment.player_id]}</span>
-                                                                            )}
-                                                                            {assignment.name}
-                                                                        </div>
-                                                                        <div className="text-[8px] text-slate-500 truncate flex items-center gap-0.5">
-                                                                            <span className={`px-0.5 rounded text-[7px] font-bold border leading-none ${getTeamColor(assignment.team)}`}>
-                                                                                {getTeamAbbr(assignment.team)}
-                                                                            </span>
-                                                                            {assignment.identity?.toLowerCase() === 'foreigner' && (
-                                                                                <span className="text-[7px] font-bold bg-purple-900/50 text-purple-300 px-0.5 rounded border border-purple-500/30">F</span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-
-                                                                <div className="flex gap-1 text-[9px] text-slate-300 font-mono">
-                                                                    {statCats.map(cat => {
-                                                                        const isForced = isPitcher
-                                                                            ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                                            : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-                                                                        return (
-                                                                            <div key={cat} className={`w-[28px] text-center ${isForced ? 'text-slate-500' : ''}`}>
-                                                                                {formatStat(getPlayerStat(assignment.player_id, cat))}
-                                                                            </div>
-                                                                        );
-                                                                    })}
-
-                                                                    <div className="w-12 flex justify-center">
-                                                                        {!isLeagueView && (
-                                                                            <button
-                                                                                onClick={(e) => {
-                                                                                    e.stopPropagation();
-                                                                                    handleRemoveAssignment(assignment.assignment_id);
-                                                                                }}
-                                                                                disabled={assigning}
-                                                                                className="text-slate-500 hover:text-red-400 disabled:opacity-50 text-xs"
-                                                                            >
-                                                                                {assigning && assigningId === assignment.assignment_id ? (
-                                                                                    <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-slate-400"></div>
-                                                                                ) : 'REMOVE'}
-                                                                            </button>
-                                                                        )}
-                                                                    </div>
-                                                                </div>
-                                                            </>
-                                                        ) : (
-                                                            <div className="flex-1 pl-2 text-slate-600 italic text-xs">
-                                                                Empty
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        };
-
-                        const renderBenchTable = (slots) => {
-                            if (!slots || slots.length === 0) return null;
-                            return (
-                                <div className="mb-6" key="Bench">
-                                    <h3 className="text-md font-bold text-slate-400 mb-2 border-l-4 border-slate-500 pl-2">Bench</h3>
-                                    <div className="bg-slate-900/40 rounded-lg border border-slate-700/50 overflow-x-auto">
-                                        <div className="min-w-[450px]">
-                                            {slots.map((slotKey) => {
-                                                const slotLabel = slotKey.replace(/\d+$/, '');
-                                                const isLeagueView = mainTab === 'league_rosters';
-                                                const assignment = isLeagueView
-                                                    ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
-                                                    : getAssignedPlayer(slotKey);
-
-                                                // Determine which stats to show for Bench (Batter or Pitcher logic based on player)
-                                                // If empty, no stats.
-                                                const baseCats = assignment?.batter_or_pitcher === 'pitcher' ? pitcherStatCategories : batterStatCategories;
-                                                const isPitcher = assignment?.batter_or_pitcher === 'pitcher';
-                                                const forcedCat = isPitcher ? 'Innings Pitched (IP)' : 'At Bats (AB)';
-                                                const hasForced = baseCats.some(c => getStatAbbr(c) === (isPitcher ? 'IP' : 'AB'));
-                                                const playerStatCats = hasForced ? baseCats : [forcedCat, ...baseCats];
-
-                                                return (
-                                                    <div
-                                                        key={slotKey}
-                                                        onClick={() => !assignment && !isLeagueView && setAssignModalSlot(slotKey)}
-                                                        className={`flex items-center p-2 border-b border-slate-700/30 last:border-0 transition-all ${assignment
-                                                            ? 'bg-slate-900/80'
-                                                            : isLeagueView ? 'bg-slate-900/10' : 'bg-slate-900/20 cursor-pointer hover:bg-slate-800/50'
-                                                            }`}
-                                                    >
-                                                        <div className="w-10 text-center shrink-0">
-                                                            <span className="font-mono font-bold text-slate-500 text-[10px] uppercase">{slotLabel}</span>
-                                                        </div>
-
-                                                        {assignment ? (
-                                                            <>
-                                                                <div className="w-32 shrink-0 flex items-center gap-1.5 pl-2">
-                                                                    <div className="w-6 h-6 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shrink-0">
-                                                                        <img
-                                                                            src={getPlayerPhoto(assignment)}
-                                                                            onError={(e) => handleImageError(e, assignment)}
-                                                                            className="w-full h-full object-cover"
-                                                                        />
-                                                                    </div>
-                                                                    <div className="min-w-0 flex-1">
-                                                                        <div className="text-[10px] font-bold text-slate-200 truncate flex items-center gap-0.5">
-                                                                            {playerRankings[assignment.player_id] && (
-                                                                                <span className="text-[8px] font-bold text-cyan-400">#{playerRankings[assignment.player_id]}</span>
-                                                                            )}
-                                                                            {assignment.name}
-                                                                        </div>
-                                                                        <div className="text-[8px] text-slate-500 truncate flex items-center gap-0.5">
-                                                                            <span className={`px-0.5 rounded text-[7px] font-bold border leading-none ${getTeamColor(assignment.team)}`}>
-                                                                                {getTeamAbbr(assignment.team)}
-                                                                            </span>
-                                                                            {assignment.identity?.toLowerCase() === 'foreigner' && (
-                                                                                <span className="text-[7px] font-bold bg-purple-900/50 text-purple-300 px-0.5 rounded border border-purple-500/30">F</span>
-                                                                            )}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-
-                                                                {/* Inline Stats for Bench */}
-                                                                <div className="flex gap-1 text-[9px] text-slate-400 overflow-x-auto hide-scrollbar">
-                                                                    {playerStatCats.map(cat => {
-                                                                        const isPitcher = assignment?.batter_or_pitcher === 'pitcher';
-                                                                        const isForced = isPitcher
-                                                                            ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                                            : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-
-                                                                        return (
-                                                                            <div key={cat} className={`w-[28px] text-center font-mono ${isForced ? 'text-slate-500' : 'text-slate-300'}`}>
-                                                                                {formatStat(getPlayerStat(assignment.player_id, cat))}
-                                                                            </div>
-                                                                        );
-                                                                    })}
-                                                                </div>
-
-                                                                <div className="w-12 flex justify-center shrink-0">
-                                                                    {!isLeagueView && (
-                                                                        <button
-                                                                            onClick={(e) => {
-                                                                                e.stopPropagation();
-                                                                                handleRemoveAssignment(assignment.assignment_id);
-                                                                            }}
-                                                                            disabled={assigning}
-                                                                            className="text-slate-500 hover:text-red-400 text-[10px] font-bold transition-all disabled:opacity-50"
-                                                                        >
-                                                                            {assigning && assigningId === assignment.assignment_id ? (
-                                                                                <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-slate-400"></div>
-                                                                            ) : '×'}
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </>
-                                                        ) : (
-                                                            <div className="flex-1 pl-2 text-slate-600 italic text-[10px]">
-                                                                Empty
-                                                            </div>
-                                                        )}
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
-                                    </div>
-                                </div>
-                            );
-                        }
-
-                        // Flatten slots logic
-                        // Need to expand counts: { C: 1, OF: 3 } -> [C, OF, OF, OF] -> [C, OF1, OF2, OF3]
-                        const allSlots = Object.keys(rosterPositions).flatMap(slot => {
-                            const count = rosterPositions[slot];
-                            return Array.from({ length: count }).map((_, idx) => {
-                                return count > 1 ? `${slot}${idx + 1}` : slot;
-                            });
-                        });
-
-                        // Categorize
-                        const batterSlots = [];
-                        const pitcherSlots = [];
-                        const benchSlots = [];
-
-                        allSlots.forEach(slotKey => {
-                            const label = slotKey.replace(/\d+$/, '');
-                            if (BATTER_POSITIONS.includes(label)) batterSlots.push(slotKey);
-                            else if (PITCHER_POSITIONS.includes(label)) pitcherSlots.push(slotKey);
-                            else if (!label.includes('Minor')) benchSlots.push(slotKey); // Exclude Minor League slots from main bench
-                        });
-
-                        return (
-                            <>
-                                {renderTable('Batters', batterSlots, false)}
-                                {renderTable('Pitchers', pitcherSlots, true)}
-                                {renderBenchTable(benchSlots)}
-                            </>
-                        );
-                    })()}
-
-
+                    {renderRosterGroups(false)}
                 </div>
             )}
 
-            {
-                mainTab === 'league_rosters' && (
-                    <div className="bg-slate-800/40 rounded-xl p-4 lg:p-6 border border-slate-700 backdrop-blur-sm shadow-xl overflow-auto" style={{ height: 'calc(100vh - 230px)' }}>
-                        <div className="flex flex-col lg:flex-row lg:justify-between lg:items-center gap-3 mb-4">
-                            <div className="flex flex-wrap items-center gap-2 lg:gap-4">
-                                <h2 className="text-lg lg:text-xl font-bold text-purple-300">League Rosters</h2>
-                                <div className="hidden lg:block text-xs text-slate-400">View other managers&apos; assignments</div>
-                                {foreignerLimit !== null && (
-                                    <div className="flex items-center gap-1.5 bg-slate-900/60 px-2 lg:px-3 py-1 rounded border border-slate-700 shadow-sm">
-                                        <span className="text-[10px] text-slate-500 uppercase font-bold tracking-wider">Foreigners</span>
-                                        <div className="flex items-center gap-1">
-                                            <span className={`text-sm font-bold ${(managerForeignerCounts[String(viewingManagerId)] || 0) >= foreignerLimit ? 'text-red-400' : 'text-purple-300'}`}>
-                                                {managerForeignerCounts[String(viewingManagerId)] || 0}
-                                            </span>
-                                            <span className="text-slate-600 text-[10px]">/</span>
-                                            <span className="text-slate-400 text-sm">{foreignerLimit}</span>
-                                        </div>
-                                    </div>
-                                )}
-                                <button
-                                    onClick={() => setShowLegend(true)}
-                                    className="px-2 py-0.5 rounded-full bg-blue-500/30 hover:bg-blue-500/50 border border-blue-400/50 text-blue-300 text-[10px] font-bold tracking-wider transition-colors"
-                                >
-                                    LEGEND
-                                </button>
-                            </div>
-                            <select
-                                className="bg-slate-700 text-white p-2 rounded border border-slate-600 outline-none focus:border-purple-500 w-full lg:w-auto lg:min-w-[200px]"
-                                value={viewingManagerId || ''}
-                                onChange={(e) => setViewingManagerId(e.target.value)}
-                            >
-                                {members.map(m => {
-                                    const fCount = managerForeignerCounts[String(m.manager_id)] || 0;
-                                    return (
-                                        <option key={m.manager_id} value={m.manager_id}>
-                                            {m.nickname} {m.manager_id === myManagerId ? '(You)' : ''}
-                                        </option>
-                                    );
-                                })}
-                            </select>
+            {/* 聯盟陣容：看其他玩家 */}
+            {mainTab === 'league_rosters' && (
+                <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
+                    <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+                        <div className="flex flex-wrap items-center gap-2 lg:gap-4">
+                            <h2 className="text-lg font-black text-slate-900 dark:text-white">聯盟陣容</h2>
+                            <div className="hidden text-xs text-slate-500 lg:block">查看其他玩家的陣容指定</div>
+                            {foreignerLimit !== null && (
+                                <div className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1 dark:border-white/10 dark:bg-white/5">
+                                    <span className="text-[10px] font-bold text-slate-500">外籍球員</span>
+                                    <span className={`text-sm font-black ${(managerForeignerCounts[String(viewingManagerId)] || 0) >= foreignerLimit ? 'text-red-500' : 'text-cyan-600 dark:text-cyan-300'}`}>{managerForeignerCounts[String(viewingManagerId)] || 0}</span>
+                                    <span className="text-[10px] text-slate-400">/</span>
+                                    <span className="text-sm text-slate-500">{foreignerLimit}</span>
+                                </div>
+                            )}
+                            <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1 text-[11px] font-bold`}>名詞說明</button>
                         </div>
+                        <select
+                            className={`${SELECT_CLS} w-full !py-2 !text-sm lg:w-auto lg:min-w-[200px]`}
+                            value={viewingManagerId || ''}
+                            onChange={(e) => setViewingManagerId(e.target.value)}
+                        >
+                            {members.map(m => (
+                                <option key={m.manager_id} value={m.manager_id}>
+                                    {m.nickname} {m.manager_id === myManagerId ? '（你）' : ''}
+                                </option>
+                            ))}
+                        </select>
+                    </div>
 
-                        {viewingLoading ? (
-                            <div className="flex flex-col items-center justify-center h-64">
-                                <div className="animate-spin rounded-full h-12 w-12 border-t-2 border-b-2 border-purple-500 mb-4"></div>
-                                <div className="text-slate-400 font-mono animate-pulse">Loading roster...</div>
-                            </div>
-                        ) : (
-                            <>
-                                {/* Viewing Unassigned Players (Moved to Top) */}
-                                {viewingTeam && viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).length > 0 && (
-                                    <div className="border-b border-slate-700 pb-4 mb-4">
-                                        <h3 className="text-lg font-bold mb-2 text-slate-300">Unassigned Players ({viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).length})</h3>
-                                        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-2">
-                                            {viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).map((player) => {
-                                                const isBatter = player.batter_or_pitcher === 'batter';
-                                                return (
-                                                    <div
-                                                        key={player.player_id}
-                                                        className="bg-slate-900/60 p-2 rounded-lg border border-slate-700/50"
-                                                    >
-                                                        <div className="flex flex-col items-center gap-1">
-                                                            <div className="w-10 h-10 rounded-full bg-slate-700 overflow-hidden border-2 border-slate-600 shrink-0">
-                                                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                                                <img
-                                                                    src={getPlayerPhoto(player)}
-                                                                    onError={(e) => handleImageError(e, player)}
-                                                                    className="w-full h-full object-cover"
-                                                                />
-                                                            </div>
-                                                            <div className="text-center w-full">
-                                                                <div className="text-xs font-bold text-slate-200 truncate flex items-center justify-center gap-1">
-                                                                    {playerRankings[player.player_id] && (
-                                                                        <span className="text-[10px] font-bold text-cyan-400">#{playerRankings[player.player_id]}</span>
-                                                                    )}
-                                                                    {player.name}
-                                                                    {renderRealLifeStatusBadge(player)}
-                                                                    <span className={`px-1 py-0.5 rounded-[4px] text-[8px] font-bold border leading-none ${getTeamColor(player.team)}`}>
-                                                                        {getTeamAbbr(player.team)}
-                                                                    </span>
-                                                                    {player.identity?.toLowerCase() === 'foreigner' && (
-                                                                        <span className="text-[8px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                                    )}
-                                                                </div>
-                                                                <div className="text-xs text-slate-500 truncate">{filterPositions(player)}</div>
-
-
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                );
-                                            })}
-                                        </div>
+                    {viewingLoading ? (
+                        <div className="flex h-64 flex-col items-center justify-center">
+                            <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
+                            <div className="animate-pulse text-sm text-slate-500">載入陣容中…</div>
+                        </div>
+                    ) : (
+                        <>
+                            {viewingTeam && viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).length > 0 && (
+                                <div className="mb-5 border-b border-slate-200 pb-5 dark:border-white/10">
+                                    <h3 className="mb-3 text-sm font-black text-slate-800 dark:text-slate-100">尚未指定位置的球員（{viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).length}）</h3>
+                                    <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
+                                        {viewingTeam.filter(p => !viewingRosterAssignments.some(a => a.player_id === p.player_id)).map(player => renderUnassignedCard(player, null))}
                                     </div>
-                                )}
+                                </div>
+                            )}
+                            {renderRosterGroups(true)}
+                        </>
+                    )}
+                </div>
+            )}
 
-                                {(() => {
-                                    const BATTER_POSITIONS = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'DH'];
-                                    const PITCHER_POSITIONS = ['SP', 'RP', 'P'];
-
-                                    // Helper to render a table for a group of positions
-                                    const renderTable = (title, slots, isPitcher) => {
-                                        if (!slots || slots.length === 0) return null;
-                                        const baseCats = isPitcher ? pitcherStatCategories : batterStatCategories;
-                                        const forcedCat = isPitcher ? 'Innings Pitched (IP)' : 'At Bats (AB)';
-                                        const hasForced = baseCats.some(c => getStatAbbr(c) === (isPitcher ? 'IP' : 'AB'));
-                                        const statCats = hasForced ? baseCats : [forcedCat, ...baseCats];
-
-                                        return (
-                                            <div className="mb-6" key={title}>
-                                                <h3 className="text-md font-bold text-purple-300 mb-2 border-l-4 border-purple-500 pl-2">{title}</h3>
-                                                <div className="bg-slate-900/40 rounded-lg border border-slate-700/50 overflow-x-auto">
-                                                    <div className="min-w-[450px]">
-                                                        {/* Header Row */}
-                                                        <div className="flex bg-slate-800/60 p-2 text-xs font-bold text-slate-400 border-b border-slate-700">
-                                                            <div className="w-10 text-center shrink-0">Slot</div>
-                                                            <div className="w-32 pl-2 shrink-0">Player</div>
-                                                            <div className="flex gap-1">
-                                                                {statCats && statCats.length > 0 ? statCats.map(cat => {
-                                                                    const isForced = isPitcher
-                                                                        ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                                        : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-                                                                    return (
-                                                                        <div key={cat} className={`w-[28px] text-center text-[9px] ${isForced ? 'text-slate-600' : ''}`} title={cat}>{getStatAbbr(cat)}</div>
-                                                                    );
-                                                                }) : (
-                                                                    <div className="text-slate-600 text-[10px] italic">Stats</div>
-                                                                )}
-                                                                <div className="w-6"></div>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Rows */}
-                                                        {slots.map((slotKey, idx) => {
-                                                            const slotLabel = slotKey.replace(/\d+$/, '');
-                                                            const isLeagueView = mainTab === 'league_rosters';
-                                                            const assignment = isLeagueView
-                                                                ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
-                                                                : getAssignedPlayer(slotKey);
-
-                                                            return (
-                                                                <div
-                                                                    key={slotKey}
-                                                                    onClick={() => !assignment && !isLeagueView && setAssignModalSlot(slotKey)}
-                                                                    className={`flex items-center p-2 border-b border-slate-700/30 last:border-0 transition-all ${assignment
-                                                                        ? 'bg-slate-900/80'
-                                                                        : isLeagueView ? 'bg-slate-900/10' : 'bg-slate-900/20 cursor-pointer hover:bg-slate-800/50'
-                                                                        }`}
-                                                                >
-                                                                    <div className="w-10 text-center shrink-0">
-                                                                        <span className="font-mono font-bold text-stone-500 text-[10px]">{slotLabel}</span>
-                                                                    </div>
-
-                                                                    {assignment ? (
-                                                                        <>
-                                                                            <div className="w-32 shrink-0 flex items-center gap-1.5 pl-2">
-                                                                                <div className="w-6 h-6 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shrink-0">
-                                                                                    <img
-                                                                                        src={getPlayerPhoto(assignment)}
-                                                                                        onError={(e) => handleImageError(e, assignment)}
-                                                                                        className="w-full h-full object-cover"
-                                                                                    />
-                                                                                </div>
-                                                                                <div className="min-w-0 flex-1">
-                                                                                    <div className="text-[10px] font-bold text-slate-200 truncate flex items-center gap-0.5">
-                                                                                        {playerRankings[assignment.player_id] && (
-                                                                                            <span className="text-[8px] font-bold text-cyan-400">#{playerRankings[assignment.player_id]}</span>
-                                                                                        )}
-                                                                                        {assignment.name}
-                                                                                    </div>
-                                                                                    <div className="text-[8px] text-slate-500 truncate flex items-center gap-0.5">
-                                                                                        <span className={`px-0.5 rounded text-[7px] font-bold border leading-none ${getTeamColor(assignment.team)}`}>
-                                                                                            {getTeamAbbr(assignment.team)}
-                                                                                        </span>
-                                                                                        {assignment.identity?.toLowerCase() === 'foreigner' && (
-                                                                                            <span className="text-[7px] font-bold bg-purple-900/50 text-purple-300 px-0.5 rounded border border-purple-500/30">F</span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            <div className="flex gap-1 text-[9px] text-slate-300 font-mono">
-                                                                                {statCats.map(cat => {
-                                                                                    const isForced = isPitcher
-                                                                                        ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                                                        : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-
-                                                                                    return (
-                                                                                        <div key={cat} className={`w-[28px] text-center ${isForced ? 'text-slate-500' : ''}`}>
-                                                                                            {formatStat(getPlayerStat(assignment.player_id, cat))}
-                                                                                        </div>
-                                                                                    );
-                                                                                })}
-
-                                                                                <div className="w-6 flex justify-center">
-                                                                                    {!isLeagueView && (
-                                                                                        <button
-                                                                                            onClick={(e) => {
-                                                                                                e.stopPropagation();
-                                                                                                handleRemoveAssignment(assignment.assignment_id);
-                                                                                            }}
-                                                                                            disabled={assigning}
-                                                                                            className="text-slate-500 hover:text-red-400 disabled:opacity-50"
-                                                                                        >
-                                                                                            {assigning && assigningId === assignment.assignment_id ? (
-                                                                                                <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-slate-400"></div>
-                                                                                            ) : '×'}
-                                                                                        </button>
-                                                                                    )}
-                                                                                </div>
-                                                                            </div>
-                                                                        </>
-                                                                    ) : (
-                                                                        <div className="flex-1 pl-2 text-slate-600 italic text-xs">
-                                                                            Empty
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    };
-
-                                    const renderBenchTable = (slots) => {
-                                        if (!slots || slots.length === 0) return null;
-                                        return (
-                                            <div className="mb-6" key="Bench">
-                                                <h3 className="text-md font-bold text-slate-400 mb-2 border-l-4 border-slate-500 pl-2">Bench</h3>
-                                                <div className="bg-slate-900/40 rounded-lg border border-slate-700/50 overflow-x-auto">
-                                                    <div className="min-w-[450px]">
-                                                        {slots.map((slotKey) => {
-                                                            const slotLabel = slotKey.replace(/\d+$/, '');
-                                                            const isLeagueView = mainTab === 'league_rosters';
-                                                            const assignment = isLeagueView
-                                                                ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
-                                                                : getAssignedPlayer(slotKey);
-
-                                                            const playerStatCats = assignment?.batter_or_pitcher === 'pitcher' ? pitcherStatCategories : batterStatCategories;
-
-                                                            return (
-                                                                <div
-                                                                    key={slotKey}
-                                                                    onClick={() => !assignment && !isLeagueView && setAssignModalSlot(slotKey)}
-                                                                    className={`flex items-center p-2 border-b border-slate-700/30 last:border-0 transition-all ${assignment
-                                                                        ? 'bg-slate-900/80'
-                                                                        : isLeagueView ? 'bg-slate-900/10' : 'bg-slate-900/20 cursor-pointer hover:bg-slate-800/50'
-                                                                        }`}
-                                                                >
-                                                                    <div className="w-10 text-center shrink-0">
-                                                                        <span className="font-mono font-bold text-slate-500 text-[10px] uppercase">{slotLabel}</span>
-                                                                    </div>
-
-                                                                    {assignment ? (
-                                                                        <>
-                                                                            <div className="w-32 shrink-0 flex items-center gap-1.5 pl-2">
-                                                                                <div className="w-6 h-6 rounded-full bg-slate-700 overflow-hidden border border-slate-600 shrink-0">
-                                                                                    <img
-                                                                                        src={getPlayerPhoto(assignment)}
-                                                                                        onError={(e) => handleImageError(e, assignment)}
-                                                                                        className="w-full h-full object-cover"
-                                                                                    />
-                                                                                </div>
-                                                                                <div className="min-w-0 flex-1">
-                                                                                    <div className="text-[10px] font-bold text-slate-200 truncate flex items-center gap-0.5">
-                                                                                        {assignment.name}
-                                                                                    </div>
-                                                                                    <div className="text-[8px] text-slate-500 truncate flex items-center gap-0.5">
-                                                                                        <span className={`px-0.5 rounded text-[7px] font-bold border leading-none ${getTeamColor(assignment.team)}`}>
-                                                                                            {getTeamAbbr(assignment.team)}
-                                                                                        </span>
-                                                                                        {assignment.identity?.toLowerCase() === 'foreigner' && (
-                                                                                            <span className="text-[7px] font-bold bg-purple-900/50 text-purple-300 px-0.5 rounded border border-purple-500/30">F</span>
-                                                                                        )}
-                                                                                    </div>
-                                                                                </div>
-                                                                            </div>
-
-                                                                            {/* Inline Stats for Bench */}
-                                                                            <div className="flex gap-1 text-[9px] text-slate-400 overflow-x-auto hide-scrollbar">
-                                                                                {playerStatCats.map(cat => {
-                                                                                    const isPitcher = assignment?.batter_or_pitcher === 'pitcher';
-                                                                                    const isForced = isPitcher
-                                                                                        ? (cat === 'Innings Pitched (IP)' && !pitcherStatCategories.includes(cat))
-                                                                                        : (cat === 'At Bats (AB)' && !batterStatCategories.includes(cat));
-
-                                                                                    return (
-                                                                                        <div key={cat} className={`w-[28px] text-center font-mono ${isForced ? 'text-slate-500' : 'text-slate-300'}`}>
-                                                                                            {formatStat(getPlayerStat(assignment.player_id, cat))}
-                                                                                        </div>
-                                                                                    );
-                                                                                })}
-                                                                            </div>
-
-                                                                            <div className="w-6 flex justify-center shrink-0">
-                                                                                {!isLeagueView && (
-                                                                                    <button
-                                                                                        onClick={(e) => {
-                                                                                            e.stopPropagation();
-                                                                                            handleRemoveAssignment(assignment.assignment_id);
-                                                                                        }}
-                                                                                        disabled={assigning}
-                                                                                        className="text-slate-500 hover:text-red-400 disabled:opacity-50"
-                                                                                    >
-                                                                                        {assigning && assigningId === assignment.assignment_id ? (
-                                                                                            <div className="inline-block animate-spin rounded-full h-3 w-3 border-b-2 border-slate-400"></div>
-                                                                                        ) : '×'}
-                                                                                    </button>
-                                                                                )}
-                                                                            </div>
-                                                                        </>
-                                                                    ) : (
-                                                                        <div className="flex-1 pl-2 text-slate-600 italic text-[10px]">
-                                                                            Empty
-                                                                        </div>
-                                                                    )}
-                                                                </div>
-                                                            );
-                                                        })}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        );
-                                    }
-
-                                    // Flatten slots logic
-                                    // Need to expand counts: {C: 1, OF: 3 } -> [C, OF, OF, OF] -> [C, OF1, OF2, OF3]
-                                    const allSlots = Object.keys(rosterPositions).flatMap(slot => {
-                                        const count = rosterPositions[slot];
-                                        return Array.from({ length: count }).map((_, idx) => {
-                                            return count > 1 ? `${slot}${idx + 1}` : slot;
-                                        });
-                                    });
-
-                                    // Categorize
-                                    const batterSlots = [];
-                                    const pitcherSlots = [];
-                                    const benchSlots = [];
-
-                                    allSlots.forEach(slotKey => {
-                                        const label = slotKey.replace(/\d+$/, '');
-                                        if (BATTER_POSITIONS.includes(label)) batterSlots.push(slotKey);
-                                        else if (PITCHER_POSITIONS.includes(label)) pitcherSlots.push(slotKey);
-                                        else if (!label.includes('Minor')) benchSlots.push(slotKey);
-                                    });
-
-                                    return (
-                                        <>
-                                            {renderTable('Batters', batterSlots, false)}
-                                            {renderTable('Pitchers', pitcherSlots, true)}
-                                            {renderBenchTable(benchSlots)}
-                                        </>
-                                    );
-                                })()}
-                            </>
-                        )}
-                    </div>
-                )
-            }
-
-            {/* Mobile-only: Picks tab */}
+            {/* 手機：選秀紀錄 */}
             {mainTab === 'picks' && (
-                <div className="lg:hidden flex-1 overflow-auto bg-slate-800/40 rounded-xl border border-slate-700 p-4 backdrop-blur-sm shadow-xl">
-                    <div className="flex gap-4 mb-3 border-b border-slate-700 pb-2">
-                        <button onClick={() => setSidebarTab('history')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${sidebarTab === 'history' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                            Recent
-                        </button>
-                        <button onClick={() => setSidebarTab('future')} className={`text-sm font-bold uppercase tracking-widest pb-1 border-b-2 transition-colors ${sidebarTab === 'future' ? 'text-white border-purple-500' : 'text-slate-500 border-transparent hover:text-slate-300'}`}>
-                            Upcoming
-                        </button>
+                <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 lg:hidden`}>
+                    <div className="mb-3 border-b border-slate-200 pb-2 dark:border-white/10">
+                        {renderTabs([{ key: 'history', label: '近期選秀' }, { key: 'future', label: '後續順位' }], sidebarTab, setSidebarTab, 'sm')}
                     </div>
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                         {sidebarTab === 'history' ? (
                             <>
-                                {recentPicks.length === 0 && <div className="text-slate-500 text-sm text-center py-4">No picks yet</div>}
-                                {recentPicks.map(pick => (
-                                    <div key={pick.pick_id} className="bg-slate-900/80 p-2 rounded-lg border border-slate-700 flex items-center gap-2">
-                                        <div className="flex flex-col items-center min-w-[30px]">
-                                            <div className="text-xs font-mono text-purple-400 font-bold bg-purple-900/20 px-1.5 py-0.5 rounded">
-                                                #{pick.pick_number}
-                                            </div>
-                                            <div className="text-[9px] text-slate-500 mt-0.5 max-w-[60px] truncate" title={getMemberNickname(pick.manager_id)}>
-                                                {getMemberNickname(pick.manager_id)}
-                                            </div>
-                                        </div>
-                                        <div className="w-8 h-8 rounded-full bg-slate-800 overflow-hidden border border-slate-600 shrink-0">
-                                            <img
-                                                src={getPlayerPhoto({ ...pick.player, player_id: pick.player_id })}
-                                                onError={(e) => handleImageError(e, { ...pick.player, player_id: pick.player_id })}
-                                                alt={pick.player?.name || 'Player'}
-                                                className="w-full h-full object-cover"
-                                            />
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                            <div className="text-sm font-bold text-slate-200 truncate flex items-center gap-1">
-                                                {playerRankings[pick.player_id] && (
-                                                    <span className="text-[10px] font-bold text-cyan-400 mr-1">#{playerRankings[pick.player_id]}</span>
-                                                )}
-                                                {pick.player?.name}
-                                                {renderRealLifeStatusBadge(pick.player)}
-                                                {(pick.player?.identity || pick.identity)?.toLowerCase() === 'foreigner' && (
-                                                    <span className="text-[9px] font-bold bg-purple-900/50 text-purple-300 px-1 rounded border border-purple-500/30">F</span>
-                                                )}
-                                            </div>
-                                            <div className="text-[10px] text-slate-500">{filterPositions(pick.player || {})}</div>
-                                        </div>
-                                        <span className={`text-[10px] px-1.5 py-0.5 rounded border ${getTeamColor(pick.player?.team)} shrink-0`}>
-                                            {getTeamAbbr(pick.player?.team)}
-                                        </span>
-                                    </div>
-                                ))}
+                                {recentPicks.length === 0 && <div className="py-4 text-center text-sm text-slate-500">還沒有人選秀</div>}
+                                {recentPicks.map(renderPickRow)}
                             </>
                         ) : (
                             <>
-                                {upcomingPicks.length === 0 && <div className="text-slate-500 text-sm text-center py-4">No remaining picks</div>}
-                                {upcomingPicks.map(pick => (
-                                    <div key={pick.pick_id} className="bg-slate-800/50 p-2 rounded border border-slate-700/50 flex justify-between items-center">
-                                        <div className="flex items-center gap-2">
-                                            <span className="text-xs font-mono text-slate-400">Pick {pick.pick_number}</span>
-                                            {pick.manager_id === myManagerId ? (
-                                                <span className="text-sm font-bold text-green-400">You</span>
-                                            ) : (
-                                                <span className="text-sm font-bold text-slate-300">{getMemberNickname(pick.manager_id)}</span>
-                                            )}
-                                        </div>
-                                        <div className="text-[10px] text-slate-500">Rd {pick.round_number}</div>
-                                    </div>
-                                ))}
+                                {upcomingPicks.length === 0 && <div className="py-4 text-center text-sm text-slate-500">沒有後續順位了</div>}
+                                {upcomingPicks.map(renderUpcomingRow)}
                             </>
                         )}
                     </div>
                 </div>
             )}
 
-            {/* Mobile-only: Queue tab */}
+            {/* 手機：隊列 */}
             {mainTab === 'queue' && (
-                <div className="lg:hidden flex-1 overflow-auto bg-slate-800/40 rounded-xl border border-slate-700 p-4 backdrop-blur-sm shadow-xl">
-                    <h3 className="text-lg font-bold text-purple-300 mb-3">Draft Queue</h3>
-                    {queue.length === 0 && <div className="text-slate-500 text-sm text-center py-4 text-xs italic">
-                        Players in queue will be auto-drafted if time expires.<br />
-                        Drag & drop or use arrows to reorder.
-                    </div>}
+                <div className={`${CARD} min-h-0 flex-1 space-y-2 overflow-auto p-4 lg:hidden`}>
+                    <h3 className="mb-1 text-lg font-black text-slate-900 dark:text-white">選秀隊列</h3>
+                    {queue.length === 0 && (
+                        <div className="py-4 text-center text-xs italic leading-relaxed text-slate-500">
+                            時間到時，隊列裡的球員會自動幫你選秀。<br />用箭頭調整順序。
+                        </div>
+                    )}
                     {queue.map((item, i) => renderQueueItem(item, i))}
                 </div>
             )}
 
             <style jsx global>{`
-                .custom-scrollbar::-webkit-scrollbar {
-                    width: 6px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-track {
-                    background: rgba(15, 23, 42, 0.5); 
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb {
-                    background: rgba(139, 92, 246, 0.3); 
-                    border-radius: 3px;
-                }
-                .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-                    background: rgba(139, 92, 246, 0.5); 
-                }
-                .scrollbar-hide::-webkit-scrollbar {
-                    display: none;
-                }
-                .scrollbar-hide {
-                    -ms-overflow-style: none;
-                    scrollbar-width: none;
-                }
+                .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+                .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
+                .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(6, 182, 212, 0.35); border-radius: 3px; }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(6, 182, 212, 0.6); }
+                .scrollbar-hide::-webkit-scrollbar { display: none; }
+                .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
             `}</style>
-        </div >
+        </div>
     );
 }

@@ -9,53 +9,51 @@ export default function AdminLeagueMonitorLayout({ children }) {
     const leagueId = params.leagueId;
 
     const navItems = [
-        { name: 'Overview', path: `/admin/league-monitor/${leagueId}` },
-        { name: 'Matchups', path: `/admin/league-monitor/${leagueId}/matchups` },
-        { name: 'Rosters', path: `/admin/league-monitor/${leagueId}/rosters` },
-        { name: 'Transactions', path: `/admin/league-monitor/${leagueId}/transactions` }
+        { name: '概覽', path: `/admin/league-monitor/${leagueId}` },
+        { name: '對戰', path: `/admin/league-monitor/${leagueId}/matchups` },
+        { name: '陣容', path: `/admin/league-monitor/${leagueId}/rosters` },
+        { name: '異動', path: `/admin/league-monitor/${leagueId}/transactions` }
     ];
 
     return (
-        <div className="min-h-screen bg-gray-50 flex flex-col">
-            {/* Admin League Detail Header */}
-            <div className="bg-white border-b border-gray-200">
-                <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="py-4 flex items-center gap-4 border-b border-gray-100">
+        <div className="min-h-screen flex flex-col">
+            {/* 後台聯盟檢視：標頭與分頁 */}
+            <div className="border-b border-slate-200 bg-white/90 backdrop-blur dark:border-slate-800 dark:bg-slate-900/70">
+                <div className="mx-auto max-w-[1600px] px-4 sm:px-6 lg:px-8">
+                    <div className="flex items-center gap-4 border-b border-slate-100 py-4 dark:border-white/5">
                         <Link
                             href="/admin/league-monitor"
-                            className="p-2 rounded-lg bg-gray-50 border border-gray-200 hover:bg-gray-100 transition-colors"
+                            aria-label="回到聯盟監控"
+                            className="rounded-lg border border-slate-300 bg-white p-2 text-slate-600 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800"
                         >
-                            <svg className="w-5 h-5 text-gray-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                             </svg>
                         </Link>
-                        <div>
-                            <h1 className="text-xl font-bold text-gray-900">Admin League Inspector</h1>
-                            <p className="text-xs text-gray-500 font-mono">League ID: {leagueId}</p>
+                        <div className="min-w-0">
+                            <h1 className="text-xl font-black text-slate-900 dark:text-white">聯盟檢視</h1>
+                            <p className="truncate font-mono text-xs text-slate-500 dark:text-slate-400">聯盟 ID：{leagueId}</p>
                         </div>
-                        <div className="ml-auto px-3 py-1 bg-red-100 text-red-800 text-xs font-bold rounded flex items-center gap-1 border border-red-200">
-                            <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="ml-auto flex shrink-0 items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-3 py-1 text-xs font-bold text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">
+                            <svg className="h-3 w-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            ADMIN OVERRIDE ACTIVE
+                            <span className="hidden sm:inline">管理員模式</span>
                         </div>
                     </div>
 
-                    <nav className="flex space-x-1 py-1 -mb-px overflow-x-auto">
+                    <nav className="-mb-px flex space-x-1 overflow-x-auto py-1">
                         {navItems.map((item) => {
                             const isActive = item.path === `/admin/league-monitor/${leagueId}`
-                            ? pathname === item.path
-                            : pathname.startsWith(item.path);
+                                ? pathname === item.path
+                                : pathname.startsWith(item.path);
                             return (
                                 <Link
-                                    key={item.name}
+                                    key={item.path}
                                     href={item.path}
-                                    className={`
-                                        whitespace-nowrap px-4 py-3 text-sm font-medium border-b-2 transition-colors
-                                        ${isActive
-                                            ? 'border-blue-500 text-blue-600'
-                                            : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'}
-                                    `}
+                                    className={`whitespace-nowrap border-b-2 px-4 py-3 text-sm font-semibold transition-colors ${isActive
+                                        ? 'border-cyan-500 text-cyan-700 dark:text-cyan-300'
+                                        : 'border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'}`}
                                 >
                                     {item.name}
                                 </Link>
@@ -65,8 +63,8 @@ export default function AdminLeagueMonitorLayout({ children }) {
                 </div>
             </div>
 
-            {/* Page Content */}
-            <div className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+            {/* 頁面內容 */}
+            <div className="mx-auto w-full max-w-[1600px] flex-1 px-4 py-6 sm:px-6 lg:px-8">
                 {children}
             </div>
         </div>

@@ -137,9 +137,7 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
     };
 
     // Rendering
-    const monthNames = ["January", "February", "March", "April", "May", "June",
-        "July", "August", "September", "October", "November", "December"
-    ];
+    const monthLabel = (date) => `${date.getFullYear()} 年 ${date.getMonth() + 1} 月`;
 
     const daysInMonth = getDaysInMonth(viewDate.getFullYear(), viewDate.getMonth());
     const firstDay = getFirstDayOfMonth(viewDate.getFullYear(), viewDate.getMonth());
@@ -154,10 +152,10 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
 
     const formatDisplay = (date) => {
         if (!date) return '';
-        return date.toLocaleString('en-US', {
-            month: 'short',
-            day: 'numeric',
+        return date.toLocaleString('zh-TW', {
             year: 'numeric',
+            month: 'numeric',
+            day: 'numeric',
             hour: 'numeric',
             minute: '2-digit',
             hour12: true
@@ -170,12 +168,12 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
             <div
                 ref={inputRef}
                 onClick={() => !disabled && setShow(!show)}
-                className={`flex items-center justify-between w-full px-3 py-2 bg-slate-800/60 border rounded-md cursor-pointer transition-colors ${disabled ? 'opacity-50 cursor-not-allowed border-purple-500/10' : 'border-purple-500/30 hover:border-purple-500/50'}`}
+                className={`flex items-center justify-between w-full px-3 py-2.5 bg-white dark:bg-slate-800/80 border rounded-xl cursor-pointer transition-colors ${disabled ? 'opacity-50 cursor-not-allowed border-slate-200 dark:border-white/5' : 'border-slate-300 dark:border-white/10 hover:border-cyan-500'}`}
             >
-                <span className={`text-sm ${isValidDate ? 'text-white' : 'text-slate-400'}`}>
-                    {isValidDate ? formatDisplay(dateValue) : 'Select Date & Time'}
+                <span className={`text-sm ${isValidDate ? 'text-slate-900 dark:text-white' : 'text-slate-400'}`}>
+                    {isValidDate ? formatDisplay(dateValue) : '選擇日期與時間'}
                 </span>
-                <CalendarIcon className="w-4 h-4 text-purple-400" />
+                <CalendarIcon className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
             </div>
 
             {/* Popup via Portal */}
@@ -183,24 +181,24 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                 <div
                     id="datepicker-portal-popup"
                     style={{ position: 'fixed', top: popupPosition.top, left: popupPosition.left, zIndex: 9999 }}
-                    className="bg-slate-900 border border-purple-500/50 rounded-xl shadow-2xl p-4 w-[300px] animate-scaleIn"
+                    className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-white/10 rounded-2xl shadow-2xl p-4 w-[300px] animate-scaleIn"
                 >
                     {/* Header */}
                     <div className="flex items-center justify-between mb-4">
                         <button
                             type="button"
                             onClick={() => setViewDate(new Date(viewDate.setMonth(viewDate.getMonth() - 1)))}
-                            className="p-1 hover:bg-slate-700 rounded text-purple-300 transition-colors"
+                            className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded text-cyan-600 dark:text-cyan-300 transition-colors"
                         >
                             <ChevronLeft className="w-5 h-5" />
                         </button>
-                        <span className="font-bold text-white">
-                            {monthNames[viewDate.getMonth()]} {viewDate.getFullYear()}
+                        <span className="font-bold text-slate-900 dark:text-white">
+                            {monthLabel(viewDate)}
                         </span>
                         <button
                             type="button"
                             onClick={() => setViewDate(new Date(viewDate.setMonth(viewDate.getMonth() + 1)))}
-                            className="p-1 hover:bg-slate-700 rounded text-purple-300 transition-colors"
+                            className="p-1 hover:bg-slate-100 dark:hover:bg-white/10 rounded text-cyan-600 dark:text-cyan-300 transition-colors"
                         >
                             <ChevronRight className="w-5 h-5" />
                         </button>
@@ -208,8 +206,8 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
 
                     {/* Days Grid */}
                     <div className="grid grid-cols-7 gap-1 mb-4 text-center">
-                        {['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(d => (
-                            <div key={d} className="text-xs font-bold text-purple-400/70 py-1">{d}</div>
+                        {['日', '一', '二', '三', '四', '五', '六'].map(d => (
+                            <div key={d} className="text-xs font-bold text-slate-400 py-1">{d}</div>
                         ))}
                         {days.map((day, i) => {
                             if (day === null) return <div key={`empty-${i}`} />;
@@ -232,10 +230,10 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                                     onClick={() => handleDateClick(day)}
                                     className={`
                     text-sm p-1 rounded-full transition-all
-                    ${isSelected ? 'bg-purple-600 text-white font-bold shadow-lg shadow-purple-500/50' : ''}
-                    ${!isSelected && !isDisabled ? 'hover:bg-purple-500/20 text-slate-300 hover:text-white' : ''}
-                    ${isDisabled ? 'text-slate-700 cursor-not-allowed' : ''}
-                    ${isToday && !isSelected ? 'border border-purple-500/50' : ''}
+                    ${isSelected ? 'bg-cyan-500 text-slate-950 font-bold shadow-lg shadow-cyan-500/30' : ''}
+                    ${!isSelected && !isDisabled ? 'hover:bg-cyan-500/15 text-slate-700 dark:text-slate-300' : ''}
+                    ${isDisabled ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : ''}
+                    ${isToday && !isSelected ? 'border border-cyan-500/60' : ''}
                   `}
                                 >
                                     {day}
@@ -245,23 +243,23 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                     </div>
 
                     {/* Time Picker */}
-                    <div className="border-t border-purple-500/20 pt-3 flex items-center justify-between">
+                    <div className="border-t border-slate-200 dark:border-white/10 pt-3 flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Clock className="w-4 h-4 text-purple-400" />
+                            <Clock className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                             <select
                                 value={hours}
                                 onChange={(e) => handleTimeChange('hour', e.target.value)}
-                                className="bg-slate-800 border-none rounded text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-purple-500"
+                                className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
                             >
                                 {Array.from({ length: 12 }, (_, i) => i + 1).map(h => (
                                     <option key={h} value={h}>{h}</option>
                                 ))}
                             </select>
-                            <span className="text-white">:</span>
+                            <span className="text-slate-700 dark:text-white">:</span>
                             <select
                                 value={minutes}
                                 onChange={(e) => handleTimeChange('minute', e.target.value)}
-                                className="bg-slate-800 border-none rounded text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-purple-500"
+                                className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
                             >
                                 {Array.from({ length: 4 }, (_, i) => i * 15).map(m => (
                                     <option key={m} value={m}>{m.toString().padStart(2, '0')}</option>
@@ -273,18 +271,18 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                             <select
                                 value={ampm}
                                 onChange={(e) => handleTimeChange('ampm', e.target.value)}
-                                className="bg-slate-800 border-none rounded text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-purple-500"
+                                className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
                             >
-                                <option value="AM">AM</option>
-                                <option value="PM">PM</option>
+                                <option value="AM">上午</option>
+                                <option value="PM">下午</option>
                             </select>
                         </div>
                         <button
                             type="button"
                             onClick={() => setShow(false)}
-                            className="text-xs font-bold text-purple-300 hover:text-white uppercase"
+                            className="text-xs font-bold text-cyan-600 dark:text-cyan-300 hover:text-cyan-500"
                         >
-                            Done
+                            完成
                         </button>
                     </div>
                 </div>,

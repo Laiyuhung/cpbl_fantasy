@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 
 export default function StatsVerifyPage() {
     const router = useRouter()
@@ -86,9 +87,9 @@ export default function StatsVerifyPage() {
             try {
                 const res = await fetch('/api/username', { method: 'POST' })
                 const data = await res.json()
-                if (!(data?.is_admin ?? data?.isAdmin)) { alert('No admin privileges'); router.push('/home'); return }
+                if (!(data?.is_admin ?? data?.isAdmin)) { alert('沒有管理員權限'); router.push('/home'); return }
                 setIsAdmin(true)
-            } catch { alert('Failed to check permissions'); router.push('/home') }
+            } catch { alert('檢查權限失敗'); router.push('/home') }
             finally { setCheckingAdmin(false) }
         }
         check()
@@ -383,29 +384,29 @@ export default function StatsVerifyPage() {
 
     if (checkingAdmin) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-                <div className="text-xl text-white">Loading...</div>
+            <div className="min-h-screen flex items-center justify-center">
+                <div className="text-xl text-slate-900 dark:text-white">載入中…</div>
             </div>
         )
     }
     if (!isAdmin) return null
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 md:p-8">
+        <div className="min-h-screen p-4 md:p-8">
             <div className="max-w-7xl mx-auto">
 
                 {/* Message Modal */}
                 {message.text && (
                     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
                         <div className={`relative max-w-md w-full mx-4 p-8 rounded-2xl shadow-2xl ${message.type === 'success'
-                            ? 'bg-gradient-to-br from-green-900 to-green-800 border-2 border-green-400'
-                            : 'bg-gradient-to-br from-red-900 to-red-800 border-2 border-red-400'
+                            ? 'bg-emerald-50 dark:bg-emerald-950 border-2 border-emerald-400'
+                            : 'bg-red-50 dark:bg-red-950 border-2 border-red-400'
                             }`}>
                             <div className="text-center">
-                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                                     {message.type === 'success' ? '✓' : '✗'}
                                 </div>
-                                <div className={`text-lg font-bold mb-6 ${message.type === 'success' ? 'text-green-200' : 'text-red-200'}`}>
+                                <div className={`text-lg font-bold mb-6 ${message.type === 'success' ? 'text-green-700 dark:text-green-200' : 'text-red-700 dark:text-red-200'}`}>
                                     {message.text}
                                 </div>
                                 <button
@@ -423,17 +424,17 @@ export default function StatsVerifyPage() {
                 )}
 
                 {/* Header */}
-                <div className="mb-6 bg-gradient-to-r from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl">
+                <div className="mb-6 bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-6 shadow-sm">
                     <div className="flex items-center justify-between">
                         <div>
-                            <h1 className="text-3xl md:text-4xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent">
+                            <h1 className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white">
                                 📊 2025 數據校對
                             </h1>
-                            <p className="text-slate-400 mt-1 text-sm">查詢單一球員 2025 數據，校對及登錄</p>
+                            <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">查詢單一球員 2025 數據，校對及登錄</p>
                         </div>
                         <button
                             onClick={() => router.push('/admin')}
-                            className="px-4 py-2 bg-slate-700/50 hover:bg-slate-600/50 text-white rounded-lg border border-slate-500/30 transition-colors"
+                            className="px-4 py-2 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-100 dark:hover:bg-white/10 text-slate-900 dark:text-white rounded-lg border border-slate-300 dark:border-slate-500/30 transition-colors"
                         >
                             ← 返回
                         </button>
@@ -442,10 +443,10 @@ export default function StatsVerifyPage() {
                     {totalPlayers > 0 && (
                         <div className="mt-4">
                             <div className="flex items-center justify-between text-sm mb-2">
-                                <span className="text-purple-300 font-semibold">檢查進度</span>
-                                <span className="text-white font-bold">{verifiedCount} / {totalPlayers} <span className="text-slate-400 font-normal">({totalPlayers > 0 ? ((verifiedCount / totalPlayers) * 100).toFixed(1) : 0}%)</span></span>
+                                <span className="text-cyan-700 dark:text-cyan-300 font-semibold">檢查進度</span>
+                                <span className="text-slate-900 dark:text-white font-bold">{verifiedCount} / {totalPlayers} <span className="text-slate-500 dark:text-slate-400 font-normal">({totalPlayers > 0 ? ((verifiedCount / totalPlayers) * 100).toFixed(1) : 0}%)</span></span>
                             </div>
-                            <div className="w-full bg-slate-700/50 rounded-full h-3 overflow-hidden">
+                            <div className="w-full bg-slate-100 dark:bg-slate-700/50 rounded-full h-3 overflow-hidden">
                                 <div
                                     className="h-full bg-gradient-to-r from-green-500 to-emerald-400 rounded-full transition-all duration-500"
                                     style={{ width: `${totalPlayers > 0 ? (verifiedCount / totalPlayers) * 100 : 0}%` }}
@@ -459,7 +460,7 @@ export default function StatsVerifyPage() {
 
                     {/* Left: Player List */}
                     <div className="lg:col-span-1">
-                        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-4 shadow-2xl sticky top-4">
+                        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm sticky top-4">
 
                             {/* Search */}
                             <input
@@ -467,7 +468,7 @@ export default function StatsVerifyPage() {
                                 value={searchTerm}
                                 onChange={e => setSearchTerm(e.target.value)}
                                 placeholder="搜尋球員..."
-                                className="w-full bg-slate-800/60 border border-purple-500/30 text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 placeholder-slate-500 mb-3"
+                                className="w-full bg-slate-50 dark:bg-slate-800/60 border border-cyan-500/30 text-slate-900 dark:text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 placeholder-slate-400 dark:placeholder-slate-500 mb-3"
                             />
 
                             {/* Team Tabs */}
@@ -477,8 +478,8 @@ export default function StatsVerifyPage() {
                                         key={t}
                                         onClick={() => setFilterTeam(t)}
                                         className={`px-2 py-1 rounded text-xs font-bold transition-all ${filterTeam === t
-                                            ? 'bg-purple-500/40 text-purple-200 border border-purple-400/50'
-                                            : 'bg-slate-700/30 text-slate-400 border border-transparent hover:text-white'}`}
+                                            ? 'bg-cyan-500/40 text-cyan-700 dark:text-cyan-200 border border-cyan-400/50'
+                                            : 'bg-slate-100 dark:bg-slate-700/30 text-slate-500 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-white'}`}
                                     >
                                         {t === 'all' ? '全部' : t}
                                     </button>
@@ -492,8 +493,8 @@ export default function StatsVerifyPage() {
                                         key={t}
                                         onClick={() => setFilterType(t)}
                                         className={`px-2 py-1 rounded text-xs font-bold transition-all ${filterType === t
-                                            ? 'bg-cyan-500/30 text-cyan-300 border border-cyan-500/50'
-                                            : 'bg-slate-700/30 text-slate-400 border border-transparent hover:text-white'}`}
+                                            ? 'bg-cyan-500/30 text-cyan-700 dark:text-cyan-300 border border-cyan-500/50'
+                                            : 'bg-slate-100 dark:bg-slate-700/30 text-slate-500 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-white'}`}
                                     >
                                         {t === 'all' ? '全' : t === 'batter' ? '打' : '投'}
                                     </button>
@@ -503,9 +504,9 @@ export default function StatsVerifyPage() {
                                         type="checkbox"
                                         checked={showOnlyUnchecked}
                                         onChange={e => setShowOnlyUnchecked(e.target.checked)}
-                                        className="w-3.5 h-3.5 rounded border-slate-500 bg-slate-700 text-orange-500 focus:ring-0"
+                                        className="w-3.5 h-3.5 rounded border-slate-300 dark:border-slate-500 bg-slate-100 dark:bg-slate-700 text-orange-500 focus:ring-0"
                                     />
-                                    <span className="text-xs text-orange-400 font-bold">未檢</span>
+                                    <span className="text-xs text-orange-600 dark:text-orange-400 font-bold">未檢</span>
                                 </label>
                             </div>
 
@@ -547,12 +548,12 @@ export default function StatsVerifyPage() {
                                                         key={`${p.player_id}-${idx}`}
                                                         onClick={() => { setSelectedPlayer(p); setSearchTerm('') }}
                                                         className={`flex items-center gap-1.5 px-2 py-1.5 rounded-lg cursor-pointer transition-all text-sm ${isSelected
-                                                            ? 'bg-purple-600/40 border border-purple-400'
-                                                            : 'hover:bg-slate-700/50 border border-transparent'}`}
+                                                            ? 'bg-cyan-600/40 border border-cyan-400'
+                                                            : 'hover:bg-slate-100 dark:hover:bg-white/10 border border-transparent'}`}
                                                     >
-                                                        {isVerified && <span className="text-green-400 text-xs shrink-0">✓</span>}
-                                                        <span className={`font-bold truncate ${isVerified ? 'text-slate-400' : 'text-white'}`}>{p.name}</span>
-                                                        <span className={`ml-auto text-xs shrink-0 ${p.batter_or_pitcher === 'pitcher' ? 'text-blue-400' : 'text-green-400'}`}>
+                                                        {isVerified && <span className="text-green-600 dark:text-green-400 text-xs shrink-0">✓</span>}
+                                                        <span className={`font-bold truncate ${isVerified ? 'text-slate-500 dark:text-slate-400' : 'text-slate-900 dark:text-white'}`}>{p.name}</span>
+                                                        <span className={`ml-auto text-xs shrink-0 ${p.batter_or_pitcher === 'pitcher' ? 'text-sky-600 dark:text-sky-400' : 'text-green-600 dark:text-green-400'}`}>
                                                             {p.batter_or_pitcher === 'pitcher' ? '投' : '打'}
                                                         </span>
                                                     </div>
@@ -565,13 +566,13 @@ export default function StatsVerifyPage() {
 
                             {/* Selected Player Panel */}
                             {selectedPlayer && (
-                                <div className="mt-4 p-3 bg-slate-800/50 border border-purple-500/30 rounded-lg">
-                                    <div className="text-white font-bold text-lg">{selectedPlayer.name}</div>
-                                    <div className="text-slate-400 text-sm">{selectedPlayer.team}</div>
-                                    <div className={`text-xs mt-1 ${selectedPlayer.batter_or_pitcher === 'pitcher' ? 'text-blue-400' : 'text-green-400'}`}>
+                                <div className="mt-4 p-3 bg-slate-50 dark:bg-slate-800/50 border border-cyan-500/30 rounded-lg">
+                                    <div className="text-slate-900 dark:text-white font-bold text-lg">{selectedPlayer.name}</div>
+                                    <div className="text-slate-500 dark:text-slate-400 text-sm">{selectedPlayer.team}</div>
+                                    <div className={`text-xs mt-1 ${selectedPlayer.batter_or_pitcher === 'pitcher' ? 'text-sky-600 dark:text-sky-400' : 'text-green-600 dark:text-green-400'}`}>
                                         {selectedPlayer.batter_or_pitcher === 'pitcher' ? '投手' : '打者'}
                                     </div>
-                                    <div className="text-purple-300 text-xs mt-1">
+                                    <div className="text-cyan-700 dark:text-cyan-300 text-xs mt-1">
                                         資料筆數: {playerStats.length}
                                     </div>
 
@@ -580,16 +581,16 @@ export default function StatsVerifyPage() {
                                         <button
                                             onClick={() => { setStatsType('batting'); fetchPlayerStats(selectedPlayer.player_id, 'batting') }}
                                             className={`px-3 py-1 rounded text-xs font-bold transition-all ${statsType === 'batting'
-                                                ? 'bg-green-500/30 text-green-300 border border-green-500/50'
-                                                : 'bg-slate-700/50 text-slate-400 border border-slate-600/30 hover:text-white'}`}
+                                                ? 'bg-green-500/30 text-green-700 dark:text-green-300 border border-green-500/50'
+                                                : 'bg-slate-100 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-600/30 hover:text-slate-900 dark:hover:text-white'}`}
                                         >
                                             打擊
                                         </button>
                                         <button
                                             onClick={() => { setStatsType('pitching'); fetchPlayerStats(selectedPlayer.player_id, 'pitching') }}
                                             className={`px-3 py-1 rounded text-xs font-bold transition-all ${statsType === 'pitching'
-                                                ? 'bg-blue-500/30 text-blue-300 border border-blue-500/50'
-                                                : 'bg-slate-700/50 text-slate-400 border border-slate-600/30 hover:text-white'}`}
+                                                ? 'bg-cyan-500/30 text-sky-700 dark:text-sky-300 border border-cyan-500/50'
+                                                : 'bg-slate-100 dark:bg-slate-700/50 text-slate-500 dark:text-slate-400 border border-slate-300 dark:border-slate-600/30 hover:text-slate-900 dark:hover:text-white'}`}
                                         >
                                             投手
                                         </button>
@@ -599,7 +600,7 @@ export default function StatsVerifyPage() {
                                     <div className="mt-3">
                                         {verifiedMap[selectedPlayer.player_id] ? (
                                             <div>
-                                                <div className="flex items-center gap-2 text-green-400 text-xs mb-2">
+                                                <div className="flex items-center gap-2 text-green-600 dark:text-green-400 text-xs mb-2">
                                                     <span>✓ 已檢查</span>
                                                     <span className="text-slate-500">
                                                         {new Date(verifiedMap[selectedPlayer.player_id].verified_at).toLocaleDateString('zh-TW')}
@@ -607,7 +608,7 @@ export default function StatsVerifyPage() {
                                                 </div>
                                                 <button
                                                     onClick={handleUnmarkVerified}
-                                                    className="w-full px-3 py-1.5 bg-slate-700/50 hover:bg-red-500/20 text-slate-400 hover:text-red-300 border border-slate-600/30 hover:border-red-500/30 rounded text-xs font-bold transition-all"
+                                                    className="w-full px-3 py-1.5 bg-slate-100 dark:bg-slate-700/50 hover:bg-red-500/20 text-slate-500 dark:text-slate-400 hover:text-red-700 dark:hover:text-red-300 border border-slate-300 dark:border-slate-600/30 hover:border-red-500/30 rounded text-xs font-bold transition-all"
                                                 >
                                                     取消檢查標記
                                                 </button>
@@ -615,7 +616,7 @@ export default function StatsVerifyPage() {
                                         ) : (
                                             <button
                                                 onClick={handleMarkVerified}
-                                                className="w-full px-3 py-2 bg-green-600/30 hover:bg-green-600/50 text-green-300 border border-green-500/50 rounded-lg text-sm font-bold transition-all"
+                                                className="w-full px-3 py-2 bg-green-600/30 hover:bg-green-600/50 text-green-700 dark:text-green-300 border border-green-500/50 rounded-lg text-sm font-bold transition-all"
                                             >
                                                 ✓ 標記為已檢查
                                             </button>
@@ -633,14 +634,14 @@ export default function StatsVerifyPage() {
                         {selectedPlayer && (
                             <div className="space-y-6">
                                 {statsLoading ? (
-                                    <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-5 shadow-2xl">
+                                    <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
                                         <div className="text-center py-8">
-                                            <div className="inline-block w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
+                                            <div className="inline-block w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
                                         </div>
                                     </div>
                                 ) : playerStats.length === 0 ? (
-                                    <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-5 shadow-2xl">
-                                        <div className="text-center py-8 text-slate-400">無紀錄</div>
+                                    <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                                        <div className="text-center py-8 text-slate-500 dark:text-slate-400">無紀錄</div>
                                     </div>
                                 ) : (() => {
                                     const majorStats = playerStats.filter(s => s.is_major === true)
@@ -679,18 +680,18 @@ export default function StatsVerifyPage() {
                                         }
 
                                         return (
-                                            <div className={`bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border rounded-2xl p-5 shadow-2xl overflow-x-auto ${color === 'blue' ? 'border-blue-500/30' : 'border-orange-500/30'}`}>
-                                                <h2 className="text-lg font-bold text-white mb-3 flex items-center gap-2">
-                                                    <span className={`w-2 h-5 rounded-full ${color === 'blue' ? 'bg-blue-500' : 'bg-orange-500'}`}></span>
+                                            <div className={`bg-white/90 dark:bg-slate-900/70 backdrop-blur border rounded-2xl p-5 shadow-sm overflow-x-auto ${color === 'blue' ? 'border-cyan-500/30' : 'border-orange-500/30'}`}>
+                                                <h2 className="text-lg font-bold text-slate-900 dark:text-white mb-3 flex items-center gap-2">
+                                                    <span className={`w-2 h-5 rounded-full ${color === 'blue' ? 'bg-cyan-500' : 'bg-orange-500'}`}></span>
                                                     {selectedPlayer.name} — {label} ({statsType === 'batting' ? '打擊' : '投手'}) ({rows.length} 筆)
                                                 </h2>
-                                                <table className="w-full text-xs text-white">
+                                                <table className="w-full text-xs text-slate-900 dark:text-white">
                                                     <thead>
-                                                        <tr className="border-b border-purple-500/30">
+                                                        <tr className="border-b border-cyan-500/30">
                                                             {cols.map(col => (
-                                                                <th key={col} className="p-1.5 text-center text-purple-300 font-bold whitespace-nowrap">{col}</th>
+                                                                <th key={col} className="p-1.5 text-center text-cyan-700 dark:text-cyan-300 font-bold whitespace-nowrap">{col}</th>
                                                             ))}
-                                                            <th className="p-1.5 text-center text-red-300">Del</th>
+                                                            <th className="p-1.5 text-center text-red-700 dark:text-red-300">Del</th>
                                                         </tr>
                                                     </thead>
                                                     <tbody>
@@ -698,26 +699,28 @@ export default function StatsVerifyPage() {
                                                         {showTotal && rows.length > 0 && (
                                                             <tr className="border-b-2 border-yellow-500/50 bg-yellow-500/10 font-bold">
                                                                 {keys.map(key => {
-                                                                    if (key === 'game_date') return <td key={key} className="p-1.5 text-center text-yellow-300 whitespace-nowrap">TOTAL</td>
+                                                                    if (key === 'game_date') return <td key={key} className="p-1.5 text-center text-yellow-700 dark:text-yellow-300 whitespace-nowrap">合計</td>
                                                                     if (key === 'position' || key === 'record') return <td key={key} className="p-1.5 text-center">-</td>
                                                                     let val = totals[key]
                                                                     if (val == null) return <td key={key} className="p-1.5 text-center">-</td>
-                                                                    if (key === 'avg') val = val.toFixed(3)
-                                                                    else if (key === 'era') val = val.toFixed(2)
-                                                                    else if (key === 'whip') val = val.toFixed(2)
-                                                                    else if (key === 'innings_pitched') val = val.toFixed(1)
-                                                                    return <td key={key} className="p-1.5 text-center text-yellow-200 whitespace-nowrap">{val}</td>
+                                                                    // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+                                                                    if (key === 'avg') val = formatStatDisplayValue(val, 'AVG')
+                                                                    else if (key === 'era') val = formatStatDisplayValue(val, 'ERA')
+                                                                    else if (key === 'whip') val = formatStatDisplayValue(val, 'WHIP')
+                                                                    else if (key === 'innings_pitched') val = formatStatDisplayValue(val, 'IP')
+                                                                    return <td key={key} className="p-1.5 text-center text-yellow-700 dark:text-yellow-200 whitespace-nowrap">{val}</td>
                                                                 })}
                                                                 <td className="p-1.5 text-center">-</td>
                                                             </tr>
                                                         )}
                                                         {rows.map(row => (
-                                                            <tr key={row.id} className="border-b border-purple-500/10 hover:bg-purple-500/10">
+                                                            <tr key={row.id} className="border-b border-cyan-500/10 hover:bg-cyan-500/10">
                                                                 {keys.map(key => {
                                                                     let val = row[key]
-                                                                    if (key === 'avg' && val != null) val = Number(val).toFixed(3)
-                                                                    if (key === 'era' && val != null) val = Number(val).toFixed(2)
-                                                                    if (key === 'whip' && val != null) val = Number(val).toFixed(2)
+                                                                    if (key === 'avg' && val != null) val = formatStatDisplayValue(val, 'AVG')
+                                                                    if (key === 'era' && val != null) val = formatStatDisplayValue(val, 'ERA')
+                                                                    if (key === 'whip' && val != null) val = formatStatDisplayValue(val, 'WHIP')
+                                                                    if (key === 'innings_pitched' && val != null) val = formatStatDisplayValue(val, 'IP')
                                                                     return (
                                                                         <td key={key} className="p-1.5 text-center whitespace-nowrap">
                                                                             {val ?? '-'}
@@ -727,7 +730,7 @@ export default function StatsVerifyPage() {
                                                                 <td className="p-1.5 text-center">
                                                                     <button
                                                                         onClick={() => handleDelete(row.id)}
-                                                                        className="text-red-400 hover:text-red-300 transition-colors"
+                                                                        className="text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300 transition-colors"
                                                                         title="刪除"
                                                                     >
                                                                         ✗
@@ -752,24 +755,24 @@ export default function StatsVerifyPage() {
                         )}
 
                         {/* Data Entry Section */}
-                        <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-5 shadow-2xl">
-                            <h2 className="text-lg font-bold text-purple-300 mb-4">📝 數據登錄 (2025)</h2>
+                        <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-5 shadow-sm">
+                            <h2 className="text-lg font-bold text-cyan-700 dark:text-cyan-300 mb-4">📝 數據登錄 (2025)</h2>
 
                             <div className="mb-4">
-                                <label className="block text-purple-300 text-sm font-semibold mb-2">Game Date</label>
+                                <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">比賽日期</label>
                                 <input
                                     type="date"
                                     value={date}
                                     onChange={e => setDate(e.target.value)}
-                                    className="w-full md:w-64 bg-slate-800/60 border border-purple-500/30 text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                    className="w-full md:w-64 bg-slate-50 dark:bg-slate-800/60 border border-cyan-500/30 text-slate-900 dark:text-white p-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
                                 />
                             </div>
 
                             {detectedTeam && (
                                 <div className="mb-4 p-3 bg-yellow-900/30 border border-yellow-500/50 rounded-lg">
-                                    <span className="text-yellow-300 text-sm">
+                                    <span className="text-yellow-700 dark:text-yellow-300 text-sm">
                                         偵測到隊伍: <strong>{detectedTeam}</strong>
-                                        <span className={`ml-2 ${detectedMinor ? 'text-orange-400' : 'text-blue-400'}`}>
+                                        <span className={`ml-2 ${detectedMinor ? 'text-orange-600 dark:text-orange-400' : 'text-sky-600 dark:text-sky-400'}`}>
                                             ({detectedMinor ? '二軍' : '一軍'})
                                         </span>
                                     </span>
@@ -777,7 +780,7 @@ export default function StatsVerifyPage() {
                             )}
 
                             <div className="mb-4">
-                                <label className="block text-purple-300 text-sm font-semibold mb-2">
+                                <label className="block text-cyan-700 dark:text-cyan-300 text-sm font-semibold mb-2">
                                     貼上數據 (投手+打者一起貼，包含標題列)
                                 </label>
                                 <textarea
@@ -785,25 +788,25 @@ export default function StatsVerifyPage() {
                                     onChange={e => setStatsText(e.target.value)}
                                     placeholder={`範例:\n統一7-ELEVEn獅\t打數\t得分\t安打\t打點 ...\n1 林佳緯 CF\t5\t0\t0\t0 ...`}
                                     rows={8}
-                                    className="w-full bg-slate-800/60 border border-purple-500/30 text-white p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500 font-mono text-sm"
+                                    className="w-full bg-slate-50 dark:bg-slate-800/60 border border-cyan-500/30 text-slate-900 dark:text-white p-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500 font-mono text-sm"
                                 />
                             </div>
 
                             <button
                                 onClick={handleSubmit}
                                 disabled={loading || (pitchingPreview.length === 0 && battingPreview.length === 0)}
-                                className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
+                                className="w-full bg-cyan-600 hover:bg-cyan-500 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 px-6 rounded-lg transition-all shadow-lg"
                             >
-                                {loading ? '插入中...' : `Insert ${battingPreview.length} 打者 + ${pitchingPreview.length} 投手 → batting/pitching_stats_2025`}
+                                {loading ? '插入中...' : `登錄 ${battingPreview.length} 打者 + ${pitchingPreview.length} 投手 → batting/pitching_stats_2025`}
                             </button>
 
                             {/* Preview */}
                             {battingPreview.length > 0 && (
                                 <div className="mt-4 overflow-x-auto">
-                                    <h3 className="text-sm font-bold text-white mb-2">打者 Preview ({battingPreview.length})</h3>
-                                    <table className="w-full text-xs text-white">
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">打者 Preview ({battingPreview.length})</h3>
+                                    <table className="w-full text-xs text-slate-900 dark:text-white">
                                         <thead>
-                                            <tr className="border-b border-purple-500/30">
+                                            <tr className="border-b border-cyan-500/30">
                                                 <th className="p-1 text-left">Name</th><th className="p-1">Pos</th>
                                                 <th className="p-1">AB</th><th className="p-1">R</th><th className="p-1">H</th>
                                                 <th className="p-1">RBI</th><th className="p-1">HR</th><th className="p-1">BB</th>
@@ -813,14 +816,14 @@ export default function StatsVerifyPage() {
                                         </thead>
                                         <tbody>
                                             {battingPreview.map((p, idx) => (
-                                                <tr key={idx} className="border-b border-purple-500/10">
+                                                <tr key={idx} className="border-b border-cyan-500/10">
                                                     <td className="p-1 font-bold">{p.name}</td><td className="p-1 text-center">{p.position}</td>
                                                     <td className="p-1 text-center">{p.at_bats}</td><td className="p-1 text-center">{p.runs}</td>
                                                     <td className="p-1 text-center">{p.hits}</td><td className="p-1 text-center">{p.rbis}</td>
                                                     <td className="p-1 text-center">{p.home_runs}</td><td className="p-1 text-center">{p.walks}</td>
                                                     <td className="p-1 text-center">{p.strikeouts}</td><td className="p-1 text-center">{p.stolen_bases}</td>
-                                                    <td className="p-1 text-center">{p.avg?.toFixed(3)}</td>
-                                                    <td className={`p-1 text-center ${p.player_id ? 'text-green-400' : 'text-red-400'}`}>{p.player_id ? '✓' : '✗'}</td>
+                                                    <td className="p-1 text-center">{formatStatDisplayValue(p.avg, 'AVG')}</td>
+                                                    <td className={`p-1 text-center ${p.player_id ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>{p.player_id ? '✓' : '✗'}</td>
                                                 </tr>
                                             ))}
                                         </tbody>
@@ -830,10 +833,10 @@ export default function StatsVerifyPage() {
 
                             {pitchingPreview.length > 0 && (
                                 <div className="mt-4 overflow-x-auto">
-                                    <h3 className="text-sm font-bold text-white mb-2">投手 Preview ({pitchingPreview.length})</h3>
-                                    <table className="w-full text-xs text-white">
+                                    <h3 className="text-sm font-bold text-slate-900 dark:text-white mb-2">投手 Preview ({pitchingPreview.length})</h3>
+                                    <table className="w-full text-xs text-slate-900 dark:text-white">
                                         <thead>
-                                            <tr className="border-b border-purple-500/30">
+                                            <tr className="border-b border-cyan-500/30">
                                                 <th className="p-1 text-left">Name</th><th className="p-1">Pos</th>
                                                 <th className="p-1">Rec</th><th className="p-1">IP</th><th className="p-1">H</th>
                                                 <th className="p-1">HR</th><th className="p-1">BB</th><th className="p-1">K</th>
@@ -843,14 +846,14 @@ export default function StatsVerifyPage() {
                                         </thead>
                                         <tbody>
                                             {pitchingPreview.map((p, idx) => (
-                                                <tr key={idx} className="border-b border-purple-500/10">
+                                                <tr key={idx} className="border-b border-cyan-500/10">
                                                     <td className="p-1 font-bold">{p.name}</td><td className="p-1 text-center">{p.position}</td>
                                                     <td className="p-1 text-center">{p.record || '-'}</td><td className="p-1 text-center">{p.innings_pitched}</td>
                                                     <td className="p-1 text-center">{p.hits_allowed}</td><td className="p-1 text-center">{p.home_runs_allowed}</td>
                                                     <td className="p-1 text-center">{p.walks}</td><td className="p-1 text-center">{p.strikeouts}</td>
-                                                    <td className="p-1 text-center">{p.earned_runs}</td><td className="p-1 text-center">{p.era?.toFixed(2)}</td>
-                                                    <td className="p-1 text-center">{p.whip?.toFixed(2)}</td>
-                                                    <td className={`p-1 text-center ${p.player_id ? 'text-green-400' : 'text-red-400'}`}>{p.player_id ? '✓' : '✗'}</td>
+                                                    <td className="p-1 text-center">{p.earned_runs}</td><td className="p-1 text-center">{formatStatDisplayValue(p.era, 'ERA')}</td>
+                                                    <td className="p-1 text-center">{formatStatDisplayValue(p.whip, 'WHIP')}</td>
+                                                    <td className={`p-1 text-center ${p.player_id ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>{p.player_id ? '✓' : '✗'}</td>
                                                 </tr>
                                             ))}
                                         </tbody>

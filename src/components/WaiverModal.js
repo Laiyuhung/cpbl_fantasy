@@ -1,4 +1,6 @@
 import { useState, useEffect } from 'react';
+import ModalShell from '@/components/ModalShell';
+import PlayerAvatar from '@/components/PlayerAvatar';
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
@@ -21,7 +23,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             if (data.success) {
                 setClaims(data.claims || []);
             } else {
-                setError(data.error || 'Failed to load claims');
+                setError(data.error || '載入失敗');
             }
         } catch (err) {
             setError(err.message);
@@ -31,7 +33,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     };
 
     const handleCancelClaim = async (claimId) => {
-        if (!confirm('Are you sure you want to cancel this waiver claim?')) return;
+        if (!confirm('確定要取消這筆 Waiver 申請嗎？')) return;
 
         setProcessing(true);
         try {
@@ -44,7 +46,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             if (data.success) {
                 fetchClaims(); // Reload to update list and priorities
             } else {
-                alert(data.error || 'Failed to cancel claim');
+                alert(data.error || '取消失敗');
             }
         } catch (err) {
             alert(err.message);
@@ -90,7 +92,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                 fetchClaims();
             } else {
                 console.error(data.error);
-                alert('Failed to reorder');
+                alert('調整順序失敗');
             }
         } catch (err) {
             console.error(err);
@@ -101,131 +103,97 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
 
     if (!isOpen) return null;
 
-    // Group claims by Date
+    // 依處理日期分組
     const groupedClaims = claims.reduce((acc, claim) => {
-        const date = claim.off_waiver || 'Unknown Date';
+        const date = claim.off_waiver || '日期不明';
         if (!acc[date]) acc[date] = [];
         acc[date].push(claim);
         return acc;
     }, {});
 
+    const arrowBtn = 'flex h-6 w-6 items-center justify-center rounded-md bg-slate-200 text-[10px] text-slate-700 transition-colors hover:bg-cyan-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-white/10 dark:text-slate-200';
+
     return (
-        <div className="fixed inset-0 z-[100050] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4 animate-fadeIn">
-            <div className="bg-slate-900 border border-purple-500/30 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
-                <div className="p-4 border-b border-purple-500/30 flex justify-between items-center bg-purple-900/20">
-                    <h2 className="text-xl font-bold text-white flex items-center gap-2">
-                        <span className="text-2xl">📋</span>
-                        Waiver Claims
-                    </h2>
-                    <button
-                        onClick={onClose}
-                        className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white flex items-center justify-center transition-colors font-bold"
-                    >
-                        ✕
-                    </button>
+        <ModalShell
+            isOpen={isOpen}
+            onClose={onClose}
+            title="Waiver 申請"
+            subtitle="排好同一天的申請優先順序，系統會依序處理"
+            footer={<p className="text-center text-xs text-slate-500 dark:text-slate-400">申請會在台灣時間每天凌晨 1 點到 2 點之間處理。</p>}
+        >
+            {loading ? (
+                <div className="flex flex-col items-center justify-center gap-3 py-12 text-slate-500 dark:text-slate-400">
+                    <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
+                    載入中…
                 </div>
-
-                <div className="flex-1 overflow-y-auto p-4 custom-scrollbar">
-                    {loading ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-purple-300 gap-3">
-                            <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
-                            Loading claims...
-                        </div>
-                    ) : claims.length === 0 ? (
-                        <div className="flex flex-col items-center justify-center py-12 text-slate-500 gap-2 border-2 border-dashed border-slate-700 rounded-xl">
-                            <span className="text-4xl grayscale opacity-50">📭</span>
-                            <p className="font-bold">No Pending Waiver Claims</p>
-                            <p className="text-xs">Any claims you make will appear here.</p>
-                        </div>
-                    ) : (
-                        <div className="space-y-6">
-                            {Object.entries(groupedClaims).sort((a, b) => new Date(a[0]) - new Date(b[0])).map(([date, dateClaims]) => (
-                                <div key={date} className="bg-slate-800/50 rounded-xl border border-purple-500/20 overflow-hidden">
-                                    <div className="bg-purple-900/30 px-4 py-2 border-b border-purple-500/20 flex justify-between items-center">
-                                        <span className="font-bold text-purple-200 text-sm">Processing Date: {date}</span>
-                                        <span className="text-xs text-purple-400 bg-purple-900/50 px-2 py-0.5 rounded border border-purple-500/30">{dateClaims.length} Claims</span>
-                                    </div>
-                                    <div className="divide-y divide-purple-500/10">
-                                        {dateClaims.sort((a, b) => a.personal_priority - b.personal_priority).map((claim, index) => {
-                                            const isFirst = index === 0;
-                                            const isLast = index === dateClaims.length - 1;
-
-                                            return (
-                                                <div key={claim.id} className="p-4 flex items-center gap-4 hover:bg-slate-800 transition-colors">
-                                                    <div className="flex flex-col items-center gap-1">
-                                                        <div className="font-black text-2xl text-purple-500/50 w-8 text-center">{claim.personal_priority}</div>
-                                                        <div className="flex flex-col gap-1">
-                                                            <button
-                                                                onClick={() => handleMovePriority(claim, -1)}
-                                                                disabled={isFirst || processing}
-                                                                className="w-6 h-6 rounded bg-slate-700 hover:bg-purple-600 text-white flex items-center justify-center disabled:opacity-20 disabled:cursor-not-allowed text-xs transition-colors"
-                                                                title="Move Up"
-                                                            >
-                                                                ▲
-                                                            </button>
-                                                            <button
-                                                                onClick={() => handleMovePriority(claim, 1)}
-                                                                disabled={isLast || processing}
-                                                                className="w-6 h-6 rounded bg-slate-700 hover:bg-purple-600 text-white flex items-center justify-center disabled:opacity-20 disabled:cursor-not-allowed text-xs transition-colors"
-                                                                title="Move Down"
-                                                            >
-                                                                ▼
-                                                            </button>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                                        {/* Add */}
-                                                        <div className="flex items-center gap-3 bg-green-900/10 p-2 rounded-lg border border-green-500/20">
-                                                            <div className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-green-400 border border-green-500/30 font-bold text-lg">+</div>
-                                                            <div>
-                                                                <div className="font-bold text-white text-sm">{claim.player ? claim.player.name : 'Unknown'}</div>
-                                                                <div className="text-xs text-green-300/70">{claim.player ? claim.player.team : ''}</div>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Drop */}
-                                                        {claim.drop_player ? (
-                                                            <div className="flex items-center gap-3 bg-red-900/10 p-2 rounded-lg border border-red-500/20">
-                                                                <div className="w-8 h-8 rounded-full bg-slate-900 flex items-center justify-center text-red-400 border border-red-500/30 font-bold text-lg">-</div>
-                                                                <div>
-                                                                    <div className="font-bold text-white text-sm">{claim.drop_player.name}</div>
-                                                                    <div className="text-xs text-red-300/70">{claim.drop_player.team}</div>
-                                                                </div>
-                                                            </div>
-                                                        ) : (
-                                                            <div className="flex items-center gap-3 p-2 opacity-50">
-                                                                <span className="text-xs text-slate-500 italic">No player to drop</span>
-                                                            </div>
-                                                        )}
-                                                    </div>
-
-                                                    <button
-                                                        onClick={() => handleCancelClaim(claim.id)}
-                                                        disabled={processing}
-                                                        className="px-3 py-1.5 bg-slate-800 hover:bg-red-600/80 text-slate-400 hover:text-white rounded-lg border border-slate-700 hover:border-red-500/50 transition-all text-sm font-bold flex items-center gap-2"
-                                                    >
-                                                        <span>✕</span>
-                                                        <span className="hidden sm:inline">Cancel</span>
-                                                    </button>
+            ) : error ? (
+                <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300">{error}</div>
+            ) : claims.length === 0 ? (
+                <div className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-200 py-12 text-center dark:border-white/10">
+                    <span className="text-4xl opacity-60">📭</span>
+                    <p className="font-bold text-slate-700 dark:text-slate-200">目前沒有進行中的 Waiver 申請</p>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">你送出的申請會顯示在這裡。</p>
+                </div>
+            ) : (
+                <div className="space-y-5">
+                    {Object.entries(groupedClaims).sort((a, b) => new Date(a[0]) - new Date(b[0])).map(([date, dateClaims]) => (
+                        <div key={date} className="overflow-hidden rounded-2xl border border-slate-200 dark:border-white/10">
+                            <div className="flex items-center justify-between bg-slate-100 px-4 py-2 dark:bg-white/5">
+                                <span className="text-sm font-bold text-slate-700 dark:text-slate-200">處理日期：{date}</span>
+                                <span className="rounded-full bg-cyan-500/15 px-2.5 py-0.5 text-xs font-bold text-cyan-700 dark:text-cyan-300">{dateClaims.length} 筆</span>
+                            </div>
+                            <div className="divide-y divide-slate-100 dark:divide-white/5">
+                                {dateClaims.sort((a, b) => a.personal_priority - b.personal_priority).map((claim, index) => {
+                                    const isFirst = index === 0;
+                                    const isLast = index === dateClaims.length - 1;
+                                    return (
+                                        <div key={claim.id} className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] sm:gap-4 sm:px-4">
+                                            <div className="flex flex-col items-center gap-1">
+                                                <div className="w-7 text-center text-xl font-black text-cyan-600/60 dark:text-cyan-400/60" title="優先順序">{claim.personal_priority}</div>
+                                                <div className="flex gap-1">
+                                                    <button onClick={() => handleMovePriority(claim, -1)} disabled={isFirst || processing} className={arrowBtn} title="提高優先順序">▲</button>
+                                                    <button onClick={() => handleMovePriority(claim, 1)} disabled={isLast || processing} className={arrowBtn} title="降低優先順序">▼</button>
                                                 </div>
-                                            );
-                                        })}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    )}
-                </div>
+                                            </div>
 
-                <div className="p-4 bg-slate-900 border-t border-purple-500/30 text-center">
-                    <p className="text-xs text-slate-500">
-                        Claims are processed daily at 1AM - 2AM TW time.
-                    </p>
+                                            <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+                                                <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 dark:border-emerald-500/20 dark:bg-emerald-500/10">
+                                                    {claim.player ? <PlayerAvatar player={claim.player} size="h-9 w-9" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/20 font-bold text-emerald-600">+</span>}
+                                                    <div className="min-w-0">
+                                                        <div className="truncate text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-emerald-600 dark:text-emerald-400">Add</span>{claim.player ? claim.player.name : '未知球員'}</div>
+                                                        <div className="text-xs text-slate-500 dark:text-slate-400">{claim.player ? claim.player.team : ''}</div>
+                                                    </div>
+                                                </div>
+
+                                                {claim.drop_player ? (
+                                                    <div className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-2 dark:border-red-500/20 dark:bg-red-500/10">
+                                                        <PlayerAvatar player={claim.drop_player} size="h-9 w-9" />
+                                                        <div className="min-w-0">
+                                                            <div className="truncate text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-red-600 dark:text-red-400">Drop</span>{claim.drop_player.name}</div>
+                                                            <div className="text-xs text-slate-500 dark:text-slate-400">{claim.drop_player.team}</div>
+                                                        </div>
+                                                    </div>
+                                                ) : (
+                                                    <div className="flex items-center rounded-xl border border-dashed border-slate-200 p-2 text-xs italic text-slate-400 dark:border-white/10">不需要 Drop 球員</div>
+                                                )}
+                                            </div>
+
+                                            <button
+                                                onClick={() => handleCancelClaim(claim.id)}
+                                                disabled={processing}
+                                                className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-500 transition-colors hover:border-red-400 hover:bg-red-500 hover:text-white disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
+                                            >
+                                                <span>✕</span>
+                                                <span className="hidden sm:inline">取消</span>
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                        </div>
+                    ))}
                 </div>
-            </div>
-        </div>
+            )}
+        </ModalShell>
     );
 }
-
-// Add these styles to global CSS or component styles if needed: animate-fadeIn, custom-scrollbar

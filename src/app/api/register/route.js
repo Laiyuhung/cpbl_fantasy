@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 import crypto from 'crypto';
 import bcrypt from 'bcrypt';
 import { sendVerificationEmail } from '@/lib/email';
@@ -10,27 +10,19 @@ export async function POST(request) {
   try {
     if (REGISTRATION_DISABLED) {
       return NextResponse.json(
-        { error: 'Registration is temporarily disabled' },
+        { error: '目前暫停開放註冊' },
         { status: 403 }
       );
     }
 
     const body = await request.json();
-    console.log('📥 Received registration data:', body);
     const { name, email, password } = body;
     const email_address = email; // Map email to email_address
 
-    console.log('Parsed fields:', {
-      name,
-      email_address,
-      password: password ? '***' : undefined
-    });
-
     // Validate required fields
     if (!name || !email_address || !password) {
-      console.log('❌ Validation failed - missing fields');
       return NextResponse.json(
-        { error: 'Name, email, and password are required' },
+        { error: '暱稱、電子信箱與密碼為必填' },
         { status: 400 }
       );
     }
@@ -38,29 +30,8 @@ export async function POST(request) {
     // Validate password length
     if (password.length < 6) {
       return NextResponse.json(
-        { error: 'Password must be at least 6 characters' },
+        { error: '密碼長度至少需要 6 個字元' },
         { status: 400 }
-      );
-    }
-
-    // Daily registration limit: 350 accounts per Taiwan day (UTC+8)
-    const now = new Date();
-    const taiwanOffset = 8 * 60 * 60 * 1000;
-    const taiwanNow = new Date(now.getTime() + taiwanOffset);
-    // Taiwan midnight expressed as UTC timestamp
-    const todayStartUTC = new Date(
-      Date.UTC(taiwanNow.getUTCFullYear(), taiwanNow.getUTCMonth(), taiwanNow.getUTCDate())
-      - taiwanOffset
-    );
-    const { count: todayCount, error: countError } = await supabase
-      .from('managers')
-      .select('manager_id', { count: 'exact', head: true })
-      .gte('created_at', todayStartUTC.toISOString());
-
-    if (!countError && todayCount >= 350) {
-      return NextResponse.json(
-        { error: 'Daily registration limit reached. Please try again tomorrow.', dailyLimitReached: true },
-        { status: 429 }
       );
     }
 
@@ -73,14 +44,14 @@ export async function POST(request) {
     if (checkError) {
       console.error('Error checking existing user:', checkError);
       return NextResponse.json(
-        { error: 'Failed to check existing user' },
+        { error: '檢查帳號時發生錯誤，請稍後再試' },
         { status: 500 }
       );
     }
 
     if (existingUsers && existingUsers.length > 0) {
       return NextResponse.json(
-        { error: 'Email address already registered' },
+        { error: '這個電子信箱已經註冊過了' },
         { status: 409 }
       );
     }
@@ -113,7 +84,7 @@ export async function POST(request) {
     if (error) {
       console.error('Error creating user:', error);
       return NextResponse.json(
-        { error: 'Failed to create user' },
+        { error: '建立帳號失敗，請稍後再試' },
         { status: 500 }
       );
     }
@@ -124,16 +95,15 @@ export async function POST(request) {
     
     try {
       await sendVerificationEmail(email_address, verificationLink, name);
-      console.log('✅ Verification email sent to:', email_address);
     } catch (emailError) {
-      console.error('❌ Failed to send verification email:', emailError);
+      console.error('Failed to send verification email:', emailError);
       // Don't fail registration if email fails, but log it
     }
 
     return NextResponse.json(
       {
         success: true,
-        message: 'Registration successful! Please check your email to verify your account.',
+        message: '註冊成功！請到信箱收取驗證信。',
         user: {
           manager_id: data[0].manager_id,
           name: data[0].name,
@@ -146,7 +116,7 @@ export async function POST(request) {
   } catch (err) {
     console.error('Registration error:', err);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 
+import { requireSiteAdmin } from '@/lib/auth'
 // GET: Fetch starting lineups for a date
 export async function GET(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     const { searchParams } = new URL(request.url);
     const date = searchParams.get('date');
 
@@ -29,6 +33,9 @@ export async function GET(request) {
 
 // POST: Save lineup for a team on a date (replaces existing)
 export async function POST(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json();
         const { date, team, lineup } = body;
@@ -74,6 +81,9 @@ export async function POST(request) {
 
 // DELETE: Delete lineup for a team on a date
 export async function DELETE(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json();
         const { date, team } = body;

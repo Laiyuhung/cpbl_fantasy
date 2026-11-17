@@ -1,15 +1,16 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
+import { requireLeagueRole } from '@/lib/auth';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function GET(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const payload = await getLeagueOverviewData(supabase, leagueId);
 
     return NextResponse.json(
@@ -41,7 +42,7 @@ export async function GET(request, { params }) {
 // DELETE: Delete entire league (Commissioner only)
 export async function DELETE(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
 
     if (!leagueId) {
       return NextResponse.json(
@@ -49,6 +50,10 @@ export async function DELETE(request, { params }) {
         { status: 400 }
       );
     }
+
+    // 只有該聯盟的主委可以刪除整個聯盟
+    const { errorResponse: roleError } = await requireLeagueRole(leagueId, ['Commissioner']);
+    if (roleError) return roleError;
 
     // Check if league is finalized (record exists = finalized)
     const { data: finalizedStatus, error: finalizedError } = await supabase

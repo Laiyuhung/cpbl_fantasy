@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 
@@ -10,6 +11,8 @@ export async function POST(req) {
     try {
         const body = await req.json();
         const { trade_id, manager_id } = body;
+        const { errorResponse: authError } = await requireSelf(manager_id);
+        if (authError) return authError;
 
         if (!trade_id || !manager_id) {
             return NextResponse.json({ success: false, error: 'Missing Required Fields' }, { status: 400 });

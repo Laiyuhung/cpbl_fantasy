@@ -1,9 +1,12 @@
+import { requireSelf } from '@/lib/auth'
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 
 export async function POST(req) {
   try {
     const { manager_id, playerName } = await req.json()
+    const { errorResponse: authError } = await requireSelf(manager_id)
+    if (authError) return authError
 
     if (!manager_id || !playerName) {
       return NextResponse.json({ error: '缺少參數' }, { status: 400 })

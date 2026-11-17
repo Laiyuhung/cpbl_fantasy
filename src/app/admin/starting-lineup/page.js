@@ -6,21 +6,21 @@ import { useRouter } from 'next/navigation'
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 
 const TEAM_COLORS = {
-    '統一獅': 'border-orange-500/40 bg-orange-500/10',
-    '富邦悍將': 'border-blue-500/40 bg-blue-500/10',
-    '樂天桃猿': 'border-rose-500/40 bg-rose-500/10',
-    '中信兄弟': 'border-yellow-500/40 bg-yellow-500/10',
-    '味全龍': 'border-red-500/40 bg-red-500/10',
-    '台鋼雄鷹': 'border-green-500/40 bg-green-500/10',
+    '統一獅': 'border-orange-300 bg-orange-50 dark:border-orange-500/40 dark:bg-orange-500/10',
+    '富邦悍將': 'border-cyan-300 bg-cyan-50 dark:border-cyan-500/40 dark:bg-cyan-500/10',
+    '樂天桃猿': 'border-rose-300 bg-rose-50 dark:border-rose-500/40 dark:bg-rose-500/10',
+    '中信兄弟': 'border-yellow-300 bg-yellow-50 dark:border-yellow-500/40 dark:bg-yellow-500/10',
+    '味全龍': 'border-red-300 bg-red-50 dark:border-red-500/40 dark:bg-red-500/10',
+    '台鋼雄鷹': 'border-green-300 bg-green-50 dark:border-green-500/40 dark:bg-green-500/10',
 }
 
 const TEAM_TEXT = {
-    '統一獅': 'text-orange-300',
-    '富邦悍將': 'text-blue-300',
-    '樂天桃猿': 'text-rose-300',
-    '中信兄弟': 'text-yellow-300',
-    '味全龍': 'text-red-300',
-    '台鋼雄鷹': 'text-green-300',
+    '統一獅': 'text-orange-700 dark:text-orange-300',
+    '富邦悍將': 'text-cyan-700 dark:text-cyan-300',
+    '樂天桃猿': 'text-rose-700 dark:text-rose-300',
+    '中信兄弟': 'text-yellow-700 dark:text-yellow-300',
+    '味全龍': 'text-red-700 dark:text-red-300',
+    '台鋼雄鷹': 'text-green-700 dark:text-green-300',
 }
 
 function getTomorrowTW() {
@@ -88,13 +88,13 @@ export default function StartingLineupPage() {
                 const res = await fetch('/api/username', { method: 'POST' })
                 const data = await res.json()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
-                    alert('You do not have admin privileges')
+                    alert('你沒有管理員權限')
                     router.push('/home')
                     return
                 }
                 setIsAdmin(true)
             } catch {
-                alert('Failed to check permissions')
+                alert('無法確認權限')
                 router.push('/home')
             } finally {
                 setCheckingAdmin(false)
@@ -394,29 +394,29 @@ export default function StartingLineupPage() {
 
     if (checkingAdmin) {
         return (
-            <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-                <div className="text-xl text-white">Loading...</div>
+            <div className="flex items-center justify-center min-h-[60vh]">
+                <div className="text-xl text-slate-900 dark:text-white">載入中…</div>
             </div>
         )
     }
     if (!isAdmin) return null
 
     return (
-        <div className="min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900 p-4 md:p-8">
+        <div className="p-4 md:p-8">
             <div className="max-w-6xl mx-auto">
 
                 {/* Message Modal */}
                 {message.text && (
-                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-100/70 dark:bg-black/20 backdrop-blur-sm">
                         <div className={`relative max-w-lg w-full mx-4 p-8 rounded-2xl shadow-2xl ${message.type === 'success'
-                            ? 'bg-gradient-to-br from-green-900 to-green-800 border-2 border-green-400'
-                            : 'bg-gradient-to-br from-red-900 to-red-800 border-2 border-red-400'
+                            ? 'bg-green-600 hover:bg-green-500 border-2 border-green-400'
+                            : 'bg-red-600 hover:bg-red-500 border-2 border-red-400'
                             }`}>
                             <div className="text-center">
-                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-400' : 'text-red-400'}`}>
+                                <div className={`text-6xl mb-4 ${message.type === 'success' ? 'text-green-600 dark:text-green-400' : 'text-red-600 dark:text-red-400'}`}>
                                     {message.type === 'success' ? '✓' : '✗'}
                                 </div>
-                                <div className={`text-lg font-bold mb-6 ${message.type === 'success' ? 'text-green-200' : 'text-red-200'}`}>
+                                <div className={`text-lg font-bold mb-6 ${message.type === 'success' ? 'text-green-700 dark:text-green-300' : 'text-red-700 dark:text-red-300'}`}>
                                     {message.text}
                                 </div>
                                 <button
@@ -434,18 +434,18 @@ export default function StartingLineupPage() {
                 )}
 
                 {/* Header */}
-                <div className="mb-8 bg-gradient-to-r from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 md:p-8 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 mb-8 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 md:p-8 shadow-2xl backdrop-blur">
                     <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                         <div>
-                            <h1 className="text-3xl md:text-4xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent">
+                            <h1 className="text-3xl md:text-4xl font-black text-slate-900 dark:text-white">
                                 ⚾ 先發名單管理
                             </h1>
-                            <p className="text-slate-400 mt-1 text-sm">登錄每日先發投手與先發打序</p>
+                            <p className="text-slate-500 dark:text-slate-400 mt-1 text-sm">登錄每日先發投手與先發打序</p>
                         </div>
                         <div className="flex items-center gap-3">
                             <button
                                 onClick={() => router.push('/admin')}
-                                className="px-4 py-3 bg-slate-700/50 hover:bg-slate-600/50 text-white rounded-lg border border-slate-500/30 transition-colors whitespace-nowrap"
+                                className="px-4 py-3 bg-slate-100 dark:bg-slate-700/50 hover:bg-slate-200 dark:hover:bg-slate-600/50 text-slate-900 dark:text-white rounded-lg border border-slate-200 dark:border-slate-700 transition-colors whitespace-nowrap"
                             >
                                 ← 返回
                             </button>
@@ -455,28 +455,28 @@ export default function StartingLineupPage() {
 
                 {(loading || loadingPitchers || loadingLineups) && (
                     <div className="text-center py-4">
-                        <div className="inline-block w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
+                        <div className="inline-block w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
                     </div>
                 )}
 
                 {/* Pending Registration Check (Major League) */}
-                <div className="mb-8 bg-gradient-to-br from-yellow-600/15 to-amber-600/15 backdrop-blur-lg border border-yellow-500/30 rounded-2xl p-6 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 mb-8 backdrop-blur-lg border border-yellow-200 dark:border-yellow-500/30 rounded-2xl p-6 shadow-2xl backdrop-blur">
                     <div className="flex items-center justify-between mb-4">
-                        <h2 className="text-lg font-bold text-yellow-300">⚠️ 一軍未登錄檢查</h2>
-                        {checkingPending && <span className="text-xs text-yellow-200/80">檢查中...</span>}
+                        <h2 className="text-lg font-bold text-yellow-700 dark:text-yellow-300">⚠️ 一軍未登錄檢查</h2>
+                        {checkingPending && <span className="text-xs text-yellow-700 dark:text-yellow-300">檢查中...</span>}
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                        <div className="p-4 rounded-xl border border-yellow-500/30 bg-slate-900/40">
-                            <div className="text-sm font-semibold text-yellow-200 mb-2">今日 ({todayTW}) 未登錄打序</div>
+                        <div className="p-4 rounded-xl border border-yellow-200 dark:border-yellow-500/30 bg-slate-50/80 dark:bg-slate-900/40">
+                            <div className="text-sm font-semibold text-yellow-700 dark:text-yellow-300 mb-2">今日 ({todayTW}) 未登錄打序</div>
                             {todayMajorTeamCount === 0 ? (
-                                <div className="text-xs text-slate-300">無一軍賽程</div>
+                                <div className="text-xs text-slate-700 dark:text-slate-300">無一軍賽程</div>
                             ) : pendingLineupTeams.length === 0 ? (
-                                <div className="text-xs text-emerald-300">全部已登錄</div>
+                                <div className="text-xs text-emerald-700 dark:text-emerald-300">全部已登錄</div>
                             ) : (
                                 <div className="flex flex-wrap gap-2">
                                     {pendingLineupTeams.map(team => (
-                                        <span key={team} className="px-2 py-1 rounded bg-yellow-800/30 border border-yellow-500/30 text-xs text-yellow-100">
+                                        <span key={team} className="px-2 py-1 rounded bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-500/30 text-xs text-yellow-100">
                                             {team}
                                         </span>
                                     ))}
@@ -484,16 +484,16 @@ export default function StartingLineupPage() {
                             )}
                         </div>
 
-                        <div className="p-4 rounded-xl border border-yellow-500/30 bg-slate-900/40">
-                            <div className="text-sm font-semibold text-yellow-200 mb-2">明日 ({tomorrowTW}) 未登錄先發投手</div>
+                        <div className="p-4 rounded-xl border border-yellow-200 dark:border-yellow-500/30 bg-slate-50/80 dark:bg-slate-900/40">
+                            <div className="text-sm font-semibold text-yellow-700 dark:text-yellow-300 mb-2">明日 ({tomorrowTW}) 未登錄先發投手</div>
                             {tomorrowMajorTeamCount === 0 ? (
-                                <div className="text-xs text-slate-300">無一軍賽程</div>
+                                <div className="text-xs text-slate-700 dark:text-slate-300">無一軍賽程</div>
                             ) : pendingPitcherTeams.length === 0 ? (
-                                <div className="text-xs text-emerald-300">全部已登錄</div>
+                                <div className="text-xs text-emerald-700 dark:text-emerald-300">全部已登錄</div>
                             ) : (
                                 <div className="flex flex-wrap gap-2">
                                     {pendingPitcherTeams.map(team => (
-                                        <span key={team} className="px-2 py-1 rounded bg-yellow-800/30 border border-yellow-500/30 text-xs text-yellow-100">
+                                        <span key={team} className="px-2 py-1 rounded bg-yellow-50 dark:bg-yellow-900/30 border border-yellow-200 dark:border-yellow-500/30 text-xs text-yellow-100">
                                             {team}
                                         </span>
                                     ))}
@@ -504,23 +504,23 @@ export default function StartingLineupPage() {
                 </div>
 
                 {/* ===== Section 1: Starting Pitchers ===== */}
-                <div className="mb-8 bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 mb-8 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 shadow-2xl backdrop-blur">
                     <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center gap-3">
-                            <h2 className="text-xl font-bold text-purple-300 flex items-center gap-2">
+                            <h2 className="text-xl font-bold text-cyan-700 dark:text-cyan-300 flex items-center gap-2">
                                 🔥 先發投手
                             </h2>
                             <input
                                 type="date"
                                 value={selectedPitcherDate}
                                 onChange={e => setSelectedPitcherDate(e.target.value)}
-                                className="bg-slate-800/60 border border-purple-500/30 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                className="bg-white dark:bg-slate-800/60 border border-cyan-200 dark:border-cyan-500/30 text-slate-900 dark:text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500/60"
                             />
                         </div>
                         <button
                             onClick={savePitchers}
                             disabled={loading}
-                            className="px-5 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold rounded-lg shadow-lg transition-all disabled:opacity-50"
+                            className="bg-cyan-600 hover:bg-cyan-500 px-5 py-2 text-white font-bold rounded-lg shadow-lg transition-all disabled:opacity-50 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                         >
                             儲存投手
                         </button>
@@ -538,19 +538,19 @@ export default function StartingLineupPage() {
                                         value={pitchers[team].name}
                                         onChange={e => updatePitcher(team, 'name', e.target.value)}
                                         placeholder="投手姓名"
-                                        className="flex-1 bg-slate-800/60 border border-slate-600/40 text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 placeholder-slate-500"
+                                        className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 placeholder-slate-400"
                                     />
                                 </div>
                                 <div className="mt-2 text-[11px]">
-                                    {!pitchers[team].name?.trim() && <span className="text-slate-400">尚未輸入</span>}
+                                    {!pitchers[team].name?.trim() && <span className="text-slate-500 dark:text-slate-400">尚未輸入</span>}
                                     {pitchers[team].name?.trim() && resolved.status === 'ok' && (
-                                        <span className="text-emerald-300">player_id: {resolved.player.player_id}</span>
+                                        <span className="text-emerald-700 dark:text-emerald-300">player_id: {resolved.player.player_id}</span>
                                     )}
                                     {pitchers[team].name?.trim() && resolved.status === 'not_found' && (
-                                        <span className="text-amber-300">找不到此隊伍的同名球員</span>
+                                        <span className="text-amber-700 dark:text-amber-300">找不到此隊伍的同名球員</span>
                                     )}
                                     {pitchers[team].name?.trim() && resolved.status === 'ambiguous' && (
-                                        <span className="text-amber-300">同隊有重複姓名，請改用更精確名稱</span>
+                                        <span className="text-amber-700 dark:text-amber-300">同隊有重複姓名，請改用更精確名稱</span>
                                     )}
                                 </div>
                             </div>
@@ -559,23 +559,23 @@ export default function StartingLineupPage() {
                 </div>
 
                 {/* ===== Section 2: Starting Lineup ===== */}
-                <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl p-6 shadow-2xl">
+                <div className="bg-white/90 dark:bg-slate-900/70 backdrop-blur-lg border border-cyan-200 dark:border-cyan-500/30 rounded-2xl p-6 shadow-2xl backdrop-blur">
                     <div className="flex items-center justify-between mb-6">
                         <div className="flex items-center gap-3">
-                            <h2 className="text-xl font-bold text-purple-300 flex items-center gap-2">
+                            <h2 className="text-xl font-bold text-cyan-700 dark:text-cyan-300 flex items-center gap-2">
                                 📋 先發打序
                             </h2>
                             <input
                                 type="date"
                                 value={selectedLineupDate}
                                 onChange={e => setSelectedLineupDate(e.target.value)}
-                                className="bg-slate-800/60 border border-purple-500/30 text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
+                                className="bg-white dark:bg-slate-800/60 border border-cyan-200 dark:border-cyan-500/30 text-slate-900 dark:text-white p-2 rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500/60"
                             />
                         </div>
                         <button
                             onClick={saveAllLineups}
                             disabled={loading}
-                            className="px-5 py-2 bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-500 hover:to-blue-500 text-white font-bold rounded-lg shadow-lg transition-all disabled:opacity-50"
+                            className="bg-cyan-600 hover:bg-cyan-500 px-5 py-2 text-white font-bold rounded-lg shadow-lg transition-all disabled:opacity-50 dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                         >
                             全部儲存
                         </button>
@@ -590,8 +590,8 @@ export default function StartingLineupPage() {
                                     key={team}
                                     onClick={() => setSelectedTeam(team)}
                                     className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all border ${selectedTeam === team
-                                        ? `${TEAM_COLORS[team]} ${TEAM_TEXT[team]} ring-2 ring-purple-400/40`
-                                        : 'border-slate-600/40 text-slate-400 hover:text-white hover:border-slate-500'
+                                        ? `${TEAM_COLORS[team]} ${TEAM_TEXT[team]} ring-2 ring-cyan-400/40`
+                                        : 'border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:border-slate-300 dark:hover:border-slate-500'
                                         }`}
                                 >
                                     {team}
@@ -608,7 +608,7 @@ export default function StartingLineupPage() {
                             <button
                                 onClick={() => saveLineup(selectedTeam)}
                                 disabled={loading}
-                                className="px-4 py-1.5 bg-slate-700/60 hover:bg-slate-600/60 text-white text-sm rounded-lg border border-slate-500/30 transition-colors disabled:opacity-50"
+                                className="px-4 py-1.5 bg-slate-100 dark:bg-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-600/60 text-slate-900 dark:text-white text-sm rounded-lg border border-slate-200 dark:border-slate-700 transition-colors disabled:opacity-50"
                             >
                                 儲存此隊
                             </button>
@@ -617,7 +617,7 @@ export default function StartingLineupPage() {
                             {lineups[selectedTeam]?.map((slot, idx) => (
                                 <div key={idx} className="flex flex-col gap-1">
                                     <div className="flex items-center gap-3">
-                                    <span className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-700/60 text-slate-300 text-sm font-bold shrink-0">
+                                    <span className="w-8 h-8 flex items-center justify-center rounded-full bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300 text-sm font-bold shrink-0">
                                         {slot.batting_no}
                                     </span>
                                     <input
@@ -625,15 +625,15 @@ export default function StartingLineupPage() {
                                         value={slot.name}
                                         onChange={e => updateLineup(selectedTeam, idx, e.target.value)}
                                         placeholder={`第 ${slot.batting_no} 棒`}
-                                        className="flex-1 bg-slate-800/60 border border-slate-600/40 text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-purple-500 placeholder-slate-500"
+                                        className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white px-3 py-2 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 placeholder-slate-400"
                                     />
                                 </div>
                                     {(() => {
                                         const resolved = resolvePlayerByTeamAndName(selectedTeam, slot.name)
-                                        if (!slot.name?.trim()) return <div className="pl-11 text-[11px] text-slate-400">尚未輸入</div>
-                                        if (resolved.status === 'ok') return <div className="pl-11 text-[11px] text-emerald-300">player_id: {resolved.player.player_id}</div>
-                                        if (resolved.status === 'not_found') return <div className="pl-11 text-[11px] text-amber-300">找不到此隊伍的同名球員</div>
-                                        return <div className="pl-11 text-[11px] text-amber-300">同隊有重複姓名，請改用更精確名稱</div>
+                                        if (!slot.name?.trim()) return <div className="pl-11 text-[11px] text-slate-500 dark:text-slate-400">尚未輸入</div>
+                                        if (resolved.status === 'ok') return <div className="pl-11 text-[11px] text-emerald-700 dark:text-emerald-300">player_id: {resolved.player.player_id}</div>
+                                        if (resolved.status === 'not_found') return <div className="pl-11 text-[11px] text-amber-700 dark:text-amber-300">找不到此隊伍的同名球員</div>
+                                        return <div className="pl-11 text-[11px] text-amber-700 dark:text-amber-300">同隊有重複姓名，請改用更精確名稱</div>
                                     })()}
                                 </div>
                             ))}
@@ -642,7 +642,7 @@ export default function StartingLineupPage() {
 
                     {/* Overview: All Teams Summary */}
                     <div className="mt-6">
-                        <h3 className="text-sm font-semibold text-slate-400 mb-3">全隊概覽</h3>
+                        <h3 className="text-sm font-semibold text-slate-500 dark:text-slate-400 mb-3">全隊概覽</h3>
                         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                             {TEAMS.map(team => {
                                 const filled = lineups[team]?.filter(l => l.name.trim()) || []
@@ -652,16 +652,16 @@ export default function StartingLineupPage() {
                                     <div
                                         key={team}
                                         onClick={() => setSelectedTeam(team)}
-                                        className={`p-3 rounded-lg border cursor-pointer transition-all hover:ring-1 hover:ring-purple-400/40 ${TEAM_COLORS[team]}`}
+                                        className={`p-3 rounded-lg border cursor-pointer transition-all hover:ring-1 hover:ring-cyan-400/40 ${TEAM_COLORS[team]}`}
                                     >
                                         <div className={`text-xs font-bold mb-2 ${TEAM_TEXT[team]}`}>{team}</div>
                                         {pitcher?.name?.trim() && (
-                                            <div className="text-xs text-slate-300 mb-1">
-                                                <span className="text-purple-400">SP:</span> {pitcher.name}
+                                            <div className="text-xs text-slate-700 dark:text-slate-300 mb-1">
+                                                <span className="text-cyan-600 dark:text-cyan-400">SP:</span> {pitcher.name}
                                             </div>
                                         )}
                                         {filled.length > 0 && (
-                                            <div className="text-xs text-slate-400">
+                                            <div className="text-xs text-slate-500 dark:text-slate-400">
                                                 {filled.map(l => `${l.batting_no}.${l.name}`).join(' → ')}
                                             </div>
                                         )}

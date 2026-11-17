@@ -1,8 +1,9 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabase';
+import supabase from '@/lib/supabaseServer';
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('manager_id');
 
@@ -32,14 +33,16 @@ export async function GET(request, { params }) {
             return NextResponse.json({ success: false, error: 'Database Error' }, { status: 500 });
         }
 
-        // Fetch positions for each player
-        const { data: batterPositions } = await supabase
-            .from('v_batter_positions')
-            .select('player_id, position_list');
-
-        const { data: pitcherPositions } = await supabase
-            .from('v_pitcher_positions')
-            .select('player_id, position_list');
+        // 只查這些球員的位置（原本會把全部球員的位置整張讀回來，很慢）
+        const playerIds = [...new Set((data || []).map(item => item.player_id).filter(Boolean))];
+        const [batterRes, pitcherRes] = playerIds.length > 0
+            ? await Promise.all([
+                supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
+                supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds),
+            ])
+            : [{ data: [] }, { data: [] }];
+        const batterPositions = batterRes.data;
+        const pitcherPositions = pitcherRes.data;
 
         const positionMap = {};
         if (batterPositions) {
@@ -71,9 +74,11 @@ export async function GET(request, { params }) {
 }
 
 export async function POST(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await request.json();
     const { managerId, playerId, rosterSlot } = body;
+    const { errorResponse: authError } = await requireSelf(managerId);
+    if (authError) return authError;
 
     if (!leagueId || !managerId || !playerId || !rosterSlot) {
         return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
@@ -125,7 +130,7 @@ export async function POST(request, { params }) {
 }
 
 export async function DELETE(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await request.json();
     const { assignmentId } = body;
 
@@ -133,11 +138,16 @@ export async function DELETE(request, { params }) {
         return NextResponse.json({ success: false, error: 'Missing assignment_id' }, { status: 400 });
     }
 
+    // 只能移除自己的選秀名單配置
+    const { userId: sessionUserId, errorResponse: assignmentAuthError } = await requireSelf();
+    if (assignmentAuthError) return assignmentAuthError;
+
     try {
         const { error } = await supabase
             .from('draft_roster_assignments')
             .delete()
-            .eq('assignment_id', assignmentId);
+            .eq('assignment_id', assignmentId)
+            .eq('manager_id', sessionUserId);
 
         if (error) {
             console.error('Error deleting assignment:', error);

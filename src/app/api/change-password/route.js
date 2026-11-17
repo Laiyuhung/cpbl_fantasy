@@ -1,37 +1,55 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/supabaseServer'
 import bcrypt from 'bcrypt'
 
 export async function POST(request) {
   try {
-    const { user_id, newPassword } = await request.json()
-    if (!user_id || !newPassword) {
-      return NextResponse.json({ error: 'missing parameters' }, { status: 400 })
+    const user_id = await getSessionUserId()
+
+    if (!user_id) {
+      return NextResponse.json({ error: '請先登入' }, { status: 401 })
+    }
+
+    const { newPassword } = await request.json()
+    if (!newPassword) {
+      return NextResponse.json({ error: '缺少必要參數' }, { status: 400 })
     }
 
     if (String(newPassword).length < 6) {
-      return NextResponse.json({ error: '密碼至少 6 碼' }, { status: 400 })
+      return NextResponse.json({ error: '密碼長度至少需要 6 個字元' }, { status: 400 })
     }
 
-    const { data, error } = await supabase.from('managers').select('manager_id').eq('manager_id', user_id).single()
+    const { data, error } = await supabase
+      .from('managers')
+      .select('manager_id, password')
+      .eq('manager_id', user_id)
+      .single()
+
     if (error || !data) {
       return NextResponse.json({ error: '使用者不存在' }, { status: 404 })
     }
 
-    // Hash the new password
-    const saltRounds = 10
-    const hashedPassword = await bcrypt.hash(newPassword, saltRounds)
+    // 避免新密碼跟現有密碼一樣
+    const sameAsOld = await bcrypt.compare(newPassword, data.password)
+    if (sameAsOld) {
+      return NextResponse.json({ error: '新密碼不能與目前密碼相同' }, { status: 400 })
+    }
+
+    const hashedPassword = await bcrypt.hash(newPassword, 10)
 
     const { error: updErr } = await supabase
       .from('managers')
       .update({ password: hashedPassword, must_change_password: false })
       .eq('manager_id', user_id)
 
-    if (updErr) return NextResponse.json({ error: '更新密碼失敗' }, { status: 500 })
+    if (updErr) {
+      return NextResponse.json({ error: '更新密碼失敗，請稍後再試' }, { status: 500 })
+    }
 
     return NextResponse.json({ ok: true })
   } catch (e) {
-    console.error(e)
-    return NextResponse.json({ error: '伺服器錯誤' }, { status: 500 })
+    console.error('Change password error:', e)
+    return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
   }
 }

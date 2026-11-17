@@ -1,15 +1,18 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 export async function GET(request, { params }) {
   try {
     const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
     const { searchParams } = new URL(request.url);
     const week = searchParams.get('week');
     const managerId = searchParams.get('manager_id');

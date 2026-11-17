@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from 'react';
 
 /**
- * DraftTimeline 元件 - 顯示 now 到 4/20 的已排選秀時間（只顯示時間）
+ * DraftTimeline 元件 - 顯示今天起已排的選秀時間（只顯示時間）
  * @param {string} proposedTime - 提議的選秀時間 (ISO string)
  * @param {string} excludeLeagueId - 要排除的聯盟 ID（例如正在編輯的聯盟）
  * @param {boolean} showAvailableSlots - 是否顯示可用時間槽位
@@ -95,7 +95,6 @@ export default function DraftTimeline({
   const allDrafts = [...lineA, ...lineB];
 
   const now = new Date();
-  const endDate = new Date('2026-04-20T23:59:59');
   const formatTimeWithDate = (isoString) => {
     const date = new Date(isoString);
     return date.toLocaleString('zh-TW', {
@@ -108,7 +107,7 @@ export default function DraftTimeline({
   };
   const upcomingDraftTimes = allDrafts
     .map((draft) => new Date(draft.draft_time))
-    .filter((d) => !Number.isNaN(d.getTime()) && d >= now && d <= endDate)
+    .filter((d) => !Number.isNaN(d.getTime()) && d >= now)
     .sort((a, b) => a.getTime() - b.getTime());
 
   return (
@@ -128,7 +127,7 @@ export default function DraftTimeline({
       )}
 
       <div className="rounded-lg border border-slate-700/50 bg-slate-900/30 p-3">
-        <div className="text-xs text-slate-400 mb-2">已排選秀時間（Now ~ 4/20）</div>
+        <div className="text-xs text-slate-400 mb-2">已排選秀時間（今天起）</div>
         <div className="text-xs text-slate-500 mb-2">規則：最多同時 2 個聯盟選秀；第 3 個聯盟需與任一既有選秀間隔至少 90 分鐘。</div>
         {upcomingDraftTimes.length === 0 ? (
           <div className="text-xs text-slate-500">目前沒有已排選秀時間</div>

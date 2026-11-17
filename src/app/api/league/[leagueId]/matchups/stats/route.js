@@ -1,9 +1,12 @@
 import { NextResponse } from 'next/server';
+import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 
 export async function GET(request, { params }) {
-    const { leagueId } = params;
+    const { leagueId } = await params;
+    const { errorResponse: authError } = await requireLeagueMember(leagueId);
+    if (authError) return authError;
     const { searchParams } = new URL(request.url);
     const week = searchParams.get('week');
     const metaOnly = searchParams.get('metaOnly') === '1';
@@ -59,13 +62,34 @@ export async function GET(request, { params }) {
             });
         }
 
-        // 1. Fetch League Settings (for scoring categories)
-        const { data: settings, error: settingsError } = await supabase
-            .from('league_settings')
-            .select('scoring_type, batter_stat_categories, pitcher_stat_categories, min_innings_pitched_per_week')
-            .eq('league_id', leagueId)
-            .single();
+        // 設定、對戰、每週數據、成員、戰績彼此不相依，同時查詢（原本是一個接一個）
+        const [settingsRes, matchupsRes, statsRes, membersRes, standingsRes] = await Promise.all([
+            supabase
+                .from('league_settings')
+                .select('scoring_type, batter_stat_categories, pitcher_stat_categories, min_innings_pitched_per_week')
+                .eq('league_id', leagueId)
+                .single(),
+            supabase
+                .from('league_matchups')
+                .select('*')
+                .eq('league_id', leagueId)
+                .eq('week_number', selectedWeek),
+            supabase
+                .from('v_weekly_manager_stats')
+                .select('*')
+                .eq('league_id', leagueId)
+                .eq('week_number', selectedWeek),
+            supabase
+                .from('league_members')
+                .select('manager_id, nickname, managers (name)')
+                .eq('league_id', leagueId),
+            supabase
+                .from('v_league_standings')
+                .select('manager_id, wins, losses, ties')
+                .eq('league_id', leagueId),
+        ]);
 
+        const { data: settings, error: settingsError } = settingsRes;
         if (settingsError) {
             console.error('Error fetching league settings:', settingsError);
             return NextResponse.json({ error: 'Failed to fetch league settings' }, { status: 500 });
@@ -90,25 +114,13 @@ export async function GET(request, { params }) {
             }
         }
 
-        // 2. Fetch Matchups for the week
-        const { data: matchups, error: matchupsError } = await supabase
-            .from('league_matchups')
-            .select('*')
-            .eq('league_id', leagueId)
-            .eq('week_number', selectedWeek);
-
+        const { data: matchups, error: matchupsError } = matchupsRes;
         if (matchupsError) {
             console.error('Error fetching matchups:', matchupsError);
             return NextResponse.json({ error: 'Failed to fetch matchups' }, { status: 500 });
         }
 
-        // 3. Fetch Weekly Stats for all managers in this league and week
-        const { data: stats, error: statsError } = await supabase
-            .from('v_weekly_manager_stats')
-            .select('*')
-            .eq('league_id', leagueId)
-            .eq('week_number', selectedWeek);
-
+        const { data: stats, error: statsError } = statsRes;
         if (statsError) {
             console.error('Error fetching stats:', statsError);
             return NextResponse.json({ error: 'Failed to fetch stats' }, { status: 500 });
@@ -139,36 +151,21 @@ export async function GET(request, { params }) {
             };
         });
 
-        // Fetch manager details (names, avatars) for the IDs
-        const managerIds = [...new Set(enrichedMatchups.flatMap(m => [m.manager1_id, m.manager2_id]).filter(Boolean))];
-
-        let managersMap = {};
-        if (managerIds.length > 0) {
-            // 查詢 league_members.nickname 和 managers.name
-            const { data: members, error: membersError } = await supabase
-                .from('league_members')
-                .select('manager_id, nickname, managers (name)')
-                .eq('league_id', leagueId)
-                .in('manager_id', managerIds);
-
-            if (!membersError && members) {
-                members.forEach(m => {
-                    managersMap[m.manager_id] = {
-                        nickname: m.nickname,
-                        name: m.managers?.name || ''
-                    };
-                });
-            } else if (membersError) {
-                console.error("Error fetching league members:", membersError);
-            }
+        // 玩家名稱（取自上面一次查回的全聯盟成員）
+        const managersMap = {};
+        if (!membersRes.error && membersRes.data) {
+            membersRes.data.forEach(m => {
+                managersMap[m.manager_id] = {
+                    nickname: m.nickname,
+                    name: m.managers?.name || ''
+                };
+            });
+        } else if (membersRes.error) {
+            console.error("Error fetching league members:", membersRes.error);
         }
 
-        // 5. Fetch Standings for Records
-        const { data: standingsData, error: standingsError } = await supabase
-            .from('v_league_standings')
-            .select('manager_id, wins, losses, ties')
-            .eq('league_id', leagueId);
-
+        // 戰績
+        const { data: standingsData, error: standingsError } = standingsRes;
         const recordsMap = {};
         if (standingsData && !standingsError) {
             standingsData.forEach(s => {

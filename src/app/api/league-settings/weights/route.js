@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { requireLeagueRole } from '@/lib/auth';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -55,6 +56,10 @@ export async function POST(request) {
         { status: 400 }
       );
     }
+
+    // 只有該聯盟的主委／副主委可以修改權重
+    const { errorResponse: roleError } = await requireLeagueRole(league_id);
+    if (roleError) return roleError;
 
     if (!categoryWeights || typeof categoryWeights !== 'object') {
       return Response.json(
@@ -145,6 +150,10 @@ export async function DELETE(request) {
         { status: 400 }
       );
     }
+
+    // 只有該聯盟的主委／副主委可以刪除權重
+    const { errorResponse: roleError } = await requireLeagueRole(leagueId);
+    if (roleError) return roleError;
 
     const { error } = await supabase
       .from('league_stat_category_weights')

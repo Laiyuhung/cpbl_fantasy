@@ -1,3 +1,5 @@
+import { normalizeRosterPositions } from './rosterSlots';
+
 export async function getLeagueOverviewData(supabase, leagueId) {
   if (!leagueId) {
     throw new Error('League ID is required');
@@ -13,6 +15,11 @@ export async function getLeagueOverviewData(supabase, leagueId) {
     const error = new Error(settingsError.message || 'League not found');
     error.statusCode = 404;
     throw error;
+  }
+
+  // 舊資料的 NA 格鍵叫 'Minor'，統一成 'NA' 再往外傳
+  if (leagueSettings.roster_positions) {
+    leagueSettings.roster_positions = normalizeRosterPositions(leagueSettings.roster_positions);
   }
 
   const [scheduleRes, statusRes, membersRes, finalizedRes] = await Promise.all([

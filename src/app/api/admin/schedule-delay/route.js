@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin';
 
 function addDays(dateValue, days) {
@@ -10,8 +10,7 @@ function addDays(dateValue, days) {
 }
 
 async function ensureAdmin() {
-  const cookieStore = await cookies();
-  const userId = cookieStore.get('user_id')?.value;
+  const userId = await getSessionUserId()
 
   if (!userId) {
     return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };

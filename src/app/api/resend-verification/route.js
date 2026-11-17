@@ -2,13 +2,14 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { sendVerificationEmail } from '@/lib/email';
 import crypto from 'crypto';
+import { checkDailyEmailQuota } from '@/lib/emailRateLimit';
 
 export async function POST(request) {
     try {
         const { email } = await request.json();
 
         if (!email) {
-            return NextResponse.json({ error: 'Email is required' }, { status: 400 });
+            return NextResponse.json({ error: '請輸入電子信箱' }, { status: 400 });
         }
 
         // 1. Check user status
@@ -18,38 +19,20 @@ export async function POST(request) {
             .eq('email_address', email)
             .single();
 
+        // 回應一律中性（不透露這個信箱有沒有註冊、是否已驗證、是否超過寄信上限）
+        const NEUTRAL = { success: true, message: '如果這個信箱已註冊且尚未驗證，驗證信會在幾分鐘內寄出' };
         if (userError || !user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+            return NextResponse.json(NEUTRAL, { status: 200 });
         }
 
         if (user.email_verified) {
-            return NextResponse.json({ message: 'Email already verified' }, { status: 200 });
+            return NextResponse.json(NEUTRAL, { status: 200 });
         }
 
-        // 2. Rate Limiting Logic (Taiwan Time)
-        const MAX_DAILY_EMAILS = 5;
-        const taiwanTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' });
-        const nowInTaiwan = new Date(taiwanTime);
-        const lastSent = user.last_verification_email_sent_at ? new Date(new Date(user.last_verification_email_sent_at).toLocaleString('en-US', { timeZone: 'Asia/Taipei' })) : null;
-
-        let newCount = user.verification_email_sent_count || 0;
-
-        // Reset count if last sent was on a different day
-        if (lastSent) {
-            const isSameDay = nowInTaiwan.getDate() === lastSent.getDate() &&
-                nowInTaiwan.getMonth() === lastSent.getMonth() &&
-                nowInTaiwan.getFullYear() === lastSent.getFullYear();
-            if (!isSameDay) {
-                newCount = 0;
-            }
-        } else {
-            newCount = 0;
-        }
-
-        if (newCount >= MAX_DAILY_EMAILS) {
-            return NextResponse.json({
-                error: 'Daily verification email limit reached (5/day). Please try again tomorrow.'
-            }, { status: 429 });
+        // 2. 每日寄信上限（台灣時間，與密碼重設信合併計算）
+        const quota = checkDailyEmailQuota(user);
+        if (!quota.allowed) {
+            return NextResponse.json(NEUTRAL, { status: 200 });
         }
 
         // 3. Generate new token
@@ -63,14 +46,14 @@ export async function POST(request) {
             .update({
                 verification_token,
                 verification_token_expires: verification_token_expires.toISOString(),
-                verification_email_sent_count: newCount + 1,
+                verification_email_sent_count: quota.nextCount,
                 last_verification_email_sent_at: new Date().toISOString()
             })
             .eq('manager_id', user.manager_id);
 
         if (updateError) {
             console.error('Error updating verification token:', updateError);
-            return NextResponse.json({ error: 'Failed to update verification status' }, { status: 500 });
+            return NextResponse.json({ error: '更新驗證狀態失敗，請稍後再試' }, { status: 500 });
         }
 
         // 5. Send Email
@@ -79,13 +62,10 @@ export async function POST(request) {
 
         await sendVerificationEmail(email, verificationLink, user.name);
 
-        return NextResponse.json({
-            success: true,
-            message: 'Verification email sent'
-        });
+        return NextResponse.json(NEUTRAL, { status: 200 });
 
     } catch (error) {
         console.error('Resend verification error:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 });
     }
 }

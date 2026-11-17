@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import bcrypt from 'bcrypt';
@@ -6,6 +7,8 @@ export async function PUT(request) {
     try {
         const body = await request.json();
         const { user_id, currentPassword, newPassword } = body;
+        const { errorResponse: authError } = await requireSelf(user_id);
+        if (authError) return authError;
 
         if (!user_id || !currentPassword || !newPassword) {
             return NextResponse.json({ error: 'All fields are required' }, { status: 400 });

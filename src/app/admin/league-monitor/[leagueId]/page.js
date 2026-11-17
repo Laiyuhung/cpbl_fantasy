@@ -1,5 +1,7 @@
 'use client';
 
+import { optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
+import { translateWeekLabel } from '@/components/overview/shared';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 
@@ -24,7 +26,7 @@ export default function AdminLeagueOverviewPage() {
             try {
                 const res = await fetch(`/api/league/${leagueId}`);
                 if (res.status === 401 || res.status === 403) {
-                    alert('Admin access required');
+                    alert('需要管理員權限');
                     router.push('/admin');
                     return;
                 }
@@ -58,7 +60,7 @@ export default function AdminLeagueOverviewPage() {
                 }
             } catch (err) {
                 console.error(err);
-                setError('An unexpected error occurred');
+                setError('發生未預期的錯誤');
             } finally {
                 setLoading(false);
             }
@@ -68,55 +70,55 @@ export default function AdminLeagueOverviewPage() {
 
     const getStatusColor = (s) => {
         switch (s) {
-            case 'pre-draft': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-            case 'post-draft & pre-season': return 'bg-orange-100 text-orange-800 border-orange-300';
-            case 'drafting now': return 'bg-blue-100 text-blue-800 border-blue-300';
-            case 'in season': return 'bg-green-100 text-green-800 border-green-300';
-            case 'playoffs': return 'bg-purple-100 text-purple-800 border-purple-300';
-            case 'finished': return 'bg-gray-100 text-gray-600 border-gray-300';
-            default: return 'bg-gray-100 text-gray-500 border-gray-300';
+            case 'pre-draft': return 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 border-yellow-300 dark:border-yellow-500/30';
+            case 'post-draft & pre-season': return 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-500/30';
+            case 'drafting now': return 'bg-sky-100 dark:bg-sky-500/15 text-cyan-900 dark:text-cyan-200 border-sky-300 dark:border-sky-500/30';
+            case 'in season': return 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300 border-green-300 dark:border-green-500/30';
+            case 'playoffs': return 'bg-cyan-100 dark:bg-cyan-500/15 text-cyan-800 dark:text-cyan-300 border-cyan-300 dark:border-cyan-500/30';
+            case 'finished': return 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 border-slate-300 dark:border-slate-700';
+            default: return 'bg-slate-100 dark:bg-white/10 text-slate-500 dark:text-slate-400 border-slate-300 dark:border-slate-700';
         }
     };
 
     const getRoleColor = (role) => {
         switch (role) {
-            case 'Commissioner': return 'bg-yellow-100 text-yellow-800 border-yellow-300';
-            case 'Co-Commissioner': return 'bg-orange-100 text-orange-800 border-orange-300';
-            default: return 'bg-gray-100 text-gray-600 border-gray-200';
+            case 'Commissioner': return 'bg-yellow-100 dark:bg-yellow-500/15 text-yellow-800 dark:text-yellow-300 border-yellow-300 dark:border-yellow-500/30';
+            case 'Co-Commissioner': return 'bg-orange-100 dark:bg-orange-500/15 text-orange-800 dark:text-orange-300 border-orange-300 dark:border-orange-500/30';
+            default: return 'bg-slate-100 dark:bg-white/10 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800';
         }
     };
 
     const getWeekTypeColor = (type) => {
         switch (type) {
-            case 'regular_season': return 'bg-blue-50 text-blue-700 border-blue-200';
-            case 'playoffs': return 'bg-purple-50 text-purple-700 border-purple-200';
-            case 'makeup': return 'bg-yellow-50 text-yellow-700 border-yellow-200';
-            default: return 'bg-gray-50 text-gray-600 border-gray-200';
+            case 'regular_season': return 'bg-sky-50 dark:bg-sky-500/15 text-cyan-800 dark:text-cyan-300 border-sky-200 dark:border-sky-500/30';
+            case 'playoffs': return 'bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 border-cyan-200 dark:border-cyan-500/30';
+            case 'makeup': return 'bg-yellow-50 dark:bg-yellow-500/15 text-yellow-700 dark:text-yellow-300 border-yellow-200 dark:border-yellow-500/30';
+            default: return 'bg-slate-50 dark:bg-white/5 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-800';
         }
     };
 
     const formatDate = (dateStr) => {
         if (!dateStr) return '-';
-        return new Date(dateStr).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+        return new Date(dateStr).toLocaleDateString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric' });
     };
 
     const formatDateTime = (dateStr) => {
         if (!dateStr) return '-';
-        return new Date(dateStr).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true });
+        return new Date(dateStr).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
     };
 
     if (loading) {
         return (
             <div className="flex items-center justify-center py-24">
-                <div className="w-10 h-10 border-4 border-blue-500 border-t-transparent rounded-full animate-spin"></div>
+                <div className="w-10 h-10 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
             </div>
         );
     }
 
     if (error) {
         return (
-            <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">
-                <div className="font-bold mb-1">Error</div>
+            <div className="bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 rounded-lg p-6 text-red-700 dark:text-red-300">
+                <div className="font-bold mb-1">發生錯誤</div>
                 <div className="text-sm">{error}</div>
             </div>
         );
@@ -125,81 +127,81 @@ export default function AdminLeagueOverviewPage() {
     if (!league) return null;
 
     const settingsRows = [
-        { label: 'League ID', value: <span className="font-mono text-xs text-gray-500">{leagueId}</span> },
-        { label: 'Status', value: <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border ${getStatusColor(status)}`}>{status}</span> },
-        { label: 'Finalized', value: league.is_finalized ? <span className="text-green-600 font-bold">Yes ✓</span> : <span className="text-gray-400">No</span> },
-        { label: 'Scoring Type', value: league.scoring_type || '-' },
-        { label: 'Draft Type', value: league.draft_type || '-' },
-        { label: 'Live Draft Time', value: formatDateTime(league.live_draft_time) },
-        { label: 'Max Teams', value: `${members.length} / ${league.max_teams}` },
-        { label: 'Invite Permissions', value: league.invite_permissions || '-' },
-        { label: 'Start Scoring On', value: league.start_scoring_on || '-' },
-        { label: 'Playoffs', value: league.playoffs || '-' },
-        { label: 'Playoff Reseeding', value: league.playoff_reseeding || '-' },
-        { label: 'Trade Deadline', value: league.trade_deadline || '-' },
-        { label: 'Waiver Type', value: league.waiver_type || '-' },
-        { label: 'FA Acquisition', value: league.fa_acquisition || '-' },
-        { label: 'Created At', value: formatDateTime(league.created_at) },
+        { label: '聯盟 ID', value: <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{leagueId}</span> },
+        { label: '狀態', value: <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border ${getStatusColor(status)}`}>{STATUS_LABELS[status] || status}</span> },
+        { label: '已鎖定', value: league.is_finalized ? <span className="text-green-600 dark:text-green-300 font-bold">是 ✓</span> : <span className="text-slate-400 dark:text-slate-500">No</span> },
+        { label: '計分方式', value: optionLabel('Scoring Type', league.scoring_type) || '-' },
+        { label: '選秀方式', value: optionLabel('Draft Type', league.draft_type) || '-' },
+        { label: '選秀時間', value: formatDateTime(league.live_draft_time) },
+        { label: '隊伍數', value: `${members.length} / ${league.max_teams}` },
+        { label: '邀請權限', value: optionLabel('Invite Permissions', league.invite_permissions) || '-' },
+        { label: '開始計分日', value: optionLabel('Start Scoring On', league.start_scoring_on) || '-' },
+        { label: '季後賽', value: optionLabel('Playoffs', league.playoffs) || '-' },
+        { label: '季後賽重新排種', value: optionLabel('Playoff Reseeding', league.playoff_reseeding) || '-' },
+        { label: '交易截止日', value: optionLabel('Trade Deadline', league.trade_deadline) || '-' },
+        { label: 'Waiver 類型', value: league.waiver_type || '-' },
+        { label: 'FA 加入規則', value: league.fa_acquisition || '-' },
+        { label: '建立時間', value: formatDateTime(league.created_at) },
     ];
 
     return (
         <div className="space-y-6">
             {/* Header: league name + quick link */}
-            <div className="bg-white rounded-lg border border-gray-200 shadow-sm p-5 flex items-center justify-between gap-4">
+            <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-5 flex items-center justify-between gap-4">
                 <div>
-                    <h2 className="text-2xl font-black text-gray-900">{league.league_name}</h2>
-                    <p className="text-sm text-gray-400 mt-0.5">League Overview — Admin Read-Only View</p>
+                    <h2 className="text-2xl font-black text-slate-900 dark:text-white">{league.league_name}</h2>
+                    <p className="text-sm text-slate-400 dark:text-slate-500 mt-0.5">聯盟概覽（管理員唯讀檢視）</p>
                 </div>
                 <a
                     href={`/league/${leagueId}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1.5 px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
+                    className="flex items-center gap-1.5 px-4 py-2 bg-cyan-600 hover:bg-cyan-700 text-white text-sm font-semibold rounded-lg transition-colors whitespace-nowrap"
                 >
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
                     </svg>
-                    Open League Page
+                    開啟聯盟頁面
                 </a>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* League Settings */}
-                <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-                        <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">League Settings</h3>
+                <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="px-5 py-3 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">聯盟設定</h3>
                     </div>
-                    <div className="divide-y divide-gray-100">
+                    <div className="divide-y divide-slate-100 dark:divide-white/5">
                         {settingsRows.map(({ label, value }) => (
                             <div key={label} className="flex items-center px-5 py-2.5">
-                                <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider w-44 flex-shrink-0">{label}</span>
-                                <span className="text-sm text-gray-800">{value}</span>
+                                <span className="text-xs font-semibold text-slate-400 dark:text-slate-500 uppercase tracking-wider w-44 flex-shrink-0">{label}</span>
+                                <span className="text-sm text-slate-800 dark:text-slate-100">{value}</span>
                             </div>
                         ))}
                     </div>
                 </div>
 
                 {/* Members */}
-                <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Members ({members.length})</h3>
+                <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="px-5 py-3 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">成員（{members.length}）</h3>
                     </div>
                     {members.length === 0 ? (
-                        <div className="px-5 py-12 text-center text-gray-400 text-sm">No members yet.</div>
+                        <div className="px-5 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">還沒有成員。</div>
                     ) : (
-                        <div className="divide-y divide-gray-100">
+                        <div className="divide-y divide-slate-100 dark:divide-white/5">
                             {members.map((m, idx) => (
                                 <div key={m.manager_id} className="flex items-center px-5 py-3 gap-3">
-                                    <span className="text-xs font-bold text-gray-300 w-5 text-right flex-shrink-0">{idx + 1}</span>
+                                    <span className="text-xs font-bold text-slate-300 dark:text-slate-600 w-5 text-right flex-shrink-0">{idx + 1}</span>
                                     <div className="flex-1 min-w-0">
-                                        <div className="font-semibold text-gray-800 text-sm truncate">{m.nickname || m.managers?.name || '-'}</div>
-                                        <div className="text-xs text-gray-400 font-mono truncate">{m.manager_id}</div>
+                                        <div className="font-semibold text-slate-800 dark:text-slate-100 text-sm truncate">{m.nickname || m.managers?.name || '-'}</div>
+                                        <div className="text-xs text-slate-400 dark:text-slate-500 font-mono truncate">{m.manager_id}</div>
                                     </div>
                                     <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border whitespace-nowrap ${getRoleColor(m.role)}`}>
-                                        {m.role || 'Member'}
+                                        {(m.role === 'Commissioner' ? '管理員' : m.role === 'Co-Commissioner' ? '共同管理員' : '玩家')}
                                     </span>
-                                    <span className="text-[10px] text-gray-400 whitespace-nowrap hidden sm:block">
-                                        {new Date(m.joined_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                                    <span className="text-[10px] text-slate-400 dark:text-slate-500 whitespace-nowrap hidden sm:block">
+                                        {new Date(m.joined_at).toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' })}
                                     </span>
                                 </div>
                             ))}
@@ -211,22 +213,22 @@ export default function AdminLeagueOverviewPage() {
             {/* Stat Categories + Roster Positions */}
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
                 {/* Stat Categories */}
-                <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-                        <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Stat Categories</h3>
+                <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="px-5 py-3 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">數據項目</h3>
                     </div>
                     <div className="p-5 space-y-5">
                         {/* Batter */}
                         <div>
-                            <div className="text-xs font-bold text-green-600 uppercase tracking-wider mb-2">
-                                Batter ({(league.batter_stat_categories || []).length})
+                            <div className="text-xs font-bold text-green-600 dark:text-green-300 uppercase tracking-wider mb-2">
+                                打者（{(league.batter_stat_categories || []).length}）
                             </div>
                             {(league.batter_stat_categories || []).length === 0 ? (
-                                <p className="text-xs text-gray-400">None selected.</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500">沒有選擇任何項目。</p>
                             ) : (
                                 <div className="flex flex-wrap gap-1.5">
                                     {(league.batter_stat_categories || []).map((cat) => (
-                                        <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-green-50 border border-green-200 text-xs text-green-800 font-medium">
+                                        <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-green-50 dark:bg-green-500/15 border border-green-200 dark:border-green-500/30 text-xs text-green-800 dark:text-green-300 font-medium">
                                             {cat}
                                             {league.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.batter[cat] !== undefined && (
                                                 <span className="text-green-500 font-bold">×{categoryWeights.batter[cat]}</span>
@@ -238,15 +240,15 @@ export default function AdminLeagueOverviewPage() {
                         </div>
                         {/* Pitcher */}
                         <div>
-                            <div className="text-xs font-bold text-orange-600 uppercase tracking-wider mb-2">
-                                Pitcher ({(league.pitcher_stat_categories || []).length})
+                            <div className="text-xs font-bold text-orange-600 dark:text-orange-300 uppercase tracking-wider mb-2">
+                                投手（{(league.pitcher_stat_categories || []).length}）
                             </div>
                             {(league.pitcher_stat_categories || []).length === 0 ? (
-                                <p className="text-xs text-gray-400">None selected.</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500">沒有選擇任何項目。</p>
                             ) : (
                                 <div className="flex flex-wrap gap-1.5">
                                     {(league.pitcher_stat_categories || []).map((cat) => (
-                                        <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-50 border border-orange-200 text-xs text-orange-800 font-medium">
+                                        <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-xs text-orange-800 dark:text-orange-300 font-medium">
                                             {cat}
                                             {league.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.pitcher[cat] !== undefined && (
                                                 <span className="text-orange-500 font-bold">×{categoryWeights.pitcher[cat]}</span>
@@ -260,28 +262,28 @@ export default function AdminLeagueOverviewPage() {
                 </div>
 
                 {/* Roster Positions */}
-                <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                    <div className="px-5 py-3 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-                        <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Roster Positions</h3>
+                <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                    <div className="px-5 py-3 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                        <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">陣容守位</h3>
                         {league.roster_positions && (
-                            <span className="text-xs font-bold text-blue-600">
+                            <span className="text-xs font-bold text-cyan-700 dark:text-cyan-300">
                                 {Object.entries(league.roster_positions)
-                                    .filter(([pos, count]) => pos !== 'Minor' && Number(count) > 0)
-                                    .reduce((sum, [, count]) => sum + Number(count), 0)} slots (excl. Minor)
+                                    .filter(([pos, count]) => pos !== 'NA' && pos !== 'Minor' && Number(count) > 0)
+                                    .reduce((sum, [, count]) => sum + Number(count), 0)} 格（不含 NA）
                             </span>
                         )}
                     </div>
                     {!league.roster_positions || Object.keys(league.roster_positions).length === 0 ? (
-                        <div className="px-5 py-12 text-center text-gray-400 text-sm">No roster positions configured.</div>
+                        <div className="px-5 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">沒有設定陣容守位。</div>
                     ) : (
                         <div className="p-5">
                             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
                                 {Object.entries(league.roster_positions)
                                     .filter(([, count]) => Number(count) > 0)
                                     .map(([pos, count]) => (
-                                        <div key={pos} className="flex items-center justify-between px-3 py-2 rounded-lg border border-gray-200 bg-gray-50">
-                                            <span className="text-sm font-bold text-gray-700">{pos}</span>
-                                            <span className="text-sm font-black text-blue-600">{count}</span>
+                                        <div key={pos} className="flex items-center justify-between px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5">
+                                            <span className="text-sm font-bold text-slate-700 dark:text-slate-200">{pos}</span>
+                                            <span className="text-sm font-black text-cyan-700 dark:text-cyan-300">{count}</span>
                                         </div>
                                     ))}
                             </div>
@@ -291,35 +293,35 @@ export default function AdminLeagueOverviewPage() {
             </div>
 
             {/* Schedule */}
-            <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-3 bg-gray-50 border-b border-gray-200">
-                    <h3 className="text-sm font-bold text-gray-700 uppercase tracking-wider">Schedule ({schedule.length} weeks)</h3>
+            <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-3 bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800">
+                    <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200 uppercase tracking-wider">賽程（共 {schedule.length} 週）</h3>
                 </div>                {schedule.length === 0 ? (
-                    <div className="px-5 py-12 text-center text-gray-400 text-sm">No schedule generated yet.</div>
+                    <div className="px-5 py-12 text-center text-slate-400 dark:text-slate-500 text-sm">尚未產生賽程。</div>
                 ) : (
                     <div className="overflow-x-auto">
                         <table className="w-full text-sm">
                             <thead>
-                                <tr className="bg-gray-50 border-b border-gray-200">
-                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Week</th>
-                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Type</th>
-                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Label</th>
-                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">Start</th>
-                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-gray-500 uppercase tracking-wider">End</th>
+                                <tr className="bg-slate-50 dark:bg-white/5 border-b border-slate-200 dark:border-slate-800">
+                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">週次</th>
+                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">類型</th>
+                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">名稱</th>
+                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">開始</th>
+                                    <th className="px-4 py-2.5 text-left text-xs font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">結束</th>
                                 </tr>
                             </thead>
-                            <tbody className="divide-y divide-gray-100">
+                            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                                 {schedule.map((w) => (
-                                    <tr key={w.id} className="hover:bg-gray-50 transition-colors">
-                                        <td className="px-4 py-2 font-mono font-bold text-gray-700">W{w.week_number}</td>
+                                    <tr key={w.id} className="hover:bg-slate-50 dark:hover:bg-white/5 transition-colors">
+                                        <td className="px-4 py-2 font-mono font-bold text-slate-700 dark:text-slate-200">W{w.week_number}</td>
                                         <td className="px-4 py-2">
                                             <span className={`text-[10px] px-2 py-0.5 rounded border font-bold uppercase ${getWeekTypeColor(w.week_type)}`}>
-                                                {w.week_type === 'regular_season' ? 'Regular' : w.week_type === 'playoffs' ? 'Playoffs' : w.week_type || '-'}
+                                                {w.week_type === 'regular_season' ? '例行賽' : w.week_type === 'playoffs' ? '季後賽' : w.week_type === 'makeup' ? '補賽週' : w.week_type === 'preparation' ? '準備週' : w.week_type || '-'}
                                             </span>
                                         </td>
-                                        <td className="px-4 py-2 text-gray-500 text-xs">{w.week_label || '-'}</td>
-                                        <td className="px-4 py-2 text-gray-600 text-xs whitespace-nowrap">{formatDate(w.week_start)}</td>
-                                        <td className="px-4 py-2 text-gray-600 text-xs whitespace-nowrap">{formatDate(w.week_end)}</td>
+                                        <td className="px-4 py-2 text-slate-500 dark:text-slate-400 text-xs">{translateWeekLabel(w.week_label) || '-'}</td>
+                                        <td className="px-4 py-2 text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">{formatDate(w.week_start)}</td>
+                                        <td className="px-4 py-2 text-slate-600 dark:text-slate-300 text-xs whitespace-nowrap">{formatDate(w.week_end)}</td>
                                     </tr>
                                 ))}
                             </tbody>

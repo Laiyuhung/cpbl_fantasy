@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@supabase/supabase-js';
+import { requireSelf } from '@/lib/auth';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -28,6 +29,8 @@ export async function GET(req) {
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
+    const { errorResponse: authError } = await requireSelf(userId);
+    if (authError) return authError;
 
     if (!userId) {
       return Response.json({ success: false, error: 'Missing userId' }, { status: 400 });
@@ -63,6 +66,8 @@ export async function POST(req) {
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
+    const { errorResponse: authError2 } = await requireSelf(userId);
+    if (authError2) return authError2;
 
     if (!userId) {
       return Response.json({ success: false, error: 'Missing userId' }, { status: 400 });
@@ -114,6 +119,8 @@ export async function PUT(req) {
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
+    const { errorResponse: authError3 } = await requireSelf(userId);
+    if (authError3) return authError3;
     const announcementId = searchParams.get('id');
 
     if (!userId || !announcementId) {
@@ -170,6 +177,8 @@ export async function DELETE(req) {
   try {
     const { searchParams } = new URL(req.url);
     const userId = searchParams.get('userId');
+    const { errorResponse: authError4 } = await requireSelf(userId);
+    if (authError4) return authError4;
     const announcementId = searchParams.get('id');
 
     if (!userId || !announcementId) {

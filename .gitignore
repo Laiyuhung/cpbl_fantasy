@@ -39,3 +39,7 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# Supabase CLI 暫存與資料庫盤點傾印（不需要進版本庫）
+/supabase/.temp/
+/supabase/dump/

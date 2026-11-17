@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { sendTradeNotificationEmail } from '@/lib/email'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
+import { getSessionUserId } from '@/lib/auth'
 
 // 🔧 台灣 +08:00 時區的 ISO 格式
 function getUTCFormat() {
@@ -45,7 +46,7 @@ function getTaiwanTodayStr() {
 export async function POST(req) {
   try {
     const { playerName, type, dropPlayer } = await req.json()
-    const user_id = req.cookies.get('user_id')?.value
+    const user_id = await getSessionUserId()
     const manager_id = parseInt(user_id, 10)
 
     if (!playerName || !user_id || isNaN(manager_id)) {

@@ -1,6 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
@@ -8,7 +8,7 @@ import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 function getTaiwanDateString(date = new Date()) {
@@ -27,9 +27,8 @@ function getTaiwanDateString(date = new Date()) {
 
 export async function GET(request, { params }) {
   try {
-    const { leagueId } = params;
-    const cookieStore = await cookies();
-    const userId = cookieStore.get('user_id')?.value;
+    const { leagueId } = await params;
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });

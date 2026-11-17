@@ -1,5 +1,7 @@
+import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { normalizeRosterPositions } from '@/lib/rosterSlots';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -17,6 +19,9 @@ export async function POST(request) {
       initiator_player_ids,
       recipient_player_ids
     } = body;
+    // 發起交易的人必須是登入者本人
+    const { errorResponse: initiatorAuthError } = await requireSelf(initiator_manager_id);
+    if (initiatorAuthError) return initiatorAuthError;
 
     if (!league_id || !initiator_manager_id || !recipient_manager_id) {
       return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
@@ -97,6 +102,8 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const league_id = searchParams.get('league_id');
     const manager_id = searchParams.get('manager_id');
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
     const time_window = searchParams.get('time_window') || '2026 Season';
 
     if (!league_id || !manager_id) {
@@ -273,7 +280,7 @@ export async function GET(request) {
       success: true,
       trades: filteredTrades,
       settings: {
-        roster_positions: settings?.roster_positions || {},
+        roster_positions: normalizeRosterPositions(settings?.roster_positions || {}),
         batter_stat_categories: settings?.batter_stat_categories || [],
         pitcher_stat_categories: settings?.pitcher_stat_categories || []
       },

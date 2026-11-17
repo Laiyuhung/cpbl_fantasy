@@ -2,18 +2,30 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import Link from 'next/link'
+import { clearHomeBootstrapCache } from '@/lib/homeBootstrapClient'
+import { clearNavbarBootstrapCache } from '@/lib/navbarBootstrapClient'
+import { clearUsernameCache } from '@/lib/usernameClient'
+import AuthToast from '@/components/AuthToast'
+import ResendVerification from '@/components/ResendVerification'
+import AuthShell, {
+  authLabelClass,
+  authInputClass,
+  authPrimaryButtonClass,
+  authErrorBoxClass,
+  authFooterClass,
+  authLinkClass,
+} from '@/components/AuthShell'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
-    const registrationDisabled = false
+  const [errorCode, setErrorCode] = useState('')
   const router = useRouter()
   const [isRedirecting, setIsRedirecting] = useState(false)
-  const [showToast, setShowToast] = useState(false)
-  const [toastMessage, setToastMessage] = useState('')
-  const [isResending, setIsResending] = useState(false)
-  const [resendStatus, setResendStatus] = useState('')
+  const [toast, setToast] = useState(null) // { message, type }
+  const [isLoggingIn, setIsLoggingIn] = useState(false)
 
   useEffect(() => {
     // 避免重複重定向檢查
@@ -44,30 +56,35 @@ export default function LoginPage() {
   }, [router, isRedirecting])
 
   const handleLogin = async () => {
+    if (isLoggingIn) return
     setError('')
-    setResendStatus('')
+    setErrorCode('')
+    setIsLoggingIn(true)
 
     try {
       const res = await fetch('/api/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include', // ✅ 必加這行才能接受 Set-Cookie
+        credentials: 'include', // 必加這行才能接受 Set-Cookie
         body: JSON.stringify({ email, password }),
       })
       const result = await res.json()
       if (!res.ok || result.error) {
-        setError(result.error || 'Login failed')
+        setError(result.error || '登入失敗，請稍後再試')
+        setErrorCode(result.code || '')
+        setIsLoggingIn(false)
       } else {
-        // 顯示登入成功提示
-        setToastMessage('✅ Login Successful!')
-        setShowToast(true)
-        setTimeout(() => setShowToast(false), 3000)
+        setToast({ message: '登入成功！', type: 'success' })
 
-        // 若伺服器要求強制更改密碼 -> 導到 change-password
+        // 清掉登入前（訪客狀態）的快取，否則跳轉到 /home 會讀到舊的訪客資料
+        clearHomeBootstrapCache()
+        clearNavbarBootstrapCache()
+        clearUsernameCache()
+
         // 通知全站 auth 狀態已改變，讓 Navbar 等元件立即更新
         try { window.dispatchEvent(new Event('auth-changed')) } catch (e) { }
 
-        // 延遲導向，讓用戶看到提示
+        // 延遲導向，讓用戶看到提示（期間按鈕維持轉圈狀態）
         setTimeout(() => {
           if (result.must_change_password) {
             router.push('/change-password')
@@ -77,121 +94,88 @@ export default function LoginPage() {
         }, 1000)
       }
     } catch (err) {
-      setError('Login error, please try again later')
+      setError('登入時發生錯誤，請稍後再試')
+      setIsLoggingIn(false)
     }
   }
-
-  const handleResendVerification = async () => {
-    setIsResending(true)
-    setResendStatus('')
-    try {
-      const res = await fetch('/api/resend-verification', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
-      })
-      const data = await res.json()
-
-      if (res.ok && data.success) {
-        setResendStatus('success')
-        setToastMessage('✅ Verification email sent! Please check your inbox.')
-        setShowToast(true)
-        setTimeout(() => setShowToast(false), 5000)
-        setError('') // Clear the error to maybe hide the button? Or keep it? keeping it is fine.
-      } else {
-        setResendStatus(data.error || 'Failed to resend email')
-      }
-    } catch (e) {
-      setResendStatus('Error sending email')
-    } finally {
-      setIsResending(false)
-    }
-  }
-
-  // forgot handled on separate page
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen bg-gradient-to-br from-slate-900 via-purple-900 to-slate-900">
-      {/* Toast 提示框 */}
-      {showToast && (
-        <div className="fixed top-8 left-1/2 transform -translate-x-1/2 z-50 animate-slide-down">
-          <div className="bg-gradient-to-r from-green-600 to-emerald-600 text-white px-6 py-4 rounded-lg shadow-2xl border border-green-400/50 flex items-center gap-3">
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span className="font-bold text-lg">{toastMessage}</span>
+    <AuthShell title="歡迎回來" subtitle="登入你的 CPBL Fantasy 帳號">
+      <AuthToast
+        show={!!toast}
+        message={toast?.message}
+        type={toast?.type}
+        onClose={() => setToast(null)}
+      />
+
+      <form onSubmit={(e) => { e.preventDefault(); handleLogin() }} className="space-y-4">
+        <div>
+          <label htmlFor="email" className={authLabelClass}>電子信箱</label>
+          <input
+            id="email"
+            className={authInputClass}
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            disabled={isLoggingIn}
+            autoComplete="email"
+          />
+        </div>
+        <div>
+          <div className="flex items-center justify-between mb-1.5">
+            <label htmlFor="password" className="block text-sm font-medium text-slate-700 dark:text-slate-300">密碼</label>
+            <Link href="/forgot-password" className="text-xs text-cyan-600 hover:text-cyan-500 dark:text-cyan-400 dark:hover:text-cyan-300 transition">
+              忘記密碼？
+            </Link>
           </div>
+          <input
+            id="password"
+            className={authInputClass}
+            type="password"
+            placeholder="輸入密碼"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            disabled={isLoggingIn}
+            autoComplete="current-password"
+          />
+        </div>
+
+        <button type="submit" disabled={isLoggingIn} className={authPrimaryButtonClass}>
+          {isLoggingIn ? (
+            <>
+              <svg className="w-5 h-5 animate-spin" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+              </svg>
+              登入中…
+            </>
+          ) : (
+            '登入'
+          )}
+        </button>
+      </form>
+
+      {error && (
+        <div className={authErrorBoxClass}>
+          <p>{error}</p>
+          {errorCode === 'EMAIL_NOT_VERIFIED' && (
+            <div className="mt-3">
+              <ResendVerification
+                email={email}
+                onSent={() => setToast({ message: '驗證信已寄出，請到信箱收信', type: 'success' })}
+              />
+            </div>
+          )}
         </div>
       )}
 
-      <div className="bg-gradient-to-br from-purple-600/20 to-blue-600/20 backdrop-blur-lg border border-purple-500/30 rounded-2xl shadow-2xl p-8 w-96">
-        <h1 className="text-3xl font-black bg-gradient-to-r from-purple-300 via-pink-300 to-blue-300 bg-clip-text text-transparent mb-6 text-center">Sign In</h1>
-        <input
-          className="w-full bg-slate-800/60 border border-purple-500/30 text-white placeholder-purple-400 p-3 mb-3 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-          placeholder="Email"
-          value={email}
-          onChange={e => setEmail(e.target.value)}
-        />
-        <input
-          className="w-full bg-slate-800/60 border border-purple-500/30 text-white placeholder-purple-400 p-3 mb-4 rounded-lg focus:outline-none focus:ring-2 focus:ring-purple-500"
-          type="password"
-          placeholder="Password"
-          value={password}
-          onChange={e => setPassword(e.target.value)}
-        />
-        <button
-          onClick={handleLogin}
-          className="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:from-purple-700 hover:to-blue-700 text-white font-bold py-3 rounded-lg transition-all shadow-lg hover:shadow-purple-500/50"
-        >
-          Sign In
-        </button>
-
-        <button
-          onClick={() => router.push('/forgot-password')}
-          className="w-full mt-3 bg-slate-800/40 border border-purple-500/30 text-purple-300 hover:bg-slate-700/40 font-semibold py-3 rounded-lg transition-all"
-        >
-          Forgot Password?
-        </button>
-
-        <button
-          disabled={registrationDisabled}
-          onClick={() => {
-            if (!registrationDisabled) {
-              router.push('/register')
-            }
-          }}
-          className={`w-full mt-3 text-white font-bold py-3 rounded-lg transition-all shadow-lg ${registrationDisabled
-            ? 'bg-gray-600 cursor-not-allowed opacity-70'
-            : 'bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 hover:shadow-green-500/50'
-            }`}
-          title={registrationDisabled ? 'Registration is temporarily disabled' : ''}
-        >
-          {registrationDisabled ? 'Registration Temporarily Closed' : 'Create New Account'}
-        </button>
-
-        {error && (
-          <div className="text-red-400 bg-red-900/30 border border-red-500/50 rounded-lg p-3 mt-4">
-            <p>⚠️ {error}</p>
-            {error === 'Please verify your email address' && (
-              <div className="mt-3">
-                <button
-                  onClick={handleResendVerification}
-                  disabled={isResending}
-                  className="text-sm bg-blue-600/50 hover:bg-blue-600 text-blue-100 py-2 px-4 rounded transition-colors disabled:opacity-50"
-                >
-                  {isResending ? 'Sending...' : 'Resend Verification Email'}
-                </button>
-                {resendStatus && resendStatus !== 'success' && (
-                  <p className="text-xs text-red-300 mt-2">{resendStatus}</p>
-                )}
-                {resendStatus === 'success' && (
-                  <p className="text-xs text-green-300 mt-2">Email sent successfully!</p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+      <div className={authFooterClass}>
+        還沒有帳號？{' '}
+        <Link href="/register" className={authLinkClass}>
+          立即註冊
+        </Link>
       </div>
-    </div>
+    </AuthShell>
   )
 }

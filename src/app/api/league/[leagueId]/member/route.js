@@ -1,15 +1,16 @@
+import { requireSelf, requireLeagueRole, getSessionUserId } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
 // DELETE: Remove a member from the league
 export async function DELETE(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await request.json();
     const { manager_id } = body;
 
@@ -18,6 +19,16 @@ export async function DELETE(request, { params }) {
         { success: false, error: 'League ID and Manager ID are required' },
         { status: 400 }
       );
+    }
+
+    // 自己退出聯盟，或由主委／副主委移除其他成員；其餘情況一律拒絕
+    const sessionUserId = await getSessionUserId();
+    if (!sessionUserId) {
+      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
+    }
+    if (String(manager_id) !== sessionUserId) {
+      const { errorResponse: roleError } = await requireLeagueRole(leagueId);
+      if (roleError) return roleError;
     }
 
     // Check if league is finalized (record exists = finalized)
@@ -89,9 +100,11 @@ export async function DELETE(request, { params }) {
 // PATCH: Update member's nickname
 export async function PATCH(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const body = await request.json();
     const { manager_id, nickname } = body;
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
 
     if (!leagueId || !manager_id) {
       return NextResponse.json(

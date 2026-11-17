@@ -1,80 +1,65 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
-import bcrypt from 'bcrypt'
-import { sendTradeNotificationEmail } from '@/lib/email'
+import crypto from 'crypto'
+import supabaseAdmin from '@/lib/supabaseAdmin'
+import { sendPasswordResetLinkEmail } from '@/lib/email'
+import { checkDailyEmailQuota } from '@/lib/emailRateLimit'
 
-function makeSixDigit() {
-  return String(Math.floor(100000 + Math.random() * 900000))
-}
+// 忘記密碼：寄一封「重設連結」，由本人點開後自己設定新密碼。
+//   * 不會改動現有密碼（舊版會立刻把密碼改成臨時密碼，任何人知道你的 email 就能把你鎖在外面）；
+//   * 不論信箱有沒有註冊、有沒有超過寄信上限，回應一律相同，避免被拿來探測「這個 email 有沒有註冊」。
+// 連結的 token 存在 managers.verification_token，加上 'pwreset:' 前綴，和信箱驗證的 token 區分開來。
+const RESET_TOKEN_PREFIX = 'pwreset:'
+const RESET_TTL_MINUTES = 60
+
+const NEUTRAL = { ok: true, message: '如果這個信箱已經註冊，重設連結會在幾分鐘內寄到你的信箱（連結 1 小時內有效）。' }
 
 export async function POST(request) {
   try {
     const { email } = await request.json()
-    console.log('📥 Forgot password request for email:', email)
-    
-    if (!email) {
-      console.log('❌ Missing email')
-      return NextResponse.json({ error: 'Email is required' }, { status: 400 })
+    if (!email || typeof email !== 'string') {
+      return NextResponse.json({ error: '請輸入電子信箱' }, { status: 400 })
     }
 
-    console.log('🔍 Searching by email:', email)
-    const { data, error } = await supabase
+    const { data } = await supabaseAdmin
       .from('managers')
-      .select('manager_id,email_address,name')
-      .eq('email_address', email)
-      .single()
-    
-    console.log('📊 Query result:', { 
-      found: !!data, 
-      error: error?.message,
-      data: data ? { manager_id: data.manager_id, email: data.email_address, name: data.name } : null 
-    })
-    
-    if (error || !data) {
-      console.log('❌ User not found - Error:', error)
-      return NextResponse.json({ error: 'Email not found' }, { status: 404 })
-    }
+      .select('manager_id, email_address, name, verification_email_sent_count, last_verification_email_sent_at')
+      .eq('email_address', email.trim())
+      .maybeSingle()
 
-    const newPass = makeSixDigit()
-    console.log('🔑 Generated new password (6 digits)')
-    
-    // Hash the new password
-    const saltRounds = 10
-    const hashedPassword = await bcrypt.hash(newPass, saltRounds)
-    console.log('🔒 Password hashed successfully')
+    if (!data) return NextResponse.json(NEUTRAL)
 
-    const { error: updErr } = await supabase
+    // 每日寄信上限（與驗證信合併計算）：避免有人對同一信箱狂按，灌爆對方信箱
+    const quota = checkDailyEmailQuota(data)
+    if (!quota.allowed) return NextResponse.json(NEUTRAL)
+
+    const token = crypto.randomBytes(32).toString('hex')
+    const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000)
+
+    const { error: updErr } = await supabaseAdmin
       .from('managers')
-      .update({ password: hashedPassword, must_change_password: true })
+      .update({
+        verification_token: RESET_TOKEN_PREFIX + token,
+        verification_token_expires: expires.toISOString(),
+        verification_email_sent_count: quota.nextCount,
+        last_verification_email_sent_at: new Date().toISOString(),
+      })
       .eq('manager_id', data.manager_id)
 
     if (updErr) {
-      console.error('❌ Password update error:', updErr)
-      return NextResponse.json({ error: 'Failed to update password' }, { status: 500 })
-    }
-    
-    console.log('✅ Password updated for manager_id:', data.manager_id)
-
-    // send email if available
-    if (data.email_address) {
-      console.log('📧 Preparing to send email to:', data.email_address)
-      const subject = 'CPBL Fantasy - Password Reset'
-      const message = `<p>Your password has been reset to <strong>${newPass}</strong></p><p>Please change your password immediately after logging in.</p>`
-      try {
-        await sendTradeNotificationEmail(data.email_address, subject, message)
-        console.log('✅ Password reset email sent successfully to:', data.email_address)
-      } catch (e) {
-        // log but don't fail the whole request
-        console.error('❌ Email sending failed:', e)
-      }
-    } else {
-      console.log('⚠️ No email address found for user')
+      console.error('Password reset token error:', updErr)
+      return NextResponse.json(NEUTRAL)
     }
 
-    console.log('✅ Forgot password process completed successfully')
-    return NextResponse.json({ ok: true })
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
+    try {
+      await sendPasswordResetLinkEmail(data.email_address, data.name, `${baseUrl}/reset-password?token=${token}`)
+    } catch (e) {
+      console.error('Password reset email failed:', e)
+    }
+
+    return NextResponse.json(NEUTRAL)
   } catch (e) {
-    console.error('❌ Forgot password error:', e)
-    return NextResponse.json({ error: 'Server error' }, { status: 500 })
+    console.error('Forgot password error:', e)
+    return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
   }
 }

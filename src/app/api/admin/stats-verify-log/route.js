@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import supabase from '@/lib/supabaseServer'
 
+import { requireSiteAdmin } from '@/lib/auth'
 // GET: Fetch all verified players (or check a specific player)
 export async function GET(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     const { searchParams } = new URL(request.url)
     const playerId = searchParams.get('player_id')
 
@@ -27,6 +31,9 @@ export async function GET(request) {
 
 // POST: Mark a player as verified
 export async function POST(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json()
         const { player_id, player_name, verified_type, status, notes } = body
@@ -56,6 +63,9 @@ export async function POST(request) {
 
 // DELETE: Remove a verification entry
 export async function DELETE(request) {
+  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+  const { errorResponse: adminError } = await requireSiteAdmin()
+  if (adminError) return adminError
     try {
         const body = await request.json()
         const { id } = body

@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
@@ -7,6 +8,8 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { league_id, manager_id, player_id, drop_player_id, off_waiver } = body;
+    const { errorResponse: authError } = await requireSelf(manager_id);
+    if (authError) return authError;
     if (!league_id || !manager_id || !player_id) {
       return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
     }

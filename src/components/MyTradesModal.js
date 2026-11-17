@@ -1,4 +1,7 @@
 import { useState, useEffect } from 'react';
+import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+import PlayerAvatar from '@/components/PlayerAvatar';
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 
 export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, members = [] }) {
     const [trades, setTrades] = useState([]);
@@ -53,7 +56,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
             const recData = await recRes.json();
 
             if (!initData.success || !recData.success) {
-                return 'Failed to fetch roster data for validation.';
+                return '無法取得陣容資料，無法驗證這筆交易。';
             }
 
             const initRoster = initData.roster || [];
@@ -97,7 +100,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 // A. Total Limit
                 const totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + count, 0);
                 if (projectedRoster.length > totalLimit) {
-                    return `${sideName} Roster Size Exceeded (${projectedRoster.length}/${totalLimit})`;
+                    return `${sideName} 的名單人數會超過上限（${projectedRoster.length}/${totalLimit}）`;
                 }
 
                 // B. Active Limit
@@ -112,7 +115,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 }).length;
 
                 if (activeCount > activeLimit) {
-                    return `${sideName} Active Roster Limit Exceeded (${activeCount}/${activeLimit}).`;
+                    return `${sideName} 的先發名單人數會超過上限（${activeCount}/${activeLimit}）`;
                 }
 
                 // C. Foreigner Limits
@@ -123,7 +126,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 const foreignerCount = foreigners.length;
 
                 if (foreignerCount > foreignerOnTeamLimit) {
-                    return `${sideName} Foreigner (On Team) Limit Exceeded (${foreignerCount}/${foreignerOnTeamLimit})`;
+                    return `${sideName} 的外籍球員名單人數會超過上限（${foreignerCount}/${foreignerOnTeamLimit}）`;
                 }
 
                 const activeForeigners = foreigners.filter(p => {
@@ -133,7 +136,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 const activeForeignerCount = activeForeigners.length;
 
                 if (activeForeignerCount > foreignerActiveLimit) {
-                    return `${sideName} Active Foreigner Limit Exceeded (${activeForeignerCount}/${foreignerActiveLimit})`;
+                    return `${sideName} 的外籍球員先發人數會超過上限（${activeForeignerCount}/${foreignerActiveLimit}）`;
                 }
 
                 return null;
@@ -142,8 +145,8 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
             // Resolve nicknames for error messages
             const initMember = members.find(m => m.manager_id === trade.initiator_manager_id);
             const recMember = members.find(m => m.manager_id === trade.recipient_manager_id);
-            const initNick = trade.initiator?.nickname || initMember?.nickname || trade.initiator?.name || 'Initiator';
-            const recNick = trade.recipient?.nickname || recMember?.nickname || trade.recipient?.name || 'Recipient';
+            const initNick = trade.initiator?.nickname || initMember?.nickname || trade.initiator?.name || '發起方';
+            const recNick = trade.recipient?.nickname || recMember?.nickname || trade.recipient?.name || '接收方';
 
             // Check Initiator (receives recipient_players, loses initiator_players)
             const initError = checkRosterLimits(initRoster, trade.recipient_players, trade.initiator_players, initNick);
@@ -157,7 +160,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
         } catch (e) {
             console.error(e);
-            return 'Validation Error';
+            return '驗證時發生錯誤';
         }
     };
 
@@ -192,11 +195,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 // Remove trade from list or refresh
                 fetchTrades();
             } else {
-                alert(data.error || 'Action failed');
+                alert(data.error || '操作失敗');
             }
         } catch (error) {
             console.error('Action error:', error);
-            alert('Action error');
+            alert('操作發生錯誤');
         } finally {
             setProcessingAction(null);
         }
@@ -225,11 +228,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 fetchTrades();
                 setVetoConfirmId(null);
             } else {
-                alert(data.error || 'Veto failed');
+                alert(data.error || '否決失敗');
             }
         } catch (error) {
             console.error('Veto error:', error);
-            alert('Veto error');
+            alert('否決發生錯誤');
         } finally {
             setProcessingAction(null);
         }
@@ -263,7 +266,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
         if (!originalCategories) return null;
 
-        // Clone and ensure AB/IP are present
+        // 一定要顯示 AB／IP（沒列在計分項目裡就補上，並用較淡的顏色）
         let categories = [...originalCategories];
         if (isPitcher) {
             if (!categories.some(c => c.includes('(IP)'))) {
@@ -276,18 +279,20 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
         }
 
         return (
-            <div className="flex flex-wrap gap-2 mt-1 pb-1">
+            <div className="mt-1.5 flex flex-wrap gap-1">
                 {categories.map(cat => {
                     const key = getStatKey(cat);
-                    const val = stats[key] !== undefined && stats[key] !== null ? stats[key] : '-';
-                    // Highlight AB and IP as non-scoring if they were added
+                    const abbr = getStatAbbr(cat);
+                    const raw = stats[key] !== undefined && stats[key] !== null ? stats[key] : '-';
+                    const val = formatStatDisplayValue(raw, abbr);
                     const isAdded = (isPitcher && cat.includes('(IP)') && !originalCategories.includes(cat)) ||
                         (!isPitcher && cat.includes('(AB)') && !originalCategories.includes(cat));
+                    const empty = val === '-' || val === 0 || val === '0';
 
                     return (
-                        <div key={cat} className="flex flex-col items-center min-w-[30px]">
-                            <span className={`text-[9px] uppercase ${isAdded ? 'text-slate-600' : 'text-slate-500'}`}>{getStatAbbr(cat)}</span>
-                            <span className={`text-[10px] font-mono ${val === 0 || val === '0' ? 'text-slate-600' : isAdded ? 'text-slate-500' : 'text-slate-300'}`}>
+                        <div key={cat} className="flex min-w-[2rem] flex-col items-center rounded-md bg-slate-100 px-1.5 py-1 dark:bg-slate-900/60">
+                            <span className="text-[9px] font-semibold leading-none text-slate-500 dark:text-slate-500">{abbr}</span>
+                            <span className={`mt-0.5 font-mono text-[11px] font-bold leading-none ${empty ? 'text-slate-400 dark:text-slate-600' : isAdded ? 'text-slate-500 dark:text-slate-400' : 'text-cyan-700 dark:text-cyan-300'}`}>
                                 {val}
                             </span>
                         </div>
@@ -299,183 +304,161 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
     if (!isOpen) return null;
 
-    return (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center z-[100000]" onClick={onClose}>
-            <div
-                className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-2xl p-0 max-w-2xl w-full mx-4 border border-purple-500/30 shadow-2xl max-h-[85vh] flex flex-col relative overflow-hidden"
-                onClick={e => e.stopPropagation()}
-            >
-                <div className="flex items-center justify-between p-6 border-b border-purple-500/20 flex-shrink-0">
-                    <h3 className="text-2xl font-bold text-white flex items-center gap-2">
-                        <span className="text-2xl">⇌</span> Trades
-                    </h3>
-                    <div className="flex items-center gap-4">
-                        <select
-                            value={timeWindow}
-                            onChange={(e) => setTimeWindow(e.target.value)}
-                            className="bg-slate-900/50 text-white text-xs border border-purple-500/30 rounded px-2 py-1 outline-none focus:border-purple-400"
-                        >
-                            <option value="today">Today</option>
-                            <option value="yesterday">Yesterday</option>
-                            <option value="last_7">Last 7 Days</option>
-                            <option value="last_14">Last 14 Days</option>
-                            <option value="last_30">Last 30 Days</option>
-                            <option value="2026 Season">2026 Season</option>
-                            <option value="2026 Spring Training">2026 Spring Training</option>
-                            <option value="2025 Season">2025 Season</option>
-                        </select>
-                        <button onClick={onClose} className="text-gray-400 hover:text-white transition-colors">
-                            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                        </button>
+    const TIME_WINDOW_OPTIONS = [
+        ['today', '今天'], ['yesterday', '昨天'], ['last_7', '近 7 天'], ['last_14', '近 14 天'], ['last_30', '近 30 天'],
+        ['2026 Season', '2026 球季'], ['2026 Spring Training', '2026 春訓'], ['2025 Season', '2025 球季'],
+    ];
+
+    const statusChip = (status) => {
+        if (status === 'accepted') return ['已接受', 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'];
+        if (status === 'processed') return ['已執行', 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'];
+        if (status === 'pending') return ['待回應', 'border-amber-300 bg-amber-100 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'];
+        const labels = { rejected: '已拒絕', cancelled: '已取消', canceled: '已取消', vetoed: '已否決', expired: '已過期' };
+        return [labels[status] || String(status).toUpperCase(), 'border-red-300 bg-red-100 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'];
+    };
+
+    const dateTime = (value) => new Date(value).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
+
+    const renderSide = (title, players, tone) => (
+        <div className={`flex-1 rounded-xl border p-2.5 ${tone === 'out' ? 'border-sky-200 bg-sky-50 dark:border-sky-500/20 dark:bg-sky-500/5' : 'border-emerald-200 bg-emerald-50 dark:border-emerald-500/20 dark:bg-emerald-500/5'}`}>
+            <div className={`mb-2 border-b pb-1.5 text-xs font-bold ${tone === 'out' ? 'border-sky-200 text-sky-700 dark:border-sky-500/20 dark:text-sky-300' : 'border-emerald-200 text-emerald-700 dark:border-emerald-500/20 dark:text-emerald-300'}`}>
+                {title}（{players?.length || 0}）
+            </div>
+            <div className="space-y-3">
+                {players?.map(p => (
+                    <div key={p.player_id}>
+                        <div className="flex items-center gap-2">
+                            <PlayerAvatar player={p} size="h-8 w-8" textSize="text-xs" />
+                            <div className="min-w-0 flex-1">
+                                <div className="truncate text-sm font-bold text-slate-900 dark:text-white">{p.name}</div>
+                                <div className="text-[11px] text-slate-500 dark:text-slate-400">{p.team} · {filterPositions(p)}</div>
+                            </div>
+                        </div>
+                        {renderStats(p)}
                     </div>
+                ))}
+            </div>
+        </div>
+    );
+
+    return (
+        <>
+            <ModalShell
+                isOpen={isOpen}
+                onClose={onClose}
+                title="交易"
+                subtitle="進行中與近期的交易申請"
+                zIndex="z-[100000]"
+            >
+                <div className="mb-4 flex items-center justify-end gap-2">
+                    <span className="text-xs text-slate-500 dark:text-slate-400">顯示區間</span>
+                    <select
+                        value={timeWindow}
+                        onChange={(e) => setTimeWindow(e.target.value)}
+                        className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 dark:border-white/10 dark:bg-slate-800 dark:text-white"
+                    >
+                        {TIME_WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select>
                 </div>
 
-                <div className="p-6 overflow-y-auto custom-scrollbar flex-1 space-y-4">
+                <div className="space-y-4">
                     {loading ? (
                         <div className="flex justify-center p-8">
-                            <div className="w-8 h-8 border-4 border-purple-500 border-t-transparent rounded-full animate-spin"></div>
+                            <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
                         </div>
                     ) : trades.length === 0 ? (
-                        <div className="text-center text-slate-400 py-8">No pending trades found.</div>
+                        <div className="rounded-xl border-2 border-dashed border-slate-200 py-10 text-center text-sm text-slate-500 dark:border-white/10 dark:text-slate-400">這個區間沒有交易紀錄</div>
                     ) : (
                         trades.map(trade => {
                             const isInitiator = trade.initiator_manager_id === managerId;
+                            const isRecipient = trade.recipient_manager_id === managerId;
 
-                            // Resolve nicknames (Prioritize backend enriched nickname, then local members)
+                            // 暱稱：優先用後端帶回來的，其次用成員清單
                             const initMember = members.find(m => m.manager_id === trade.initiator_manager_id);
                             const recMember = members.find(m => m.manager_id === trade.recipient_manager_id);
-
-                            const initNick = trade.initiator?.nickname || initMember?.nickname || trade.initiator?.name || 'Unknown';
-                            const recNick = trade.recipient?.nickname || recMember?.nickname || trade.recipient?.name || 'Unknown';
+                            const initNick = trade.initiator?.nickname || initMember?.nickname || trade.initiator?.name || '未知';
+                            const recNick = trade.recipient?.nickname || recMember?.nickname || trade.recipient?.name || '未知';
+                            const [statusLabel, statusTone] = statusChip(trade.status);
 
                             return (
-                                <div key={trade.id} className="bg-slate-800/50 rounded-xl p-4 border border-slate-700 flex flex-col gap-3">
-                                    <div className="flex justify-between items-center text-sm text-slate-300">
-                                        <div>
-                                            <span className="font-bold text-purple-300">{initNick}</span>
-                                            <span className="mx-2 text-slate-500">➜</span>
-                                            <span className="font-bold text-pink-300">{recNick}</span>
+                                <div key={trade.id} className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-white/[0.03]">
+                                    <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+                                        <div className="flex items-center gap-2">
+                                            <span className="font-bold text-slate-900 dark:text-white">{initNick}</span>
+                                            <span className="text-slate-400">⇌</span>
+                                            <span className="font-bold text-slate-900 dark:text-white">{recNick}</span>
                                         </div>
-                                        <div className="text-xs text-slate-500">
-                                            {new Date(trade.updated_at || trade.created_at).toLocaleString('en-US', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}
-                                        </div>
+                                        <div className="text-xs text-slate-500 dark:text-slate-400">{dateTime(trade.updated_at || trade.created_at)}</div>
                                     </div>
 
-                                    {/* Players involved (simplified view) */}
-                                    <div className="text-xs text-slate-400">
-                                        {/* Fetching player details is complex without full player list. 
-                         For now, show count or check if we can pass players map. 
-                         The prompt doesn't strictly require player names in this list, but it's better.
-                         We passed `members` but not `players`.
-                         Let's just show "Click to view" or simplify actions for now.
-                         Actually, user asked for ACTIONS mainly.
-                         "如果是發起方，給予Cancel按鈕，如果是接收方，給予Accept或Reject按鈕"
-                      */}
-                                        <div className="flex gap-4 mt-2">
-                                            <div className="flex-1 bg-purple-900/10 p-2 rounded">
-                                                <div className="text-xs font-bold text-purple-400 mb-1 border-b border-purple-500/20 pb-1">
-                                                    {isInitiator ? 'You sending' :
-                                                        trade.recipient_manager_id === managerId ? 'You receiving' :
-                                                            `${recNick} received`} ({trade.initiator_players?.length || 0})
-                                                </div>
-                                                <div className="space-y-3 pt-1">
-                                                    {trade.initiator_players?.map(p => (
-                                                        <div key={p.player_id}>
-                                                            <div className="text-purple-200 text-xs flex justify-between items-center">
-                                                                <span className="font-semibold">{p.name}</span>
-                                                                <span className="text-purple-400/70 text-[10px]">{p.team} - {filterPositions(p)}</span>
-                                                            </div>
-                                                            {renderStats(p)}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                            <div className="flex-1 bg-pink-900/10 p-2 rounded">
-                                                <div className="text-xs font-bold text-pink-400 mb-1 border-b border-pink-500/20 pb-1">
-                                                    {isInitiator ? 'You receiving' :
-                                                        trade.recipient_manager_id === managerId ? 'You sending' :
-                                                            `${initNick} received`} ({trade.recipient_players?.length || 0})
-                                                </div>
-                                                <div className="space-y-3 pt-1">
-                                                    {trade.recipient_players?.map(p => (
-                                                        <div key={p.player_id}>
-                                                            <div className="text-pink-200 text-xs flex justify-between items-center">
-                                                                <span className="font-semibold">{p.name}</span>
-                                                                <span className="text-pink-400/70 text-[10px]">{p.team} - {filterPositions(p)}</span>
-                                                            </div>
-                                                            {renderStats(p)}
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
-                                        <div className="mt-2 flex items-center justify-end gap-2">
-                                            {trade.status === 'processed' && trade.updated_at && (
-                                                <span className="text-[10px] text-slate-400">
-                                                    Executed: {new Date(trade.updated_at).toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', hour12: true })}
-                                                </span>
-                                            )}
-                                            <span className={`text-xs px-2 py-0.5 rounded border ${(trade.status === 'accepted' || trade.status === 'processed') ? 'bg-green-500/10 text-green-500 border-green-500/30' :
-                                                trade.status === 'pending' ? 'bg-yellow-500/10 text-yellow-500 border-yellow-500/30' :
-                                                    'bg-red-500/10 text-red-500 border-red-500/30'
-                                                }`}>
-                                                {trade.status.toUpperCase()}
-                                            </span>
-                                        </div>
+                                    <div className="flex flex-col gap-3 sm:flex-row">
+                                        {renderSide(
+                                            isInitiator ? '你送出' : isRecipient ? '你收到' : `${recNick} 收到`,
+                                            trade.initiator_players, 'out')}
+                                        {renderSide(
+                                            isInitiator ? '你收到' : isRecipient ? '你送出' : `${initNick} 收到`,
+                                            trade.recipient_players, 'in')}
+                                    </div>
+
+                                    <div className="flex items-center justify-end gap-2">
+                                        {trade.status === 'processed' && trade.updated_at && (
+                                            <span className="text-[11px] text-slate-500 dark:text-slate-400">執行時間：{dateTime(trade.updated_at)}</span>
+                                        )}
+                                        <span className={`rounded-md border px-2 py-0.5 text-xs font-bold ${statusTone}`}>{statusLabel}</span>
                                     </div>
 
                                     {trade.status === 'pending' && (
-                                        <div className="flex justify-end gap-2 pt-2 border-t border-slate-700/50">
+                                        <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-white/5">
                                             {isInitiator ? (
                                                 <button
                                                     onClick={() => handleAction(trade.id, 'cancel')}
                                                     disabled={!!processingAction}
-                                                    className={`px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-sm rounded-lg transition-colors shadow-lg shadow-red-900/20 ${processingAction ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                    className="rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                                                 >
-                                                    {processingAction === `${trade.id}-cancel` ? 'Processing...' : 'Cancel Request'}
+                                                    {processingAction === `${trade.id}-cancel` ? '處理中…' : '取消申請'}
                                                 </button>
                                             ) : (
                                                 <>
                                                     <button
                                                         onClick={() => handleAction(trade.id, 'reject')}
                                                         disabled={!!processingAction}
-                                                        className={`px-3 py-1.5 bg-red-600 hover:bg-red-500 text-white text-sm rounded-lg transition-colors shadow-lg shadow-red-900/20 ${processingAction ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                        className="rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
-                                                        {processingAction === `${trade.id}-reject` ? 'Processing...' : 'Reject'}
+                                                        {processingAction === `${trade.id}-reject` ? '處理中…' : '拒絕'}
                                                     </button>
                                                     <button
                                                         onClick={() => handleAction(trade.id, 'accept')}
                                                         disabled={!!processingAction}
-                                                        className={`px-3 py-1.5 bg-green-600 hover:bg-green-500 text-white text-sm rounded-lg transition-colors shadow-lg shadow-green-900/20 ${processingAction ? 'opacity-50 cursor-not-allowed' : ''}`}
+                                                        className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50"
                                                     >
-                                                        {processingAction === `${trade.id}-accept` ? 'Processing...' : 'Accept Trade'}
+                                                        {processingAction === `${trade.id}-accept` ? '處理中…' : '接受交易'}
                                                     </button>
                                                 </>
                                             )}
                                         </div>
                                     )}
 
-                                    {/* Veto Button for Accepted Trades */}
+                                    {/* 已接受的交易：可以投否決票 */}
                                     {trade.status === 'accepted' && tradeReviewSetting !== 'No review' && (
-                                        <div className="flex justify-between items-center pt-2 border-t border-slate-700/50">
-                                            <div className="text-xs text-slate-500">
-                                                Proceed at {new Date(new Date(trade.accepted_at).getTime() + 48 * 60 * 60 * 1000).toLocaleString('en-US')} if there are not enough vetoes
+                                        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/5">
+                                            <div className="text-xs text-slate-500 dark:text-slate-400">
+                                                若否決票數不足，預計在 {new Date(new Date(trade.accepted_at).getTime() + 48 * 60 * 60 * 1000).toLocaleString('zh-TW', { hour12: false })} 執行
                                             </div>
                                             {(() => {
                                                 const hasVoted = (trade.veto_votes || []).includes(managerId);
                                                 const voteCount = (trade.veto_votes || []).length;
 
-                                                // Check Permission
+                                                // 誰可以投票
                                                 let canVote = false;
                                                 if (tradeReviewSetting === 'League votes') {
-                                                    canVote = true; // Everyone can vote
+                                                    canVote = true; // 所有玩家
                                                 } else if (tradeReviewSetting === 'Commissioner reviews') {
                                                     canVote = viewerRole === 'Commissioner';
                                                 }
 
                                                 if (!canVote) return null;
 
-                                                // Calculate Veto Target
+                                                // 否決門檻
                                                 let vetoTargetDisplay = '';
                                                 if (tradeReviewSetting === 'League votes') {
                                                     const percentage = parseFloat(tradeRejectPercentage) || 50;
@@ -485,16 +468,16 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
                                                 return (
                                                     <div className="flex items-center gap-2">
-                                                        <span className="text-xs text-slate-400">Votes: {voteCount}{vetoTargetDisplay}</span>
+                                                        <span className="text-xs text-slate-500 dark:text-slate-400">否決票：{voteCount}{vetoTargetDisplay}</span>
                                                         <button
                                                             onClick={() => handleVeto(trade.id)}
                                                             disabled={hasVoted || !!processingAction}
-                                                            className={`px-3 py-1 text-xs rounded border transition-colors ${hasVoted
-                                                                ? 'bg-slate-700 text-slate-400 border-slate-600 cursor-default'
-                                                                : 'bg-red-900/30 text-red-300 border-red-500/30 hover:bg-red-900/50'
+                                                            className={`rounded-lg border px-3 py-1 text-xs font-bold transition-colors ${hasVoted
+                                                                ? 'cursor-default border-slate-300 bg-slate-100 text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400'
+                                                                : 'border-red-300 bg-red-50 text-red-700 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300 dark:hover:bg-red-500/20'
                                                                 }`}
                                                         >
-                                                            {hasVoted ? 'Vetoed' : 'Vote Veto'}
+                                                            {hasVoted ? '已投否決' : '投否決票'}
                                                         </button>
                                                     </div>
                                                 );
@@ -506,73 +489,47 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                         })
                     )}
                 </div>
+            </ModalShell>
 
-                {/* Veto Confirmation Overlay */}
-                {vetoConfirmId && (
-                    <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-6 z-[50] animate-fadeIn">
-                        <div className="bg-slate-800 rounded-xl p-6 border border-red-500/30 shadow-2xl max-w-sm w-full text-center relative overflow-hidden">
-                            {/* Warning glow */}
-                            <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-600 via-orange-500 to-red-600"></div>
-
-                            <div className="w-16 h-16 bg-red-900/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/20">
-                                <span className="text-3xl">🗳️</span>
-                            </div>
-
-                            <h4 className="text-xl font-bold text-white mb-2">Confirm Veto Vote</h4>
-                            <p className="text-slate-300 text-sm mb-6 leading-relaxed">
-                                Are you sure you want to vote to <span className="text-red-400 font-bold">veto</span> this trade?
-                                <br />If enough votes are cast, the trade will be cancelled.
-                            </p>
-
-                            <div className="flex gap-3 justify-center">
-                                <button
-                                    onClick={() => setVetoConfirmId(null)}
-                                    className="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-slate-200 rounded-lg transition-colors font-medium text-sm w-24"
-                                    disabled={!!processingAction}
-                                >
-                                    Cancel
-                                </button>
-                                <button
-                                    onClick={executeVeto}
-                                    className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg font-bold shadow-lg shadow-red-900/20 transition-all transform active:scale-95 text-sm w-32 flex justify-center items-center"
-                                    disabled={!!processingAction}
-                                >
-                                    {processingAction ? (
-                                        <div className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin"></div>
-                                    ) : (
-                                        'Confirm Veto'
-                                    )}
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-            </div>
-            {/* Validation Error Modal */}
-            {validationError && (
-                <div className="absolute inset-0 bg-black/80 flex items-center justify-center p-6 z-[60] animate-fadeIn">
-                    <div className="bg-slate-800 rounded-xl p-6 border border-red-500/50 shadow-2xl max-w-sm w-full text-center relative overflow-hidden">
-                        {/* Error glow */}
-                        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-red-600 via-pink-600 to-red-600"></div>
-
-                        <div className="w-16 h-16 bg-red-900/20 rounded-full flex items-center justify-center mx-auto mb-4 border border-red-500/20">
-                            <span className="text-3xl">⚠️</span>
-                        </div>
-
-                        <h4 className="text-xl font-bold text-white mb-2">Trade Validation Failed</h4>
-                        <p className="text-slate-300 text-sm mb-6 leading-relaxed whitespace-pre-line">
-                            {validationError}
-                        </p>
-
-                        <button
-                            onClick={() => setValidationError(null)}
-                            className="px-6 py-2 bg-slate-700 hover:bg-slate-600 text-white rounded-lg transition-colors font-medium text-sm w-full"
-                        >
-                            Dismiss
+            {/* 確認投否決票 */}
+            <ModalShell
+                isOpen={Boolean(vetoConfirmId)}
+                onClose={() => setVetoConfirmId(null)}
+                title="確認投否決票"
+                maxWidth="max-w-sm"
+                zIndex="z-[100060]"
+                footer={
+                    <div className="flex justify-end gap-2">
+                        <button onClick={() => setVetoConfirmId(null)} className={MODAL_GHOST_BTN} disabled={!!processingAction}>取消</button>
+                        <button onClick={executeVeto} className="inline-flex min-w-[7rem] items-center justify-center rounded-xl bg-red-600 px-4 py-2 text-sm font-bold text-white shadow-lg shadow-red-900/20 transition-colors hover:bg-red-500 disabled:opacity-50" disabled={!!processingAction}>
+                            {processingAction ? <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" /> : '確認否決'}
                         </button>
                     </div>
+                }
+            >
+                <div className="text-center">
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-red-500/10 text-3xl">🗳️</div>
+                    <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
+                        確定要對這筆交易投<span className="font-bold text-red-600 dark:text-red-400">否決票</span>嗎？
+                        <br />當否決票數達到門檻，這筆交易就會被取消。
+                    </p>
                 </div>
-            )}
-        </div>
+            </ModalShell>
+
+            {/* 交易檢查未通過 */}
+            <ModalShell
+                isOpen={Boolean(validationError)}
+                onClose={() => setValidationError(null)}
+                title="交易檢查未通過"
+                maxWidth="max-w-sm"
+                zIndex="z-[100060]"
+                footer={<div className="flex justify-end"><button onClick={() => setValidationError(null)} className={MODAL_PRIMARY_BTN}>知道了</button></div>}
+            >
+                <div className="text-center">
+                    <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-amber-500/10 text-3xl">⚠️</div>
+                    <p className="whitespace-pre-line text-sm leading-relaxed text-slate-600 dark:text-slate-300">{validationError}</p>
+                </div>
+            </ModalShell>
+        </>
     );
 }

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin';
 
 const TRANSFER_TABLES = [
@@ -18,8 +18,7 @@ const TRANSFER_TABLES = [
 const DELETE_ONLY_TABLES = ['draft_queues', 'draft_roster_assignments', 'watched_players'];
 
 async function requireLeagueTransferPermission(leagueId) {
-  const cookieStore = await cookies();
-  const userId = cookieStore.get('user_id')?.value;
+  const userId = await getSessionUserId()
 
   if (!userId) {
     return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
@@ -224,7 +223,7 @@ async function rollbackLeagueMemberTransfer(leagueId, newManagerId, oldMemberSna
 
 export async function GET(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const auth = await requireLeagueTransferPermission(leagueId);
     if (!auth.ok) return auth.response;
 
@@ -321,7 +320,7 @@ export async function GET(request, { params }) {
 
 export async function POST(request, { params }) {
   try {
-    const { leagueId } = params;
+    const { leagueId } = await params;
     const auth = await requireLeagueTransferPermission(leagueId);
     if (!auth.ok) return auth.response;
 

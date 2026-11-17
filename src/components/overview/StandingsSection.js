@@ -1,0 +1,175 @@
+'use client'
+
+import { useState } from 'react'
+import { createPortal } from 'react-dom'
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
+
+function tieBreakFirstStep(scoringType) {
+  if (scoringType === 'Head-to-Head Fantasy Points') {
+    return '比較例行賽的雙方對戰戰績（勝／敗）。若仍同分，比較雙方對戰中累積的 fantasy 總積分。'
+  }
+  if (scoringType === 'Head-to-Head One Win') {
+    return '比較例行賽的雙方對戰戰績（勝／敗）。若仍同分，比較雙方對戰中累積的比分總和（例如 8:6 加 2:5 → 總和 10:11，總和較高者勝）。'
+  }
+  return '比較例行賽雙方對戰的比分（類別勝場總數）。'
+}
+
+function TieBreakModal({ scoringType, onClose }) {
+  const steps = [
+    tieBreakFirstStep(scoringType),
+    '若仍同分，比較上一週的淨分（自己的分數減對手的分數）。',
+    '若仍同分，以隨機抽籤決定。',
+  ]
+  return createPortal(
+    <div className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4" onClick={onClose}>
+      <div className="w-full max-w-md rounded-2xl border shadow-2xl p-6 bg-white border-slate-200 dark:bg-slate-900 dark:border-slate-700" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-start justify-between mb-3">
+          <h3 className="text-lg font-black text-slate-900 dark:text-white">同分排名規則</h3>
+          <button onClick={onClose} aria-label="關閉" className="text-slate-400 hover:text-slate-700 dark:hover:text-white transition-colors">
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <p className="text-sm text-slate-500 dark:text-slate-400 mb-4">兩隊以上戰績相同時，依序用下列方式決定名次：</p>
+        <ol className="space-y-3">
+          {steps.map((text, i) => (
+            <li key={i} className="flex gap-3 text-sm">
+              <span className="shrink-0 w-6 h-6 rounded-full bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 text-xs font-black flex items-center justify-center">{i + 1}</span>
+              <span className="text-slate-700 dark:text-slate-300 leading-relaxed">{text}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-6 flex justify-end">
+          <button onClick={onClose} className="px-5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold transition-colors">知道了</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+export default function StandingsSection({
+  standings, liveStandings, loading, liveLoading, liveMode, onToggleLive,
+  getGamesBehindValue, formatWeeklyAdds, members, myManagerId, scoringType,
+}) {
+  const [showRules, setShowRules] = useState(false)
+  const rows = liveMode ? liveStandings : standings
+  const isLoading = liveMode ? liveLoading : loading
+  const ownerName = (managerId) => members.find((m) => m.manager_id === managerId)?.managers?.name || ''
+  const streakOf = (team) => standings.find((s) => s.manager_id === team.manager_id)?.streak || team.streak
+  const gbOf = (team) => {
+    const value = getGamesBehindValue(team)
+    return value === 'LEADER' ? '—' : value
+  }
+  const isMe = (team) => String(team.manager_id) === String(myManagerId)
+
+  const headCls = 'px-4 py-3 text-xs font-bold tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap'
+
+  return (
+    <section>
+      <SectionHeading
+        accent="bg-sky-500"
+        aside={
+          <div className="flex items-center gap-2">
+            <button
+              onClick={onToggleLive}
+              title={liveMode ? '即時戰績：用目前進行中的對戰比分計算' : '正式戰績：只計入已結束的週次'}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${liveMode
+                ? 'bg-red-500/10 text-red-600 border-red-500/40 dark:text-red-300'
+                : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-slate-800'}`}
+            >
+              <span className={`w-2 h-2 rounded-full ${liveMode ? 'bg-red-500 animate-pulse' : 'bg-slate-400'}`}></span>
+              即時
+            </button>
+            <button
+              onClick={() => setShowRules(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all bg-white text-slate-500 border-slate-300 hover:text-cyan-700 hover:border-cyan-500/50 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:text-cyan-300"
+            >
+              <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
+              同分規則
+            </button>
+          </div>
+        }
+      >
+        戰績排行
+      </SectionHeading>
+
+      {showRules && <TieBreakModal scoringType={scoringType} onClose={() => setShowRules(false)} />}
+
+      {isLoading ? (
+        <LoadingBlock label="載入戰績中…" height="h-48" />
+      ) : rows.length === 0 ? (
+        <EmptyState icon="📊" title="還沒有戰績" description="完成第一週對戰後就會出現排名。" />
+      ) : (
+        <div className={`${SURFACE} overflow-hidden`}>
+          {/* 桌面：表格 */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full">
+              <thead>
+                <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-left">
+                  <th className={headCls}>名次</th>
+                  <th className={headCls}>球隊</th>
+                  <th className={`${headCls} text-center`}>戰績</th>
+                  <th className={`${headCls} text-center`}>勝率</th>
+                  <th className={`${headCls} text-center`}>連勝 / 連敗</th>
+                  <th className={`${headCls} text-center`}>勝差</th>
+                  <th className={`${headCls} text-center`}>本週 Add 次數</th>
+                  <th className={`${headCls} text-center`}>Waiver 順位</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {rows.map((team) => (
+                  <tr key={team.manager_id} className={`transition-colors ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                    <td className="px-4 py-3"><RankBadge rank={team.rank} /></td>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <TeamAvatar name={team.nickname} highlight={isMe(team)} />
+                        <div className="min-w-0">
+                          <div className="font-bold text-slate-900 dark:text-white truncate">
+                            {team.nickname}
+                            {isMe(team) && <span className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
+                          </div>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ownerName(team.manager_id)}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-center font-mono font-semibold text-slate-800 dark:text-slate-200">{team.record_display}</td>
+                    <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatStatDisplayValue(team.win_pct, 'WIN%')}</td>
+                    <td className="px-4 py-3 text-center"><StreakChip streak={streakOf(team)} /></td>
+                    <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{gbOf(team)}</td>
+                    <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatWeeklyAdds(team.manager_id)}</td>
+                    <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{team.waiver_rank || '—'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {/* 手機：卡片列 */}
+          <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
+            {rows.map((team) => (
+              <li key={team.manager_id} className={`px-3 py-3 ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : ''}`}>
+                <div className="flex items-center gap-3">
+                  <RankBadge rank={team.rank} />
+                  <div className="min-w-0 flex-1">
+                    <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{team.nickname}{isMe(team) && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
+                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                      勝差 {gbOf(team)}・本週 Add 次數 {formatWeeklyAdds(team.manager_id)}・Waiver {team.waiver_rank || '—'}
+                    </div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div className="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">{team.record_display}</div>
+                    <div className="mt-0.5 flex items-center justify-end gap-1.5">
+                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{formatStatDisplayValue(team.win_pct, 'WIN%')}</span>
+                      <StreakChip streak={streakOf(team)} />
+                    </div>
+                  </div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
+  )
+}

@@ -1,9 +1,10 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
+import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 import {
   FANTASY_POINTS_SCORING_TYPE,
@@ -13,15 +14,8 @@ import {
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  process.env.SUPABASE_SERVICE_ROLE_KEY
 );
-
-const ROSTER_POSITION_ORDER = [
-  'C', '1B', '2B', '3B', 'SS', 'MI', 'CI',
-  'OF', 'LF', 'CF', 'RF', 'Util',
-  'SP', 'RP', 'P',
-  'BN', 'Minor',
-];
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -134,10 +128,13 @@ async function getRosterForManager(leagueId, managerId, gameDate) {
 
   if (rosterError) throw rosterError;
 
+  // 只查這個陣容裡的球員（原本是整張表全抓，再自己挑）
+  const rosterPlayerIds = Array.from(new Set((rosterData || []).map((item) => item.player_id).filter(Boolean)));
+  const emptyRows = Promise.resolve({ data: [] });
   const [batterPositions, pitcherPositions, realLifeStatus, scheduleData] = await Promise.all([
-    supabaseAdmin.from('v_batter_positions').select('player_id, position_list'),
-    supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list'),
-    supabaseAdmin.from('real_life_player_status').select('player_id, status'),
+    rosterPlayerIds.length ? supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
+    rosterPlayerIds.length ? supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
+    rosterPlayerIds.length ? supabaseAdmin.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds) : emptyRows,
     supabaseAdmin.from('cpbl_schedule_2026').select('*').eq('date', gameDate).eq('major_game', true),
   ]);
 
@@ -234,63 +231,69 @@ async function getStartingStatus(date) {
 }
 
 async function getWeeklyIp(leagueId, managerId, date) {
-  const { data: settings } = await supabaseAdmin
-    .from('league_settings')
-    .select('max_acquisitions_per_week')
-    .eq('league_id', leagueId)
-    .single();
+  // 設定與本週賽程互不依賴，同時查
+  const [settingsRes, weekRes] = await Promise.all([
+    supabaseAdmin
+      .from('league_settings')
+      .select('max_acquisitions_per_week')
+      .eq('league_id', leagueId)
+      .single(),
+    supabaseAdmin
+      .from('league_schedule')
+      .select('week_number, week_start, week_end')
+      .eq('league_id', leagueId)
+      .lte('week_start', date)
+      .gte('week_end', date)
+      .single(),
+  ]);
+  const settings = settingsRes.data;
+  const weekData = weekRes.data;
 
   const baseLimit = parseAcquisitionLimit(settings?.max_acquisitions_per_week || 'No maximum');
-
-  const { data: weekData } = await supabaseAdmin
-    .from('league_schedule')
-    .select('week_number, week_start, week_end')
-    .eq('league_id', leagueId)
-    .lte('week_start', date)
-    .gte('week_end', date)
-    .single();
 
   if (!weekData) {
     return { ip: 0, weekNumber: null, addCount: 0, weeklyAddLimit: null, weeklyAddWeek: '' };
   }
 
-  const { data: statsData } = await supabaseAdmin
-    .from('v_weekly_manager_stats')
-    .select('p_ip')
-    .eq('league_id', leagueId)
-    .eq('manager_id', managerId)
-    .eq('week_number', weekData.week_number)
-    .single();
-
   const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
   const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
 
-  const { count: addCount } = await supabaseAdmin
-    .from('transactions_2026')
-    .select('*', { count: 'exact', head: true })
-    .eq('league_id', leagueId)
-    .eq('manager_id', managerId)
-    .in('transaction_type', ['ADD', 'WAIVER ADD'])
-    .gte('transaction_time', startTw.toISOString())
-    .lte('transaction_time', endTw.toISOString());
+  // 週 IP、本週 Add 次數、本週涵蓋的賽程週數：三個查詢同時進行
+  const [statsRes, addRes, weekCountRes] = await Promise.all([
+    supabaseAdmin
+      .from('v_weekly_manager_stats')
+      .select('p_ip')
+      .eq('league_id', leagueId)
+      .eq('manager_id', managerId)
+      .eq('week_number', weekData.week_number)
+      .single(),
+    supabaseAdmin
+      .from('transactions_2026')
+      .select('*', { count: 'exact', head: true })
+      .eq('league_id', leagueId)
+      .eq('manager_id', managerId)
+      .in('transaction_type', ['ADD', 'WAIVER ADD'])
+      .gte('transaction_time', startTw.toISOString())
+      .lte('transaction_time', endTw.toISOString()),
+    supabaseAdmin
+      .from('schedule_date')
+      .select('*', { count: 'exact', head: true })
+      .gte('week_start', weekData.week_start)
+      .lte('week_start', weekData.week_end),
+  ]);
 
-  const { count: scheduleWeeksCount, error: weekCountError } = await supabaseAdmin
-    .from('schedule_date')
-    .select('*', { count: 'exact', head: true })
-    .gte('week_start', weekData.week_start)
-    .lte('week_start', weekData.week_end);
-
-  if (weekCountError) {
-    throw weekCountError;
+  if (weekCountRes.error) {
+    throw weekCountRes.error;
   }
 
+  const scheduleWeeksCount = weekCountRes.count;
   const multiplier = scheduleWeeksCount && scheduleWeeksCount > 0 ? scheduleWeeksCount : 1;
   const weeklyAddLimit = baseLimit === Infinity ? null : baseLimit * multiplier;
 
   return {
-    ip: statsData?.p_ip ?? 0,
+    ip: statsRes.data?.p_ip ?? 0,
     weekNumber: weekData.week_number,
-    addCount: addCount || 0,
+    addCount: addRes.count || 0,
     weeklyAddLimit,
     weeklyAddWeek: formatDateRange(weekData.week_start, weekData.week_end),
   };
@@ -446,15 +449,12 @@ async function getPlayerRosterAndStats(leagueId, gameDate) {
 }
 
 async function getPlayersBootstrap() {
-  const [playersRes, batterPosRes, pitcherPosRes, realStatusRes, rosterRes, leagueRes, testLeagueRes, leagueStatusRes] = await Promise.all([
+  const [playersRes, batterPosRes, pitcherPosRes, realStatusRes, rosterPercentageMap] = await Promise.all([
     supabaseAdmin.from('player_list').select('*').order('add_date', { ascending: false }),
     supabaseAdmin.from('v_batter_positions').select('player_id, position_list'),
     supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list'),
     supabaseAdmin.from('real_life_player_status').select('player_id, status'),
-    supabaseAdmin.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team'),
-    supabaseAdmin.from('league_settings').select('league_id'),
-    supabaseAdmin.from('test_league').select('league_id'),
-    supabaseAdmin.from('league_statuses').select('league_id, status'),
+    getRosterPercentageMap(supabaseAdmin),
   ]);
 
   const positionMap = {};
@@ -463,13 +463,6 @@ async function getPlayersBootstrap() {
 
   const statusMap = {};
   (realStatusRes.data || []).forEach((row) => { statusMap[row.player_id] = row.status; });
-
-    const rosterPercentageMap = buildRosterPercentageMap({
-        rosterRows: rosterRes.data || [],
-        leagueRows: leagueRes.data || [],
-        statusRows: leagueStatusRes.data || [],
-        testLeagueRows: testLeagueRes.data || [],
-    });
 
   const players = (playersRes.data || []).map((player) => ({
     ...player,
@@ -560,30 +553,32 @@ async function getTransactionsBootstrap(leagueId, managerId) {
   };
 }
 
-function sortRosterPositions(positions) {
-  if (!positions || typeof positions !== 'object') return positions;
-
-  const sorted = {};
-  ROSTER_POSITION_ORDER.forEach((pos) => {
-    if (Object.prototype.hasOwnProperty.call(positions, pos)) {
-      sorted[pos] = positions[pos];
-    }
-  });
-
-  Object.keys(positions).forEach((pos) => {
-    if (!Object.prototype.hasOwnProperty.call(sorted, pos)) {
-      sorted[pos] = positions[pos];
-    }
-  });
-
-  return sorted;
+// 精簡版用：關注清單 + 進行中的交易（取代整包交易紀錄）
+async function getWatchedAndTrades(leagueId, managerId) {
+  const [watchedRes, tradesRes] = await Promise.all([
+    supabaseAdmin.from('watched_players').select('player_id').eq('league_id', leagueId).eq('manager_id', managerId),
+    supabaseAdmin
+      .from('pending_trade')
+      .select('status, initiator_player_ids, recipient_player_ids')
+      .eq('league_id', leagueId)
+      .in('status', ['pending', 'accepted'])
+      .or(`initiator_manager_id.eq.${managerId},recipient_manager_id.eq.${managerId}`),
+  ]);
+  if (watchedRes.error) throw watchedRes.error;
+  if (tradesRes.error) throw tradesRes.error;
+  return {
+    watchedIds: (watchedRes.data || []).map((row) => row.player_id),
+    trades: tradesRes.data || [],
+  };
 }
+
+// 依固定順序排列，並把舊鍵 'Minor' 統一成 'NA'
+const sortRosterPositions = normalizeRosterPositions;
 
 export async function GET(request, { params }) {
   try {
-    const { leagueId } = params;
-    const cookieStore = await cookies();
-    const userId = cookieStore.get('user_id')?.value;
+    const { leagueId } = await params;
+    const userId = await getSessionUserId()
 
     if (!userId) {
       return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
@@ -615,39 +610,41 @@ export async function GET(request, { params }) {
       settings.roster_positions = sortRosterPositions(settings.roster_positions);
     }
 
-    const initialSelectedDate = getInitialDateFromSchedule(overview.schedule);
+    // 可用 ?date=YYYY-MM-DD 指定日期（必須落在聯盟賽程範圍內），沒給就用預設
+    const { searchParams } = new URL(request.url);
+    const slim = searchParams.get('slim') === '1'; // 精簡版：不回傳球員總表與交易紀錄（/roster 頁用不到）
+    const requestedDate = searchParams.get('date');
+    const scheduleRows = overview.schedule || [];
+    const inSchedule = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate || '')
+      && scheduleRows.length > 0
+      && requestedDate >= scheduleRows[0].week_start
+      && requestedDate <= scheduleRows[scheduleRows.length - 1].week_end;
+    const initialSelectedDate = inSchedule ? requestedDate : getInitialDateFromSchedule(overview.schedule);
     const managerId = userId;
     const currentWeek = getCurrentWeekFromSchedule(overview.schedule, initialSelectedDate);
 
-    const [roster, startingStatus, weeklyIp, playersBootstrap, dailyStats, transactionsBootstrap, pendingTradeCountRes] = await Promise.all([
+    const [roster, startingStatus, weeklyIp, playersBootstrap, dailyStats, transactionsBootstrap, slimExtras, slimPercentageMap] = await Promise.all([
       getRosterForManager(leagueId, managerId, initialSelectedDate),
       getStartingStatus(initialSelectedDate),
       getWeeklyIp(leagueId, managerId, initialSelectedDate),
-      getPlayersBootstrap(),
+      slim ? Promise.resolve(null) : getPlayersBootstrap(),
       getPlayerRosterAndStats(leagueId, initialSelectedDate),
-      getTransactionsBootstrap(leagueId, managerId),
-      supabaseAdmin
-        .from('pending_trade')
-        .select('*', { count: 'exact', head: true })
-        .eq('league_id', leagueId)
-        .in('status', ['pending', 'accepted'])
-        .or(`initiator_manager_id.eq.${managerId},recipient_manager_id.eq.${managerId}`),
+      slim ? Promise.resolve(null) : getTransactionsBootstrap(leagueId, managerId),
+      getWatchedAndTrades(leagueId, managerId),
+      slim ? getRosterPercentageMap(supabaseAdmin) : Promise.resolve(null),
     ]);
 
-    if (pendingTradeCountRes.error) {
-      throw pendingTradeCountRes.error;
-    }
-
+    // 進行中（pending / accepted）的交易裡的球員會被鎖住，不能放棄。
+    // 以前是從交易紀錄表推算，但那張表沒有交易狀態，結果永遠是空的；現在直接看 pending_trade。
     const activeTradePlayerIds = new Set();
-    const pendingTradeCount = pendingTradeCountRes.count || 0;
-    // Treat all active trade players as locked for now.
-    (transactionsBootstrap.transactions || []).forEach((trade) => {
-      const status = String(trade.status || '').toLowerCase();
-      if (status === 'pending' || status === 'accepted') {
-        (trade.initiator_player_ids || []).forEach((id) => activeTradePlayerIds.add(id));
-        (trade.recipient_player_ids || []).forEach((id) => activeTradePlayerIds.add(id));
-      }
+    const pendingTradeCount = slimExtras.trades.length;
+    slimExtras.trades.forEach((trade) => {
+      (trade.initiator_player_ids || []).forEach((id) => activeTradePlayerIds.add(id));
+      (trade.recipient_player_ids || []).forEach((id) => activeTradePlayerIds.add(id));
     });
+
+    const batterStatMap = buildPlayerStatMap(dailyStats.battingStats, 'batting', dailyStats.leagueSettings);
+    const pitcherStatMap = buildPlayerStatMap(dailyStats.pitchingStats, 'pitching', dailyStats.leagueSettings);
 
     return NextResponse.json({
       success: true,
@@ -657,24 +654,18 @@ export async function GET(request, { params }) {
       initialSelectedDate,
       currentWeek,
       roster,
-      rosterPercentageMap: playersBootstrap.rosterPercentageMap,
-      players: playersBootstrap.players,
+      rosterPercentageMap: slim ? slimPercentageMap : playersBootstrap.rosterPercentageMap,
+      ...(slim ? {} : { players: playersBootstrap.players }),
       startingStatus,
       weeklyIP: weeklyIp.ip,
       weeklyAddCount: weeklyIp.addCount,
       weeklyAddLimit: weeklyIp.weeklyAddLimit,
       weeklyAddWeek: weeklyIp.weeklyAddWeek,
-      playerStats: {
-        batter: buildPlayerStatMap(dailyStats.battingStats, 'batting', dailyStats.leagueSettings),
-        pitcher: buildPlayerStatMap(dailyStats.pitchingStats, 'pitching', dailyStats.leagueSettings),
-      },
-      dailyStatsForTotals: {
-        batter: buildPlayerStatMap(dailyStats.battingStats, 'batting', dailyStats.leagueSettings),
-        pitcher: buildPlayerStatMap(dailyStats.pitchingStats, 'pitching', dailyStats.leagueSettings),
-      },
-      transactions: transactionsBootstrap.transactions,
-      waivers: transactionsBootstrap.waivers,
-      watchedIds: transactionsBootstrap.watchedIds,
+      playerStats: { batter: batterStatMap, pitcher: pitcherStatMap },
+      // 精簡版：同一份資料不重複送，前端用 playerStats 當 dailyStatsForTotals
+      ...(slim ? {} : { dailyStatsForTotals: { batter: batterStatMap, pitcher: pitcherStatMap } }),
+      ...(slim ? {} : { transactions: transactionsBootstrap.transactions, waivers: transactionsBootstrap.waivers }),
+      watchedIds: slimExtras.watchedIds,
       activeTradePlayerIds: Array.from(activeTradePlayerIds),
       pendingTradeCount,
       eliminated: eliminatedRes.data || [],

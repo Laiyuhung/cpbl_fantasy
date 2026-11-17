@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 
 function fmtDate(value) {
   if (!value) return '-'
@@ -24,11 +25,11 @@ function fmtDateTime(value) {
 
 function RowBadge({ children, tone = 'slate' }) {
   const palette = {
-    slate: 'bg-slate-100 text-slate-700 border-slate-200',
-    blue: 'bg-blue-100 text-blue-700 border-blue-200',
-    purple: 'bg-purple-100 text-purple-700 border-purple-200',
-    emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200',
-    amber: 'bg-amber-100 text-amber-700 border-amber-200',
+    slate: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-white/10 dark:text-slate-300 dark:border-white/10',
+    blue: 'bg-sky-100 text-sky-700 border-sky-200 dark:bg-sky-500/15 dark:text-sky-300 dark:border-sky-500/30',
+    purple: 'bg-cyan-100 text-cyan-700 border-cyan-200 dark:bg-cyan-500/15 dark:text-cyan-300 dark:border-cyan-500/30',
+    emerald: 'bg-emerald-100 text-emerald-700 border-emerald-200 dark:bg-emerald-500/15 dark:text-emerald-300 dark:border-emerald-500/30',
+    amber: 'bg-amber-100 text-amber-700 border-amber-200 dark:bg-amber-500/15 dark:text-amber-300 dark:border-amber-500/30',
   }
 
   return <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-bold border ${palette[tone] || palette.slate}`}>{children}</span>
@@ -36,36 +37,36 @@ function RowBadge({ children, tone = 'slate' }) {
 
 function StandingsTable({ title, rows, emptyText, tone }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">{title}</h3>
+    <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700 dark:text-slate-200">{title}</h3>
         <RowBadge tone={tone}>{rows.length}</RowBadge>
       </div>
       {rows.length === 0 ? (
-        <div className="px-5 py-10 text-center text-slate-400 text-sm">{emptyText}</div>
+        <div className="px-5 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">{emptyText}</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-[0.16em]">
+            <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[11px] tracking-[0.16em]">
               <tr>
-                <th className="px-4 py-3 text-left">Rank</th>
-                <th className="px-4 py-3 text-left">Nick</th>
+                <th className="px-4 py-3 text-left">名次</th>
+                <th className="px-4 py-3 text-left">暱稱</th>
                 <th className="px-4 py-3 text-left">W-L-T</th>
-                <th className="px-4 py-3 text-left">Pct</th>
-                <th className="px-4 py-3 text-left">Streak</th>
+                <th className="px-4 py-3 text-left">勝率</th>
+                <th className="px-4 py-3 text-left">連勝／連敗</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
               {rows.map((row) => (
-                <tr key={`${row.league_id}-${row.manager_id}-${row.rank}`} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-3 font-black text-slate-700">{row.rank ?? '-'}</td>
+                <tr key={`${row.league_id}-${row.manager_id}-${row.rank}`} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                  <td className="px-4 py-3 font-black text-slate-700 dark:text-slate-200">{row.rank ?? '-'}</td>
                   <td className="px-4 py-3">
-                    <div className="font-semibold text-slate-800">{row.nickname || '-'}</div>
-                    <div className="text-[11px] text-slate-400 font-mono truncate max-w-[220px]">{row.manager_id}</div>
+                    <div className="font-semibold text-slate-900 dark:text-white">{row.nickname || '-'}</div>
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 font-mono truncate max-w-[220px]">{row.manager_id}</div>
                   </td>
-                  <td className="px-4 py-3 font-mono text-slate-700">{row.record_display || `${row.wins ?? 0}-${row.losses ?? 0}-${row.ties ?? 0}`}</td>
-                  <td className="px-4 py-3 font-mono text-slate-700">{row.win_pct ?? '-'}</td>
-                  <td className="px-4 py-3 font-mono text-slate-700">{row.streak || '-'}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">{row.record_display || `${row.wins ?? 0}-${row.losses ?? 0}-${row.ties ?? 0}`}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">{row.win_pct ?? '-'}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">{row.streak || '-'}</td>
                 </tr>
               ))}
             </tbody>
@@ -78,37 +79,37 @@ function StandingsTable({ title, rows, emptyText, tone }) {
 
 function MatchupsTable({ rows }) {
   return (
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between gap-3">
-        <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">League Matchups</h3>
+    <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between gap-3">
+        <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700 dark:text-slate-200">聯盟對戰</h3>
         <RowBadge tone="purple">{rows.length}</RowBadge>
       </div>
       {rows.length === 0 ? (
-        <div className="px-5 py-10 text-center text-slate-400 text-sm">No matchup rows yet.</div>
+        <div className="px-5 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">還沒有對戰資料。</div>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-[0.16em]">
+            <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[11px] tracking-[0.16em]">
               <tr>
-                <th className="px-4 py-3 text-left">Week</th>
-                <th className="px-4 py-3 text-left">Type</th>
+                <th className="px-4 py-3 text-left">週次</th>
+                <th className="px-4 py-3 text-left">類型</th>
                 <th className="px-4 py-3 text-left">A</th>
                 <th className="px-4 py-3 text-left">B</th>
-                <th className="px-4 py-3 text-left">Winner</th>
-                <th className="px-4 py-3 text-left">Score</th>
+                <th className="px-4 py-3 text-left">勝者</th>
+                <th className="px-4 py-3 text-left">比分</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-slate-100 dark:divide-white/5">
               {rows.map((row) => (
-                <tr key={row.id} className="hover:bg-slate-50/80">
-                  <td className="px-4 py-3 font-mono text-slate-700">W{row.week_number}</td>
+                <tr key={row.id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">W{row.week_number}</td>
                   <td className="px-4 py-3">
                     <RowBadge tone={row.week_type === 'playoffs' ? 'purple' : 'blue'}>{row.week_type}</RowBadge>
                   </td>
-                  <td className="px-4 py-3 text-slate-700">{row.manager_id_a || '-'}</td>
-                  <td className="px-4 py-3 text-slate-700">{row.manager_id_b || '-'}</td>
-                  <td className="px-4 py-3 text-slate-700">{row.winner_manager_id || '-'}</td>
-                  <td className="px-4 py-3 font-mono text-slate-700">{Number(row.score_a ?? 0).toFixed(1)} - {Number(row.score_b ?? 0).toFixed(1)}</td>
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{row.manager_id_a || '-'}</td>
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{row.manager_id_b || '-'}</td>
+                  <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{row.winner_manager_id || '-'}</td>
+                  <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">{Number(row.score_a ?? 0).toFixed(1)} - {Number(row.score_b ?? 0).toFixed(1)}</td>
                 </tr>
               ))}
             </tbody>
@@ -165,25 +166,25 @@ function PlayoffMatchupsPanel({ rows, members, standings, liveStandings, seedSou
 
   if (visibleRows.length === 0) {
     return (
-      <div className="bg-gradient-to-br from-white to-slate-50 rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-gradient-to-r from-purple-50 to-cyan-50">
+      <div className="bg-white/90 dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+        <div className="bg-slate-50 dark:bg-white/5 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">Playoff Matchups</h3>
-            <p className="text-xs text-slate-500 mt-1">季後賽對戰卡片</p>
+            <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700 dark:text-slate-200">季後賽對戰</h3>
+            <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">季後賽對戰卡片</p>
           </div>
           <RowBadge tone="purple">0</RowBadge>
         </div>
-        <div className="px-5 py-10 text-center text-slate-400 text-sm">No playoff matchups yet.</div>
+        <div className="px-5 py-10 text-center text-slate-400 dark:text-slate-500 text-sm">還沒有季後賽對戰。</div>
       </div>
     )
   }
 
   return (
-    <div className="bg-gradient-to-br from-white to-slate-50 rounded-3xl border border-slate-200 shadow-sm overflow-hidden">
-      <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3 bg-gradient-to-r from-purple-50 to-cyan-50">
+    <div className="bg-white/90 dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+      <div className="bg-slate-50 dark:bg-white/5 px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">Playoff Matchups</h3>
-          <p className="text-xs text-slate-500 mt-1">以 nickname / rank / record 呈現的季後賽對戰卡片</p>
+          <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700 dark:text-slate-200">季後賽對戰</h3>
+          <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">以 nickname / rank / record 呈現的季後賽對戰卡片</p>
         </div>
         <RowBadge tone="purple">{visibleRows.length}</RowBadge>
       </div>
@@ -195,8 +196,8 @@ function PlayoffMatchupsPanel({ rows, members, standings, liveStandings, seedSou
           const isBye = row.matchup_type === 'bye' || managerA.nickname === 'BYE'
 
           return (
-            <div key={row.id} className="rounded-3xl border border-slate-200 bg-white shadow-[0_12px_30px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="px-4 sm:px-5 py-3 bg-gradient-to-r from-slate-900 to-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+            <div key={row.id} className="rounded-3xl border border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/70 shadow-[0_12px_30px_rgba(15,23,42,0.06)] overflow-hidden">
+              <div className="bg-white/90 dark:bg-slate-900/70 px-4 sm:px-5 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                 <div>
                   <div className="text-[10px] font-black uppercase tracking-[0.2em] text-white/55">Week {row.week_number}</div>
                   <div className="mt-1 text-lg font-black text-white">{row.matchup_label || row.matchup_type || 'playoff'}</div>
@@ -207,38 +208,38 @@ function PlayoffMatchupsPanel({ rows, members, standings, liveStandings, seedSou
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 divide-y sm:divide-y-0 sm:divide-x divide-slate-100">
-                <div className="p-4 sm:p-5 bg-white">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-0 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-white/5">
+                <div className="p-4 sm:p-5 bg-white/90 dark:bg-slate-900/70">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Seed {row.left_seed ?? '-'}</div>
-                      <div className="mt-1 text-lg font-black text-slate-900 truncate">{managerA.nickname}</div>
-                      <div className="mt-1 text-xs text-slate-500">Rank #{managerA.rank} · {managerA.record}</div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">種子 {row.left_seed ?? '-'}</div>
+                      <div className="mt-1 text-lg font-black text-slate-900 dark:text-white truncate">{managerA.nickname}</div>
+                      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">名次 #{managerA.rank} · {managerA.record}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Score</div>
-                      <div className="mt-1 text-2xl font-black text-cyan-600 tabular-nums">{Number(row.score_a ?? 0).toFixed(1)}</div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">比分</div>
+                      <div className="mt-1 text-2xl font-black text-cyan-600 dark:text-cyan-300 tabular-nums">{Number(row.score_a ?? 0).toFixed(1)}</div>
                     </div>
                   </div>
                 </div>
 
-                <div className="p-4 sm:p-5 bg-slate-50">
+                <div className="p-4 sm:p-5 bg-slate-50 dark:bg-white/5">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Seed {row.right_seed ?? (isBye ? 'BYE' : '-')}</div>
-                      <div className="mt-1 text-lg font-black text-slate-900 truncate">{isBye ? 'BYE' : managerB?.nickname || 'TBD'}</div>
-                      <div className="mt-1 text-xs text-slate-500">{isBye ? 'Automatic advance' : `Rank #${managerB?.rank ?? '-' } · ${managerB?.record ?? '-'}`}</div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">種子 {row.right_seed ?? (isBye ? '輪空' : '-')}</div>
+                      <div className="mt-1 text-lg font-black text-slate-900 dark:text-white truncate">{isBye ? 'BYE' : managerB?.nickname || '待定'}</div>
+                      <div className="mt-1 text-xs text-slate-500 dark:text-slate-400">{isBye ? '自動晉級' : `名次 #${managerB?.rank ?? '-' } · ${managerB?.record ?? '-'}`}</div>
                     </div>
                     <div className="text-right shrink-0">
-                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400">Score</div>
-                      <div className="mt-1 text-2xl font-black text-cyan-600 tabular-nums">{isBye ? '—' : Number(row.score_b ?? 0).toFixed(1)}</div>
+                      <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 dark:text-slate-500">比分</div>
+                      <div className="mt-1 text-2xl font-black text-cyan-600 dark:text-cyan-300 tabular-nums">{isBye ? '—' : Number(row.score_b ?? 0).toFixed(1)}</div>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <div className="px-4 sm:px-5 py-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-500">
-                <div className="font-mono">Winner: {row.winner_manager_id ? (memberLookup.get(String(row.winner_manager_id))?.nickname || row.winner_manager_id) : 'TBD'}</div>
+              <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+                <div className="font-mono">勝者：{row.winner_manager_id ? (memberLookup.get(String(row.winner_manager_id))?.nickname || row.winner_manager_id) : '待定'}</div>
                 <div>{fmtDate(row.start_date)} - {fmtDate(row.end_date)}</div>
               </div>
             </div>
@@ -256,69 +257,69 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
   }))
 
   return (
-    <div className="overflow-x-auto rounded-2xl border border-slate-200">
+    <div className="overflow-x-auto rounded-2xl border border-slate-200 dark:border-slate-800">
       <table className="w-full text-sm">
-        <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-[0.16em]">
+        <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[11px] tracking-[0.16em]">
           <tr>
-            <th className="px-4 py-3 text-left">Week</th>
-            <th className="px-4 py-3 text-left">Round</th>
-            <th className="px-4 py-3 text-left">Left Seed</th>
-            <th className="px-4 py-3 text-left">Manager A</th>
-            <th className="px-4 py-3 text-left">Right Seed</th>
-            <th className="px-4 py-3 text-left">Manager B</th>
-            <th className="px-4 py-3 text-left">Score</th>
-            <th className="px-4 py-3 text-left">Winner</th>
-            <th className="px-4 py-3 text-left">Tie</th>
+            <th className="px-4 py-3 text-left">週次</th>
+            <th className="px-4 py-3 text-left">輪次</th>
+            <th className="px-4 py-3 text-left">左側種子</th>
+            <th className="px-4 py-3 text-left">玩家 A</th>
+            <th className="px-4 py-3 text-left">右側種子</th>
+            <th className="px-4 py-3 text-left">玩家 B</th>
+            <th className="px-4 py-3 text-left">比分</th>
+            <th className="px-4 py-3 text-left">勝者</th>
+            <th className="px-4 py-3 text-left">平手</th>
           </tr>
         </thead>
-        <tbody className="divide-y divide-slate-100 bg-white">
+        <tbody className="divide-y divide-slate-100 dark:divide-white/5 bg-white/90 dark:bg-slate-900/70">
           {rows.map((row, index) => (
-            <tr key={row.rowKey || `${row.week_number}-${index}`} className="align-top hover:bg-slate-50/80">
-              <td className="px-4 py-3 font-mono text-slate-700 whitespace-nowrap">
+            <tr key={row.rowKey || `${row.week_number}-${index}`} className="align-top hover:bg-slate-50 dark:hover:bg-white/5">
+              <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200 whitespace-nowrap">
                 <div>W{row.week_number}</div>
-                <div className="text-[11px] text-slate-400 mt-1">{fmtDate(row.start_date)} - {fmtDate(row.end_date)}</div>
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{fmtDate(row.start_date)} - {fmtDate(row.end_date)}</div>
               </td>
               <td className="px-4 py-3">
                 <RowBadge tone={row.matchup_type === 'bye' ? 'amber' : 'purple'}>{row.matchup_label || row.matchup_type || 'match'}</RowBadge>
-                <div className="text-[11px] text-slate-400 mt-1 font-mono">{row.rowKey || `row-${index + 1}`}</div>
+                <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono">{row.rowKey || `row-${index + 1}`}</div>
               </td>
-              <td className="px-4 py-3 font-black text-slate-700 whitespace-nowrap">#{row.left_seed ?? '-'}</td>
+              <td className="px-4 py-3 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">#{row.left_seed ?? '-'}</td>
               <td className="px-4 py-3 min-w-[240px]">
                 {row.left_nickname === 'BYE' ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-500 text-sm">BYE</div>
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">輪空</div>
                 ) : (
                   <>
                     <select
                       value={row.manager_id_a || ''}
                       onChange={(e) => onRowChange(index, 'manager_id_a', e.target.value)}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${!row.manager_id_a ? 'border-amber-400 bg-amber-50 text-slate-800 focus:border-amber-500' : 'border-slate-300 bg-white text-slate-800 focus:border-purple-500'}`}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white ${!row.manager_id_a ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-slate-900 dark:text-white focus:border-amber-500' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white focus:border-cyan-500'}`}
                     >
-                      <option value="">Select Manager</option>
+                      <option value="">選擇玩家</option>
                       {memberOptions.map((member) => (
                         <option key={member.value} value={member.value}>{member.label}</option>
                       ))}
                     </select>
-                    <div className="text-[11px] text-slate-400 mt-1 font-mono break-all">{row.left_nickname || '-'}</div>
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono break-all">{row.left_nickname || '-'}</div>
                   </>
                 )}
               </td>
-              <td className="px-4 py-3 font-black text-slate-700 whitespace-nowrap">#{row.right_seed ?? '-'}</td>
+              <td className="px-4 py-3 font-black text-slate-700 dark:text-slate-200 whitespace-nowrap">#{row.right_seed ?? '-'}</td>
               <td className="px-4 py-3 min-w-[240px]">
                 {row.matchup_type === 'bye' || row.left_nickname === 'BYE' ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-500 text-sm">BYE</div>
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">輪空</div>
                 ) : (
                   <>
                     <select
                       value={row.manager_id_b || ''}
                       onChange={(e) => onRowChange(index, 'manager_id_b', e.target.value)}
-                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none ${!row.manager_id_b ? 'border-amber-400 bg-amber-50 text-slate-800 focus:border-amber-500' : 'border-slate-300 bg-white text-slate-800 focus:border-purple-500'}`}
+                      className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white ${!row.manager_id_b ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-slate-900 dark:text-white focus:border-amber-500' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white focus:border-cyan-500'}`}
                     >
-                      <option value="">Select Manager</option>
+                      <option value="">選擇玩家</option>
                       {memberOptions.map((member) => (
                         <option key={member.value} value={member.value}>{member.label}</option>
                       ))}
                     </select>
-                    <div className="text-[11px] text-slate-400 mt-1 font-mono break-all">{row.right_nickname || '-'}</div>
+                    <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono break-all">{row.right_nickname || '-'}</div>
                   </>
                 )}
               </td>
@@ -329,40 +330,40 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                     step="0.1"
                     value={row.score_a ?? 0}
                     onChange={(e) => onRowChange(index, 'score_a', e.target.value)}
-                    className="w-20 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-purple-500 focus:outline-none"
+                    className="w-20 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
                   />
-                  <span className="text-slate-400 font-black">-</span>
+                  <span className="text-slate-400 dark:text-slate-500 font-black">-</span>
                   <input
                     type="number"
                     step="0.1"
                     value={row.score_b ?? 0}
                     onChange={(e) => onRowChange(index, 'score_b', e.target.value)}
-                    className="w-20 rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-purple-500 focus:outline-none"
+                    className="w-20 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
                   />
                 </div>
               </td>
               <td className="px-4 py-3 min-w-[220px]">
                 {row.matchup_type === 'bye' || row.left_nickname === 'BYE' ? (
-                  <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-3 py-2 text-slate-500 text-sm">Auto winner</div>
+                  <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">自動判定勝者</div>
                 ) : (
                   <select
                     value={row.winner_manager_id || ''}
                     onChange={(e) => onRowChange(index, 'winner_manager_id', e.target.value)}
-                    className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-800 focus:border-purple-500 focus:outline-none"
+                    className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
                   >
-                    <option value="">Auto / None</option>
+                    <option value="">自動／無</option>
                     {row.manager_id_a ? <option value={row.manager_id_a}>{row.left_nickname || row.manager_id_a}</option> : null}
                     {row.manager_id_b ? <option value={row.manager_id_b}>{row.right_nickname || row.manager_id_b}</option> : null}
                   </select>
                 )}
               </td>
               <td className="px-4 py-3">
-                <label className="inline-flex items-center gap-2 text-slate-700">
+                <label className="inline-flex items-center gap-2 text-slate-700 dark:text-slate-200">
                   <input
                     type="checkbox"
                     checked={Boolean(row.is_tie)}
                     onChange={(e) => onRowChange(index, 'is_tie', e.target.checked)}
-                    className="h-4 w-4 rounded border-slate-300 text-purple-600 focus:ring-purple-500"
+                    className="h-4 w-4 rounded border-slate-300 dark:border-slate-700 text-cyan-600 dark:text-cyan-300 focus:ring-cyan-500/60 bg-white dark:bg-slate-800/60"
                   />
                   <span className="text-sm">{row.tie_categories_count ?? 0}</span>
                 </label>
@@ -418,7 +419,7 @@ export default function AdminPlayoffSchedulePage() {
         const res = await fetch('/api/admin/playoff-schedule')
         const data = await res.json()
         if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Failed to load leagues')
+          throw new Error(data?.error || '載入聯盟失敗')
         }
         setLeagues(data.leagues || [])
         if ((data.leagues || []).length > 0) {
@@ -426,7 +427,7 @@ export default function AdminPlayoffSchedulePage() {
         }
       } catch (err) {
         console.error('Failed to load playoff leagues:', err)
-        setError(err.message || 'Failed to load leagues')
+        setError(err.message || '載入聯盟失敗')
       } finally {
         setLoading(false)
       }
@@ -446,7 +447,7 @@ export default function AdminPlayoffSchedulePage() {
         const res = await fetch(`/api/admin/playoff-schedule?leagueId=${encodeURIComponent(selectedLeagueId)}`)
         const data = await res.json()
         if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Failed to load league data')
+          throw new Error(data?.error || '載入聯盟資料失敗')
         }
 
         setLeague(data.league || null)
@@ -495,7 +496,7 @@ export default function AdminPlayoffSchedulePage() {
         setSeedSource((data.liveStandings || []).length > 0 ? 'live' : 'final')
       } catch (err) {
         console.error('Failed to load league data:', err)
-        setError(err.message || 'Failed to load league data')
+        setError(err.message || '載入聯盟資料失敗')
       } finally {
         setLoading(false)
       }
@@ -523,7 +524,7 @@ export default function AdminPlayoffSchedulePage() {
         const res = await fetch(`/api/admin/playoff-schedule?${params.toString()}`)
         const data = await res.json()
         if (!res.ok || !data?.success) {
-          throw new Error(data?.error || 'Failed to load preview rows')
+          throw new Error(data?.error || '載入預覽失敗')
         }
 
         setDraftRows((data.preview || []).map((row) => ({
@@ -534,7 +535,7 @@ export default function AdminPlayoffSchedulePage() {
         })))
       } catch (err) {
         console.error('Failed to load playoff preview:', err)
-        setNotice({ type: 'error', title: 'Preview error', detail: err.message || 'Failed to load preview rows' })
+        setNotice({ type: 'error', title: '預覽失敗', detail: err.message || '載入預覽失敗' })
         setDraftRows([])
       } finally {
         setPreviewLoading(false)
@@ -581,7 +582,7 @@ export default function AdminPlayoffSchedulePage() {
     if (incompleteRows.length > 0) {
       setNotice({
         type: 'error',
-        title: 'Incomplete Selection',
+        title: '選擇未完成',
         detail: `請為所有比賽選擇 Manager A 和 Manager B（${incompleteRows.length} 筆未完成）`,
       })
       return
@@ -604,12 +605,12 @@ export default function AdminPlayoffSchedulePage() {
       })
       const data = await res.json()
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Failed to insert playoff rows')
+        throw new Error(data?.error || '寫入季後賽資料失敗')
       }
 
       setNotice({
         type: 'success',
-        title: 'Inserted',
+        title: '已寫入',
         detail: `已寫入 W${selectedPlayoffWeek.week_number} 的季後賽賽程，共 ${data.inserted?.length || 0} 筆。`,
       })
 
@@ -626,8 +627,8 @@ export default function AdminPlayoffSchedulePage() {
       console.error('Failed to insert playoff schedule:', err)
       setNotice({
         type: 'error',
-        title: 'Insert failed',
-        detail: err.message || 'Failed to insert playoff schedule',
+        title: '寫入失敗',
+        detail: err.message || '寫入季後賽賽程失敗',
       })
     } finally {
       setSaving(false)
@@ -635,16 +636,16 @@ export default function AdminPlayoffSchedulePage() {
   }
 
   if (loading && leagues.length === 0) {
-    return <div className="min-h-screen flex items-center justify-center text-slate-600">Loading...</div>
+    return <div className="flex items-center justify-center text-slate-600 min-h-[60vh]">載入中…</div>
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_#eff6ff_0,_#f8fafc_35%,_#eef2ff_100%)] py-8">
+    <div className="py-8">
       {notice ? (
         <div className="fixed inset-0 z-[2000] flex items-center justify-center bg-slate-950/80 backdrop-blur-md px-4">
-          <div className={`w-full max-w-xl rounded-[2rem] border p-6 sm:p-8 shadow-2xl ${notice.type === 'success' ? 'border-emerald-300/40 bg-emerald-500/15' : 'border-rose-300/40 bg-rose-500/15'}`}>
+          <div className={`w-full max-w-xl rounded-[2rem] border p-6 sm:p-8 shadow-2xl ${notice.type === 'success' ? 'border-emerald-300 dark:border-emerald-500/30 bg-emerald-500/15' : 'border-red-300 dark:border-red-500/30 bg-red-500/15'}`}>
             <div className="flex items-start gap-4">
-              <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${notice.type === 'success' ? 'bg-emerald-500/20 text-emerald-200' : 'bg-rose-500/20 text-rose-200'}`}>
+              <div className={`flex h-12 w-12 items-center justify-center rounded-2xl ${notice.type === 'success' ? 'bg-emerald-500/20 text-emerald-200' : 'bg-red-500/20 text-red-200'}`}>
                 <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   {notice.type === 'success' ? (
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M5 13l4 4L19 7" />
@@ -655,7 +656,7 @@ export default function AdminPlayoffSchedulePage() {
               </div>
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-black uppercase tracking-[0.22em] text-white/60">
-                  {notice.type === 'success' ? 'Success' : 'Error'}
+                  {notice.type === 'success' ? '成功' : '錯誤'}
                 </div>
                 <div className="mt-2 text-2xl font-black text-white">{notice.title}</div>
                 <div className="mt-2 text-sm sm:text-base text-white/80 leading-relaxed">{notice.detail}</div>
@@ -666,25 +667,25 @@ export default function AdminPlayoffSchedulePage() {
       ) : null}
 
       <div className="max-w-[1600px] mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
-        <div className="bg-white/90 backdrop-blur rounded-3xl border border-slate-200 shadow-xl p-6 sm:p-8">
+        <div className="bg-white/90 backdrop-blur rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-8">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
             <div>
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-purple-200 bg-purple-50 text-purple-700 text-xs font-black uppercase tracking-[0.2em] mb-3">
-                Admin Playoff Scheduler
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full border border-cyan-200 dark:border-cyan-500/30 bg-cyan-50 dark:bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 text-xs font-black uppercase tracking-[0.2em] mb-3">
+                季後賽賽程管理
               </div>
-              <h1 className="text-3xl sm:text-4xl font-black text-slate-900">季後賽賽程插入</h1>
-              <p className="mt-2 text-slate-600 max-w-3xl">
+              <h1 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white">季後賽賽程插入</h1>
+              <p className="mt-2 text-slate-600 dark:text-slate-300 max-w-3xl">
                 選擇聯盟後，可檢視聯盟設定、結算戰績、即時戰績、聯盟成員、賽程與現有對戰資料，並將指定輪次的季後賽賽程寫入 league_matchups。
               </p>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-[320px] lg:min-w-[520px]">
               <label className="block">
-                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 mb-2">League</span>
+                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">聯盟</span>
                 <select
                   value={selectedLeagueId}
                   onChange={(e) => setSelectedLeagueId(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm focus:border-purple-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
                 >
                   {leagues.map((item) => (
                     <option key={item.league_id} value={item.league_id}>
@@ -695,11 +696,11 @@ export default function AdminPlayoffSchedulePage() {
               </label>
 
               <label className="block">
-                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 mb-2">Seed Source</span>
+                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">種子來源</span>
                 <select
                   value={seedSource}
                   onChange={(e) => setSeedSource(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm focus:border-purple-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="final">結算戰績</option>
                   <option value="live">即時戰績</option>
@@ -707,13 +708,13 @@ export default function AdminPlayoffSchedulePage() {
               </label>
 
               <label className="block">
-                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 mb-2">Playoff Week</span>
+                <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">季後賽週次</span>
                 <select
                   value={selectedWeekNumber}
                   onChange={(e) => setSelectedWeekNumber(e.target.value)}
-                  className="w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-sm text-slate-800 shadow-sm focus:border-purple-500 focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
                 >
-                  <option value="">Select</option>
+                  <option value="">選擇</option>
                   {playoffWeeks.map((week) => (
                     <option key={week.id} value={week.week_number}>
                       W{week.week_number} {week.week_label ? `- ${week.week_label}` : ''}
@@ -727,7 +728,7 @@ export default function AdminPlayoffSchedulePage() {
         </div>
 
         {!league ? (
-          <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-8 text-slate-500">
+          <div className="bg-white/90 dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-8 text-slate-500 dark:text-slate-400 backdrop-blur">
             找不到聯盟資料。
           </div>
         ) : (
@@ -735,35 +736,35 @@ export default function AdminPlayoffSchedulePage() {
             {(missingPlayoffScheduleWarning || missingSeedsWarning || missingEliminatedWarning) && (
               <div className="mb-4 space-y-2">
                 {missingPlayoffScheduleWarning && (
-                  <div className="bg-red-50 border border-red-200 rounded-xl p-3 flex items-start gap-3">
-                    <svg className="h-5 w-5 text-red-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="bg-red-50 dark:bg-red-500/15 border border-red-200 dark:border-red-500/30 rounded-xl p-3 flex items-start gap-3">
+                    <svg className="h-5 w-5 text-red-600 dark:text-red-300 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <div className="flex-1">
-                      <div className="text-sm font-black text-red-800">季後賽賽程缺失警告</div>
-                      <div className="text-xs text-red-700 mt-1">前後3天內有尚未登錄的季後賽賽程，請立即處理。</div>
+                      <div className="text-sm font-black text-red-800 dark:text-red-300">季後賽賽程缺失警告</div>
+                      <div className="text-xs text-red-700 dark:text-red-300 mt-1">前後3天內有尚未登錄的季後賽賽程，請立即處理。</div>
                     </div>
                   </div>
                 )}
                 {missingSeedsWarning && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-3">
-                    <svg className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 flex items-start gap-3">
+                    <svg className="h-5 w-5 text-amber-600 dark:text-amber-300 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <div className="flex-1">
-                      <div className="text-sm font-black text-amber-800">Seed 設定缺失警告</div>
-                      <div className="text-xs text-amber-700 mt-1">該聯盟尚未設定任何 playoff seeds，請設定後再插入賽程。</div>
+                      <div className="text-sm font-black text-amber-800 dark:text-amber-300">Seed 設定缺失警告</div>
+                      <div className="text-xs text-amber-700 dark:text-amber-300 mt-1">該聯盟尚未設定任何 playoff seeds，請設定後再插入賽程。</div>
                     </div>
                   </div>
                 )}
                 {missingEliminatedWarning && (
-                  <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-start gap-3">
-                    <svg className="h-5 w-5 text-amber-600 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <div className="bg-amber-50 dark:bg-amber-500/15 border border-amber-200 dark:border-amber-500/30 rounded-xl p-3 flex items-start gap-3">
+                    <svg className="h-5 w-5 text-amber-600 dark:text-amber-300 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                     </svg>
                     <div className="flex-1">
-                      <div className="text-sm font-black text-amber-800">Eliminated 設定缺失警告</div>
-                      <div className="text-xs text-amber-700 mt-1">該聯盟尚未設定任何 eliminated 狀態，請設定後再插入賽程。</div>
+                      <div className="text-sm font-black text-amber-800 dark:text-amber-300">Eliminated 設定缺失警告</div>
+                      <div className="text-xs text-amber-700 dark:text-amber-300 mt-1">該聯盟尚未設定任何 eliminated 狀態，請設定後再插入賽程。</div>
                     </div>
                   </div>
                 )}
@@ -771,55 +772,55 @@ export default function AdminPlayoffSchedulePage() {
             )}
 
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-6 gap-3 mb-4">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">League</div>
-                <div className="mt-1 text-sm font-black text-slate-900 truncate">{league.league_name}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">聯盟</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white truncate">{league.league_name}</div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Playoffs</div>
-                <div className="mt-1 text-sm font-black text-slate-900">{league.playoffs || '-'}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">季後賽</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white">{league.playoffs || '-'}</div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Reseeding</div>
-                <div className="mt-1 text-sm font-black text-slate-900">{league.playoff_reseeding || '-'}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">重新排種</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white">{league.playoff_reseeding || '-'}</div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Members</div>
-                <div className="mt-1 text-sm font-black text-slate-900">{members.length}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">成員</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white">{members.length}</div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Seeds</div>
-                <div className="mt-1 text-sm font-black text-slate-900">{playoffSeeds.length || '-'}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">種子</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white">{playoffSeeds.length || '-'}</div>
               </div>
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-3">
-                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400">Schedule</div>
-                <div className="mt-1 text-sm font-black text-slate-900">{schedule.length}</div>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-3 backdrop-blur">
+                <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-400 dark:text-slate-500">賽程</div>
+                <div className="mt-1 text-sm font-black text-slate-900 dark:text-white">{schedule.length}</div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-4">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">結算戰績</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">結算戰績</h3>
                   <RowBadge tone="emerald">{standings.length}</RowBadge>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Rank</th>
-                        <th className="px-3 py-2 text-left">Nickname</th>
+                        <th className="px-3 py-2 text-left">名次</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
                         <th className="px-3 py-2 text-right">W-L</th>
-                        <th className="px-3 py-2 text-right">Pct</th>
+                        <th className="px-3 py-2 text-right">勝率</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {standings.slice(0, 8).map((row) => (
-                        <tr key={row.manager_id} className="hover:bg-slate-50/80">
-                          <td className="px-3 py-2 font-black text-slate-800">{row.rank}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{row.nickname}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">{row.wins}-{row.losses}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">{Number(row.win_pct || 0).toFixed(3)}</td>
+                        <tr key={row.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                          <td className="px-3 py-2 font-black text-slate-900 dark:text-white">{row.rank}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{row.nickname}</td>
+                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{row.wins}-{row.losses}</td>
+                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{formatStatDisplayValue(row.win_pct ?? 0, 'WIN%')}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -827,28 +828,28 @@ export default function AdminPlayoffSchedulePage() {
                 </div>
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">即時戰績</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">即時戰績</h3>
                   <RowBadge tone="amber">{liveStandings.length}</RowBadge>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Rank</th>
-                        <th className="px-3 py-2 text-left">Nickname</th>
+                        <th className="px-3 py-2 text-left">名次</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
                         <th className="px-3 py-2 text-right">W-L</th>
-                        <th className="px-3 py-2 text-right">Pct</th>
+                        <th className="px-3 py-2 text-right">勝率</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {liveStandings.slice(0, 8).map((row) => (
-                        <tr key={row.manager_id} className="hover:bg-slate-50/80">
-                          <td className="px-3 py-2 font-black text-slate-800">{row.rank}</td>
-                          <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{row.nickname}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">{row.wins}-{row.losses}</td>
-                          <td className="px-3 py-2 text-right text-slate-700">{Number(row.win_pct || 0).toFixed(3)}</td>
+                        <tr key={row.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                          <td className="px-3 py-2 font-black text-slate-900 dark:text-white">{row.rank}</td>
+                          <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{row.nickname}</td>
+                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{row.wins}-{row.losses}</td>
+                          <td className="px-3 py-2 text-right text-slate-700 dark:text-slate-200">{formatStatDisplayValue(row.win_pct ?? 0, 'WIN%')}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -858,33 +859,33 @@ export default function AdminPlayoffSchedulePage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-4">
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">Playoff Seeds</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">季後賽種子</h3>
                   <div className="flex items-center gap-2">
                     <RowBadge tone={playoffSeeds.length > 0 ? 'emerald' : 'amber'}>{playoffSeeds.length}</RowBadge>
                     <button
                       onClick={() => setEditingSeeds(!editingSeeds)}
-                      className="text-[10px] font-black uppercase tracking-[0.16em] text-purple-700 hover:text-purple-900 transition-colors"
+                      className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors"
                     >
-                      {editingSeeds ? 'Cancel' : 'Edit'}
+                      {editingSeeds ? '取消' : '編輯'}
                     </button>
                   </div>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Seed</th>
-                        <th className="px-3 py-2 text-left">Nickname</th>
+                        <th className="px-3 py-2 text-left">種子</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {editingSeeds ? (
                         members.map((member) => {
                           const currentSeed = playoffSeeds.find(s => s.manager_id === member.manager_id)?.seed
                           return (
-                            <tr key={member.manager_id} className="hover:bg-slate-50/80">
+                            <tr key={member.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                               <td className="px-3 py-2">
                                 <input
                                   type="number"
@@ -901,10 +902,10 @@ export default function AdminPlayoffSchedulePage() {
                                       return filtered.sort((a, b) => a.seed - b.seed)
                                     })
                                   }}
-                                  className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-purple-500 focus:outline-none"
+                                  className="w-16 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 px-2 py-1 text-xs text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
                                 />
                               </td>
-                              <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member.nickname || '-'}</td>
+                              <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member.nickname || '-'}</td>
                             </tr>
                           )
                         })
@@ -913,16 +914,16 @@ export default function AdminPlayoffSchedulePage() {
                           playoffSeeds.map((seed) => {
                             const member = members.find(m => m.manager_id === seed.manager_id)
                             return (
-                              <tr key={seed.manager_id} className="hover:bg-slate-50/80">
-                                <td className="px-3 py-2 font-black text-slate-800">#{seed.seed}</td>
-                                <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                              <tr key={seed.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                                <td className="px-3 py-2 font-black text-slate-900 dark:text-white">#{seed.seed}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
                               </tr>
                             )
                           })
                         ) : (
                           <tr>
-                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 text-xs">
-                              No custom seeds set. Using standings order.
+                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400 text-xs">
+                              尚未自訂種子，使用戰績排名順序。
                             </td>
                           </tr>
                         )
@@ -931,12 +932,12 @@ export default function AdminPlayoffSchedulePage() {
                   </table>
                 </div>
                 {editingSeeds && (
-                  <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                  <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex justify-end gap-2">
                     <button
                       onClick={() => setEditingSeeds(false)}
-                      className="px-3 py-1 rounded-lg border border-slate-300 bg-white text-xs font-black text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 text-xs font-black text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                     >
-                      Cancel
+                      取消
                     </button>
                     <button
                       onClick={async () => {
@@ -952,49 +953,49 @@ export default function AdminPlayoffSchedulePage() {
                           })
                           const data = await res.json()
                           if (!res.ok || !data?.success) {
-                            throw new Error(data?.error || 'Failed to save seeds')
+                            throw new Error(data?.error || '儲存種子失敗')
                           }
-                          setNotice({ type: 'success', title: 'Seeds saved', detail: 'Playoff seeds have been updated.' })
+                          setNotice({ type: 'success', title: '種子已儲存', detail: '季後賽種子已更新。' })
                           setEditingSeeds(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: 'Save failed', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
                         }
                       }}
-                      className="px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-black hover:bg-purple-700 transition-colors"
+                      className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                     >
-                      Save Seeds
+                      儲存種子
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">Eliminated</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">已淘汰</h3>
                   <div className="flex items-center gap-2">
                     <RowBadge tone={eliminated.length > 0 ? 'red' : 'amber'}>{eliminated.length}</RowBadge>
                     <button
                       onClick={() => setEditingEliminated(!editingEliminated)}
-                      className="text-[10px] font-black uppercase tracking-[0.16em] text-purple-700 hover:text-purple-900 transition-colors"
+                      className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors"
                     >
-                      {editingEliminated ? 'Cancel' : 'Edit'}
+                      {editingEliminated ? '取消' : '編輯'}
                     </button>
                   </div>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Status</th>
-                        <th className="px-3 py-2 text-left">Nickname</th>
+                        <th className="px-3 py-2 text-left">狀態</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {editingEliminated ? (
                         members.map((member) => {
                           const isEliminated = eliminated.some(e => e.manager_id === member.manager_id)
                           return (
-                            <tr key={member.manager_id} className="hover:bg-slate-50/80">
+                            <tr key={member.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                               <td className="px-3 py-2">
                                 <input
                                   type="checkbox"
@@ -1006,10 +1007,10 @@ export default function AdminPlayoffSchedulePage() {
                                       setEliminated(prev => prev.filter(e => e.manager_id !== member.manager_id))
                                     }
                                   }}
-                                  className="rounded border-slate-300 text-purple-600 focus:ring-purple-500"
+                                  className="rounded border-slate-300 dark:border-slate-700 text-cyan-600 dark:text-cyan-300 focus:ring-cyan-500/60"
                                 />
                               </td>
-                              <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member.nickname || '-'}</td>
+                              <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member.nickname || '-'}</td>
                             </tr>
                           )
                         })
@@ -1018,20 +1019,20 @@ export default function AdminPlayoffSchedulePage() {
                           eliminated.map((elim) => {
                             const member = members.find(m => m.manager_id === elim.manager_id)
                             return (
-                              <tr key={elim.manager_id} className="hover:bg-slate-50/80">
+                              <tr key={elim.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                                 <td className="px-3 py-2">
                                   <span className="inline-flex items-center rounded-full border border-red-400/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.16em] text-red-200">
-                                    ELIMINATED
+                                    已淘汰
                                   </span>
                                 </td>
-                                <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
                               </tr>
                             )
                           })
                         ) : (
                           <tr>
-                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 text-xs">
-                              No eliminated players.
+                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400 text-xs">
+                              沒有已淘汰的玩家。
                             </td>
                           </tr>
                         )
@@ -1040,12 +1041,12 @@ export default function AdminPlayoffSchedulePage() {
                   </table>
                 </div>
                 {editingEliminated && (
-                  <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                  <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex justify-end gap-2">
                     <button
                       onClick={() => setEditingEliminated(false)}
-                      className="px-3 py-1 rounded-lg border border-slate-300 bg-white text-xs font-black text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 text-xs font-black text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                     >
-                      Cancel
+                      取消
                     </button>
                     <button
                       onClick={async () => {
@@ -1060,49 +1061,49 @@ export default function AdminPlayoffSchedulePage() {
                           })
                           const data = await res.json()
                           if (!res.ok || !data?.success) {
-                            throw new Error(data?.error || 'Failed to save eliminated')
+                            throw new Error(data?.error || '儲存淘汰名單失敗')
                           }
-                          setNotice({ type: 'success', title: 'Eliminated saved', detail: 'Eliminated status has been updated.' })
+                          setNotice({ type: 'success', title: '淘汰名單已儲存', detail: '淘汰狀態已更新。' })
                           setEditingEliminated(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: 'Save failed', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
                         }
                       }}
-                      className="px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-black hover:bg-purple-700 transition-colors"
+                      className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                     >
-                      Save
+                      儲存
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">Final Standings</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">最終排名</h3>
                   <div className="flex items-center gap-2">
                     <RowBadge tone={finalStandings.length > 0 ? 'emerald' : 'amber'}>{finalStandings.length}</RowBadge>
                     <button
                       onClick={() => setEditingFinalStandings(!editingFinalStandings)}
-                      className="text-[10px] font-black uppercase tracking-[0.16em] text-purple-700 hover:text-purple-900 transition-colors"
+                      className="text-[10px] font-black uppercase tracking-[0.16em] text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-300 transition-colors"
                     >
-                      {editingFinalStandings ? 'Cancel' : 'Edit'}
+                      {editingFinalStandings ? '取消' : '編輯'}
                     </button>
                   </div>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Rank</th>
-                        <th className="px-3 py-2 text-left">Nickname</th>
+                        <th className="px-3 py-2 text-left">名次</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {editingFinalStandings ? (
                         members.map((member) => {
                           const currentRank = finalStandings.find(s => s.manager_id === member.manager_id)?.rank
                           return (
-                            <tr key={member.manager_id} className="hover:bg-slate-50/80">
+                            <tr key={member.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                               <td className="px-3 py-2">
                                 <input
                                   type="number"
@@ -1119,10 +1120,10 @@ export default function AdminPlayoffSchedulePage() {
                                       return filtered.sort((a, b) => a.rank - b.rank)
                                     })
                                   }}
-                                  className="w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs text-slate-800 focus:border-purple-500 focus:outline-none"
+                                  className="w-16 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 px-2 py-1 text-xs text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
                                 />
                               </td>
-                              <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member.nickname || '-'}</td>
+                              <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member.nickname || '-'}</td>
                             </tr>
                           )
                         })
@@ -1131,16 +1132,16 @@ export default function AdminPlayoffSchedulePage() {
                           finalStandings.map((standing) => {
                             const member = members.find(m => m.manager_id === standing.manager_id)
                             return (
-                              <tr key={standing.manager_id} className="hover:bg-slate-50/80">
-                                <td className="px-3 py-2 font-black text-slate-800">#{standing.rank}</td>
-                                <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                              <tr key={standing.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                                <td className="px-3 py-2 font-black text-slate-900 dark:text-white">#{standing.rank}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
                               </tr>
                             )
                           })
                         ) : (
                           <tr>
-                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 text-xs">
-                              No final standings set yet.
+                            <td colSpan={2} className="px-3 py-6 text-center text-slate-500 dark:text-slate-400 text-xs">
+                              尚未設定最終排名。
                             </td>
                           </tr>
                         )
@@ -1149,12 +1150,12 @@ export default function AdminPlayoffSchedulePage() {
                   </table>
                 </div>
                 {editingFinalStandings && (
-                  <div className="px-4 py-2 border-t border-slate-200 bg-slate-50 flex justify-end gap-2">
+                  <div className="px-4 py-2 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex justify-end gap-2">
                     <button
                       onClick={() => setEditingFinalStandings(false)}
-                      className="px-3 py-1 rounded-lg border border-slate-300 bg-white text-xs font-black text-slate-700 hover:bg-slate-50 transition-colors"
+                      className="px-3 py-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70 text-xs font-black text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-white/5 transition-colors"
                     >
-                      Cancel
+                      取消
                     </button>
                     <button
                       onClick={async () => {
@@ -1172,38 +1173,38 @@ export default function AdminPlayoffSchedulePage() {
                           if (!res.ok || !data?.success) {
                             throw new Error(data?.error || 'Failed to save final standings')
                           }
-                          setNotice({ type: 'success', title: 'Final standings saved', detail: 'Final standings have been updated.' })
+                          setNotice({ type: 'success', title: '最終排名已儲存', detail: '最終排名已更新。' })
                           setEditingFinalStandings(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: 'Save failed', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
                         }
                       }}
-                      className="px-3 py-1 rounded-lg bg-purple-600 text-white text-xs font-black hover:bg-purple-700 transition-colors"
+                      className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
                     >
-                      Save
+                      儲存
                     </button>
                   </div>
                 )}
               </div>
 
-              <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-4 py-2 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700">League Members</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-4 py-2 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-xs font-black uppercase tracking-[0.16em] text-slate-700 dark:text-slate-200">聯盟成員</h3>
                   <RowBadge tone="blue">{members.length}</RowBadge>
                 </div>
                 <div className="max-h-48 overflow-y-auto">
                   <table className="w-full text-xs">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[10px] tracking-[0.14em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[10px] tracking-[0.14em]">
                       <tr>
-                        <th className="px-3 py-2 text-left">Nickname</th>
-                        <th className="px-3 py-2 text-left">Role</th>
+                        <th className="px-3 py-2 text-left">暱稱</th>
+                        <th className="px-3 py-2 text-left">角色</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {members.map((member) => (
-                        <tr key={member.manager_id} className="hover:bg-slate-50/80">
-                          <td className="px-3 py-2 font-semibold text-slate-800 truncate max-w-[120px]">{member.nickname || '-'}</td>
-                          <td className="px-3 py-2 text-slate-700">{member.role || '-'}</td>
+                        <tr key={member.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                          <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member.nickname || '-'}</td>
+                          <td className="px-3 py-2 text-slate-700 dark:text-slate-200">{member.role || '-'}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1213,30 +1214,30 @@ export default function AdminPlayoffSchedulePage() {
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-                <div className="px-5 py-3 border-b border-slate-200 bg-slate-50 flex items-center justify-between">
-                  <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700">League Schedule</h3>
+              <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div className="px-5 py-3 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 flex items-center justify-between">
+                  <h3 className="text-sm font-black uppercase tracking-[0.18em] text-slate-700 dark:text-slate-200">聯盟賽程</h3>
                   <RowBadge tone="blue">{schedule.length}</RowBadge>
                 </div>
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="bg-slate-50 text-slate-500 uppercase text-[11px] tracking-[0.16em]">
+                    <thead className="bg-slate-50 dark:bg-white/5 text-slate-500 dark:text-slate-400 uppercase text-[11px] tracking-[0.16em]">
                       <tr>
-                        <th className="px-4 py-3 text-left">Week</th>
-                        <th className="px-4 py-3 text-left">Type</th>
-                        <th className="px-4 py-3 text-left">Label</th>
-                        <th className="px-4 py-3 text-left">Start</th>
-                        <th className="px-4 py-3 text-left">End</th>
+                        <th className="px-4 py-3 text-left">週次</th>
+                        <th className="px-4 py-3 text-left">類型</th>
+                        <th className="px-4 py-3 text-left">名稱</th>
+                        <th className="px-4 py-3 text-left">開始</th>
+                        <th className="px-4 py-3 text-left">結束</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-slate-100">
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                       {schedule.map((week) => (
-                        <tr key={week.id} className="hover:bg-slate-50/80">
-                          <td className="px-4 py-3 font-mono text-slate-700">W{week.week_number}</td>
+                        <tr key={week.id} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                          <td className="px-4 py-3 font-mono text-slate-700 dark:text-slate-200">W{week.week_number}</td>
                           <td className="px-4 py-3"><RowBadge tone={week.week_type === 'playoffs' ? 'purple' : 'blue'}>{week.week_type}</RowBadge></td>
-                          <td className="px-4 py-3 text-slate-700">{week.week_label || '-'}</td>
-                          <td className="px-4 py-3 text-slate-700">{fmtDate(week.week_start)}</td>
-                          <td className="px-4 py-3 text-slate-700">{fmtDate(week.week_end)}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{week.week_label || '-'}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{fmtDate(week.week_start)}</td>
+                          <td className="px-4 py-3 text-slate-700 dark:text-slate-200">{fmtDate(week.week_end)}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -1253,39 +1254,39 @@ export default function AdminPlayoffSchedulePage() {
               />
             </div>
 
-            <div className="bg-white rounded-3xl border border-slate-200 shadow-sm p-6 sm:p-8 space-y-5">
+            <div className="bg-white/90 dark:bg-slate-900/70 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm p-6 sm:p-8 space-y-5 backdrop-blur">
               <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
                 <div className="flex items-center gap-3">
-                  <h2 className="text-xl font-black text-slate-900">插入預覽</h2>
+                  <h2 className="text-xl font-black text-slate-900 dark:text-white">插入預覽</h2>
                   {league?.playoff_reseeding === 'Yes' && (
-                    <span className="inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-cyan-700">
-                      RESEED
+                    <span className="inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-300">
+                      重新排種
                     </span>
                   )}
                 </div>
                 <button
                   onClick={handleInsert}
                     disabled={!selectedPlayoffWeek || saving || draftRows.length === 0 || previewLoading}
-                  className="px-5 py-3 rounded-2xl bg-slate-900 text-white font-black text-sm tracking-wide disabled:opacity-50 disabled:cursor-not-allowed hover:bg-slate-800 transition-colors"
+                  className="px-5 py-3 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950 font-black text-sm tracking-wide shadow-lg shadow-cyan-500/20 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  {saving ? 'Saving...' : 'Confirm & Insert'}
+                  {saving ? '儲存中…' : '確認並寫入'}
                 </button>
               </div>
 
               {selectedPlayoffWeek ? (
-                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
-                  Target: W{selectedPlayoffWeek.week_number} {selectedPlayoffWeek.week_label ? `- ${selectedPlayoffWeek.week_label}` : ''}
+                <div className="rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-white/5 px-4 py-3 text-sm text-slate-700 dark:text-slate-200">
+                  目標：W{selectedPlayoffWeek.week_number} {selectedPlayoffWeek.week_label ? `- ${selectedPlayoffWeek.week_label}` : ''}
                 </div>
               ) : null}
 
               {previewLoading ? (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-slate-500">
-                  Loading preview rows...
+                <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-4 py-8 text-center text-slate-500 dark:text-slate-400">
+                  載入預覽中…
                 </div>
               ) : draftRows.length > 0 ? (
                 <DraftPreviewTable rows={draftRows} members={members} onRowChange={handleRowChange} />
               ) : (
-                <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 px-4 py-8 text-center text-slate-500">
+                <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-4 py-8 text-center text-slate-500 dark:text-slate-400">
                   選擇聯盟與季後賽輪次後，這裡會顯示將要寫入 `league_matchups` 的預覽列。
                 </div>
               )}

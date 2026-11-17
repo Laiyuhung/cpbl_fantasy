@@ -1,6 +1,103 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabase'
+import { requireSiteAdmin } from '@/lib/auth';
+import supabase from '@/lib/supabaseServer'
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+
+// 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
+// 新增球員（POST）會立刻清掉快取。
+const CACHE_TTL_MS = 15 * 1000;
+const cache = new Map(); // availableOnly -> { at, players }
+const inflight = new Map();
+
+async function buildPlayers(availableOnly) {
+  let query = supabase
+    .from('player_list')
+    .select('*')
+    .order('add_date', { ascending: false });
+
+  if (availableOnly) {
+    query = query.eq('available', true);
+  }
+
+  // 賽程日期固定抓台灣今天
+  const now = new Date();
+  const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
+  const scheduleDateStr = `${nowTaiwan.getFullYear()}-${String(nowTaiwan.getMonth() + 1).padStart(2, '0')}-${String(nowTaiwan.getDate()).padStart(2, '0')}`;
+
+  // 互不相依的查詢同時送出（原本是一個接一個，再加第二批）
+  const [
+    { data: players, error },
+    { data: batterPositions, error: batterError },
+    { data: pitcherPositions, error: pitcherError },
+    { data: realLifeStatus, error: statusError },
+    { data: scheduleData, error: scheduleError },
+    rosterRes,
+    leagueRes,
+    testLeagueRes,
+    leagueStatusRes,
+  ] = await Promise.all([
+    query,
+    supabase.from('v_batter_positions').select('player_id, position_list'),
+    supabase.from('v_pitcher_positions').select('player_id, position_list'),
+    supabase.from('real_life_player_status').select('player_id, status'),
+    supabase.from('cpbl_schedule_2026').select('*').eq('date', scheduleDateStr).eq('major_game', true),
+    // 計算球員持有率（排除 test_league，且排除 pre-draft / drafting now）
+    supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team'),
+    supabase.from('league_settings').select('league_id'),
+    supabase.from('test_league').select('league_id'),
+    supabase.from('league_statuses').select('league_id, status'),
+  ]);
+
+  if (error) {
+    console.error('Supabase error:', error);
+    const failure = new Error('Failed to fetch players');
+    failure.details = error.message;
+    failure.isFetchFailure = true;
+    throw failure;
+  }
+  if (batterError) console.error('Error fetching batter positions:', batterError);
+  if (pitcherError) console.error('Error fetching pitcher positions:', pitcherError);
+  if (statusError) console.error('Error fetching real life status:', statusError);
+  if (scheduleError) console.error('Error fetching schedule:', scheduleError);
+
+  // 建立位置對照表
+  const positionMap = {};
+  (batterPositions || []).forEach(bp => { positionMap[bp.player_id] = bp.position_list; });
+  (pitcherPositions || []).forEach(pp => { positionMap[pp.player_id] = pp.position_list; });
+
+  // 建立狀態對照表
+  const statusMap = {};
+  (realLifeStatus || []).forEach(s => { statusMap[s.player_id] = s.status; });
+
+  const normalizeTeamKey = (team) => String(team || '').trim().toLowerCase();
+  const gameMap = {};
+  (scheduleData || []).forEach(game => {
+    const homeKey = normalizeTeamKey(game.home);
+    const awayKey = normalizeTeamKey(game.away);
+    if (homeKey) {
+      gameMap[homeKey] = { opponent: game.away, is_home: true, time: game.time, away_team_score: game.away_team_score, home_team_score: game.home_team_score, is_postponed: game.is_postponed };
+    }
+    if (awayKey) {
+      gameMap[awayKey] = { opponent: game.home, is_home: false, time: game.time, away_team_score: game.away_team_score, home_team_score: game.home_team_score, is_postponed: game.is_postponed };
+    }
+  });
+
+  const rosterPercentageMap = buildRosterPercentageMap({
+    rosterRows: rosterRes.data || [],
+    leagueRows: leagueRes.data || [],
+    statusRows: leagueStatusRes.data || [],
+    testLeagueRows: testLeagueRes.data || [],
+  });
+
+  // 將位置資料、真實狀態和賽程資料加入球員資料
+  return (players || []).map(player => ({
+    ...player,
+    position_list: positionMap[player.player_id] || null,
+    real_life_status: statusMap[player.player_id] || 'UNREGISTERED', // 預設
+    game_info: gameMap[normalizeTeamKey(player.team ?? player.Team)] || null,
+    roster_percentage: rosterPercentageMap[player.player_id] ?? 0
+  }));
+}
 
 // GET - 獲取球員列表
 export async function GET(req) {
@@ -8,160 +105,31 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const availableOnly = searchParams.get('available') !== 'false';
 
-    let query = supabase
-      .from('player_list')
-      .select('*')
-      .order('add_date', { ascending: false });
-
-    if (availableOnly) {
-      query = query.eq('available', true);
+    const hit = cache.get(availableOnly);
+    if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
+      return NextResponse.json({ success: true, players: hit.players });
     }
 
-    const { data: players, error } = await query;
-
-    if (error) {
-      console.error('Supabase error:', error);
-      return NextResponse.json(
-        { success: false, error: 'Failed to fetch players', details: error.message },
-        { status: 500 }
-      );
+    let pending = inflight.get(availableOnly);
+    if (!pending) {
+      pending = buildPlayers(availableOnly)
+        .then((players) => { cache.set(availableOnly, { at: Date.now(), players }); return players; })
+        .finally(() => inflight.delete(availableOnly));
+      inflight.set(availableOnly, pending);
     }
-
-    // 獲取野手位置資料
-    const { data: batterPositions, error: batterError } = await supabase
-      .from('v_batter_positions')
-      .select('player_id, position_list');
-
-    if (batterError) {
-      console.error('Error fetching batter positions:', batterError);
-    }
-
-    // 獲取投手位置資料
-    const { data: pitcherPositions, error: pitcherError } = await supabase
-      .from('v_pitcher_positions')
-      .select('player_id, position_list');
-
-    if (pitcherError) {
-      console.error('Error fetching pitcher positions:', pitcherError);
-    }
-
-    // 建立位置對照表
-    const positionMap = {};
-    if (batterPositions) {
-      batterPositions.forEach(bp => {
-        positionMap[bp.player_id] = bp.position_list;
-      });
-    }
-    if (pitcherPositions) {
-      pitcherPositions.forEach(pp => {
-        positionMap[pp.player_id] = pp.position_list;
-      });
-    }
-
-    // 獲取球員真實狀態
-    const { data: realLifeStatus, error: statusError } = await supabase
-      .from('real_life_player_status')
-      .select('player_id, status');
-
-    if (statusError) {
-      console.error('Error fetching real life status:', statusError);
-    }
-
-    // 建立狀態對照表
-    const statusMap = {};
-    if (realLifeStatus) {
-      realLifeStatus.forEach(s => {
-        statusMap[s.player_id] = s.status;
-      });
-    }
-
-    // 賽程日期固定抓台灣今天
-    const now = new Date();
-    const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-    const scheduleDateStr = `${nowTaiwan.getFullYear()}-${String(nowTaiwan.getMonth() + 1).padStart(2, '0')}-${String(nowTaiwan.getDate()).padStart(2, '0')}`;
-
-    const { data: scheduleData, error: scheduleError } = await supabase
-      .from('cpbl_schedule_2026')
-      .select('*')
-      .eq('date', scheduleDateStr)
-      .eq('major_game', true);
-
-    if (scheduleError) {
-      console.error('Error fetching schedule:', scheduleError);
-    }
-
-    console.log(`[playerslist] Schedule date=${scheduleDateStr}, games=${scheduleData?.length || 0}`);
-
-    const normalizeTeamKey = (team) => String(team || '').trim().toLowerCase();
-    const gameMap = {};
-    const gameMapDisplayKeys = new Set();
-    if (scheduleData) {
-      scheduleData.forEach(game => {
-        const homeKey = normalizeTeamKey(game.home);
-        const awayKey = normalizeTeamKey(game.away);
-        gameMapDisplayKeys.add(game.home);
-        gameMapDisplayKeys.add(game.away);
-        if (homeKey) {
-          gameMap[homeKey] = { opponent: game.away, is_home: true, time: game.time, away_team_score: game.away_team_score, home_team_score: game.home_team_score, is_postponed: game.is_postponed };
-        }
-        if (awayKey) {
-          gameMap[awayKey] = { opponent: game.home, is_home: false, time: game.time, away_team_score: game.away_team_score, home_team_score: game.home_team_score, is_postponed: game.is_postponed };
-        }
-      });
-    }
-
-    console.log(`[playerslist] Game map teams=${gameMapDisplayKeys.size}: ${[...gameMapDisplayKeys].join(', ') || '(none)'}`);
-
-    // 計算球員持有率（排除 test_league，且排除 pre-draft / drafting now）
-    const [rosterRes, leagueRes, testLeagueRes, leagueStatusRes] = await Promise.all([
-      supabase
-        .from('league_player_ownership')
-        .select('player_id, league_id')
-        .ilike('status', 'on team'),
-      supabase.from('league_settings').select('league_id'),
-      supabase.from('test_league').select('league_id'),
-      supabase.from('league_statuses').select('league_id, status'),
-    ]);
-
-    const testLeagueIds = new Set((testLeagueRes.data || []).map(t => t.league_id));
-    const activeLeagueIds = new Set(
-      (leagueStatusRes.data || [])
-        .filter(s => s.status !== 'pre-draft' && s.status !== 'drafting now')
-        .map(s => s.league_id)
-    );
-    const totalLeagues = (leagueRes.data || []).filter(
-      l => !testLeagueIds.has(l.league_id) && activeLeagueIds.has(l.league_id)
-    ).length;
-
-    const rosterPercentageMap = buildRosterPercentageMap({
-      rosterRows: rosterRes.data || [],
-      leagueRows: leagueRes.data || [],
-      statusRows: leagueStatusRes.data || [],
-      testLeagueRows: testLeagueRes.data || [],
-    });
-
-    // 將位置資料、真實狀態和賽程資料加入球員資料
-    const playersWithPositions = (players || []).map(player => ({
-      ...player,
-      position_list: positionMap[player.player_id] || null,
-      real_life_status: statusMap[player.player_id] || 'UNREGISTERED', // 預設
-      game_info: gameMap[normalizeTeamKey(player.team ?? player.Team)] || null,
-      roster_percentage: rosterPercentageMap[player.player_id] ?? 0
-    }));
-
-    const playersWithTeam = (players || []).filter(p => !!(p.team ?? p.Team));
-    const matchedPlayers = playersWithTeam.filter(p => !!gameMap[normalizeTeamKey(p.team ?? p.Team)]).length;
-    const unmatchedTeams = [...new Set(playersWithTeam.filter(p => !gameMap[normalizeTeamKey(p.team ?? p.Team)]).map(p => p.team ?? p.Team))];
-    console.log(`[playerslist] Match result: playersWithTeam=${playersWithTeam.length}, matched=${matchedPlayers}, unmatched=${playersWithTeam.length - matchedPlayers}`);
-    if (unmatchedTeams.length > 0) {
-      console.log(`[playerslist] Unmatched team keys: ${unmatchedTeams.join(', ')}`);
-    }
+    const players = await pending;
 
     return NextResponse.json({
       success: true,
-      players: playersWithPositions,
+      players,
     });
   } catch (err) {
+    if (err?.isFetchFailure) {
+      return NextResponse.json(
+        { success: false, error: 'Failed to fetch players', details: err.details },
+        { status: 500 }
+      );
+    }
     console.error('Server error:', err);
     return NextResponse.json(
       { success: false, error: 'Server error', details: err.message },
@@ -172,6 +140,9 @@ export async function GET(req) {
 
 // 新增球員 API
 export async function POST(req) {
+  const { errorResponse: authError } = await requireSiteAdmin()
+  if (authError) return authError
+
   try {
     const body = await req.json()
     const { Name, Team, 原名, pitch_side, identity, B_or_P, Available, add_date } = body
@@ -204,6 +175,7 @@ export async function POST(req) {
       }
     ])
     if (insertErr) throw new Error('新增球員失敗: ' + insertErr.message)
+    cache.clear()
 
     return NextResponse.json({ success: true, Player_no: nextPlayerNo })
   } catch (err) {

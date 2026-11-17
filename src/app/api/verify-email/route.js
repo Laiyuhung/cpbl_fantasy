@@ -8,7 +8,7 @@ export async function GET(request) {
 
     if (!token) {
       return NextResponse.json(
-        { error: 'Verification token is required' },
+        { error: '驗證連結無效', code: 'TOKEN_INVALID' },
         { status: 400 }
       );
     }
@@ -22,14 +22,14 @@ export async function GET(request) {
     if (findError) {
       console.error('Error finding user:', findError);
       return NextResponse.json(
-        { error: 'Failed to verify email' },
+        { error: '信箱驗證失敗，請稍後再試' },
         { status: 500 }
       );
     }
 
     if (!users || users.length === 0) {
       return NextResponse.json(
-        { error: 'Invalid verification token' },
+        { error: '驗證連結無效或已經使用過', code: 'TOKEN_INVALID' },
         { status: 404 }
       );
     }
@@ -41,7 +41,7 @@ export async function GET(request) {
       return NextResponse.json(
         {
           success: true,
-          message: 'Email already verified',
+          message: '這個信箱已經完成驗證',
           alreadyVerified: true
         },
         { status: 200 }
@@ -54,7 +54,7 @@ export async function GET(request) {
 
     if (now > expiresAt) {
       return NextResponse.json(
-        { error: 'Verification token has expired. Please request a new verification email.' },
+        { error: '驗證連結已過期，請重新寄送驗證信', code: 'TOKEN_EXPIRED' },
         { status: 410 }
       );
     }
@@ -72,17 +72,15 @@ export async function GET(request) {
     if (updateError) {
       console.error('Error updating user:', updateError);
       return NextResponse.json(
-        { error: 'Failed to verify email' },
+        { error: '信箱驗證失敗，請稍後再試' },
         { status: 500 }
       );
     }
 
-    console.log('✅ Email verified for user:', user.name);
-
     return NextResponse.json(
       {
         success: true,
-        message: 'Email verified successfully! You can now log in.',
+        message: '信箱驗證成功！現在可以登入了。',
         userName: user.name
       },
       { status: 200 }
@@ -90,7 +88,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Email verification error:', err);
     return NextResponse.json(
-      { error: 'Internal server error' },
+      { error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

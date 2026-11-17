@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import supabase from '@/lib/supabase'
+import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/supabaseServer'
 
 async function checkAdmin(userId) {
     const { data, error } = await supabase
@@ -14,8 +14,7 @@ async function checkAdmin(userId) {
 // GET - 取得所有開季一軍的 player_id
 export async function GET(req) {
     try {
-        const cookieStore = await cookies()
-        const userId = cookieStore.get('user_id')?.value
+        const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -40,8 +39,7 @@ export async function GET(req) {
 // 必須先有季初登錄才能設定開季一軍
 export async function POST(req) {
     try {
-        const cookieStore = await cookies()
-        const userId = cookieStore.get('user_id')?.value
+        const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
@@ -90,8 +88,7 @@ export async function POST(req) {
 // DELETE - 從開季一軍移除球員
 export async function DELETE(req) {
     try {
-        const cookieStore = await cookies()
-        const userId = cookieStore.get('user_id')?.value
+        const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
             return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })

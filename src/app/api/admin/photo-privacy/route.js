@@ -1,11 +1,10 @@
 import { NextResponse } from 'next/server'
-import { cookies } from 'next/headers'
-import supabase from '@/lib/supabase'
+import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/supabaseServer'
 import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/photoPrivacy'
 
 async function isAdminRequest() {
-  const cookieStore = await cookies()
-  const userId = cookieStore.get('user_id')?.value
+  const userId = await getSessionUserId()
   if (!userId) return false
 
   const { data, error } = await supabase

@@ -1,3 +1,4 @@
+import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import crypto from 'crypto';
@@ -8,6 +9,8 @@ export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
         const userId = searchParams.get('user_id');
+        const { errorResponse: authError } = await requireSelf(userId);
+        if (authError) return authError;
 
         if (!userId) {
             return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
@@ -36,6 +39,8 @@ export async function PUT(request) {
     try {
         const body = await request.json();
         const { user_id, name, email } = body;
+        const { errorResponse: authError } = await requireSelf(user_id);
+        if (authError) return authError;
 
         if (!user_id) {
             return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
