@@ -390,7 +390,7 @@ export default function AdminMatchupsPage() {
                         <span className="text-cyan-700 dark:text-cyan-300 font-bold tracking-widest uppercase text-sm">載入對戰中…</span>
                     </div>
                 ) : matchups.length > 0 && (
-                    <div className="flex overflow-x-auto pb-4 gap-4 scrollbar-thin scrollbar-thumb-purple-500/50">
+                    <div className="flex overflow-x-auto pb-4 gap-4 scrollbar-thin scrollbar-thumb-cyan-500/50">
                         {matchups.map((match, idx) => {
                             const isSelected = idx === selectedMatchupIndex;
                             return (

@@ -45,7 +45,7 @@ export default function ScheduleDelayPage() {
       setResult(data);
     } catch (err) {
       console.error('Delay action failed:', err);
-      setError('An unexpected error occurred');
+      setError('發生未預期的錯誤');
     } finally {
       setSubmitting(false);
     }

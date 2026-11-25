@@ -9,6 +9,7 @@ import { FormHero, Chip, Notice, StateScreen, INPUT, PRIMARY_BTN, GHOST_BTN } fr
 import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
 import { NA_SLOT_DESCRIPTION, getNaLimit, normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getRoleLabel } from '@/lib/roles';
+import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -969,7 +970,7 @@ export default function LeagueSettingsPage() {
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-2">
         <SettingsCard title="基本設定">
           <InfoRow label={fieldLabel('League Name')} value={leagueSettings.league_name} />
-          <InfoRow label={fieldLabel('Scoring Type')} value={show('Scoring Type', leagueSettings.scoring_type)} />
+          <InfoRow label={<span className="inline-flex items-center gap-1.5">{fieldLabel('Scoring Type')}<ScoringTypeInfo type={leagueSettings.scoring_type} /></span>} value={show('Scoring Type', leagueSettings.scoring_type)} />
           <InfoRow label={fieldLabel('Draft Type')} value={show('Draft Type', leagueSettings.draft_type)} />
           {leagueSettings.draft_type === 'Live Draft' && (
             <>

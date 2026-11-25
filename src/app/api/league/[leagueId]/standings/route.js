@@ -57,7 +57,7 @@ export async function GET(request, { params }) {
     } catch (error) {
         console.error('Unexpected error in standings API:', error);
         return NextResponse.json(
-            { error: 'An unexpected error occurred', details: error.message },
+            { error: '發生未預期的錯誤', details: error.message },
             { status: 500 }
         );
     }

@@ -6,6 +6,8 @@ import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { FormHero, StateScreen, PRIMARY_BTN, INPUT } from '@/components/leagueForm/ui';
 import { optionLabel } from '@/components/leagueForm/labels';
+import ScoringTypeInfo from '@/components/ScoringTypeInfo';
+import { scoringTypeShort } from '@/lib/scoringTypes';
 
 export default function PublicLeaguePage() {
     const router = useRouter();
@@ -54,25 +56,12 @@ export default function PublicLeaguePage() {
         fetchCreateLeagueLock();
     }, []);
 
-    const getScoringTypeLabel = (type) => {
-        switch (type) {
-            case 'Head-to-Head':
-                return 'H2H';
-            case 'Head-to-Head One Win':
-                return 'H2H 1W';
-            case 'Head-to-Head Fantasy Points':
-                return 'H2H PTS';
-            default:
-                return type || 'Unknown';
-        }
-    };
+    const getScoringTypeLabel = (type) => scoringTypeShort(type);
+    const FILTER_SCORING_TYPE = { h2h: 'Head-to-Head', 'h2h-1w': 'Head-to-Head One Win', 'h2h-pts': 'Head-to-Head Fantasy Points' };
 
     const filteredLeagues = leagues.filter((league) => {
         if (filterScoring !== 'all') {
-            const scoringLabel = getScoringTypeLabel(league.scoring_type);
-            if (filterScoring === 'h2h' && scoringLabel !== 'H2H') return false;
-            if (filterScoring === 'h2h-1w' && scoringLabel !== 'H2H 1W') return false;
-            if (filterScoring === 'h2h-pts' && scoringLabel !== 'H2H PTS') return false;
+            if (league.scoring_type !== FILTER_SCORING_TYPE[filterScoring]) return false;
         }
 
         if (filterDraftTime !== 'all' && league.live_draft_time) {
@@ -120,7 +109,7 @@ export default function PublicLeaguePage() {
 
             <div className="mt-5 flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                    計分方式
+                    計分方式<ScoringTypeInfo type={null} />
                     <select value={filterScoring} onChange={(e) => setFilterScoring(e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                         <option value="all">全部</option>
                         <option value="h2h">{optionLabel('Scoring Type', 'Head-to-Head')}</option>
@@ -190,7 +179,7 @@ export default function PublicLeaguePage() {
                                             </div>
                                         </div>
                                         <div className="rounded-xl bg-slate-50 dark:bg-white/5 p-2.5 sm:p-3">
-                                            <div className="mb-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">計分方式</div>
+                                            <div className="mb-1 flex items-center gap-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">計分方式<ScoringTypeInfo type={league.scoring_type} /></div>
                                             <div className="text-sm font-bold text-slate-900 dark:text-white">{getScoringTypeLabel(league.scoring_type)}</div>
                                         </div>
                                         <div className="rounded-xl bg-slate-50 dark:bg-white/5 p-2.5 sm:p-3">

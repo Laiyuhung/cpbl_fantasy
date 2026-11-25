@@ -1,6 +1,8 @@
 // 建立／編輯聯盟表單的「顯示用」文字。
 // 只影響畫面：存進資料庫的永遠是原本的英文鍵與值（例如 'Live Draft'、'August 7, 2026'）。
 
+import { SCORING_TYPE_INFO } from '@/lib/scoringTypes'
+
 export const SECTION_META = {
   general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },
   acquisitions: { title: '異動限制', desc: '交易截止日與每週 Add 次數' },
@@ -18,7 +20,7 @@ export const FIELD_META = {
   'Live Draft Pick Time': { label: '每次選秀時限', hint: '輪到的玩家超過時間會自動選秀' },
   'Live Draft Time': { label: '選秀時間', hint: '至少要是明天 00:00，且比開季早 2 天以上。同一時段最多 2 個聯盟同時選秀，其餘要間隔 90 分鐘以上。' },
   'Max Teams': { label: '隊伍數' },
-  'Scoring Type': { label: '計分方式' },
+  'Scoring Type': { label: '計分方式', hint: '點旁邊的 i 可以看三種計分方式的差別' },
   'Trade Deadline': { label: '交易截止日', hint: '這天之後不能再交易' },
   'Max Acquisitions per Week': { label: '每週最多 Add 次數', hint: '每隊每週能從 FA／Waiver 加入球員的次數' },
   'Waiver Players Time': { label: 'Waiver 期間', hint: '球員被釋出後，要先經過這段時間才能被自由加入' },
@@ -53,9 +55,9 @@ const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, J
 
 const EXACT = {
   'Live Draft': '線上即時選秀',
-  'Head-to-Head': '對戰制（Head-to-Head）',
-  'Head-to-Head One Win': '對戰制・單勝（Head-to-Head One Win）',
-  'Head-to-Head Fantasy Points': '對戰制・積分（Head-to-Head Fantasy Points）',
+  'Head-to-Head': SCORING_TYPE_INFO['Head-to-Head'].full,
+  'Head-to-Head One Win': SCORING_TYPE_INFO['Head-to-Head One Win'].full,
+  'Head-to-Head Fantasy Points': SCORING_TYPE_INFO['Head-to-Head Fantasy Points'].full,
   'No trade deadline': '無交易截止日',
   'No maximum': '不限',
   'No limit': '不限',

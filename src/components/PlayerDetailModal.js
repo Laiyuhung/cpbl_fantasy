@@ -308,7 +308,9 @@ export default function PlayerDetailModal({
                                 <tr key={tw} className={tw === SEASON_WINDOW ? 'bg-cyan-500/5' : 'hover:bg-slate-50 dark:hover:bg-white/5'}>
                                     <td className={stickyCell}>{WINDOW_LABELS[tw]}</td>
                                     <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm font-black text-cyan-600 dark:text-cyan-300">{formatRankValue(splitRanks[tw])}</td>
-                                    {abbreviations.map((abbr) => {
+                                    {!stats && detail?.dnp?.[tw] ? (
+                                        <td colSpan={abbreviations.length} data-testid="dnp-cell" className="whitespace-nowrap px-3 py-2.5 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+                                    ) : abbreviations.map((abbr) => {
                                         const shown = cellValue(abbr, stats);
                                         return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
                                     })}
@@ -341,7 +343,9 @@ export default function PlayerDetailModal({
                                     {dateStr} <span className="text-slate-400">{game.is_home ? 'vs' : '@'}</span> {game.opponent || ''}
                                     {game.is_future && <span className="ml-1.5 rounded bg-slate-200 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">未開賽</span>}
                                 </td>
-                                {abbreviations.map((abbr) => {
+                                {game.did_not_play ? (
+                                    <td colSpan={abbreviations.length} data-testid="dnp-cell" className="whitespace-nowrap px-3 py-2.5 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+                                ) : abbreviations.map((abbr) => {
                                     const raw = game[abbr];
                                     const shown = abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
                                     return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
@@ -710,7 +714,7 @@ export default function PlayerDetailModal({
 
                             <div className="mt-3 flex flex-wrap items-center gap-2">
                                 <span className="rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-bold text-cyan-200">
-                                    {player.roster_percentage ?? 0}% 被擁有
+                                    持有率 {player.roster_percentage ?? 0}%
                                 </span>
                                 {renderWatchButton()}
                                 {renderActionButton()}

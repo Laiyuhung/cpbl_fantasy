@@ -4,7 +4,7 @@ import supabase from '@/lib/supabaseServer'
 export async function GET() {
   // 找出曾延期的 game_no
   const { data: postponedGames, error: error1 } = await supabase
-    .from('cpbl_schedule')
+    .from('cpbl_schedule_2026')
     .select('game_no')
     .eq('is_postponed', true)
 
@@ -20,7 +20,7 @@ export async function GET() {
 
   // 撈出所有同 game_no 的比賽場次
   const { data, error: error2 } = await supabase
-    .from('cpbl_schedule')
+    .from('cpbl_schedule_2026')
     .select('*')
     .in('game_no', gameNos)
     .order('date', { ascending: true })

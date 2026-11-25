@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 
 const supabase = createClient(
@@ -102,8 +103,19 @@ export async function GET(request, { params }) {
       }
     });
 
+    // 今天／昨天沒有數據時，球隊若已登錄當天比賽 → 前端顯示「未上場」
+    let dnp = { Today: false, Yesterday: false };
+    try {
+      const [today, yesterday] = await Promise.all([getGameDayStatus(taiwanDate(0)), getGameDayStatus(taiwanDate(-1))]);
+      dnp = {
+        Today: !statsByWindow.Today && today.dnp_player_ids.includes(playerId),
+        Yesterday: !statsByWindow.Yesterday && yesterday.dnp_player_ids.includes(playerId),
+      };
+    } catch { /* 判斷失敗就不顯示未上場 */ }
+
     return NextResponse.json({
       success: true,
+      dnp,
       batting: isPitcher ? {} : statsByWindow,
       pitching: isPitcher ? statsByWindow : {},
       isPitcher
@@ -111,7 +123,7 @@ export async function GET(request, { params }) {
 
   } catch (err) {
     console.error('Unexpected error:', err);
-    return NextResponse.json({ success: false, error: 'An unexpected error occurred' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
   }
 }
 

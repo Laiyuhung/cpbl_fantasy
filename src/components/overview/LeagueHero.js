@@ -1,6 +1,7 @@
 'use client'
 
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles'
+import ScoringTypeInfo from '@/components/ScoringTypeInfo'
 import { getStatusMeta, SCORING_TYPE_LABELS, formatWeekRange, getWeekTypeMeta } from './shared'
 
 // 主視覺：永遠是深色面板（與首頁一致）。右側顯示「我的球隊」數據；選秀前沒有戰績時只顯示聯盟資訊。
@@ -59,6 +60,7 @@ export default function LeagueHero({
             {scoringType && (
               <span className="px-3 py-1 rounded-full border border-white/15 bg-white/5 text-xs font-bold text-slate-200">
                 {SCORING_TYPE_LABELS[scoringType] || scoringType}
+                <ScoringTypeInfo type={scoringType} className="ml-1.5 align-[-2px]" />
               </span>
             )}
             {maxTeams > 0 && (

@@ -55,6 +55,7 @@ export async function GET(request, { params }) {
       batting: stats?.batting || {},
       pitching: stats?.pitching || {},
       isPitcher: Boolean(stats?.isPitcher),
+      dnp: stats?.dnp || {},
       ranks: ranksRes.status === 'fulfilled' ? ranksRes.value : {},
       recentGames: games?.success ? (games.games || []) : [],
     };

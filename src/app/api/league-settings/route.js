@@ -127,10 +127,27 @@ const generateLeagueSchedule = (startScoringOn, playoffsStart, playoffsType) => 
   return { schedule };
 };
 
+// 積分制的項目權重必須是 -10～10 的數字（前端有擋，但不能只靠前端）
+function hasInvalidWeights(categoryWeights) {
+  if (!categoryWeights || typeof categoryWeights !== 'object') return false;
+  for (const group of [categoryWeights.batter, categoryWeights.pitcher]) {
+    if (!group || typeof group !== 'object') continue;
+    for (const w of Object.values(group)) {
+      const n = parseFloat(w);
+      if (!Number.isFinite(n) || n < -10 || n > 10) return true;
+    }
+  }
+  return false;
+}
+
 export async function POST(request) {
   try {
     const body = await request.json();
     const { settings, manager_id, categoryWeights, schedule: bodySchedule } = body;
+
+    if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
+      return NextResponse.json({ error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
+    }
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
 
@@ -371,6 +388,10 @@ export async function PUT(request) {
     const body = await request.json();
     const { league_id, settings, categoryWeights, schedule: bodySchedule } = body;
 
+    if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
+      return NextResponse.json({ error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
+    }
+
     if (!league_id) {
       return NextResponse.json(
         { error: 'league_id is required' },
@@ -381,6 +402,27 @@ export async function PUT(request) {
     // 只有該聯盟的主委／副主委可以修改設定
     const { errorResponse: roleError } = await requireLeagueRole(league_id);
     if (roleError) return roleError;
+
+    // 賽季進行中（或已結束）的聯盟只允許修改名稱：其他欄位一律不動，也不重建賽程
+    // （前端雖然會鎖欄位，但不能只靠前端，直接呼叫 API 一樣要擋）
+    const { data: statusRow } = await supabase
+      .from('league_statuses')
+      .select('status')
+      .eq('league_id', league_id)
+      .maybeSingle();
+    if (['in season', 'in-season', 'playoffs', 'post-season', 'finished'].includes(statusRow?.status)) {
+      const newName = settings?.general?.['League Name'];
+      if (typeof newName === 'string' && newName.trim()) {
+        const { error: nameError } = await supabase
+          .from('league_settings')
+          .update({ league_name: newName.trim() })
+          .eq('league_id', league_id);
+        if (nameError) {
+          return NextResponse.json({ error: '更新失敗', details: nameError.message }, { status: 500 });
+        }
+      }
+      return NextResponse.json({ success: true, league_id, onlyNameUpdated: true });
+    }
 
     // Check if Max Teams is valid (not less than current member count)
     const newMaxTeams = parseInt(settings.general['Max Teams']);

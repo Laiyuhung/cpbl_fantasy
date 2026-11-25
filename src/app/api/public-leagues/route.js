@@ -103,6 +103,6 @@ export async function GET() {
 
     } catch (error) {
         console.error('Unexpected error:', error);
-        return NextResponse.json({ success: false, error: 'An unexpected error occurred' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
     }
 }

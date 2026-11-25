@@ -12,7 +12,7 @@ export async function POST(req) {
   if (payload.uuid) {
     // 更新
     const { error } = await supabase
-      .from('cpbl_schedule')
+      .from('cpbl_schedule_2026')
       .update({
         date: payload.date,
         game_no: payload.game_no,
@@ -32,7 +32,7 @@ export async function POST(req) {
   } else {
     // 新增
     const { error } = await supabase
-      .from('cpbl_schedule')
+      .from('cpbl_schedule_2026')
       .insert([{
         date: payload.date,
         game_no: payload.game_no,

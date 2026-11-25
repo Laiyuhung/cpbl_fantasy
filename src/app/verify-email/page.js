@@ -18,6 +18,8 @@ function Spinner() {
   );
 }
 
+const pendingVerifications = new Map();
+
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -38,10 +40,15 @@ function VerifyEmailContent() {
 
     const verifyEmail = async () => {
       try {
-        const response = await fetch(`/api/verify-email?token=${encodeURIComponent(token)}`);
-        const data = await response.json();
+        // 同一個 token 只送一次請求（開發模式的 StrictMode 會讓這個 effect 跑兩次，第二次會因為 token 已用掉而蓋掉成功畫面）
+        let pending = pendingVerifications.get(token);
+        if (!pending) {
+          pending = fetch(`/api/verify-email?token=${encodeURIComponent(token)}`).then(async (r) => ({ ok: r.ok, data: await r.json() }));
+          pendingVerifications.set(token, pending);
+        }
+        const { ok: responseOk, data } = await pending;
 
-        if (response.ok && data.success) {
+        if (responseOk && data.success) {
           setStatus('success');
           setMessage(data.message);
           setUserName(data.userName || '');

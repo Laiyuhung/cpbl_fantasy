@@ -27,7 +27,7 @@ async function fetchLegacySettingsBootstrap(leagueId) {
       success: false,
       isAuthorized: false,
       currentUserRole: '',
-      error: 'You are not a member of this league',
+      error: '你不是這個聯盟的成員',
     };
   }
 

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getRegisteredTeams } from '@/lib/gameDayStatus';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 
@@ -372,6 +373,23 @@ export async function GET(request) {
             console.log('[Recent Games] Dates WITHOUT stats:', allGameDates.filter(d => !battingMap[d]));
         }
 
+        // 沒有數據的過去比賽：球隊當天是否已登錄（只對目前是一軍的球員判斷）
+        const registeredByDate = {};
+        let isMajorPlayer = false;
+        const missingDates = allScheduleGames.filter(g => !g.is_future && !battingMap[g.date]).map(g => g.date);
+        if (missingDates.length > 0) {
+            try {
+                const { data: st } = await supabaseAdmin.from('real_life_player_status').select('status').eq('player_id', playerId).maybeSingle();
+                // 目前是一軍，或最近這幾場一軍有出賽過（球季末被降二軍的球員也算）
+                isMajorPlayer = st?.status === 'MAJOR' || Object.keys(battingMap).length > 0;
+                if (isMajorPlayer) {
+                    await Promise.all([...new Set(missingDates)].map(async (d) => { registeredByDate[d] = await getRegisteredTeams(d); }));
+                }
+            } catch (e) {
+                console.error('[Recent Games] DNP check failed:', e);
+            }
+        }
+
         // Build enriched games
         const enrichedGames = allScheduleGames.map(sg => {
             const opponent = sg.home === team ? sg.away : sg.home;
@@ -432,6 +450,8 @@ export async function GET(request) {
                     opponent,
                     is_home,
                     has_stats: false,
+                    // 球隊已登錄那天的比賽、球員卻沒有數據 → 前端顯示「未上場」
+                    did_not_play: isMajorPlayer && registeredByDate[sg.date]?.has(team) === true,
                     GP: '-', AB: '-', H: '-', R: '-', RBI: '-', HR: '-', SB: '-', BB: '-', K: '-',
                     CS: '-', '2B': '-', '3B': '-', '1B': '-', CYC: '-', XBH: '-', TB: '-', PA: '-',
                     AVG: '-', OBP: '-', SLG: '-', OPS: '-', E: '-', SF: '-', SH: '-',

@@ -1,716 +1,647 @@
 ﻿'use client';
 
-import { useState, useEffect } from 'react';
+// 中職賽程（後台）：月曆版，週一在最左邊。
+//   · 點某一天右上角的「＋」新增賽事；點賽事可編輯、延賽、新增補賽、刪除。
+//   · 2026 賽季的資料在 cpbl_schedule_2026，2027 起在新的 cpbl_schedule（API 依日期年份自動選表）。
+//   · 「批次新增系列賽」可一次產生連續幾天的同一組對戰。
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+
+const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'];
+const TEAM_SHORT = { '統一獅': '統一', '中信兄弟': '中信', '樂天桃猿': '樂天', '富邦悍將': '富邦', '味全龍': '味全', '台鋼雄鷹': '台鋼' };
+const TEAM_COLOR = {
+    '統一獅': 'text-orange-600 dark:text-orange-400',
+    '中信兄弟': 'text-yellow-600 dark:text-yellow-400',
+    '樂天桃猿': 'text-rose-600 dark:text-rose-400',
+    '富邦悍將': 'text-blue-600 dark:text-blue-400',
+    '味全龍': 'text-red-600 dark:text-red-500',
+    '台鋼雄鷹': 'text-green-600 dark:text-green-500',
+};
+const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日']; // 週一在最左邊
+const INPUT = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white';
+const LABEL = 'mb-1 block text-xs font-bold text-slate-500 dark:text-slate-400';
+
+const pad = (n) => String(n).padStart(2, '0');
+const todayTW = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+const timeOf = (g) => (g.time ? new Date(g.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }) : '');
+
+// 該月的月曆格（週一開頭），含前後月份補滿的日子
+function buildGrid(y, m) {
+    const first = new Date(Date.UTC(y, m - 1, 1));
+    const offset = (first.getUTCDay() + 6) % 7;
+    const dim = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const weeks = Math.ceil((offset + dim) / 7);
+    const start = Date.UTC(y, m - 1, 1 - offset);
+    return Array.from({ length: weeks * 7 }, (_, i) => {
+        const d = new Date(start + i * 86400000);
+        return { date: d.toISOString().slice(0, 10), inMonth: d.getUTCMonth() === m - 1 };
+    });
+}
+
+const isMajor = (g) => g.major_game !== false;
+const isSpring = (g) => g.stage === 'spring_training';
+const sameSeries = (a, b) => a.game_no === b.game_no && a.home === b.home && a.away === b.away && isMajor(a) === isMajor(b) && isSpring(a) === isSpring(b);
 
 export default function CpblScheduleAdmin() {
-    // Stage 1: Series Configuration
-    const [config, setConfig] = useState({
-        startDate: '',
-        startGameNo: '',
-        count: 3,
-        time: '18:35',
-        homeTeam: '',
-        awayTeam: '',
-        stadium: '',
-        majorGame: true,
-        stage: 'regular_season'
-    });
-
-    // Stage 2: Generated Games (Editable)
+    const today = todayTW();
+    const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
     const [games, setGames] = useState([]);
-
-    // Existing Schedule (Sidebar)
-    const [existingSchedule, setExistingSchedule] = useState([]);
-    const [editingId, setEditingId] = useState(null); // UUID of game being edited
-    const [editForm, setEditForm] = useState({}); // Form data for editing
-    const [scheduleTab, setScheduleTab] = useState('major'); // 'major' or 'minor'
-    const [stageTab, setStageTab] = useState('regular_season'); // 'regular_season' or 'spring_training'
-
     const [loading, setLoading] = useState(false);
-    const [fetching, setFetching] = useState(false);
-    const [saving, setSaving] = useState(false);
-    const [message, setMessage] = useState('');
+    const [levelTab, setLevelTab] = useState('major'); // major | minor
+    const [stageTab, setStageTab] = useState('all'); // all | regular_season | spring_training
+    const [modal, setModal] = useState(null); // { type: 'edit', game } | { type: 'add', date }
+    const [toast, setToast] = useState(null); // { tone, text }
+    const [batchOpen, setBatchOpen] = useState(false);
+    // 連續多天批次新增：開啟選取模式後，在月曆上點「開始日」再點「結束日」
+    const [pickMode, setPickMode] = useState(false);
+    const [pick, setPick] = useState({ start: null, end: null });
 
-    // Teams List
-    const teams = [
-        '統一獅', '中信兄弟', '樂天桃猿',
-        '富邦悍將', '味全龍', '台鋼雄鷹'
-    ];
+    const grid = useMemo(() => buildGrid(ym.y, ym.m), [ym]);
+    const range = useMemo(() => ({ from: grid[0].date, to: grid[grid.length - 1].date }), [grid]);
 
-    const teamColors = {
-        '統一獅': 'text-orange-600 dark:text-orange-400',
-        '中信兄弟': 'text-yellow-600 dark:text-yellow-400',
-        '樂天桃猿': 'text-rose-600 dark:text-rose-400',
-        '富邦悍將': 'text-blue-600 dark:text-blue-400',
-        '味全龍': 'text-red-600 dark:text-red-500',
-        '台鋼雄鷹': 'text-green-600 dark:text-green-500',
+    const notify = (text, tone = 'ok') => {
+        setToast({ text, tone });
+        if (tone === 'ok') setTimeout(() => setToast((t) => (t && t.text === text ? null : t)), 4000);
     };
 
-    // --- Data Fetching ---
-    const fetchSchedule = async (date = null) => {
-        setFetching(true);
-        try {
-            const url = date ? `/api/admin/cpbl-schedule?date=${date}` : '/api/admin/cpbl-schedule';
-            const res = await fetch(url);
-            const data = await res.json();
-            if (data.success) {
-                setExistingSchedule(data.data || []);
-            }
-        } catch (err) {
-            console.error('Failed to fetch schedule:', err);
-        } finally {
-            setFetching(false);
-        }
-    };
-
-    useEffect(() => {
-        fetchSchedule();
-    }, []);
-
-    // --- Handlers ---
-
-    const handleConfigChange = (e) => {
-        const { name, value } = e.target;
-        setConfig(prev => ({ ...prev, [name]: value }));
-    };
-
-    const handleGenerate = (e) => {
-        e.preventDefault();
-        setMessage('');
-
-        if (!config.startDate || !config.startGameNo || !config.count || !config.homeTeam || !config.awayTeam) {
-            setMessage('請填寫所有必填的設定欄位。');
-            return;
-        }
-
-        const generatedGames = [];
-        const start = new Date(config.startDate);
-        let startNo = parseInt(config.startGameNo, 10);
-        let count = parseInt(config.count, 10);
-
-        for (let i = 0; i < count; i++) {
-            const gameDate = new Date(start);
-            gameDate.setDate(gameDate.getDate() + i);
-            const dateStr = gameDate.toISOString().split('T')[0];
-
-            const defaultTime = config.time;
-
-            generatedGames.push({
-                date: dateStr,
-                game_no: startNo + i,
-                time: defaultTime,
-                home: config.homeTeam,
-                away: config.awayTeam,
-                stadium: config.stadium,
-                major_game: config.majorGame,
-                stage: config.stage
-            });
-        }
-        setGames(generatedGames);
-    };
-
-    const handleGameChange = (index, field, value) => {
-        const newGames = [...games];
-        newGames[index] = { ...newGames[index], [field]: value };
-        setGames(newGames);
-    };
-
-    const handleReset = () => {
-        setGames([]);
-        setMessage('');
-    };
-
-    const handleSubmit = async () => {
+    const load = useCallback(async () => {
         setLoading(true);
-        setMessage('');
-
         try {
-            const res = await fetch('/api/admin/cpbl-schedule', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ schedules: games })
-            });
-
+            const res = await fetch(`/api/admin/cpbl-schedule?from=${range.from}&to=${range.to}`);
             const data = await res.json();
-
-            if (data.success) {
-                setMessage(`已成功新增 ${data.count} 場賽事！`);
-                const lastGame = games[games.length - 1];
-                const nextNo = parseInt(lastGame.game_no) + 1;
-
-                setConfig(prev => ({
-                    ...prev,
-                    startGameNo: nextNo,
-                }));
-                setGames([]);
-                fetchSchedule();
-            } else {
-                setMessage(`Error: ${data.error}`);
-            }
-
-        } catch (err) {
-            console.error(err);
-            setMessage('發生未預期的錯誤。');
+            if (data.success) setGames(data.data || []);
+            else notify(`載入失敗：${data.error}`, 'err');
+        } catch {
+            notify('載入失敗，請稍後再試', 'err');
         } finally {
             setLoading(false);
         }
-    };
+    }, [range.from, range.to]);
 
-    // --- Sidebar Editing Handlers ---
+    useEffect(() => { load(); }, [load]);
 
-    const startEditing = (game) => {
-        setEditingId(game.uuid);
+    const visible = useMemo(() => games.filter((g) => {
+        if (levelTab === 'major' ? !isMajor(g) : isMajor(g)) return false;
+        if (stageTab === 'spring_training') return isSpring(g);
+        if (stageTab === 'regular_season') return !isSpring(g);
+        return true;
+    }), [games, levelTab, stageTab]);
 
-        // Convert UTC timestamp to HH:mm for the time input
-        let timeStr = game.time;
-        if (game.time && game.time.includes('T')) {
-            const dateObj = new Date(game.time);
-            // Format to HH:mm (24-hour) in Taiwan Time
-            timeStr = dateObj.toLocaleTimeString('zh-TW', {
-                hour: '2-digit',
-                minute: '2-digit',
-                hour12: false,
-                timeZone: 'Asia/Taipei'
-            });
-        }
+    const byDate = useMemo(() => {
+        const map = {};
+        visible.forEach((g) => { (map[g.date] ||= []).push(g); });
+        Object.values(map).forEach((list) => list.sort((a, b) => String(a.time).localeCompare(String(b.time)) || a.game_no - b.game_no));
+        return map;
+    }, [visible]);
 
-        setEditForm({
-            ...game,
-            time: timeStr, // Set straightforward HH:mm for the input
-            major_game: game.major_game !== false // Default to true if undefined
+    const isMakeup = (g) => !g.is_postponed && (g.original_schedule_uuid || visible.some((o) => o.is_postponed && o.uuid !== g.uuid && sameSeries(o, g)));
+
+    const monthCount = visible.filter((g) => g.date.startsWith(`${ym.y}-${pad(ym.m)}`)).length;
+    const shiftMonth = (delta) => setYm(({ y, m }) => { const d = new Date(Date.UTC(y, m - 1 + delta, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 }; });
+
+    const inPick = (d) => pickMode && pick.start && d >= pick.start && d <= (pick.end || pick.start);
+    const pickDates = useMemo(() => {
+        if (!pick.start) return [];
+        const out = [];
+        for (let t = Date.parse(`${pick.start}T00:00:00Z`); t <= Date.parse(`${pick.end || pick.start}T00:00:00Z`); t += 86400000) out.push(new Date(t).toISOString().slice(0, 10));
+        return out;
+    }, [pick]);
+    const clickDay = (d) => {
+        if (!pickMode) return;
+        setPick((p) => {
+            if (!p.start || p.end) return { start: d, end: null }; // 第一下：開始日（也用來重新選）
+            return d < p.start ? { start: d, end: p.start } : { start: p.start, end: d }; // 第二下：結束日
         });
     };
+    const stopPick = () => { setPickMode(false); setPick({ start: null, end: null }); };
 
-    const cancelEditing = () => {
-        setEditingId(null);
-        setEditForm({});
-    };
-
-    const handleEditChange = (field, value) => {
-        setEditForm(prev => ({ ...prev, [field]: value }));
-    };
-
-    const saveEdit = async () => {
-        setSaving(true);
-        try {
-            const payload = { uuid: editingId, updates: editForm };
-
-            // If postponed and reschedule info is filled, add it to payload
-            if (editForm.is_postponed && editForm.rescheduleDate && editForm.rescheduleTime) {
-                payload.reschedule = {
-                    date: editForm.rescheduleDate,
-                    time: editForm.rescheduleTime,
-                    stadium: editForm.rescheduleStadium
-                };
-            }
-
-            const res = await fetch('/api/admin/cpbl-schedule', {
-                method: 'PUT', // We added PUT support to the API
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify(payload)
-            });
-
-            const data = await res.json();
-            if (data.success) {
-                // Update local state to reflect change without full refresh
-                // API returns the updated row with proper UTC time
-                setExistingSchedule(prev => prev.map(g => g.uuid === editingId ? data.data : g));
-                setEditingId(null);
-            } else {
-                alert(`更新失敗：${data.error}`);
-            }
-        } catch (err) {
-            console.error(err);
-            alert('更新失敗');
-        } finally {
-            setSaving(false);
-        }
-    };
-
-    // --- Render ---
+    const tabBtn = (active, tone = 'cyan') => `flex-1 rounded-md px-3 py-1.5 text-sm font-bold transition-all ${active
+        ? (tone === 'cyan' ? 'bg-cyan-600 text-white shadow dark:bg-cyan-500 dark:text-slate-950' : 'bg-emerald-600 text-white shadow')
+        : 'text-slate-500 hover:bg-slate-200 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700/60 dark:hover:text-white'}`;
 
     return (
-        <div className="p-4 md:p-8 flex flex-col md:flex-row gap-8">
-            {/* ... (Left Side omitted as it works with plain inputs) ... */}
-            <div className="flex-1 max-w-4xl">
-                {/* ... Content ... */}
-                <h1 className="text-3xl font-bold mb-6 text-cyan-600 dark:text-cyan-400">中職賽程批次新增</h1>
-                {/* ... */}
-                {games.length === 0 && (
-                    <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl p-6 shadow-sm border border-slate-200 dark:border-slate-700 mb-8 backdrop-blur">
-                        {/* ... Stage 1 Form ... */}
-                        {/* ... */}
-                        <form onSubmit={handleGenerate} className="space-y-4">
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                {/* Row 1 */}
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">開始日期</label>
-                                    <input
-                                        type="date"
-                                        name="startDate"
-                                        value={config.startDate}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">起始場次編號</label>
-                                    <input
-                                        type="number"
-                                        name="startGameNo"
-                                        value={config.startGameNo}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        placeholder="例如：1"
-                                        required
-                                    />
-                                </div>
-                                {/* Row 2 */}
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">場次數量</label>
-                                    <input
-                                        type="number"
-                                        name="count"
-                                        value={config.count}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        min="1"
-                                        max="10"
-                                        required
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">預設時間</label>
-                                    <input
-                                        type="time"
-                                        name="time"
-                                        value={config.time}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        required
-                                    />
-                                </div>
-                            </div>
+        <div className="p-4 md:p-8">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h1 className="text-3xl font-bold text-cyan-600 dark:text-cyan-400">中職賽程</h1>
+                <div className="flex flex-wrap gap-2">
+                    <button onClick={() => (pickMode ? stopPick() : setPickMode(true))} data-testid="pick-toggle" className={pickMode ? MODAL_PRIMARY_BTN : MODAL_GHOST_BTN}>{pickMode ? '結束選取' : '在月曆上選連續幾天批次新增'}</button>
+                    <button onClick={() => setBatchOpen((v) => !v)} data-testid="batch-toggle" className={MODAL_GHOST_BTN}>{batchOpen ? '收起表單式批次新增' : '表單式批次新增'}</button>
+                </div>
+            </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">客隊</label>
-                                    <select
-                                        name="awayTeam"
-                                        value={config.awayTeam}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        required
-                                    >
-                                        <option value="">選擇球隊</option>
-                                        {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">主隊</label>
-                                    <select
-                                        name="homeTeam"
-                                        value={config.homeTeam}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        required
-                                    >
-                                        <option value="">選擇球隊</option>
-                                        {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-sm font-medium text-slate-500 dark:text-slate-400 mb-1">球場</label>
-                                    <input
-                                        type="text"
-                                        name="stadium"
-                                        value={config.stadium}
-                                        onChange={handleConfigChange}
-                                        className="w-full bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-4 py-2 focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                        placeholder="例如：台北大巨蛋"
-                                    />
-                                </div>
-                            </div>
+            {toast && (
+                <div data-testid="toast" className={`mb-4 rounded-lg border px-4 py-2.5 text-sm font-medium ${toast.tone === 'err'
+                    ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-500/40 dark:bg-red-900/30 dark:text-red-300'
+                    : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-500/40 dark:bg-emerald-900/30 dark:text-emerald-300'}`}>
+                    {toast.text}
+                    {toast.tone === 'err' && <button onClick={() => setToast(null)} className="ml-3 underline">關閉</button>}
+                </div>
+            )}
 
-                            <div className="flex flex-wrap items-center gap-4 md:gap-6 mt-4">
-                                <div className="flex items-center gap-3">
-                                    <input
-                                        type="checkbox"
-                                        id="majorGame"
-                                        name="majorGame"
-                                        checked={config.majorGame}
-                                        onChange={(e) => setConfig(prev => ({ ...prev, majorGame: e.target.checked }))}
-                                        className="w-5 h-5 rounded border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-700/60 text-cyan-600 focus:ring-2 focus:ring-cyan-500/60"
-                                    />
-                                    <label htmlFor="majorGame" className="text-sm font-medium text-slate-700 dark:text-slate-300">一軍 (Major League)</label>
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <label className="text-sm font-medium text-slate-500 dark:text-slate-400">賽事階段：</label>
-                                    <select
-                                        name="stage"
-                                        value={config.stage}
-                                        onChange={handleConfigChange}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-cyan-500/60 outline-none text-slate-900 dark:text-white"
-                                    >
-                                        <option value="regular_season">例行賽</option>
-                                        <option value="spring_training">春訓</option>
-                                    </select>
-                                </div>
-                            </div>
+            {batchOpen && <BatchPanel onDone={(firstDate, n) => { notify(`已新增 ${n} 場賽事`); if (firstDate) setYm({ y: Number(firstDate.slice(0, 4)), m: Number(firstDate.slice(5, 7)) }); load(); }} onError={(t) => notify(t, 'err')} />}
 
-                            <div className="pt-4">
-                                <button
-                                    type="submit"
-                                    className="w-full py-3 px-4 rounded-lg font-bold text-white bg-cyan-600 hover:bg-cyan-500 hover:shadow-lg transition-all dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
+            {pickMode && (
+                <div data-testid="pick-bar" className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-300 bg-cyan-50 px-4 py-2.5 text-sm text-cyan-900 dark:border-cyan-500/40 dark:bg-cyan-900/20 dark:text-cyan-100">
+                    <span>
+                        {!pick.start && '在月曆上點「開始日」，再點「結束日」，就會選到這之間的每一天（可跨月）。'}
+                        {pick.start && !pick.end && `開始日 ${pick.start}。再點一天當結束日；只要一天的話，直接按右邊的按鈕。`}
+                        {pick.start && pick.end && `已選 ${pick.start} ～ ${pick.end}，共 ${pickDates.length} 天。`}
+                    </span>
+                    {pick.start && (
+                        <>
+                            <button onClick={() => setModal({ type: 'range', dates: pickDates })} data-testid="pick-create" className={MODAL_PRIMARY_BTN}>為這 {pickDates.length} 天新增賽事</button>
+                            <button onClick={() => setPick({ start: null, end: null })} className={MODAL_GHOST_BTN}>清除選取</button>
+                        </>
+                    )}
+                </div>
+            )}
+
+            {/* 工具列 */}
+            <div className="mb-3 flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-1.5">
+                    <button onClick={() => shiftMonth(-1)} aria-label="上個月" data-testid="prev-month" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">‹</button>
+                    <select value={ym.y} onChange={(e) => setYm((p) => ({ ...p, y: Number(e.target.value) }))} data-testid="year-select" className={`${INPUT} !w-auto !py-1.5`}>
+                        {[2025, 2026, 2027, 2028, 2029].map((y) => <option key={y} value={y}>{y} 年</option>)}
+                    </select>
+                    <select value={ym.m} onChange={(e) => setYm((p) => ({ ...p, m: Number(e.target.value) }))} data-testid="month-select" className={`${INPUT} !w-auto !py-1.5`}>
+                        {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} 月</option>)}
+                    </select>
+                    <button onClick={() => shiftMonth(1)} aria-label="下個月" data-testid="next-month" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">›</button>
+                    <button onClick={() => setYm({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) })} className="rounded-lg bg-cyan-50 px-3 py-1.5 text-sm font-bold text-cyan-700 hover:bg-cyan-100 dark:bg-cyan-500/20 dark:text-cyan-200 dark:hover:bg-cyan-500/30">今天</button>
+                </div>
+                <div className="flex w-52 rounded-lg bg-slate-100 p-1 dark:bg-slate-900/60">
+                    <button onClick={() => setLevelTab('major')} className={tabBtn(levelTab === 'major')}>一軍</button>
+                    <button onClick={() => setLevelTab('minor')} className={tabBtn(levelTab === 'minor')}>二軍</button>
+                </div>
+                <div className="flex w-64 rounded-lg bg-slate-100 p-1 dark:bg-slate-900/60">
+                    <button onClick={() => setStageTab('all')} className={tabBtn(stageTab === 'all')}>全部</button>
+                    <button onClick={() => setStageTab('regular_season')} className={tabBtn(stageTab === 'regular_season')}>例行賽</button>
+                    <button onClick={() => setStageTab('spring_training')} className={tabBtn(stageTab === 'spring_training', 'green')}>春訓</button>
+                </div>
+                <span className="text-sm text-slate-500 dark:text-slate-400">{ym.y} 年 {ym.m} 月共 <b data-testid="month-count" className="text-slate-900 dark:text-white">{monthCount}</b> 場{loading ? '（載入中…）' : ''}</span>
+            </div>
+
+            {/* 月曆 */}
+            <div data-testid="calendar" className="overflow-x-auto rounded-2xl border border-slate-200 bg-white/90 dark:border-slate-700 dark:bg-slate-900/70">
+                <div className="min-w-[860px]">
+                    <div className="grid grid-cols-7 border-b border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60">
+                        {WEEKDAYS.map((w, i) => (
+                            <div key={w} data-testid="weekday" className={`px-2 py-2 text-center text-xs font-black tracking-widest ${i >= 5 ? 'text-rose-500 dark:text-rose-400' : 'text-slate-500 dark:text-slate-400'}`}>{w}</div>
+                        ))}
+                    </div>
+                    <div className="grid grid-cols-7">
+                        {grid.map((cell, idx) => {
+                            const list = byDate[cell.date] || [];
+                            const isToday = cell.date === today;
+                            return (
+                                <div
+                                    key={cell.date}
+                                    data-testid="day-cell"
+                                    data-date={cell.date}
+                                    onClick={() => clickDay(cell.date)}
+                                    className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 dark:border-slate-800 ${pickMode ? 'cursor-pointer' : ''} ${inPick(cell.date) ? 'bg-cyan-100 ring-2 ring-inset ring-cyan-400 dark:bg-cyan-500/20' : cell.inMonth ? '' : 'bg-slate-50/70 dark:bg-slate-950/40'} ${idx % 7 === 6 ? 'border-r-0' : ''}`}
                                 >
-                                    產生表單
-                                </button>
-                            </div>
-                        </form>
-                    </div>
-                )}
-
-                {/* STAGE 2: EDIT GAMES */}
-                {games.length > 0 && (
-                    <div className="space-y-4">
-                        <div className="flex justify-between items-center">
-                            <h2 className="text-xl font-bold text-cyan-700 dark:text-cyan-300">Generated Games ({games.length})</h2>
-                            <button onClick={handleReset} className="text-sm text-red-600 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300">全部清除</button>
-                        </div>
-                        {games.map((game, idx) => (
-                            <div key={idx} className="bg-white/90 dark:bg-slate-900/70 rounded-2xl p-4 shadow-sm border border-slate-200 dark:border-slate-700 grid grid-cols-2 sm:flex sm:flex-wrap gap-3 md:gap-4 items-end backdrop-blur">
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">日期</label>
-                                    <input
-                                        type="date"
-                                        value={game.date}
-                                        onChange={(e) => handleGameChange(idx, 'date', e.target.value)}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">場次</label>
-                                    <input
-                                        type="number"
-                                        value={game.game_no}
-                                        onChange={(e) => handleGameChange(idx, 'game_no', parseInt(e.target.value))}
-                                        className="w-20 bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">時間</label>
-                                    <input
-                                        type="time"
-                                        value={game.time}
-                                        onChange={(e) => handleGameChange(idx, 'time', e.target.value)}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">客</label>
-                                    <select
-                                        value={game.away}
-                                        onChange={(e) => handleGameChange(idx, 'away', e.target.value)}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    >
-                                        {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">主</label>
-                                    <select
-                                        value={game.home}
-                                        onChange={(e) => handleGameChange(idx, 'home', e.target.value)}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    >
-                                        {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                </div>
-                                <div>
-                                    <label className="block text-xs text-slate-500 dark:text-slate-400 mb-1">球場</label>
-                                    <input
-                                        type="text"
-                                        value={game.stadium || ''}
-                                        onChange={(e) => handleGameChange(idx, 'stadium', e.target.value)}
-                                        className="bg-slate-100 dark:bg-slate-700/60 border border-slate-200 dark:border-slate-700 rounded px-2 py-1 text-sm text-slate-900 dark:text-white"
-                                    />
-                                </div>
-                                <div className="flex items-center gap-2">
-                                    <input
-                                        type="checkbox"
-                                        id={`major_${idx}`}
-                                        checked={game.major_game !== false}
-                                        onChange={(e) => handleGameChange(idx, 'major_game', e.target.checked)}
-                                        className="rounded border-slate-200 dark:border-slate-700 bg-slate-100 dark:bg-slate-700/60 text-slate-900 dark:text-white"
-                                    />
-                                    <label htmlFor={`major_${idx}`} className="text-xs text-cyan-600 dark:text-cyan-400">一軍</label>
-                                </div>
-                            </div>
-                        ))}
-                        <div className="flex gap-4 mt-6">
-                            <button onClick={handleReset} className="flex-1 py-3 px-4 rounded-lg font-bold bg-slate-100 dark:bg-slate-700/60 hover:bg-slate-200 dark:hover:bg-slate-600/80 transition-all">
-                                取消
-                            </button>
-                            <button onClick={handleSubmit} disabled={loading} className="flex-1 py-3 px-4 rounded-lg font-bold bg-green-600 hover:bg-green-500 transition-all disabled:opacity-50">
-                                {loading ? 'Inserting...' : `Insert ${games.length} Games`}
-                            </button>
-                        </div>
-                        {message && <div className={`p-3 rounded-lg ${message.includes('Error') ? 'bg-red-50 dark:bg-red-900/50 text-red-700 dark:text-red-300' : 'bg-green-50 dark:bg-green-900/50 text-green-700 dark:text-green-300'}`}>{message}</div>}
-                    </div>
-                )}
-            </div>
-
-            {/* SIDEBAR (Existing Schedule) - Right Side */}
-            <div className="w-full md:w-96 bg-white/90 dark:bg-slate-900/70 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 h-fit max-h-[calc(100vh-2rem)] overflow-y-auto md:ml-auto backdrop-blur">
-                {/* ... Header ... */}
-                <div className="flex justify-between items-center mb-4 pb-2 border-b border-slate-200 dark:border-slate-700">
-                    <h3 className="text-lg font-bold text-slate-900 dark:text-white">近期賽事</h3>
-                    <div className="flex gap-2">
-                        <button
-                            onClick={() => {
-                                const today = new Date().toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei', year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\//g, '-');
-                                fetchSchedule(today);
-                            }}
-                            className="text-xs px-2 py-1 bg-cyan-50 text-cyan-700 hover:bg-cyan-100 dark:bg-cyan-500/20 dark:text-cyan-200 dark:hover:bg-cyan-500/30 rounded transition-colors"
-                            disabled={fetching}
-                        >
-                            今天
-                        </button>
-                        <button
-                            onClick={() => fetchSchedule()}
-                            className="text-xs text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300"
-                            disabled={fetching}
-                        >
-                            {fetching ? '…' : '重新整理'}
-                        </button>
-                    </div>
-                </div>
-
-                {/* Major/Minor Tabs */}
-                <div className="flex mb-4 bg-slate-50/80 dark:bg-slate-900/50 rounded-lg p-1">
-                    <button
-                        onClick={() => setScheduleTab('major')}
-                        className={`flex-1 py-2 px-3 text-sm font-bold rounded-md transition-all ${scheduleTab === 'major'
-                            ? 'bg-cyan-600 text-white shadow-lg dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-600/80'
-                            }`}
-                    >
-                        一軍 (Major)
-                    </button>
-                    <button
-                        onClick={() => setScheduleTab('minor')}
-                        className={`flex-1 py-2 px-3 text-sm font-bold rounded-md transition-all ${scheduleTab === 'minor'
-                            ? 'bg-slate-100 dark:bg-slate-700/60 text-slate-700 dark:text-white shadow-lg'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-600/80'
-                            }`}
-                    >
-                        二軍 (Minor)
-                    </button>
-                </div>
-
-                {/* Stage Tabs */}
-                <div className="flex mb-4 bg-slate-50/80 dark:bg-slate-900/50 rounded-lg p-1">
-                    <button
-                        onClick={() => setStageTab('regular_season')}
-                        className={`flex-1 py-1.5 px-3 text-xs font-bold rounded-md transition-all ${stageTab === 'regular_season'
-                            ? 'bg-cyan-600 text-white shadow-lg dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-600/80'
-                            }`}
-                    >
-                        例行賽
-                    </button>
-                    <button
-                        onClick={() => setStageTab('spring_training')}
-                        className={`flex-1 py-1.5 px-3 text-xs font-bold rounded-md transition-all ${stageTab === 'spring_training'
-                            ? 'bg-emerald-600 text-white shadow-lg'
-                            : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-600/80'
-                            }`}
-                    >
-                        春訓
-                    </button>
-                </div>
-
-                {existingSchedule.filter(g => {
-                    const majorMatch = scheduleTab === 'major' ? g.major_game !== false : g.major_game === false;
-                    const stageMatch = stageTab === 'spring_training' ? g.stage === 'spring_training' : g.stage !== 'spring_training';
-                    return majorMatch && stageMatch;
-                }).length === 0 ? (
-                    <p className="text-slate-500 text-sm text-center py-4">沒有賽事。</p>
-                ) : (
-                    <div className="space-y-3">
-                        {existingSchedule.filter(g => {
-                            const majorMatch = scheduleTab === 'major' ? g.major_game !== false : g.major_game === false;
-                            const stageMatch = stageTab === 'spring_training' ? g.stage === 'spring_training' : g.stage !== 'spring_training';
-                            return majorMatch && stageMatch;
-                        }).map((game) => (
-                            <div key={game.uuid || game.id} className="bg-slate-100 dark:bg-slate-700/50 p-3 rounded border border-slate-200 dark:border-slate-700 hover:bg-slate-200 dark:hover:bg-slate-600/80 transition-colors relative group">
-                                {editingId === game.uuid ? (
-                                    // EDIT MODE
-                                    <div className="space-y-2">
-                                        <div className="flex gap-2">
-                                            <input
-                                                type="number"
-                                                className="w-16 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.game_no}
-                                                onChange={(e) => handleEditChange('game_no', e.target.value)}
-                                            />
-                                            <input
-                                                type="date"
-                                                className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.date}
-                                                onChange={(e) => handleEditChange('date', e.target.value)}
-                                            />
-                                            <input
-                                                type="time"
-                                                className="w-20 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.time}
-                                                onChange={(e) => handleEditChange('time', e.target.value)}
-                                            />
-                                        </div>
-                                        {/* ... (Other edit fields) ... */}
-                                        <div className="flex gap-2">
-                                            <select
-                                                className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.away}
-                                                onChange={(e) => handleEditChange('away', e.target.value)}
-                                            >
-                                                {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                            </select>
-                                            <span className="text-xs self-center">@</span>
-                                            <select
-                                                className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.home}
-                                                onChange={(e) => handleEditChange('home', e.target.value)}
-                                            >
-                                                {teams.map(t => <option key={t} value={t}>{t}</option>)}
-                                            </select>
-                                        </div>
-                                        <div className="flex flex-col gap-2 bg-slate-50/80 dark:bg-slate-900/50 p-2 rounded border border-slate-200 dark:border-white/5 mt-2">
-                                            <div className="flex gap-2 text-xs text-slate-700 dark:text-slate-300 items-center">
-                                                <input
-                                                    type="checkbox"
-                                                    id="major_game"
-                                                    checked={editForm.major_game !== false}
-                                                    onChange={(e) => handleEditChange('major_game', e.target.checked)}
-                                                    className="rounded border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70"
-                                                />
-                                                <label htmlFor="major_game" className="font-bold text-cyan-600 dark:text-cyan-400">一軍 (Major)</label>
-                                            </div>
-                                            <div className="flex gap-2 text-xs text-slate-700 dark:text-slate-300 items-center">
-                                                <input
-                                                    type="checkbox"
-                                                    id="postponed"
-                                                    checked={editForm.is_postponed || false}
-                                                    onChange={(e) => handleEditChange('is_postponed', e.target.checked)}
-                                                    className="rounded border-slate-200 dark:border-slate-700 bg-white/90 dark:bg-slate-900/70"
-                                                />
-                                                <label htmlFor="postponed" className="font-bold text-red-600 dark:text-red-400">延賽</label>
-                                            </div>
-
-                                            {/* Reschedule Inputs - Only show if Postponed is checked */}
-                                            {editForm.is_postponed && (
-                                                <div className="pl-4 border-l-2 border-slate-200 dark:border-slate-700 mt-1 space-y-2 animate-in slide-in-from-left-2 duration-200">
-                                                    <p className="text-[10px] text-slate-500 dark:text-slate-400 uppercase tracking-wider font-bold">改期至（新增一場）</p>
-                                                    <div className="flex gap-2">
-                                                        <input
-                                                            type="date"
-                                                            className="flex-1 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                            value={editForm.rescheduleDate || ''}
-                                                            onChange={(e) => handleEditChange('rescheduleDate', e.target.value)}
-                                                            placeholder="新日期"
-                                                        />
-                                                        <input
-                                                            type="time"
-                                                            className="w-20 bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                            value={editForm.rescheduleTime || ''}
-                                                            onChange={(e) => handleEditChange('rescheduleTime', e.target.value)}
-                                                            placeholder="新時間"
-                                                        />
-                                                    </div>
-                                                    <input
-                                                        type="text"
-                                                        className="w-full bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                        value={editForm.rescheduleStadium || ''}
-                                                        onChange={(e) => handleEditChange('rescheduleStadium', e.target.value)}
-                                                        placeholder="新球場（選填）"
-                                                    />
-                                                </div>
-                                            )}
-                                        </div>
-                                        <div>
-                                            <input
-                                                type="text"
-                                                className="w-full bg-white dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded px-1 py-1 text-xs text-slate-900 dark:text-white"
-                                                value={editForm.stadium}
-                                                onChange={(e) => handleEditChange('stadium', e.target.value)}
-                                                placeholder="球場"
-                                            />
-                                        </div>
-                                        <div className="flex gap-2 justify-end mt-2">
-                                            <button
-                                                onClick={cancelEditing}
-                                                className="px-2 py-1 text-xs bg-slate-100 dark:bg-slate-700/60 rounded hover:bg-slate-200 dark:hover:bg-slate-600/80"
-                                            >
-                                                取消
-                                            </button>
-                                            <button
-                                                onClick={saveEdit}
-                                                disabled={saving}
-                                                className="px-2 py-1 text-xs bg-green-600 rounded hover:bg-green-500 text-white font-bold"
-                                            >
-                                                {saving ? '…' : '儲存'}
-                                            </button>
-                                        </div>
+                                    <div className="mb-1 flex items-center justify-between">
+                                        <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${isToday ? 'bg-cyan-500 text-slate-950' : cell.inMonth ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-600'}`}>
+                                            {Number(cell.date.slice(8))}
+                                        </span>
+                                        <button
+                                            onClick={(e) => { e.stopPropagation(); if (!pickMode) setModal({ type: 'add', date: cell.date }); }}
+                                            aria-label={`在 ${cell.date} 新增賽事`}
+                                            data-testid="add-on-day"
+                                            className="rounded-md px-1.5 text-sm font-bold text-cyan-600 opacity-40 transition-opacity hover:bg-cyan-50 hover:opacity-100 group-hover:opacity-100 dark:text-cyan-400 dark:hover:bg-cyan-500/20"
+                                        >＋</button>
                                     </div>
-                                ) : (
-                                    // VIEW MODE
-                                    <>
-                                        <div className="flex justify-between text-xs text-slate-500 dark:text-slate-400 mb-1">
-                                            <span>#{game.game_no}</span>
-                                            <div className="flex gap-2">
-                                                <span>{game.date} {game.time ? new Date(game.time).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }) : ''}</span>
-                                                {/* Edit Button (Visible on Hover) */}
-                                                <button
-                                                    onClick={() => startEditing(game)}
-                                                    className="opacity-0 group-hover:opacity-100 text-cyan-600 dark:text-cyan-400 hover:text-cyan-700 dark:hover:text-cyan-300 transition-opacity"
-                                                >
-                                                    編輯
-                                                </button>
-                                            </div>
-                                        </div>
-                                        <div className="flex justify-between items-center font-medium text-sm">
-                                            <span className={`flex-1 text-left ${teamColors[game.away] || 'text-slate-800 dark:text-slate-200'}`}>
-                                                {game.away}
-                                            </span>
-                                            <span className="text-slate-500 text-xs px-2">@</span>
-                                            <span className={`flex-1 text-right ${teamColors[game.home] || 'text-slate-800 dark:text-slate-200'}`}>
-                                                {game.home}
-                                            </span>
-                                        </div>
-                                        <div className="flex justify-between items-center mt-1">
-                                            <div className="text-xs text-slate-500 truncate max-w-[150px]">
-                                                {game.stadium}
-                                            </div>
-                                            {game.major_game === false && (
-                                                <span className="text-xs bg-slate-100 dark:bg-slate-700/50 text-slate-700 dark:text-slate-300 px-1.5 py-0.5 rounded border border-slate-200 dark:border-slate-700">
-                                                    二軍
+                                    <div className="space-y-1">
+                                        {list.map((g) => (
+                                            <button
+                                                key={g.uuid}
+                                                onClick={(e) => { if (pickMode) return; e.stopPropagation(); setModal({ type: 'edit', game: g }); }}
+                                                data-testid="game-chip"
+                                                data-uuid={g.uuid}
+                                                title={`#${g.game_no} ${g.away} @ ${g.home}${g.stadium ? `（${g.stadium}）` : ''}`}
+                                                className={`flex w-full items-center gap-1 rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight transition-colors ${g.is_postponed
+                                                    ? 'border-red-200 bg-red-50/70 opacity-70 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-900/20 dark:hover:bg-red-900/40'
+                                                    : 'border-slate-200 bg-slate-50 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-700'}`}
+                                            >
+                                                <span className="shrink-0 font-mono text-slate-400">{timeOf(g)}</span>
+                                                <span className={`min-w-0 flex-1 truncate font-bold ${g.is_postponed ? 'line-through' : ''}`}>
+                                                    <span className={TEAM_COLOR[g.away]}>{TEAM_SHORT[g.away] || g.away}</span>
+                                                    <span className="px-0.5 text-slate-400">@</span>
+                                                    <span className={TEAM_COLOR[g.home]}>{TEAM_SHORT[g.home] || g.home}</span>
                                                 </span>
-                                            )}
-                                            {game.is_postponed && (
-                                                <span className="text-xs bg-red-50 dark:bg-red-900/50 text-red-700 dark:text-red-300 px-1.5 py-0.5 rounded border border-red-800">
-                                                    延賽
-                                                </span>
-                                            )}
-                                        </div>
-                                    </>
-                                )}
-                            </div>
-                        ))}
+                                                {g.is_postponed && <span className="shrink-0 rounded bg-red-500 px-1 text-[10px] font-bold text-white">延</span>}
+                                                {isMakeup(g) && <span className="shrink-0 rounded bg-amber-500 px-1 text-[10px] font-bold text-slate-950">補</span>}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+                            );
+                        })}
+                    </div>
+                </div>
+            </div>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">延＝延賽、補＝補賽。點賽事可編輯；2027 年起的賽事存在新的 cpbl_schedule 表，2026 年的仍在 cpbl_schedule_2026。</p>
+
+            {modal?.type === 'edit' && (
+                <EditModal key={modal.game.uuid} game={modal.game} onClose={() => setModal(null)} onSaved={(msg, tone) => { setModal(null); notify(msg, tone); load(); }} />
+            )}
+            {modal?.type === 'range' && (
+                <RangeModal dates={modal.dates} defaults={{ major: levelTab === 'major', stage: stageTab === 'spring_training' ? 'spring_training' : 'regular_season' }} onClose={() => setModal(null)} onSaved={(n) => { setModal(null); setPick({ start: null, end: null }); notify(`已新增 ${n} 場賽事`); load(); }} />
+            )}
+            {modal?.type === 'add' && (
+                <AddModal date={modal.date} defaults={{ major: levelTab === 'major', stage: stageTab === 'spring_training' ? 'spring_training' : 'regular_season' }} onClose={() => setModal(null)} onSaved={(msg) => { setModal(null); notify(msg); load(); }} />
+            )}
+        </div>
+    );
+}
+
+// ── 欄位小元件 ──────────────────────────────────────────────
+function Field({ label, children, className = '' }) {
+    return <div className={className}><label className={LABEL}>{label}</label>{children}</div>;
+}
+
+function TeamSelect({ value, onChange, testid }) {
+    return (
+        <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid} className={INPUT}>
+            <option value="">選擇球隊</option>
+            {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
+        </select>
+    );
+}
+
+// ── 編輯賽事（含延賽、補賽、刪除）────────────────────────────
+function EditModal({ game, onClose, onSaved }) {
+    const [form, setForm] = useState({
+        game_no: game.game_no, date: game.date, time: timeOf(game), away: game.away, home: game.home,
+        stadium: game.stadium || '', major_game: isMajor(game), stage: game.stage || 'regular_season',
+        is_postponed: !!game.is_postponed, remark: game.remark || '',
+    });
+    const [makeup, setMakeup] = useState({ date: '', time: timeOf(game) || '18:35', stadium: '' });
+    const [related, setRelated] = useState([]);
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+
+    useEffect(() => {
+        let cancelled = false;
+        fetch(`/api/admin/cpbl-schedule?related=${game.uuid}`).then((r) => r.json())
+            .then((d) => { if (!cancelled && d.success) setRelated((d.data || []).filter((x) => x.uuid !== game.uuid)); })
+            .catch(() => { });
+        return () => { cancelled = true; };
+    }, [game.uuid]);
+
+    const activeMakeup = related.find((x) => !x.is_postponed && x.date !== game.date) || related.find((x) => !x.is_postponed);
+    const wantsMakeup = form.is_postponed && !activeMakeup && makeup.date;
+
+    const call = async (method, body, url = '/api/admin/cpbl-schedule') => {
+        setBusy(true); setError('');
+        try {
+            const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+            const data = await res.json();
+            if (!data.success) { setError(data.error || '操作失敗'); return null; }
+            return data;
+        } catch { setError('操作失敗，請稍後再試'); return null; } finally { setBusy(false); }
+    };
+
+    const save = async () => {
+        const payload = { uuid: game.uuid, updates: { ...form, game_no: Number(form.game_no) } };
+        if (wantsMakeup) payload.reschedule = { date: makeup.date, time: makeup.time, stadium: makeup.stadium };
+        const data = await call('PUT', payload);
+        if (data) onSaved(data.warning || (data.newGame ? `已儲存，並新增補賽 ${data.newGame.date}` : '已儲存'), data.warning ? 'err' : 'ok');
+    };
+
+    const remove = async () => {
+        if (!window.confirm(`確定要刪除 #${game.game_no}（${game.away} @ ${game.home}，${game.date}）嗎？`)) return;
+        const data = await call('DELETE', null, `/api/admin/cpbl-schedule?uuid=${game.uuid}`);
+        if (data) onSaved('已刪除賽事');
+    };
+
+    return (
+        <ModalShell
+            isOpen
+            onClose={onClose}
+            title={`編輯 #${game.game_no}　${game.away} @ ${game.home}`}
+            subtitle={`${game.date}　${isMajor(game) ? '一軍' : '二軍'}　${isSpring(game) ? '春訓' : '例行賽'}`}
+            maxWidth="max-w-xl"
+            footer={(
+                <div className="flex items-center justify-between gap-2">
+                    <button onClick={remove} disabled={busy} data-testid="delete-game" className="rounded-xl px-3 py-2 text-sm font-bold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-900/30">刪除</button>
+                    <div className="flex gap-2">
+                        <button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button>
+                        <button onClick={save} disabled={busy} data-testid="save-game" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : '儲存'}</button>
+                    </div>
+                </div>
+            )}
+        >
+            <div data-testid="edit-modal" className="space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                    <Field label="場次"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} className={INPUT} /></Field>
+                    <Field label="日期"><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} className={INPUT} /></Field>
+                    <Field label="時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} className={INPUT} /></Field>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="客隊"><TeamSelect value={form.away} onChange={(v) => set('away', v)} /></Field>
+                    <Field label="主隊"><TeamSelect value={form.home} onChange={(v) => set('home', v)} /></Field>
+                </div>
+                <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
+                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                        <option value="regular_season">例行賽</option>
+                        <option value="spring_training">春訓</option>
+                    </select>
+                    <label className="flex items-center gap-2 text-sm font-bold text-red-600 dark:text-red-400"><input type="checkbox" checked={form.is_postponed} onChange={(e) => set('is_postponed', e.target.checked)} data-testid="postponed-checkbox" className="h-4 w-4" />延賽</label>
+                </div>
+
+                {form.is_postponed && (
+                    <div data-testid="makeup-section" className="space-y-3 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 dark:border-amber-500/30 dark:bg-amber-900/10">
+                        <p className="text-xs font-bold tracking-wide text-amber-700 dark:text-amber-300">補賽</p>
+                        {activeMakeup ? (
+                            <p data-testid="makeup-existing" className="text-sm text-slate-700 dark:text-slate-200">
+                                已有補賽：<b>{activeMakeup.date} {timeOf(activeMakeup)}</b>{activeMakeup.stadium ? `（${activeMakeup.stadium}）` : ''}。要改期請到月曆點那場補賽去編輯。
+                            </p>
+                        ) : (
+                            <>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">補賽日期還沒定可以先留空，只儲存延賽；之後再回來這裡新增補賽。補賽會沿用同樣的場次編號、隊伍、一軍／二軍與階段。</p>
+                                <div className="grid grid-cols-3 gap-3">
+                                    <Field label="補賽日期"><input type="date" value={makeup.date} onChange={(e) => setMakeup((p) => ({ ...p, date: e.target.value }))} data-testid="makeup-date" className={INPUT} /></Field>
+                                    <Field label="時間"><input type="time" value={makeup.time} onChange={(e) => setMakeup((p) => ({ ...p, time: e.target.value }))} data-testid="makeup-time" className={INPUT} /></Field>
+                                    <Field label="球場（選填）"><input type="text" value={makeup.stadium} onChange={(e) => setMakeup((p) => ({ ...p, stadium: e.target.value }))} className={INPUT} /></Field>
+                                </div>
+                            </>
+                        )}
                     </div>
                 )}
-            </div>
 
+                <Field label="備註（選填）"><input type="text" value={form.remark} onChange={(e) => set('remark', e.target.value)} placeholder="例如：雨天延賽" className={INPUT} /></Field>
+                {error && <p data-testid="modal-error" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">{error}</p>}
+            </div>
+        </ModalShell>
+    );
+}
+
+// ── 在月曆上選好連續幾天後，一次新增 ─────────────────────────
+const WD = ['日', '一', '二', '三', '四', '五', '六'];
+function RangeModal({ dates, defaults, onClose, onSaved }) {
+    const [form, setForm] = useState({ time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, startNo: '', step: '2' });
+    const [used, setUsed] = useState(() => new Set()); // 該年度該軍別該階段已用過的場次編號
+    const [manual, setManual] = useState(false); // 逐場手動輸入編號
+    const [manualNos, setManualNos] = useState({}); // { 日期: 編號 }
+    const [skip, setSkip] = useState(() => new Set()); // 這幾天裡不要新增的日期
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+    const chosen = dates.filter((d) => !skip.has(d));
+    const years = [...new Set(chosen.map((d) => d.slice(0, 4)))];
+
+    // 起始場次編號：該年度、該軍別、該階段的下一號（跨年度時以第一年為準）
+    useEffect(() => {
+        const year = dates[0].slice(0, 4);
+        let cancelled = false;
+        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${form.major_game}&stage=${form.stage}`).then((r) => r.json())
+            .then((d) => { if (!cancelled && d.success) { set('startNo', d.next_no); setUsed(new Set(d.used || [])); } }).catch(() => { });
+        return () => { cancelled = true; };
+    }, [form.major_game, form.stage, dates[0]]);
+
+    // 每一天的場次編號：自動 = 起始編號 + 第幾場 × 每場加幾；手動 = 使用者自己填的（沒填的用自動值）
+    // 第一場用「起始編號」，之後每場加「每場加幾」；遇到已經用過的編號就繼續往後跳，不會跟既有賽事重號
+    const autoSeq = (() => {
+        const st = Math.max(1, Number(form.step) || 1);
+        const out = [];
+        let n = Number(form.startNo);
+        for (let i = 0; i < chosen.length; i++) {
+            if (i > 0) { n += st; while (used.has(n)) n += st; }
+            out.push(n);
+        }
+        return out;
+    })();
+    const autoNo = (idx) => autoSeq[idx];
+    const noOf = (d) => {
+        const idx = chosen.indexOf(d);
+        const typed = manualNos[d];
+        return manual && typed !== undefined && typed !== '' ? Number(typed) : autoNo(idx);
+    };
+    const switchManual = (on) => {
+        if (on) setManualNos(Object.fromEntries(chosen.map((d, i) => [d, String(autoNo(i))]))); // 先帶入目前的自動編號再讓你改
+        setManual(on);
+    };
+
+    const toggle = (d) => setSkip((prev) => { const n = new Set(prev); n.has(d) ? n.delete(d) : n.add(d); return n; });
+
+    const save = async () => {
+        setError('');
+        if (!form.away || !form.home) { setError('請選擇客隊與主隊'); return; }
+        if (form.away === form.home) { setError('主隊與客隊不能是同一隊'); return; }
+        if (chosen.length === 0) { setError('至少要保留一天'); return; }
+        if (!form.startNo) { setError('請填起始場次編號'); return; }
+        if (!manual && (!Number.isInteger(Number(form.step)) || Number(form.step) < 1)) { setError('「每場加幾」要是 1 以上的整數'); return; }
+        const nos = chosen.map((d) => noOf(d));
+        if (nos.some((n) => !Number.isInteger(n) || n < 1)) { setError('場次編號必須是 1 以上的整數'); return; }
+        if (new Set(nos).size !== nos.length) { setError('場次編號有重複，請修改'); return; }
+        setBusy(true);
+        try {
+            const schedules = chosen.map((d, i) => ({ date: d, time: form.time, away: form.away, home: form.home, stadium: form.stadium, major_game: form.major_game, stage: form.stage, game_no: nos[i] }));
+            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules }) });
+            const data = await res.json();
+            if (data.success) onSaved(data.count); else setError(data.error || '新增失敗');
+        } catch { setError('新增失敗，請稍後再試'); } finally { setBusy(false); }
+    };
+
+    return (
+        <ModalShell isOpen onClose={onClose} title={`批次新增 ${dates.length} 天`} subtitle={`${dates[0]} ～ ${dates[dates.length - 1]}`} maxWidth="max-w-xl"
+            footer={<div className="flex justify-end gap-2"><button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button><button onClick={save} disabled={busy} data-testid="range-save" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : `新增 ${chosen.length} 場`}</button></div>}>
+            <div data-testid="range-modal" className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="客隊"><TeamSelect value={form.away} onChange={(v) => set('away', v)} testid="range-away" /></Field>
+                    <Field label="主隊"><TeamSelect value={form.home} onChange={(v) => set('home', v)} testid="range-home" /></Field>
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                    <Field label="每天的時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} data-testid="range-time" className={INPUT} /></Field>
+                    <Field label="起始場次編號"><input type="number" min="1" value={form.startNo} onChange={(e) => set('startNo', e.target.value)} data-testid="range-start-no" className={INPUT} /></Field>
+                    <Field label="每場加幾（例如 +2）"><input type="number" min="1" value={form.step} onChange={(e) => set('step', e.target.value)} disabled={manual} data-testid="range-step" className={`${INPUT} disabled:opacity-50`} /></Field>
+                    <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" data-testid="range-stadium" className={INPUT} /></Field>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
+                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                        <option value="regular_season">例行賽</option>
+                        <option value="spring_training">春訓</option>
+                    </select>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
+                    <input type="checkbox" checked={manual} onChange={(e) => switchManual(e.target.checked)} data-testid="range-manual" className="h-4 w-4" />
+                    逐場手動輸入場次編號（不用上面的「起始編號＋每場加幾」）
+                </label>
+                <div>
+                    <p className={LABEL}>要新增的日期（取消勾選的那天會跳過）</p>
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                        {dates.map((d) => {
+                            const idx = chosen.indexOf(d);
+                            const wk = new Date(`${d}T00:00:00Z`).getUTCDay();
+                            return (
+                                <label key={d} data-testid="range-date" className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${skip.has(d) ? 'border-slate-200 text-slate-400 line-through dark:border-slate-700' : 'border-cyan-300 bg-cyan-50 text-slate-800 dark:border-cyan-500/40 dark:bg-cyan-900/20 dark:text-slate-100'}`}>
+                                    <input type="checkbox" checked={!skip.has(d)} onChange={() => toggle(d)} className="h-4 w-4" />
+                                    <span className="flex-1">{d.slice(5).replace('-', '/')}（{WD[wk]}）</span>
+                                    {idx >= 0 && form.startNo && (manual
+                                        ? <input type="number" min="1" value={manualNos[d] ?? ''} onChange={(e) => setManualNos((p) => ({ ...p, [d]: e.target.value }))} onClick={(e) => e.stopPropagation()} data-testid="range-no-input" className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-sm dark:border-slate-600 dark:bg-slate-800" />
+                                        : <span data-testid="range-no" className="font-mono text-xs text-slate-500">#{noOf(d)}</span>)}
+                                </label>
+                            );
+                        })}
+                    </div>
+                </div>
+                {years.length > 1 && <p className="text-xs text-amber-700 dark:text-amber-300">這段日期跨年度，場次編號是依第一年的下一號往下接；跨年度的賽事會分別寫進不同的資料表。</p>}
+                {error && <p data-testid="modal-error" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">{error}</p>}
+            </div>
+        </ModalShell>
+    );
+}
+
+// ── 新增單場賽事 ─────────────────────────────────────────────
+function AddModal({ date, defaults, onClose, onSaved }) {
+    const [form, setForm] = useState({ date, time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, game_no: '' });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
+    const year = form.date.slice(0, 4);
+
+    // 場次編號自動帶「該年度、該軍別、該階段」的下一個號碼
+    useEffect(() => {
+        if (!/^\d{4}$/.test(year)) return;
+        let cancelled = false;
+        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${form.major_game}&stage=${form.stage}`).then((r) => r.json())
+            .then((d) => { if (!cancelled && d.success) set('game_no', d.next_no); }).catch(() => { });
+        return () => { cancelled = true; };
+    }, [year, form.major_game, form.stage]);
+
+    const save = async () => {
+        setBusy(true); setError('');
+        try {
+            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: [{ ...form, game_no: Number(form.game_no) }] }) });
+            const data = await res.json();
+            if (data.success) onSaved(`已新增 ${form.date} 的賽事`); else setError(data.error || '新增失敗');
+        } catch { setError('新增失敗，請稍後再試'); } finally { setBusy(false); }
+    };
+
+    return (
+        <ModalShell isOpen onClose={onClose} title="新增賽事" subtitle={form.date} maxWidth="max-w-xl"
+            footer={<div className="flex justify-end gap-2"><button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button><button onClick={save} disabled={busy} data-testid="save-new-game" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : '新增'}</button></div>}>
+            <div data-testid="add-modal" className="space-y-4">
+                <div className="grid grid-cols-3 gap-3">
+                    <Field label="日期"><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} data-testid="add-date" className={INPUT} /></Field>
+                    <Field label="時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} className={INPUT} /></Field>
+                    <Field label="場次"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} data-testid="add-game-no" className={INPUT} /></Field>
+                </div>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="客隊"><TeamSelect value={form.away} onChange={(v) => set('away', v)} testid="add-away" /></Field>
+                    <Field label="主隊"><TeamSelect value={form.home} onChange={(v) => set('home', v)} testid="add-home" /></Field>
+                </div>
+                <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
+                <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                    <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
+                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                        <option value="regular_season">例行賽</option>
+                        <option value="spring_training">春訓</option>
+                    </select>
+                </div>
+                {error && <p data-testid="modal-error" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">{error}</p>}
+            </div>
+        </ModalShell>
+    );
+}
+
+// ── 批次新增系列賽 ───────────────────────────────────────────
+function BatchPanel({ onDone, onError }) {
+    const [config, setConfig] = useState({ startDate: '', startGameNo: '', step: 2, count: 3, time: '18:35', homeTeam: '', awayTeam: '', stadium: '', majorGame: true, stage: 'regular_season' });
+    const [games, setGames] = useState([]);
+    const [usedNos, setUsedNos] = useState(() => new Set());
+    const [busy, setBusy] = useState(false);
+    const [msg, setMsg] = useState('');
+    const setC = (k, v) => setConfig((p) => ({ ...p, [k]: v }));
+
+    // 開始日期、軍別、階段改變時，帶入下一個場次編號
+    useEffect(() => {
+        const year = config.startDate.slice(0, 4);
+        if (!/^\d{4}$/.test(year)) return;
+        let cancelled = false;
+        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${config.majorGame}&stage=${config.stage}`).then((r) => r.json())
+            .then((d) => { if (!cancelled && d.success) { setC('startGameNo', d.next_no); setUsedNos(new Set(d.used || [])); } }).catch(() => { });
+        return () => { cancelled = true; };
+    }, [config.startDate.slice(0, 4), config.majorGame, config.stage]);
+
+    const generate = (e) => {
+        e.preventDefault();
+        setMsg('');
+        if (!config.startDate || !config.startGameNo || !config.count || !config.homeTeam || !config.awayTeam) { setMsg('請填寫所有必填的欄位'); return; }
+        if (config.homeTeam === config.awayTeam) { setMsg('主隊與客隊不能是同一隊'); return; }
+        const start = Date.UTC(Number(config.startDate.slice(0, 4)), Number(config.startDate.slice(5, 7)) - 1, Number(config.startDate.slice(8, 10)));
+        const st = Math.max(1, Number(config.step) || 1);
+        let no = Number(config.startGameNo);
+        const nos = Array.from({ length: Number(config.count) }, (_, i) => { if (i > 0) { no += st; while (usedNos.has(no)) no += st; } return no; });
+        setGames(Array.from({ length: Number(config.count) }, (_, i) => ({
+            date: new Date(start + i * 86400000).toISOString().slice(0, 10),
+            game_no: nos[i], time: config.time, home: config.homeTeam, away: config.awayTeam,
+            stadium: config.stadium, major_game: config.majorGame, stage: config.stage,
+        })));
+    };
+    const setGame = (i, k, v) => setGames((prev) => prev.map((g, idx) => (idx === i ? { ...g, [k]: v } : g)));
+
+    const submit = async () => {
+        setBusy(true); setMsg('');
+        try {
+            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: games }) });
+            const data = await res.json();
+            if (data.success) { const first = games[0]?.date; setGames([]); onDone(first, data.count); }
+            else { setMsg(data.error || '新增失敗'); onError?.(data.error || '新增失敗'); }
+        } catch { setMsg('新增失敗，請稍後再試'); } finally { setBusy(false); }
+    };
+
+    return (
+        <div data-testid="batch-panel" className="mb-5 rounded-2xl border border-slate-200 bg-white/90 p-4 dark:border-slate-700 dark:bg-slate-900/70">
+            <h2 className="mb-3 text-lg font-bold text-slate-900 dark:text-white">批次新增系列賽</h2>
+            {games.length === 0 ? (
+                <form onSubmit={generate} className="space-y-3">
+                    <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+                        <Field label="開始日期"><input type="date" value={config.startDate} onChange={(e) => setC('startDate', e.target.value)} className={INPUT} required /></Field>
+                        <Field label="起始場次編號"><input type="number" min="1" value={config.startGameNo} onChange={(e) => setC('startGameNo', e.target.value)} className={INPUT} required /></Field>
+                        <Field label="每場加幾（例如 +2）"><input type="number" min="1" value={config.step} onChange={(e) => setC('step', e.target.value)} className={INPUT} required /></Field>
+                        <Field label="場次數量（天）"><input type="number" min="1" max="10" value={config.count} onChange={(e) => setC('count', e.target.value)} className={INPUT} required /></Field>
+                        <Field label="預設時間"><input type="time" value={config.time} onChange={(e) => setC('time', e.target.value)} className={INPUT} required /></Field>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                        <Field label="客隊"><TeamSelect value={config.awayTeam} onChange={(v) => setC('awayTeam', v)} /></Field>
+                        <Field label="主隊"><TeamSelect value={config.homeTeam} onChange={(v) => setC('homeTeam', v)} /></Field>
+                        <Field label="球場"><input type="text" value={config.stadium} onChange={(e) => setC('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+                        <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={config.majorGame} onChange={(e) => setC('majorGame', e.target.checked)} className="h-4 w-4" />一軍</label>
+                        <select value={config.stage} onChange={(e) => setC('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                            <option value="regular_season">例行賽</option>
+                            <option value="spring_training">春訓</option>
+                        </select>
+                        <button type="submit" className={`${MODAL_PRIMARY_BTN} ml-auto`}>產生表單</button>
+                    </div>
+                </form>
+            ) : (
+                <div className="space-y-3">
+                    {games.map((g, i) => (
+                        <div key={i} className="grid grid-cols-2 items-end gap-2 rounded-xl border border-slate-200 p-3 dark:border-slate-700 md:grid-cols-6">
+                            <Field label="日期"><input type="date" value={g.date} onChange={(e) => setGame(i, 'date', e.target.value)} className={INPUT} /></Field>
+                            <Field label="場次"><input type="number" min="1" value={g.game_no} onChange={(e) => setGame(i, 'game_no', Number(e.target.value))} className={INPUT} /></Field>
+                            <Field label="時間"><input type="time" value={g.time} onChange={(e) => setGame(i, 'time', e.target.value)} className={INPUT} /></Field>
+                            <Field label="客"><TeamSelect value={g.away} onChange={(v) => setGame(i, 'away', v)} /></Field>
+                            <Field label="主"><TeamSelect value={g.home} onChange={(v) => setGame(i, 'home', v)} /></Field>
+                            <Field label="球場"><input type="text" value={g.stadium || ''} onChange={(e) => setGame(i, 'stadium', e.target.value)} className={INPUT} /></Field>
+                        </div>
+                    ))}
+                    <div className="flex gap-3">
+                        <button onClick={() => { setGames([]); setMsg(''); }} className={`${MODAL_GHOST_BTN} flex-1`}>取消</button>
+                        <button onClick={submit} disabled={busy} data-testid="batch-submit" className={`${MODAL_PRIMARY_BTN} flex-1`}>{busy ? '新增中…' : `新增 ${games.length} 場`}</button>
+                    </div>
+                </div>
+            )}
+            {msg && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">{msg}</p>}
         </div>
     );
 }

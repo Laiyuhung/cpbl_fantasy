@@ -26,7 +26,7 @@ export async function PATCH(request, { params }) {
 
     if (memberError || !member) {
       return NextResponse.json(
-        { success: false, error: 'You are not a member of this league' },
+        { success: false, error: '你不是這個聯盟的成員' },
         { status: 403 }
       );
     }
@@ -126,7 +126,7 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     console.error('Unexpected error:', error);
     return NextResponse.json(
-      { success: false, error: 'An unexpected error occurred' },
+      { success: false, error: '發生未預期的錯誤' },
       { status: 500 }
     );
   }

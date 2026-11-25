@@ -43,3 +43,6 @@ next-env.d.ts
 # Supabase CLI 暫存與資料庫盤點傾印（不需要進版本庫）
 /supabase/.temp/
 /supabase/dump/
+
+# 本機錄影與快照（演示用，體積大且可能含測試資料，不推上 GitHub）
+/demo-media/

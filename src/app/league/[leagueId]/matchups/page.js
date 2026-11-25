@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
 
@@ -576,7 +577,7 @@ export default function MatchupsPage() {
                     {/* 分頁 */}
                     <div className="flex justify-center border-b border-slate-200 dark:border-white/10">
                         {[
-                            { key: 'categories', label: '類別對戰' },
+                            { key: 'categories', label: '項目比較' },
                             { key: 'stats', label: '球員數據' },
                         ].map((tab) => (
                             <button
@@ -589,9 +590,10 @@ export default function MatchupsPage() {
                                 {tab.label}
                             </button>
                         ))}
+                        <span className="flex items-center pl-3 text-slate-400"><ScoringTypeInfo type={scroingSettings?.scoring_type} /></span>
                     </div>
 
-                    {/* 類別對戰 */}
+                    {/* 項目比較 */}
                     {activeTab === 'categories' && (
                         <div>
                             <div className="bg-slate-50 py-2 text-center text-xs font-black tracking-[0.2em] text-slate-500 dark:bg-white/5 dark:text-slate-400">打擊</div>

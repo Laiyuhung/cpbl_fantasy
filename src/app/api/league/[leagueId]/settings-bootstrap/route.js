@@ -51,7 +51,7 @@ export async function GET(request, { params }) {
     }
 
     if (!memberRes.data) {
-      return NextResponse.json({ success: false, error: 'You are not a member of this league' }, { status: 403 });
+      return NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 });
     }
 
     const currentUserRole = memberRes.data.role;

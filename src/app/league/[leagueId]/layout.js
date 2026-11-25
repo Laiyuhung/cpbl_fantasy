@@ -72,7 +72,7 @@ export default function LeagueLayout({ children }) {
 
           if (!isMember && !adminBypass) {
             setAccessDenied(true);
-            setError('Access Denied: You are not a member of this league');
+            setError('Access Denied: 你不是這個聯盟的成員');
             setLoading(false);
             return;
           }

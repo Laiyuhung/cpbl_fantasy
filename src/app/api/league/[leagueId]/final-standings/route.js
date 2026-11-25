@@ -26,6 +26,6 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: true, finalStandings });
     } catch (error) {
         console.error('Unexpected error:', error);
-        return NextResponse.json({ error: 'An unexpected error occurred' }, { status: 500 });
+        return NextResponse.json({ error: '發生未預期的錯誤' }, { status: 500 });
     }
 }

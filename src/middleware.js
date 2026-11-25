@@ -76,7 +76,12 @@ async function restGet(pathAndQuery) {
   })
 }
 
+// 本機開發專用：.env.local 設 MAINTENANCE_BYPASS=1，本機就不受維護模式影響（資料庫旗標不變，正式站照常維護）。
+// 只在 NODE_ENV 不是 production 時生效，所以部署到 Vercel 的版本即使誤設也不會略過。
+const MAINT_BYPASS = process.env.NODE_ENV !== 'production' && process.env.MAINTENANCE_BYPASS === '1'
+
 async function isUnderMaintenance() {
+  if (MAINT_BYPASS) return false
   if (!SUPABASE_URL || !SERVICE_KEY) return false
   if (Date.now() - maintCache.at < 5000) return maintCache.on
   try {

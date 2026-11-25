@@ -91,7 +91,7 @@ export async function POST(request, { params }) {
     const alreadyMember = currentMembers.some(m => m.manager_id === manager_id);
     if (alreadyMember) {
       return NextResponse.json(
-        { error: 'You are already a member of this league' },
+        { error: '你已經是這個聯盟的成員了' },
         { status: 400 }
       );
     }

@@ -5,6 +5,7 @@ import { useState } from 'react'
 import AmericanDatePicker from '@/components/AmericanDatePicker'
 import DraftTimelineInline from '@/components/DraftTimelineInline'
 import { NA_SLOT_DESCRIPTION, ACTIVE_ROSTER_MAX, NA_SLOT_MAX } from '@/lib/rosterSlots'
+import ScoringTypeInfo from '@/components/ScoringTypeInfo'
 import { SECTION_META, fieldLabel, fieldHint, optionLabel, translateError } from './labels'
 import { FormSection, FieldRow, INPUT, INPUT_INVALID, Notice } from './ui'
 
@@ -226,7 +227,7 @@ export default function LeagueSettingsSections({
             {rows.map(([key, value]) => (
               <FieldRow
                 key={key}
-                label={fieldLabel(key)}
+                label={key === 'Scoring Type' ? <span className="inline-flex items-center gap-1.5">{fieldLabel(key)}<ScoringTypeInfo type={value} /></span> : fieldLabel(key)}
                 hint={fieldHint(key)}
                 locked={isFieldDisabled(sectionKey, key)}
               >

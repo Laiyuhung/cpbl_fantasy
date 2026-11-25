@@ -596,7 +596,7 @@ export default function LeaguePage() {
         }
       } catch (err) {
         console.error('Unexpected error:', err);
-        setError('An unexpected error occurred');
+        setError('發生未預期的錯誤');
       } finally {
         setLoading(false);
         setBootstrapReady(true);

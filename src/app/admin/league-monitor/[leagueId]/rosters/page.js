@@ -537,7 +537,7 @@ export default function AdminLeagueRostersPage() {
         const displayCats = isPitcher ? displayPitcherCats : displayBatterCats;
 
         const statsRow = !isEmpty && displayCats.length > 0 ? (
-            <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: '#4b5563 transparent' }}>
+            <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--sb-thumb) transparent' }}>
                 <div className="flex items-end gap-x-4 flex-nowrap min-w-max">
                     {displayCats.map((cat) => {
                         const abbr = parseStatKey(cat);

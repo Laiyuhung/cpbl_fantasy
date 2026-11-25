@@ -1,168 +1,267 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseServer'; // Using standard client since public.schedule is typically public? 
-// Or use admin client if inserting requires privileges?
-// User said "in admin", so let's use standard for now but check safety.
-// Actually, for inserts, admin client is safer/better if RLS is strict.
-// But current pattern often uses standard client. Let's stick to standard unless user specified otherwise.
-// Wait, user provided 'supabaseAdmin.js' recently.
 import supabaseAdmin from '@/lib/supabaseAdmin';
-
 import { requireSiteAdmin } from '@/lib/auth'
+import { LEGACY_TABLE, CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
+
+// 後台中職賽程。2026 賽季的資料在 cpbl_schedule_2026，2027 起在 cpbl_schedule（用比賽日期的年份決定）。
+// 輸入的日期時間都是台灣時間，資料庫存 UTC timestamp。
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const TIME_RE = /^\d{2}:\d{2}$/
+const EDITABLE = ['game_no', 'date', 'time', 'away', 'home', 'stadium', 'major_game', 'stage', 'is_postponed', 'remark', 'away_team_score', 'home_team_score']
+
+const toUtc = (date, time) => new Date(`${date}T${time}:00+08:00`).toISOString()
+const twHHmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })
+const fail = (error, status = 400, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status })
+
+async function findGame(uuid) {
+    for (const table of [CURRENT_TABLE, LEGACY_TABLE]) {
+        const { data } = await supabaseAdmin.from(table).select('*').eq('uuid', uuid).maybeSingle();
+        if (data) return { table, row: data };
+    }
+    return null;
+}
+
+function validateGame(g, label = '') {
+    const at = label ? `${label}：` : '';
+    if (!DATE_RE.test(g.date || '')) return `${at}日期格式不正確`;
+    if (!TIME_RE.test(g.time || '')) return `${at}時間格式不正確`;
+    if (!CPBL_TEAMS.includes(g.home) || !CPBL_TEAMS.includes(g.away)) return `${at}請選擇主隊與客隊`;
+    if (g.home === g.away) return `${at}主隊與客隊不能是同一隊`;
+    if (!Number.isInteger(Number(g.game_no)) || Number(g.game_no) < 1) return `${at}場次編號必須是正整數`;
+    if (g.stage && !STAGES.includes(g.stage)) return `${at}賽事階段不正確`;
+    return null;
+}
+
+// 與 g 同一場的所有列（原賽事＋補賽）：同場次編號、同隊伍、同一軍／二軍、同階段
+async function siblingsOf(table, g) {
+    let q = supabaseAdmin.from(table).select('*').eq('game_no', g.game_no).eq('home', g.home).eq('away', g.away);
+    q = g.major_game === false ? q.eq('major_game', false) : q.neq('major_game', false);
+    q = g.stage === 'spring_training' ? q.eq('stage', 'spring_training') : q.neq('stage', 'spring_training');
+    const { data } = await q.order('date', { ascending: true });
+    return data || [];
+}
+
 export async function POST(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
+    // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
+    const { errorResponse: adminError } = await requireSiteAdmin()
+    if (adminError) return adminError
     try {
-        const body = await request.json();
-        const { schedules } = body;
+        const { schedules } = await request.json();
+        if (!Array.isArray(schedules) || schedules.length === 0) return fail('沒有要新增的賽事');
 
-        if (!schedules || !Array.isArray(schedules) || schedules.length === 0) {
-            return NextResponse.json({ success: false, error: 'Invalid data format' }, { status: 400 });
+        const rows = [];
+        for (let i = 0; i < schedules.length; i++) {
+            const g = schedules[i];
+            const err = validateGame(g, `第 ${i + 1} 筆`);
+            if (err) return fail(err);
+            rows.push({
+                game_no: Number(g.game_no),
+                date: g.date,
+                time: toUtc(g.date, g.time),
+                away: g.away,
+                home: g.home,
+                stadium: g.stadium || null,
+                major_game: g.major_game !== false,
+                stage: g.stage || 'regular_season',
+                is_postponed: false,
+            });
         }
 
-        console.log(`[CPBL Schedule API] Inserting ${schedules.length} rows...`);
-
-        // Process schedules to convert time to UTC
-        const processedSchedules = schedules.map(game => {
-            // Assume input time is 'HH:mm' and date is 'YYYY-MM-DD' in Taiwan Time
-            // We need to create a UTC timestamp
-            const twDateTimeStr = `${game.date}T${game.time}:00+08:00`; // Force Taiwan Offset
-            const utcDate = new Date(twDateTimeStr);
-
-            return {
-                ...game,
-                time: utcDate.toISOString() // Save as UTC timestamp
-            };
-        });
-
-        const { data, error } = await supabaseAdmin
-            .from('cpbl_schedule_2026')
-            .insert(processedSchedules)
-            .select();
-
-        if (error) {
-            console.error('[CPBL Schedule API] Insert Error:', JSON.stringify(error, null, 2));
-            console.error('Payload was:', JSON.stringify(schedules, null, 2));
-            return NextResponse.json({ success: false, error: error.message || 'Unknown DB Error', details: error }, { status: 500 });
+        // 依年度分到對應的資料表，並擋掉「同一天同場次同隊伍」的重複
+        const byTable = new Map();
+        for (const r of rows) {
+            const t = tableForDate(r.date);
+            if (!byTable.has(t)) byTable.set(t, []);
+            byTable.get(t).push(r);
+        }
+        const keyOf = (r) => [r.date, r.game_no, r.home, r.away, r.major_game !== false, r.stage === 'spring_training'].join('|');
+        for (const [table, list] of byTable) {
+            const dates = [...new Set(list.map(r => r.date))];
+            const { data: existing, error: exErr } = await supabaseAdmin.from(table).select('date, game_no, home, away, major_game, stage, is_postponed').in('date', dates);
+            if (exErr) return fail(exErr.message, 500);
+            const have = new Set((existing || []).filter(e => !e.is_postponed).map(keyOf));
+            const dup = list.find(r => have.has(keyOf(r)));
+            if (dup) return fail(`${dup.date} 的 #${dup.game_no}（${dup.away} @ ${dup.home}）已經存在，沒有新增任何賽事`, 409);
         }
 
-        return NextResponse.json({ success: true, count: data.length });
-
+        let count = 0;
+        for (const [table, list] of byTable) {
+            const { data, error } = await supabaseAdmin.from(table).insert(list).select('uuid');
+            if (error) return fail(error.message || 'Unknown DB Error', 500);
+            count += data.length;
+        }
+        return NextResponse.json({ success: true, count });
     } catch (error) {
-        console.error('[CPBL Schedule API] Server Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        console.error('[CPBL Schedule API] POST error:', error);
+        return fail('Internal Server Error', 500);
     }
 }
 
 export async function GET(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
+    const { errorResponse: adminError } = await requireSiteAdmin()
+    if (adminError) return adminError
     try {
         const { searchParams } = new URL(request.url);
+
+        // 場次編號：?next_no=1&year=2027&major=true&stage=regular_season
+        // 回傳「最小的還沒用過的編號」（從 1 開始找，中間有空號就先補空號），以及該年度該軍別該階段已用過的編號。
+        if (searchParams.get('next_no')) {
+            const year = Number(searchParams.get('year'));
+            if (!Number.isInteger(year)) return fail('年度不正確');
+            const table = tableForYear(year);
+            let q = supabaseAdmin.from(table).select('game_no').gte('date', `${year}-01-01`).lte('date', `${year}-12-31`);
+            q = searchParams.get('major') === 'false' ? q.eq('major_game', false) : q.neq('major_game', false);
+            q = searchParams.get('stage') === 'spring_training' ? q.eq('stage', 'spring_training') : q.neq('stage', 'spring_training');
+            const { data, error } = await q.limit(5000);
+            if (error) return fail(error.message, 500);
+            const used = [...new Set((data || []).map((r) => Number(r.game_no)))].sort((a, b) => a - b);
+            const usedSet = new Set(used);
+            let next = 1;
+            while (usedSet.has(next)) next++;
+            return NextResponse.json({ success: true, next_no: next, used });
+        }
+
+        // 同一場的所有列（原賽事＋補賽）：?related=<uuid>
+        if (searchParams.get('related')) {
+            const found = await findGame(searchParams.get('related'));
+            if (!found) return fail('找不到這場賽事', 404);
+            return NextResponse.json({ success: true, data: await siblingsOf(found.table, found.row) });
+        }
+
         const dateParam = searchParams.get('date');
-
-        let query = supabaseAdmin
-            .from('cpbl_schedule_2026')
-            .select('*')
-            .order('game_no', { ascending: false });
-
-        if (dateParam) {
-            query = query.eq('date', dateParam);
+        let from = searchParams.get('from');
+        let to = searchParams.get('to');
+        if (dateParam) { from = dateParam; to = dateParam; }
+        if (!from || !to) {
+            const base = Date.now() + 8 * 3600 * 1000;
+            const d = (n) => new Date(base + n * 86400000).toISOString().slice(0, 10);
+            from = d(-30); to = d(30);
         }
+        if (!DATE_RE.test(from) || !DATE_RE.test(to)) return fail('日期格式不正確');
 
-        const { data, error } = await query;
-
-        if (error) {
-            console.error('[CPBL Schedule API] Fetch Error:', error);
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        const out = [];
+        for (const table of tablesForRange(from, to)) {
+            const { data, error } = await supabaseAdmin.from(table).select('*').gte('date', from).lte('date', to).order('date', { ascending: true }).order('time', { ascending: true });
+            if (error) return fail(error.message, 500);
+            out.push(...(data || []));
         }
-
-        return NextResponse.json({ success: true, data });
+        return NextResponse.json({ success: true, data: out });
     } catch (error) {
-        console.error('[CPBL Schedule API] Server Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        console.error('[CPBL Schedule API] GET error:', error);
+        return fail('Internal Server Error', 500);
     }
 }
 
 export async function PUT(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
+    const { errorResponse: adminError } = await requireSiteAdmin()
+    if (adminError) return adminError
     try {
-        const body = await request.json();
-        const { uuid, updates, reschedule } = body;
+        const { uuid, updates = {}, reschedule } = await request.json();
+        if (!uuid) return fail('缺少賽事 uuid');
 
-        if (!uuid || !updates) {
-            return NextResponse.json({ success: false, error: 'Missing uuid or updates' }, { status: 400 });
+        const found = await findGame(uuid);
+        if (!found) return fail('找不到這場賽事', 404);
+        const { table, row } = found;
+
+        // 只允許改這些欄位（前端若多送了別的欄位，例如改期用的暫存欄位，一律忽略）
+        const patch = {};
+        for (const k of EDITABLE) if (k in updates) patch[k] = updates[k];
+        if ('stadium' in patch && !patch.stadium) patch.stadium = null;
+        if ('remark' in patch && !patch.remark) patch.remark = null;
+
+        // 日期／時間：HH:mm 要配上日期（沒給日期就用原本的）；只改日期時，時間跟著搬到新日期
+        const newDate = patch.date || row.date;
+        if (patch.date && !DATE_RE.test(patch.date)) return fail('日期格式不正確');
+        if (patch.date && tableForDate(patch.date) !== table) return fail('賽事不能改到不同年度；請在新年度重新新增，並刪除這一場');
+        if (patch.time !== undefined) {
+            if (TIME_RE.test(patch.time)) patch.time = toUtc(newDate, patch.time);
+            else if (!/^\d{4}-\d{2}-\d{2}T/.test(patch.time)) return fail('時間格式不正確');
+        } else if (patch.date && patch.date !== row.date && row.time) {
+            patch.time = toUtc(patch.date, twHHmm(row.time));
+        }
+        if ('home' in patch || 'away' in patch) {
+            const h = patch.home ?? row.home, a = patch.away ?? row.away;
+            if (!CPBL_TEAMS.includes(h) || !CPBL_TEAMS.includes(a) || h === a) return fail('主隊與客隊必須是不同的兩支球隊');
+        }
+        if ('game_no' in patch) {
+            if (!Number.isInteger(Number(patch.game_no)) || Number(patch.game_no) < 1) return fail('場次編號必須是正整數');
+            patch.game_no = Number(patch.game_no);
         }
 
-        const updatesToSave = { ...updates };
-
-        // 1. Update the Original Game (Postponed)
-        // If rescheduling, force is_postponed=true on the original if not already set
+        // 改期：先確認能新增補賽，再把原賽事標成延賽
+        let makeup = null;
+        let makeupTable = null;
         if (reschedule) {
-            updatesToSave.is_postponed = true;
-        }
-
-        if (updates.time && updates.date && !updates.time.includes('T')) {
-            const twDateTimeStr = `${updates.date}T${updates.time}:00+08:00`;
-            updatesToSave.time = new Date(twDateTimeStr).toISOString();
-        }
-
-        const { data: updatedGame, error: updateError } = await supabaseAdmin
-            .from('cpbl_schedule_2026')
-            .update(updatesToSave)
-            .eq('uuid', uuid)
-            .select()
-            .single();
-
-        if (updateError) {
-            console.error('[CPBL Schedule API] Update Error:', updateError);
-            return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
-        }
-
-        let newGame = null;
-
-        // 2. If Reschedule Info Provided, Insert NEW ROW
-        if (reschedule && reschedule.date && reschedule.time) {
-            // Calculate UTC for new game
-            const twDateTimeStr = `${reschedule.date}T${reschedule.time}:00+08:00`;
-            const utcTime = new Date(twDateTimeStr).toISOString();
-
-            const newGamePayload = {
-                game_no: updatedGame.game_no, // Keep same game number
-                home: updatedGame.home,
-                away: updatedGame.away,
-                stadium: reschedule.stadium || updatedGame.stadium,
-                date: reschedule.date,
-                time: utcTime,
-                is_postponed: false // New game is scheduled, not postponed
-            };
-
-            const { data: insertedGame, error: insertError } = await supabaseAdmin
-                .from('cpbl_schedule_2026')
-                .insert([newGamePayload])
-                .select()
-                .single();
-
-            if (insertError) {
-                console.error('[CPBL Schedule API] Reschedule Insert Error:', insertError);
-                // Note: We updated the original but failed to insert new. 
-                // Return success for update but warning for insert? Or fail?
-                // Let's return success but include error in logic
-                return NextResponse.json({
-                    success: true,
-                    data: updatedGame,
-                    warning: 'Game updated to postponed, but failed to create rescheduled game: ' + insertError.message
-                });
+            if (!DATE_RE.test(reschedule.date || '') || !TIME_RE.test(reschedule.time || '')) return fail('補賽的日期與時間格式不正確');
+            makeupTable = tableForDate(reschedule.date);
+            const merged = { ...row, ...patch };
+            const sibs = (await siblingsOf(makeupTable, merged)).filter(s => s.uuid !== uuid && !s.is_postponed);
+            if (sibs.length > 0) {
+                return fail(`這場已經有補賽（${sibs[0].date}），請先編輯或刪除它，再新增新的補賽`, 409);
             }
-            newGame = insertedGame;
+            const payload = {
+                game_no: merged.game_no,
+                home: merged.home,
+                away: merged.away,
+                stadium: reschedule.stadium || merged.stadium || null,
+                date: reschedule.date,
+                time: toUtc(reschedule.date, reschedule.time),
+                is_postponed: false,
+                major_game: merged.major_game !== false,
+                stage: merged.stage || 'regular_season',
+                original_schedule_uuid: uuid,
+                remark: '補賽',
+            };
+            patch.is_postponed = true;
+            const { data: inserted, error: insErr } = await supabaseAdmin.from(makeupTable).insert([payload]).select().single();
+            if (insErr) return fail(`補賽新增失敗，原賽事沒有變動：${insErr.message}`, 500);
+            makeup = inserted;
         }
 
-        return NextResponse.json({ success: true, data: updatedGame, newGame });
+        let updated = row;
+        if (Object.keys(patch).length > 0) {
+            const { data, error } = await supabaseAdmin.from(table).update(patch).eq('uuid', uuid).select().single();
+            if (error) {
+                if (makeup) await supabaseAdmin.from(makeupTable).delete().eq('uuid', makeup.uuid); // 原賽事沒改成，補賽也拿掉
+                return fail(`更新失敗：${error.message}`, 500);
+            }
+            updated = data;
+        }
+
+        // 取消延賽時，若還留著補賽，提醒使用者處理
+        let warning;
+        if (row.is_postponed && patch.is_postponed === false) {
+            const sibs = (await siblingsOf(table, updated)).filter(s => s.uuid !== uuid && !s.is_postponed);
+            if (sibs.length > 0) warning = `已取消延賽，但還有補賽場次（${sibs.map(s => s.date).join('、')}），請確認是否要刪除`;
+        }
+        return NextResponse.json({ success: true, data: updated, newGame: makeup, warning });
     } catch (error) {
-        console.error('[CPBL Schedule API] Server Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        console.error('[CPBL Schedule API] PUT error:', error);
+        return fail('Internal Server Error', 500);
+    }
+}
+
+export async function DELETE(request) {
+    const { errorResponse: adminError } = await requireSiteAdmin()
+    if (adminError) return adminError
+    try {
+        const uuid = new URL(request.url).searchParams.get('uuid');
+        if (!uuid) return fail('缺少賽事 uuid');
+        const found = await findGame(uuid);
+        if (!found) return fail('找不到這場賽事', 404);
+        const { table, row } = found;
+
+        // 已登錄過數據或已有比分的賽事不能刪（stats_entry_log_2026 會跟著連動刪除，等於抹掉登錄紀錄）
+        if (row.away_team_score !== null || row.home_team_score !== null) return fail('這場賽事已經有比分，不能刪除', 409);
+        if (table === LEGACY_TABLE) {
+            const { data: logs } = await supabaseAdmin.from('stats_entry_log_2026').select('id').eq('game_uuid', uuid).limit(1);
+            if (logs && logs.length > 0) return fail('這場賽事已經登錄過數據，不能刪除', 409);
+        }
+        const { error } = await supabaseAdmin.from(table).delete().eq('uuid', uuid);
+        if (error) return fail(error.message, 500);
+        return NextResponse.json({ success: true });
+    } catch (error) {
+        console.error('[CPBL Schedule API] DELETE error:', error);
+        return fail('Internal Server Error', 500);
     }
 }

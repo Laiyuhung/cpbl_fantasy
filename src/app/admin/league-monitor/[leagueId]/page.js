@@ -1,6 +1,7 @@
 'use client';
 
 import { optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
+import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { translateWeekLabel } from '@/components/overview/shared';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -130,7 +131,7 @@ export default function AdminLeagueOverviewPage() {
         { label: '聯盟 ID', value: <span className="font-mono text-xs text-slate-500 dark:text-slate-400">{leagueId}</span> },
         { label: '狀態', value: <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-bold border ${getStatusColor(status)}`}>{STATUS_LABELS[status] || status}</span> },
         { label: '已鎖定', value: league.is_finalized ? <span className="text-green-600 dark:text-green-300 font-bold">是 ✓</span> : <span className="text-slate-400 dark:text-slate-500">No</span> },
-        { label: '計分方式', value: optionLabel('Scoring Type', league.scoring_type) || '-' },
+        { label: '計分方式', value: <span className="inline-flex items-center gap-1.5">{optionLabel('Scoring Type', league.scoring_type) || '-'}<ScoringTypeInfo type={league.scoring_type} /></span> },
         { label: '選秀方式', value: optionLabel('Draft Type', league.draft_type) || '-' },
         { label: '選秀時間', value: formatDateTime(league.live_draft_time) },
         { label: '隊伍數', value: `${members.length} / ${league.max_teams}` },

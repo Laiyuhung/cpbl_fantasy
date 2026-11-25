@@ -1,11 +1,9 @@
 'use client'
-// 球員頭像。照片是否顯示由後台「球員照片」設定決定（透過 /api/photo/resolve 判斷）：
-// 不顯示照片（或找不到照片）時，改用「姓氏 + 球隊顏色」的圓形標籤。
-import { useEffect, useState } from 'react'
+// 球員頭像：不使用照片，用「球隊代表色」辨認球隊。
+//   目前顯示姓氏（AVATAR_STYLE = 'surname'）；要改回圖示就把它改成 'icon'：
+//   投手 → 棒球、打者 → 球棒、看不出來 → 人形（有些頁面只帶球員名稱與球隊）
+const AVATAR_STYLE = 'surname'
 
-const DEFAULT_PHOTO = '/photo/defaultPlayer.png'
-
-// 球隊代表色（背景、文字）
 const TEAM_BADGE = {
   '統一獅': 'bg-orange-500 text-white',
   '富邦悍將': 'bg-blue-600 text-white',
@@ -15,94 +13,60 @@ const TEAM_BADGE = {
   '中信兄弟': 'bg-yellow-400 text-slate-900',
 }
 
-// ── 批次解析：同一時間要顯示很多球員時，合併成一次請求；結果在整個瀏覽階段內快取 ──
-const resolved = new Map()
-const waiting = new Map()
-let queue = []
-let timer = null
+const PITCHER_POS = ['SP', 'RP', 'P', 'CP']
 
-const keyOf = (player) => String(player.player_id ?? player.name)
-
-function candidatesOf(player) {
-  const list = []
-  if (player.name) list.push(`/photo/${player.name}.png`)
-  if (player.original_name) {
-    String(player.original_name).split(',').forEach((alias) => {
-      if (alias.trim()) list.push(`/photo/${alias.trim()}.png`)
-    })
-  }
-  if (player.player_id) list.push(`/photo/${player.player_id}.png`)
-  return list
+function roleOf(player) {
+  if (!player) return 'unknown'
+  if (player.batter_or_pitcher === 'pitcher') return 'pitcher'
+  if (player.batter_or_pitcher === 'batter') return 'batter'
+  const positions = String(player.position_list || player.position || '').split(/[,\s/]+/).filter(Boolean)
+  if (positions.some((p) => PITCHER_POS.includes(p))) return 'pitcher'
+  if (positions.length > 0) return 'batter'
+  return 'unknown'
 }
 
-async function flush() {
-  timer = null
-  const batch = queue
-  queue = []
-  if (batch.length === 0) return
-  let results = {}
-  try {
-    const res = await fetch('/api/photo/resolve', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ players: batch.map((b) => ({ id: b.key, candidates: candidatesOf(b.player) })) }),
-    })
-    results = (await res.json())?.results || {}
-  } catch {
-    // 查不到就當作沒有照片
+function Icon({ role }) {
+  const common = { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round', strokeLinejoin: 'round', className: 'h-[58%] w-[58%]', 'aria-hidden': true }
+  if (role === 'pitcher') {
+    // 棒球：圓 + 兩側縫線
+    return (
+      <svg {...common}>
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M6.2 5.8c2.6 2.2 2.6 10.2 0 12.4" />
+        <path d="M17.8 5.8c-2.6 2.2-2.6 10.2 0 12.4" />
+      </svg>
+    )
   }
-  batch.forEach((b) => {
-    const path = results[b.key] || DEFAULT_PHOTO
-    resolved.set(b.key, path)
-    waiting.delete(b.key)
-    b.resolve(path)
-  })
-}
-
-function resolvePhoto(player) {
-  const key = keyOf(player)
-  if (resolved.has(key)) return Promise.resolve(resolved.get(key))
-  if (waiting.has(key)) return waiting.get(key)
-  const promise = new Promise((resolve) => {
-    queue.push({ key, player, resolve })
-    if (!timer) timer = setTimeout(flush, 30)
-  })
-  waiting.set(key, promise)
-  return promise
+  if (role === 'batter') {
+    // 球棒：斜放，握把在左下
+    return (
+      <svg {...common}>
+        <path d="M19.5 4.5c1 1 .6 2.6-.7 3.9l-7.3 7.3-3.2-3.2 7.3-7.3c1.3-1.3 2.9-1.7 3.9-.7z" />
+        <path d="M8.3 12.5 5 15.8c-.6.6-.6 1.5 0 2.1l1.1 1.1c.6.6 1.5.6 2.1 0l3.3-3.3" />
+        <circle cx="5" cy="19" r="1.2" />
+      </svg>
+    )
+  }
+  return (
+    <svg {...common}>
+      <circle cx="12" cy="8" r="3.6" />
+      <path d="M4.8 20c.6-3.8 3.4-6 7.2-6s6.6 2.2 7.2 6" />
+    </svg>
+  )
 }
 
 export default function PlayerAvatar({ player, size = 'h-10 w-10', textSize = 'text-sm', className = '' }) {
-  const key = player ? keyOf(player) : ''
-  const [src, setSrc] = useState(() => (key && resolved.get(key)) || null)
-  const [broken, setBroken] = useState(false)
-
-  useEffect(() => {
-    if (!player) return
-    let cancelled = false
-    setBroken(false)
-    resolvePhoto(player).then((path) => { if (!cancelled) setSrc(path) })
-    return () => { cancelled = true }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key])
-
-  const showPhoto = src && !src.endsWith('defaultPlayer.png') && !broken
-  if (showPhoto) {
-    return (
-      <div className={`${size} shrink-0 overflow-hidden rounded-full border border-white/10 bg-slate-900 ${className}`}>
-        <img src={src} alt={player?.name || ''} className="h-full w-full object-cover" onError={() => setBroken(true)} />
-      </div>
-    )
-  }
-
-  const surname = String(player?.name || '?').trim().charAt(0)
   const tone = TEAM_BADGE[player?.team] || 'bg-slate-600 text-white'
+  const label = [player?.name, player?.team].filter(Boolean).join('・')
   return (
     <div
-      className={`${size} ${textSize} ${tone} ${className} flex shrink-0 select-none items-center justify-center rounded-full font-black shadow-inner`}
-      title={player?.name || ''}
-      aria-label={player?.name || ''}
+      className={`${size} ${tone} ${className} ${AVATAR_STYLE === 'surname' ? `${textSize} font-black` : ''} flex shrink-0 select-none items-center justify-center rounded-full shadow-inner`}
+      title={label}
+      aria-label={label}
+      data-testid="player-avatar"
+      data-team={player?.team || ''}
     >
-      {surname}
+      {AVATAR_STYLE === 'surname' ? String(player?.name || '?').trim().charAt(0) : <Icon role={roleOf(player)} />}
     </div>
   )
 }

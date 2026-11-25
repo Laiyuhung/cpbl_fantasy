@@ -211,6 +211,24 @@ export async function GET(request, { params }) {
                 return NextResponse.json({ status: 'completed' });
             }
 
+            // 第 1 順位的時限一律以「目前的選秀開始時間 + 每順位時間」為準。
+            // 順位是在產生選秀順序時就寫入時限的，之後如果選秀時間被改過（例如改設定、排程調整），
+            // 舊的時限會留著，倒數就會跳出幾小時甚至幾天。這裡每次都校正，與資料庫函式、舊流程無關。
+            if (startTime && totalPicks > 0 && remainingPicks === totalPicks) {
+                const pt = (settings?.live_draft_pick_time || '').toLowerCase();
+                const secs = pt.includes('minute') ? parseInt(pt) * 60 : pt.includes('second') ? parseInt(pt) : 60;
+                const expected = new Date(startTime.getTime() + ((Number.isFinite(secs) ? secs : 60) + 10) * 1000);
+                const stored = currentPick.deadline ? new Date(currentPick.deadline) : null;
+                if (!stored || Math.abs(stored.getTime() - expected.getTime()) > 2000) {
+                    const { error: fixErr } = await supabase
+                        .from('draft_picks')
+                        .update({ deadline: expected.toISOString() })
+                        .eq('pick_id', currentPick.pick_id)
+                        .is('player_id', null);
+                    if (!fixErr) currentPick.deadline = expected.toISOString();
+                }
+            }
+
             // ── 以下是舊的 JavaScript 流程（資料庫函式不存在時的備援）──
             if (!sqlEngine) {
             // Get Pick Duration

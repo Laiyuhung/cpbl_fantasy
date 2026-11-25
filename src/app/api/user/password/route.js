@@ -11,7 +11,11 @@ export async function PUT(request) {
         if (authError) return authError;
 
         if (!user_id || !currentPassword || !newPassword) {
-            return NextResponse.json({ error: 'All fields are required' }, { status: 400 });
+            return NextResponse.json({ error: '請填寫所有欄位' }, { status: 400 });
+        }
+
+        if (typeof newPassword !== 'string' || newPassword.length < 6) {
+            return NextResponse.json({ error: '新密碼至少需要 6 個字元' }, { status: 400 });
         }
 
         // 1. Fetch current password hash
@@ -22,13 +26,13 @@ export async function PUT(request) {
             .single();
 
         if (fetchError || !user) {
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+            return NextResponse.json({ error: '找不到這個使用者' }, { status: 404 });
         }
 
         // 2. Verify current password
         const isValid = await bcrypt.compare(currentPassword, user.password);
         if (!isValid) {
-            return NextResponse.json({ error: 'Incorrect current password' }, { status: 401 });
+            return NextResponse.json({ error: '目前的密碼不正確' }, { status: 401 });
         }
 
         // 3. Hash new password
@@ -46,13 +50,13 @@ export async function PUT(request) {
 
         if (updateError) {
             console.error('Error updating password:', updateError);
-            return NextResponse.json({ error: 'Failed to update password', details: updateError.message, code: updateError.code }, { status: 500 });
+            return NextResponse.json({ error: '更新密碼失敗', details: updateError.message, code: updateError.code }, { status: 500 });
         }
 
-        return NextResponse.json({ success: true, message: 'Password updated successfully. Please log in again.' });
+        return NextResponse.json({ success: true, message: '密碼已更新，請重新登入' });
 
     } catch (error) {
         console.error('Unexpected error changing password:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

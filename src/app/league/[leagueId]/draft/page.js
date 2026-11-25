@@ -5,6 +5,7 @@ import { useParams, useRouter } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import DraftResults from '@/components/draft/DraftResults';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import supabase from '@/lib/supabase';
@@ -83,8 +84,6 @@ export default function DraftPage() {
     const [searchTerm, setSearchTerm] = useState('');
     const [pickingId, setPickingId] = useState(null);
     const [pickSubmitting, setPickSubmitting] = useState(false);
-    const [assigning, setAssigning] = useState(false);
-    const [assigningId, setAssigningId] = useState(null); // Track specific ID being assigned/removed
 
     // UI States
     const [showLegend, setShowLegend] = useState(false);
@@ -104,6 +103,18 @@ export default function DraftPage() {
     const refetchRef = useRef(null);
     const POLL_MS = () => (realtimeLiveRef.current ? 30000 : 5000);
     const [members, setMembers] = useState([]);
+    const [onlineIds, setOnlineIds] = useState(() => new Set());
+    // 數據區間（球員清單的數據與預選排名都依它計算）
+    const [statWindow, setStatWindow] = useState('2025 Season');
+    const [statsLoading, setStatsLoading] = useState(false);
+    // 我與系統的連線狀況：Realtime 推送、最近一次同步（時間、延遲）、瀏覽器是否有網路
+    const [rtStatus, setRtStatus] = useState('connecting');
+    const [sync, setSync] = useState({ at: null, ms: null, ok: true });
+    const [browserOnline, setBrowserOnline] = useState(true);
+    // 選秀結果（所有順位，含還沒選的）
+    const [allPicks, setAllPicks] = useState([]);
+    const [allPositions, setAllPositions] = useState({});
+    const [picksLoading, setPicksLoading] = useState(false);
 
     // Stats State
     const [playerStats, setPlayerStats] = useState({});
@@ -123,8 +134,6 @@ export default function DraftPage() {
 
     // League Rosters State (Opponent View)
     const [draftRosterAssignments, setDraftRosterAssignments] = useState([]);
-    const [assignModalPlayer, setAssignModalPlayer] = useState(null);
-    const [assignModalSlot, setAssignModalSlot] = useState(null);
     const [mainTab, setMainTab] = useState('players');
 
     // Foreigner Limit
@@ -355,107 +364,12 @@ export default function DraftPage() {
         }
     }, [draftState?.picks, queue, leagueId]);
 
-    // Roster Assignment Handlers
-    const handleAssignToSlot = async (playerId, rosterSlot) => {
-        setAssigning(true);
-        try {
-            const res = await fetch(`/api/league/${leagueId}/draft/roster`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ managerId: myManagerId, playerId, rosterSlot })
-            });
-            const data = await res.json();
-            if (data.success) {
-                // Refresh assignments
-                const refreshRes = await fetch(`/api/league/${leagueId}/draft/roster?manager_id=${myManagerId}`);
-                const refreshData = await refreshRes.json();
-                if (refreshData.success) {
-                    setDraftRosterAssignments(refreshData.assignments || []);
-                }
-                return true;
-            } else {
-                alert('指定失敗：' + data.error);
-                return false;
-            }
-        } catch (e) {
-            console.error('Assignment error:', e);
-            return false;
-        } finally {
-            setAssigning(false);
-        }
-    };
-
-    const handleRemoveAssignment = async (assignmentId) => {
-        setAssigning(true);
-        setAssigningId(assignmentId);
-        try {
-            await fetch(`/api/league/${leagueId}/draft/roster`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ assignmentId })
-            });
-            // Refresh assignments
-            const refreshRes = await fetch(`/api/league/${leagueId}/draft/roster?manager_id=${myManagerId}`);
-            const refreshData = await refreshRes.json();
-            if (refreshData.success) {
-                setDraftRosterAssignments(refreshData.assignments || []);
-            }
-        } catch (e) {
-            console.error('Remove assignment error:', e);
-        } finally {
-            setAssigning(false);
-            setAssigningId(null);
-        }
-    };
-
     const getAssignedPlayer = (slot) => {
         return draftRosterAssignments.find(a => a.roster_slot === slot);
     };
 
     const isPlayerAssigned = (playerId) => {
         return draftRosterAssignments.some(a => a.player_id === playerId);
-    };
-
-    const getAvailableSlotsForPlayer = (player) => {
-        if (!player) return [];
-        const playerPositions = filterPositions(player).split(', ');
-        const availableSlots = [];
-
-        Object.keys(rosterPositions)
-            .filter(slot => !isNaSlotLabel(slot))
-            .forEach(slot => {
-                const count = rosterPositions[slot];
-                for (let idx = 0; idx < count; idx++) {
-                    const slotKey = count > 1 ? `${slot}${idx + 1}` : slot;
-                    // Check if slot is compatible with player positions
-                    // Util is strictly for Batters
-                    if (playerPositions.includes(slot) ||
-                        (slot === 'Util' && player.batter_or_pitcher === 'batter') ||
-                        slot === 'BN' ||
-                        (player.batter_or_pitcher === 'pitcher' && slot === 'P')) {
-                        availableSlots.push({ key: slotKey, display: slot });
-                    }
-                }
-            });
-        return availableSlots;
-    };
-
-    const getAvailablePlayersForSlot = (slotKey) => {
-        const baseSlot = slotKey.replace(/\d+$/, '');
-
-        return myTeam.filter(player => {
-            if (isPlayerAssigned(player.player_id)) return false;
-
-            const playerPositions = filterPositions(player).split(', ');
-
-            if (baseSlot === 'BN') return true;
-            // Util restricted to Batters
-            if (baseSlot === 'Util') return player.batter_or_pitcher === 'batter';
-            if (baseSlot === 'P' && player.batter_or_pitcher === 'pitcher') return true;
-            if (playerPositions.includes(baseSlot)) return true;
-
-            return false;
-        });
     };
 
     // Poll Draft State (Smart Polling) — only when league status is 'drafting now'
@@ -473,10 +387,12 @@ export default function DraftPage() {
         const fetchState = async () => {
             let shouldContinue = true;
             try {
+                const t0 = performance.now();
                 const res = await fetch(`/api/league/${leagueId}/draft/state`);
                 if (!active) return; // Ignore if unmounted during fetch
 
                 const data = await res.json();
+                setSync({ at: Date.now(), ms: Math.round(performance.now() - t0), ok: res.ok });
                 setDraftState(data);
 
                 // Stop polling if draft is complete (but NOT if pre-draft)
@@ -545,6 +461,7 @@ export default function DraftPage() {
                 }
             } catch (e) {
                 console.error(e);
+                setSync(prev => ({ ...prev, ok: false }));
             } finally {
                 if (active && shouldContinue) {
                     timeoutId = setTimeout(fetchState, POLL_MS());
@@ -576,15 +493,27 @@ export default function DraftPage() {
             clearTimeout(debounce);
             debounce = setTimeout(() => refetchRef.current?.(), 120);
         };
+        // 上線狀態：用 Realtime Presence，key 是自己的 manager_id（同一人開多個分頁只算一位）
+        const selfId = document.cookie.split('; ').find(row => row.startsWith('user_id='))?.split('=')[1];
         const channel = supabase
-            .channel(`draft-room-${leagueId}`)
+            .channel(`draft-room-${leagueId}`, selfId ? { config: { presence: { key: selfId } } } : undefined)
+            .on('presence', { event: 'sync' }, () => {
+                setOnlineIds(new Set(Object.keys(channel.presenceState())));
+            })
             .on('postgres_changes', { event: '*', schema: 'public', table: 'draft_picks', filter: `league_id=eq.${leagueId}` }, onChange)
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'league_statuses', filter: `league_id=eq.${leagueId}` }, (payload) => {
                 if (payload?.new?.status) setLeagueStatus(payload.new.status);
                 onChange();
             })
             .subscribe((status) => {
-                if (status !== 'SUBSCRIBED') realtimeLiveRef.current = false;
+                if (status !== 'SUBSCRIBED') {
+                    realtimeLiveRef.current = false;
+                    setOnlineIds(new Set());
+                    setRtStatus(status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' ? 'down' : 'connecting');
+                } else {
+                    setRtStatus('live');
+                    if (selfId) channel.track({ at: Date.now() });
+                }
             });
         const onVisible = () => {
             if (document.visibilityState === 'visible') refetchRef.current?.();
@@ -598,6 +527,29 @@ export default function DraftPage() {
         };
     }, [leagueId, isUnderMaintenance]);
 
+    // 瀏覽器網路狀態
+    useEffect(() => {
+        const up = () => setBrowserOnline(true);
+        const down = () => setBrowserOnline(false);
+        setBrowserOnline(navigator.onLine);
+        window.addEventListener('online', up);
+        window.addEventListener('offline', down);
+        return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); };
+    }, []);
+
+    // 選秀結果：打開分頁時讀取，之後每有新的選秀就更新
+    useEffect(() => {
+        if (mainTab !== 'results') return;
+        let alive = true;
+        setPicksLoading(true);
+        fetch(`/api/league/${leagueId}/draft-picks`)
+            .then(r => r.json())
+            .then(d => { if (alive && d.success) { setAllPicks(d.picks || []); setAllPositions(d.positions || {}); } })
+            .catch(() => { })
+            .finally(() => { if (alive) setPicksLoading(false); });
+        return () => { alive = false; };
+    }, [leagueId, mainTab, draftState?.picks?.length]);
+
     // Timer Tick
     useEffect(() => {
         const timer = setInterval(() => {
@@ -607,22 +559,17 @@ export default function DraftPage() {
         return () => clearInterval(timer);
     }, []);
 
-    // Initial Load（6 支請求同時發出，原本是分兩批依序）
+    // 一次性資料：球員、聯盟設定、成員
     useEffect(() => {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const timeWindow = '2025 Season';
                 const responses = await Promise.all([
                     fetch('/api/playerslist?available=true'),
                     fetch(`/api/league-settings?league_id=${leagueId}`),
                     fetch(`/api/league/${leagueId}`),
-                    fetch(`/api/playerStats/batting-summary?time_window=${encodeURIComponent(timeWindow)}`),
-                    fetch(`/api/playerStats/pitching-summary?time_window=${encodeURIComponent(timeWindow)}`),
-                    fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`)
                 ]);
-                const [playersData, settingsData, leagueData, battingData, pitchingData, rankingsData] = await Promise.all(responses.map(r => r.json()));
-
+                const [playersData, settingsData, leagueData] = await Promise.all(responses.map(r => r.json()));
                 if (playersData.success) setPlayers(playersData.players || []);
                 if (settingsData.success && settingsData.data) {
                     setRosterPositions(settingsData.data.roster_positions || {});
@@ -630,23 +577,7 @@ export default function DraftPage() {
                     setBatterStatCategories(settingsData.data.batter_stat_categories || []);
                     setPitcherStatCategories(settingsData.data.pitcher_stat_categories || []);
                 }
-                if (leagueData.success && leagueData.members) {
-                    setMembers(leagueData.members);
-                }
-
-                const statsMap = {};
-                if (battingData.success && battingData.stats) battingData.stats.forEach(s => statsMap[s.player_id] = s);
-                if (pitchingData.success && pitchingData.stats) pitchingData.stats.forEach(s => statsMap[s.player_id] = s);
-                setPlayerStats(statsMap);
-
-                const rankMap = {};
-                if (rankingsData.success && rankingsData.rankings) {
-                    rankingsData.rankings.forEach(r => {
-                        rankMap[r.player_id] = r.rank;
-                    });
-                }
-                setPlayerRankings(rankMap);
-
+                if (leagueData.success && leagueData.members) setMembers(leagueData.members);
             } catch (e) {
                 console.error('Failed to load draft resources', e);
             } finally {
@@ -655,6 +586,37 @@ export default function DraftPage() {
         };
         fetchData();
     }, [leagueId]);
+
+    // 依所選數據區間載入球員數據與預選排名（排名＝聯盟計分項目的各項 Z 分數加總）
+    useEffect(() => {
+        let alive = true;
+        const load = async () => {
+            setStatsLoading(true);
+            try {
+                const w = encodeURIComponent(statWindow);
+                const responses = await Promise.all([
+                    fetch(`/api/playerStats/batting-summary?time_window=${w}`),
+                    fetch(`/api/playerStats/pitching-summary?time_window=${w}`),
+                    fetch(`/api/league/${leagueId}/rankings?time_window=${w}`),
+                ]);
+                const [battingData, pitchingData, rankingsData] = await Promise.all(responses.map(r => r.json()));
+                if (!alive) return;
+                const statsMap = {};
+                if (battingData.success && battingData.stats) battingData.stats.forEach(s => statsMap[s.player_id] = s);
+                if (pitchingData.success && pitchingData.stats) pitchingData.stats.forEach(s => statsMap[s.player_id] = s);
+                setPlayerStats(statsMap);
+                const rankMap = {};
+                if (rankingsData.success && rankingsData.rankings) rankingsData.rankings.forEach(r => { rankMap[r.player_id] = r.rank; });
+                setPlayerRankings(rankMap);
+            } catch (e) {
+                console.error('Failed to load draft stats', e);
+            } finally {
+                if (alive) setStatsLoading(false);
+            }
+        };
+        load();
+        return () => { alive = false; };
+    }, [leagueId, statWindow]);
 
     // Set default sort when categories are loaded - REMOVED override to keep Rank as default
     useEffect(() => {
@@ -827,7 +789,10 @@ export default function DraftPage() {
     const handleSort = (key) => {
         setSortConfig(current => ({
             key,
-            direction: current.key === key && current.direction === 'desc' ? 'asc' : 'desc'
+            // 預選排名第一次點是由好到壞（1 在最上面），其他數據欄第一次點是由大到小
+            direction: current.key === key
+                ? (current.direction === 'desc' ? 'asc' : 'desc')
+                : (key === 'rank' ? 'asc' : 'desc')
         }));
     };
 
@@ -1004,7 +969,7 @@ export default function DraftPage() {
             <button
                 onClick={() => handlePick(player.player_id)}
                 disabled={disabled}
-                className={`${wide ? 'w-full py-1.5' : 'px-3.5 py-1.5'} rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${disabled ? DISABLED_BTN_CLS : `${PRIMARY_BTN_CLS} active:scale-95`}`}
+                className={`${wide ? 'w-full py-1.5' : 'min-w-[5.5rem] px-3 py-1.5'} whitespace-nowrap rounded-lg text-xs font-bold flex items-center justify-center gap-1.5 ${disabled ? DISABLED_BTN_CLS : `${PRIMARY_BTN_CLS} active:scale-95`}`}
             >
                 {pickingId === player.player_id && <span className="h-3 w-3 animate-spin rounded-full border-2 border-slate-900/40 border-t-slate-900" />}
                 {pickingId === player.player_id ? '選秀中…' : limited ? '已達上限' : '選秀'}
@@ -1179,6 +1144,7 @@ export default function DraftPage() {
             else if (PITCHER_POSITIONS.includes(label)) pitcherSlots.push(slotKey);
             else if (!isNaSlotLabel(label)) benchSlots.push(slotKey); // NA 格不列入板凳
         });
+        const benchWithExtra = withExtraBench(benchSlots, isLeagueView ? viewingRosterAssignments : draftRosterAssignments);
 
         const findAssignment = (slotKey) => (isLeagueView
             ? viewingRosterAssignments.find(a => a.roster_slot === slotKey)
@@ -1187,13 +1153,11 @@ export default function DraftPage() {
         const renderRow = (slotKey, statCatsOf) => {
             const slotLabel = slotKey.replace(/\d+$/, '');
             const assignment = findAssignment(slotKey);
-            const clickable = !assignment && !isLeagueView;
             const isBatter = assignment?.batter_or_pitcher !== 'pitcher';
             return (
                 <div
                     key={slotKey}
-                    onClick={() => clickable && setAssignModalSlot(slotKey)}
-                    className={`flex items-center gap-2 border-b border-slate-100 dark:border-white/5 px-3 py-2 last:border-0 transition-colors ${assignment ? '' : clickable ? 'cursor-pointer hover:bg-cyan-500/5' : ''}`}
+                    className={`flex items-center gap-2 border-b border-slate-100 dark:border-white/5 px-3 py-2 last:border-0 transition-colors `}
                 >
                     <span className="w-11 shrink-0 rounded-md border border-cyan-500/30 bg-cyan-500/10 py-1 text-center text-[11px] font-black text-cyan-700 dark:text-cyan-300">{slotLabel}</span>
                     {assignment ? (
@@ -1217,18 +1181,6 @@ export default function DraftPage() {
                                     </div>
                                 ))}
                             </div>
-                            {!isLeagueView && (
-                                <button
-                                    onClick={(e) => { e.stopPropagation(); handleRemoveAssignment(assignment.assignment_id); }}
-                                    disabled={assigning}
-                                    className="shrink-0 px-1 text-xs font-bold text-slate-400 hover:text-red-500 disabled:opacity-50"
-                                    aria-label="移除指定"
-                                >
-                                    {assigning && assigningId === assignment.assignment_id
-                                        ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
-                                        : '×'}
-                                </button>
-                            )}
                         </>
                     ) : (
                         <span className="text-xs italic text-slate-400 dark:text-slate-500">Empty</span>
@@ -1283,9 +1235,18 @@ export default function DraftPage() {
             <>
                 {renderGroup('打者', batterSlots, false, 'bg-cyan-500')}
                 {renderGroup('投手', pitcherSlots, true, 'bg-sky-500')}
-                {renderBench(benchSlots)}
+                {renderBench(benchWithExtra)}
             </>
         );
+    };
+
+    // 板凳沒有人數限制：自動排位多出來的球員（BN2、BN3…）一律接在板凳格後面
+    const withExtraBench = (slotKeys, assignments) => {
+        const known = new Set(slotKeys);
+        const extra = (assignments || [])
+            .map(a => a.roster_slot)
+            .filter(k => k && !known.has(k) && k.replace(/\d+$/, '') === 'BN');
+        return [...slotKeys, ...new Set(extra)];
     };
 
     const renderTabs = (tabs, current, onSelect, size = 'md') => (
@@ -1343,89 +1304,27 @@ export default function DraftPage() {
                 pitcherStats={pitcherStatCategories}
             />
 
-            {/* 指定位置視窗：選球員要放哪個位置 */}
-            {assignModalPlayer && renderModalShell(`把 ${assignModalPlayer.name} 放到哪個位置`, () => !assigning && setAssignModalPlayer(null), (
-                assigning ? (
-                    <div className="flex flex-col items-center justify-center py-12">
-                        <div className="mb-4 h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
-                        <div className="text-sm text-slate-500">指定中…</div>
-                    </div>
-                ) : (
-                    <>
-                        <div className="custom-scrollbar space-y-2 overflow-y-auto">
-                            {getAvailableSlotsForPlayer(assignModalPlayer).map(slotInfo => {
-                                const assignment = getAssignedPlayer(slotInfo.key);
-                                return (
-                                    <button
-                                        key={slotInfo.key}
-                                        onClick={async () => {
-                                            setAssigningId(slotInfo.key);
-                                            const success = await handleAssignToSlot(assignModalPlayer.player_id, slotInfo.key);
-                                            setAssigningId(null);
-                                            if (success) setAssignModalPlayer(null);
-                                        }}
-                                        disabled={!!assignment || assigning}
-                                        className={`relative w-full rounded-xl border p-3 text-left transition-colors ${assignment
-                                            ? 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 dark:border-white/5 dark:bg-white/5 dark:text-slate-600'
-                                            : 'border-slate-200 bg-slate-50 hover:border-cyan-500 hover:bg-cyan-500/10 dark:border-white/10 dark:bg-white/5'}`}
-                                    >
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-mono font-black text-cyan-700 dark:text-cyan-300">{slotInfo.display}</span>
-                                            {assignment && <span className="text-xs text-slate-500">已由 {assignment.name} 佔用</span>}
-                                        </div>
-                                    </button>
-                                );
-                            })}
-                        </div>
-                        <button onClick={() => setAssignModalPlayer(null)} className="mt-4 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">取消</button>
-                    </>
-                )
-            ))}
-
-            {/* 指定球員視窗：這個位置要放誰 */}
-            {assignModalSlot && renderModalShell(`選擇要放在 ${assignModalSlot.replace(/\d+$/, '')} 的球員`, () => setAssignModalSlot(null), (
-                <>
-                    <div className="custom-scrollbar flex-1 space-y-2 overflow-y-auto">
-                        {getAvailablePlayersForSlot(assignModalSlot).length === 0 ? (
-                            <div className="py-8 text-center text-sm text-slate-500">沒有可以放在這個位置的球員</div>
-                        ) : (
-                            getAvailablePlayersForSlot(assignModalSlot).map(player => (
-                                <button
-                                    key={player.player_id}
-                                    onClick={async () => {
-                                        setAssigningId(player.player_id);
-                                        const success = await handleAssignToSlot(player.player_id, assignModalSlot);
-                                        setAssigningId(null);
-                                        if (success) setAssignModalSlot(null);
-                                    }}
-                                    disabled={assigning || assigningId === player.player_id}
-                                    className={`flex w-full items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left transition-colors hover:border-cyan-500 hover:bg-cyan-500/10 dark:border-white/10 dark:bg-white/5 ${assigning || assigningId === player.player_id ? 'cursor-not-allowed opacity-50' : ''}`}
-                                >
-                                    <div className="relative">
-                                        <PlayerAvatar player={player} size="h-10 w-10" textSize="text-sm" />
-                                        {assigning && assigningId === player.player_id && (
-                                            <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50">
-                                                <span className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
-                                            </div>
-                                        )}
-                                    </div>
-                                    <div className="flex-1">
-                                        <div className="font-bold text-slate-900 dark:text-white">{player.name}</div>
-                                        <div className="text-xs text-slate-500">{filterPositions(player)}</div>
-                                    </div>
-                                    <TeamChip team={player.team} />
-                                </button>
-                            ))
-                        )}
-                    </div>
-                    <button onClick={() => setAssignModalSlot(null)} className="mt-4 w-full rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">取消</button>
-                </>
-            ))}
-
             {/* 頂部：回首頁、標題 */}
             <div className="mb-2.5 flex shrink-0 items-center gap-3">
                 <button onClick={() => router.push('/home')} className={`${ICON_BTN} px-3 py-1.5 text-xs font-bold`}>← 回首頁</button>
                 <h1 className="text-base font-black tracking-wide text-slate-900 dark:text-white sm:text-lg">選秀室</h1>
+                {(() => {
+                    const ago = sync.at ? Math.max(0, Math.round((Date.now() - sync.at) / 1000)) : null;
+                    let level = 'ok', label = '即時連線';
+                    if (!browserOnline) { level = 'bad'; label = '網路已斷線'; }
+                    else if (!sync.ok) { level = 'bad'; label = '無法連上系統'; }
+                    else if (rtStatus !== 'live') { level = 'warn'; label = rtStatus === 'connecting' ? '連線中…' : '備援輪詢'; }
+                    const tone = level === 'ok' ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300' : level === 'warn' ? 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-300' : 'border-red-500/40 bg-red-500/10 text-red-600 dark:text-red-300';
+                    const dot = level === 'ok' ? 'bg-emerald-500' : level === 'warn' ? 'bg-amber-500' : 'bg-red-500 animate-pulse';
+                    return (
+                        <div data-testid="conn-status" data-level={level} data-rt={rtStatus} className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${tone}`}
+                            title={`Realtime 推送：${rtStatus === 'live' ? '已連線' : rtStatus === 'connecting' ? '連線中' : '中斷（改用每 5 秒輪詢）'}；最近一次同步：${ago === null ? '尚未同步' : `${ago} 秒前、延遲 ${sync.ms} ms`}`}>
+                            <span className={`h-2 w-2 rounded-full ${dot}`} />
+                            <span>系統連線：{label}</span>
+                            {sync.ms !== null && sync.ok && browserOnline && <span className="hidden font-mono font-medium opacity-80 sm:inline">{sync.ms} ms</span>}
+                        </div>
+                    );
+                })()}
             </div>
 
             {/* 倒數與輪到誰＋順位列 */}
@@ -1516,6 +1415,26 @@ export default function DraftPage() {
                 </div>
             </div>
 
+            {/* 上線狀態 */}
+            {members.length > 0 && (
+                <div data-testid="presence-bar" className="mb-2.5 flex shrink-0 items-center gap-1.5 overflow-x-auto scrollbar-hide">
+                    <span className="mr-0.5 shrink-0 text-[10px] font-bold text-slate-500">
+                        線上 {members.filter(m => onlineIds.has(m.manager_id)).length}/{members.length}
+                    </span>
+                    {members.map(m => {
+                        const online = onlineIds.has(m.manager_id);
+                        const isTurn = draftState?.currentPick?.manager_id === m.manager_id;
+                        return (
+                            <div key={m.manager_id} data-online={online ? '1' : '0'} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${online ? 'border-emerald-500/40 bg-emerald-500/10 text-slate-800 dark:text-slate-100' : 'border-slate-200 bg-slate-50 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500'} ${isTurn ? 'ring-1 ring-cyan-400/60' : ''}`}>
+                                <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]' : 'bg-slate-400/60'}`} />
+                                {m.nickname}{m.manager_id === myManagerId ? '（你）' : ''}
+                                {isTurn && <span className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-300">輪到</span>}
+                            </div>
+                        );
+                    })}
+                </div>
+            )}
+
             {/* 分頁 */}
             <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
                 <div className="lg:hidden min-w-0">
@@ -1524,6 +1443,7 @@ export default function DraftPage() {
                         { key: 'roster', label: '我的陣容' },
                         { key: 'queue', label: '隊列' },
                         { key: 'league_rosters', label: '聯盟陣容' },
+                        { key: 'results', label: '選秀結果' },
                         { key: 'picks', label: '選秀紀錄' },
                     ], mainTab, setMainTab, 'sm')}
                 </div>
@@ -1532,6 +1452,7 @@ export default function DraftPage() {
                         { key: 'players', label: '球員' },
                         { key: 'roster', label: `我的陣容（${draftRosterAssignments.length}）` },
                         { key: 'league_rosters', label: '聯盟陣容' },
+                        { key: 'results', label: '選秀結果' },
                     ], mainTab, setMainTab)}
                 </div>
 
@@ -1557,7 +1478,12 @@ export default function DraftPage() {
                             <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
                                 <div className="flex items-center gap-2">
                                     <span className="text-sm font-black text-slate-900 dark:text-white">球員</span>
-                                    <span className="hidden rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-[10px] text-slate-500 dark:border-white/10 dark:bg-white/5 sm:inline">2025 球季數據</span>
+                                    <select data-testid="stat-window" className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="球員數據與預選排名依此區間計算">
+                                        <option value="2025 Season">2025 球季</option>
+                                        <option value="2026 Spring Training">2026 春訓</option>
+                                        <option value="2026 Season">2026 球季</option>
+                                    </select>
+                                    {statsLoading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
                                 </div>
                                 <div className="flex items-center gap-2">
                                     <div className="flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/10 dark:bg-white/5">
@@ -1617,7 +1543,7 @@ export default function DraftPage() {
                                                         <StatusChip player={player} />
                                                         {isForeignPlayer(player) && <ForeignChip />}
                                                     </div>
-                                                    <div className="text-[11px] text-slate-500">{filterPositions(player)} ・ 擁有率 {player.roster_percentage ?? 0}%</div>
+                                                    <div className="text-[11px] text-slate-500">{filterPositions(player)} ・ 持有率 {player.roster_percentage ?? 0}%</div>
                                                 </div>
                                                 {renderQueueStar(player, true)}
                                                 {renderDraftButton(player)}
@@ -1642,13 +1568,13 @@ export default function DraftPage() {
                                 <table className="w-full border-collapse text-left">
                                     <thead className="sticky top-0 z-10 bg-slate-100 text-[11px] font-bold text-slate-500 shadow-sm dark:bg-slate-800">
                                         <tr>
-                                            <th className="w-24 p-2" />
+                                            <th className="w-[7.5rem] min-w-[7.5rem] p-2" />
                                             <th className="min-w-[56px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort('rank')}>
-                                                <span className="inline-flex items-center justify-center gap-1">排名{sortConfig.key === 'rank' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
+                                                <span title="依所選數據區間與聯盟計分項目，把各項 Z 分數加總後的預選排名" className="inline-flex items-center justify-center gap-1">預選排名{sortConfig.key === 'rank' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
                                             </th>
                                             <th className="min-w-[250px] p-2">球員</th>
                                             <th className="min-w-[64px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort('roster_percentage')}>
-                                                <span className="inline-flex items-center justify-center gap-1">擁有率{sortConfig.key === 'roster_percentage' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
+                                                <span className="inline-flex items-center justify-center gap-1">持有率{sortConfig.key === 'roster_percentage' && <span>{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>}</span>
                                             </th>
                                             {currentStatCats.map(cat => (
                                                 <th key={cat} className="min-w-[44px] cursor-pointer p-2 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort(cat)}>
@@ -1757,12 +1683,14 @@ export default function DraftPage() {
                                         </>
                                     ) : (
                                         <div className="space-y-1.5">
-                                            {Object.keys(rosterPositions)
+                                            {withExtraBench(Object.keys(rosterPositions)
                                                 .filter(slot => !isNaSlotLabel(slot))
-                                                .map(slot => {
+                                                .flatMap(slot => {
                                                     const count = rosterPositions[slot];
-                                                    return Array.from({ length: count }).map((_, idx) => {
-                                                        const slotKey = count > 1 ? `${slot}${idx + 1}` : slot;
+                                                    return Array.from({ length: count }).map((_, idx) => (count > 1 ? `${slot}${idx + 1}` : slot));
+                                                }), draftRosterAssignments)
+                                                .map(slotKey => {
+                                                        const slot = slotKey.replace(/\d+$/, '');
                                                         const assignment = getAssignedPlayer(slotKey);
                                                         return (
                                                             <div key={slotKey} className="flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 p-2 dark:border-white/10 dark:bg-white/5">
@@ -1782,23 +1710,12 @@ export default function DraftPage() {
                                                                                 <span className="text-[10px] text-slate-500">{filterPositions(assignment)}</span>
                                                                             </div>
                                                                         </div>
-                                                                        <button
-                                                                            onClick={() => handleRemoveAssignment(assignment.assignment_id)}
-                                                                            disabled={assigning}
-                                                                            className="px-2 text-xs text-slate-400 hover:text-red-500 disabled:opacity-50"
-                                                                            aria-label="移除指定"
-                                                                        >
-                                                                            {assigning && assigningId === assignment.assignment_id
-                                                                                ? <span className="inline-block h-3 w-3 animate-spin rounded-full border-2 border-slate-400 border-t-transparent" />
-                                                                                : '×'}
-                                                                        </button>
                                                                     </>
                                                                 ) : (
                                                                     <span className="text-xs italic text-slate-400">Empty</span>
                                                                 )}
                                                             </div>
                                                         );
-                                                    });
                                                 })}
                                         </div>
                                     )}
@@ -1813,20 +1730,10 @@ export default function DraftPage() {
             {mainTab === 'roster' && (
                 <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
                     <div className="mb-1 flex items-center gap-3">
-                        <h2 className="text-lg font-black text-slate-900 dark:text-white">陣容指定（{draftRosterAssignments.length}）</h2>
+                        <h2 className="text-lg font-black text-slate-900 dark:text-white">我的陣容（{draftRosterAssignments.length}）</h2>
                         <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1 text-[11px] font-bold`}>名詞說明</button>
                     </div>
-                    <p className="mb-4 text-xs text-slate-500">點空位，為它選一位球員。</p>
-
-                    {myTeam.filter(p => !isPlayerAssigned(p.player_id)).length > 0 && (
-                        <div className="mb-5 border-b border-slate-200 pb-5 dark:border-white/10">
-                            <h3 className="mb-1 text-sm font-black text-slate-800 dark:text-slate-100">尚未指定位置的球員（{myTeam.filter(p => !isPlayerAssigned(p.player_id)).length}）</h3>
-                            <p className="mb-3 text-xs text-slate-500">點球員，把他放到某個位置。</p>
-                            <div className="grid grid-cols-2 gap-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-                                {myTeam.filter(p => !isPlayerAssigned(p.player_id)).map(player => renderUnassignedCard(player, () => setAssignModalPlayer(player)))}
-                            </div>
-                        </div>
-                    )}
+                    <p className="mb-4 text-xs text-slate-500">選到的球員會自動排位：盡量先發，放不下的都放板凳（BN，沒有人數限制）。</p>
 
                     {renderRosterGroups(false)}
                 </div>
@@ -1880,6 +1787,21 @@ export default function DraftPage() {
                             {renderRosterGroups(true)}
                         </>
                     )}
+                </div>
+            )}
+
+            {/* 選秀結果：依輪次（格子／列表）、依球隊 */}
+            {mainTab === 'results' && (
+                <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
+                    <DraftResults
+                        picks={allPicks}
+                        positions={allPositions}
+                        members={members}
+                        myManagerId={myManagerId}
+                        currentPickNumber={draftState?.currentPick?.pick_number}
+                        TeamChip={TeamChip}
+                        loading={picksLoading}
+                    />
                 </div>
             )}
 

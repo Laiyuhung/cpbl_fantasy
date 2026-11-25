@@ -13,7 +13,7 @@ export async function GET(request) {
         if (authError) return authError;
 
         if (!userId) {
-            return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+            return NextResponse.json({ error: '缺少使用者 ID' }, { status: 400 });
         }
 
         const { data: user, error } = await supabaseAdmin
@@ -24,13 +24,13 @@ export async function GET(request) {
 
         if (error) {
             console.error('Error fetching user profile:', error);
-            return NextResponse.json({ error: 'Failed to fetch user profile' }, { status: 500 });
+            return NextResponse.json({ error: '讀取個人資料失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, user });
     } catch (error) {
         console.error('Unexpected error fetching profile:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
 
@@ -43,7 +43,7 @@ export async function PUT(request) {
         if (authError) return authError;
 
         if (!user_id) {
-            return NextResponse.json({ error: 'User ID is required' }, { status: 400 });
+            return NextResponse.json({ error: '缺少使用者 ID' }, { status: 400 });
         }
 
         // 1. Fetch current user data
@@ -55,11 +55,11 @@ export async function PUT(request) {
 
         if (fetchError) {
             console.error('Error fetching current user:', fetchError);
-            return NextResponse.json({ error: 'User not found' }, { status: 404 });
+            return NextResponse.json({ error: '找不到這個使用者' }, { status: 404 });
         }
 
         const updateData = {};
-        let message = 'Profile updated successfully';
+        let message = '個人資料已更新';
         let emailUpdateSuccess = false;
 
         // --- Handle Name Update ---
@@ -76,11 +76,11 @@ export async function PUT(request) {
                 .eq('email_address', email);
 
             if (checkError) {
-                return NextResponse.json({ error: 'Database error' }, { status: 500 });
+                return NextResponse.json({ error: '資料庫發生錯誤' }, { status: 500 });
             }
 
             if (existingUsers && existingUsers.length > 0) {
-                return NextResponse.json({ error: 'Email address already in use' }, { status: 409 });
+                return NextResponse.json({ error: '這個電子信箱已經被使用了' }, { status: 409 });
             }
 
             // --- Rate Limiting Logic ---
@@ -101,7 +101,7 @@ export async function PUT(request) {
             }
 
             if (currentCount >= 5) {
-                return NextResponse.json({ error: 'Daily email verification limit reached (5/day). Please try again tomorrow.' }, { status: 429 });
+                return NextResponse.json({ error: '今天寄出的驗證信已達上限（每天 5 封），請明天再試' }, { status: 429 });
             }
 
             // Prepare verification data
@@ -116,7 +116,7 @@ export async function PUT(request) {
             updateData.verification_email_sent_count = currentCount + 1;
             updateData.last_verification_email_sent_at = new Date().toISOString(); // Store UTC for timestamp
 
-            message = 'Profile updated. Please verify your new email address (check inbox and spam).';
+            message = '個人資料已更新，請到新信箱收驗證信（信件可能在垃圾郵件匣）';
             emailUpdateSuccess = true;
 
             // Send Verification Email
@@ -131,7 +131,7 @@ export async function PUT(request) {
         }
 
         if (Object.keys(updateData).length === 0) {
-            return NextResponse.json({ success: true, message: 'No changes made.' });
+            return NextResponse.json({ success: true, message: '沒有任何變更' });
         }
 
         const { error } = await supabaseAdmin
@@ -141,12 +141,12 @@ export async function PUT(request) {
 
         if (error) {
             console.error('Error updating profile:', error);
-            return NextResponse.json({ error: 'Failed to update profile', details: error.message, code: error.code }, { status: 500 });
+            return NextResponse.json({ error: '更新個人資料失敗', details: error.message, code: error.code }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, message });
     } catch (error) {
         console.error('Unexpected error updating profile:', error);
-        return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

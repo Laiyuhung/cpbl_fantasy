@@ -4,6 +4,7 @@ import PageLoader from '@/components/PageLoader';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { FormHero, Chip, FormSection, FieldRow, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
+import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { optionLabel, fieldLabel } from '@/components/leagueForm/labels';
 
 // 唯讀顯示一個設定值：空值顯示「—」，並把英文選項轉成中文
@@ -193,14 +194,14 @@ export default function JoinLeaguePage() {
 
         <FormHero eyebrow="邀請加入" title={s.league_name} subtitle="先看看這個聯盟的規則，確認沒問題再加入。">
           <Chip tone="cyan">隊伍 {currentMembers} / {maxTeams || s.max_teams || '—'}{isFull ? '（已滿）' : ''}</Chip>
-          <Chip>{show('Scoring Type', s.scoring_type)}</Chip>
+          <Chip>{show('Scoring Type', s.scoring_type)} <ScoringTypeInfo type={s.scoring_type} className="ml-1" /></Chip>
           {s.live_draft_time && <Chip tone="amber">選秀 {new Date(s.live_draft_time).toLocaleString('zh-TW', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })}</Chip>}
         </FormHero>
 
         <div className="mt-6 space-y-5">
           <FormSection id="basic" index={1} title="基本設定">
             <FieldRow label="隊伍數"><Value>{currentMembers} / {maxTeams || s.max_teams || '—'}{isFull && <span className="ml-2 text-xs font-normal text-red-500">（已滿）</span>}</Value></FieldRow>
-            <FieldRow label={fieldLabel('Scoring Type')}><Value>{show('Scoring Type', s.scoring_type)}</Value></FieldRow>
+            <FieldRow label={<span className="inline-flex items-center gap-1.5">{fieldLabel('Scoring Type')}<ScoringTypeInfo type={s.scoring_type} /></span>}><Value>{show('Scoring Type', s.scoring_type)}</Value></FieldRow>
             <FieldRow label={fieldLabel('Start Scoring On')}><Value>{show('Start Scoring On', s.start_scoring_on)}</Value></FieldRow>
             <FieldRow label={fieldLabel('Make League Publicly Viewable')}><Value>{show('Make League Publicly Viewable', s.make_league_publicly_viewable)}</Value></FieldRow>
             <FieldRow label={fieldLabel('Invite Permissions')}><Value>{show('Invite Permissions', s.invite_permissions)}</Value></FieldRow>

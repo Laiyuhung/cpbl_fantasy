@@ -4,6 +4,27 @@ import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { Chip, INPUT, PRIMARY_BTN, GHOST_BTN, Notice } from '@/components/leagueForm/ui';
 
+// 這三個小元件必須放在頁面元件外面：放在裡面的話，每次輸入文字重新渲染都會被當成新元件重新掛載，輸入框會失去焦點。
+const Spinner = () => (
+    <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+    </svg>
+);
+const Card = ({ icon, title, aside, children }) => (
+    <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/70 shadow-sm">
+        <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4">
+            <h3 className="flex items-center gap-2.5 text-base font-black text-slate-900 dark:text-white">
+                <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">{icon}</span>
+                {title}
+            </h3>
+            {aside}
+        </header>
+        <div className="p-5">{children}</div>
+    </section>
+);
+const Label = ({ htmlFor, children }) => <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">{children}</label>;
+
 export default function ProfilePage() {
     const router = useRouter();
     const [user, setUser] = useState(null);
@@ -180,25 +201,6 @@ export default function ProfilePage() {
         return <PageLoader text="載入個人資料中…" />;
     }
 
-    const Spinner = () => (
-        <svg className="h-4 w-4 animate-spin" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-        </svg>
-    );
-    const Card = ({ icon, title, aside, children }) => (
-        <section className="rounded-2xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900/70 shadow-sm">
-            <header className="flex items-center justify-between gap-3 border-b border-slate-200 dark:border-white/10 px-5 py-4">
-                <h3 className="flex items-center gap-2.5 text-base font-black text-slate-900 dark:text-white">
-                    <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-cyan-500/15 text-cyan-600 dark:text-cyan-300">{icon}</span>
-                    {title}
-                </h3>
-                {aside}
-            </header>
-            <div className="p-5">{children}</div>
-        </section>
-    );
-    const Label = ({ htmlFor, children }) => <label htmlFor={htmlFor} className="mb-1.5 block text-sm font-semibold text-slate-700 dark:text-slate-200">{children}</label>;
     const iconCls = 'h-4 w-4';
 
     return (
@@ -305,7 +307,7 @@ export default function ProfilePage() {
                             <button type="submit" disabled={passwordSaving} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50">
                                 {passwordSaving ? <><Spinner />更新中…</> : '變更密碼'}
                             </button>
-                            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，所有裝置都會被登出。</p>
+                            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置會登出，請用新密碼重新登入（其他裝置已登入的狀態不會自動失效）。</p>
                         </div>
                     </form>
                 </Card>

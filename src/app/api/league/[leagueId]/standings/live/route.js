@@ -36,7 +36,7 @@ export async function GET(request, { params }) {
     console.error('Unexpected error in live standings endpoint:', error);
     return NextResponse.json({
       success: false,
-      error: 'An unexpected error occurred',
+      error: '發生未預期的錯誤',
       details: error.message
     }, { status: 500 });
   }

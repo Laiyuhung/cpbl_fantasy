@@ -789,7 +789,8 @@ const EditLeagueSettingsPage = ({ params }) => {
     }
 
     // in-season: restrict all fields except League Name
-    if (status === 'in-season') {
+    // 資料庫實際存的是 'in season'（有空格），還有 playoffs／post-season／finished，都視為賽季中
+    if (['in season', 'in-season', 'playoffs', 'post-season', 'finished'].includes(status)) {
       return true;
     }
 
@@ -1240,7 +1241,7 @@ const EditLeagueSettingsPage = ({ params }) => {
     'pre-draft': { tone: 'info', text: '選秀前：所有設定都可以修改。' },
     'post-draft & pre-season': { tone: 'warn', text: '選秀已結束：選秀、隊伍數、計分方式、陣容、外籍球員限制等設定已鎖定，只能修改其餘項目。' },
     'in-season': { tone: 'warn', text: '賽季進行中：只能修改聯盟名稱。' },
-  }[status];
+  }[['in season', 'playoffs', 'post-season', 'finished'].includes(status) ? 'in-season' : status];
 
   return (
     <>

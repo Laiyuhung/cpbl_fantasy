@@ -67,6 +67,7 @@ export default function PlayersPage() {
   const [batterStatCategories, setBatterStatCategories] = useState([]); // 打者統計項目
   const [pitcherStatCategories, setPitcherStatCategories] = useState([]); // 投手統計項目
   const [playerStats, setPlayerStats] = useState({}); // 球員統計數據
+  const [dnpIds, setDnpIds] = useState(() => new Set()); // 今天／昨天：球隊已登錄當天數據、但沒有上場的球員
   const [fetchingStats, setFetchingStats] = useState(false); // 統計數據讀取中
   const [playerRankings, setPlayerRankings] = useState({}); // Z-score rankings
   const [fetchingRankings, setFetchingRankings] = useState(false); // 排名讀取中
@@ -612,6 +613,19 @@ export default function PlayersPage() {
     // 直接返回後端傳過來的數字
     return value;
   };
+
+  // 今天／昨天的單日數據：球隊已登錄比賽、球員沒有數據 → 顯示「未上場」
+  useEffect(() => {
+    if (timeWindow !== 'Today' && timeWindow !== 'Yesterday') { setDnpIds(new Set()); return; }
+    let cancelled = false;
+    const day = new Date(Date.now() + 8 * 3600 * 1000 + (timeWindow === 'Yesterday' ? -86400000 : 0)).toISOString().slice(0, 10);
+    fetch(`/api/playerStats/game-day-status?date=${day}`)
+      .then((r) => r.json())
+      .then((d) => { if (!cancelled) setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); })
+      .catch(() => { if (!cancelled) setDnpIds(new Set()); });
+    return () => { cancelled = true; };
+  }, [timeWindow]);
+  const isDnpPlayer = (player) => !playerStats[player.player_id] && dnpIds.has(String(player.player_id));
 
   // 取得球員的統計數據
   const getPlayerStat = (playerId, statKey) => {
@@ -1967,7 +1981,7 @@ export default function PlayersPage() {
   const baseCategoriesForType = filterType === 'batter' ? batterStatCategories : pitcherStatCategories;
   const visiblePlayers = filteredPlayers.slice(0, visibleCount);
   const statsBusy = fetchingStats || fetchingRankings;
-  const sortLabel = (key) => (key === 'rank' ? '排名' : key === 'roster_percentage' ? '擁有率' : getStatAbbr(key));
+  const sortLabel = (key) => (key === 'rank' ? '排名' : key === 'roster_percentage' ? '持有率' : getStatAbbr(key));
 
   // 桌面：表格列
   const renderDesktopRow = (player) => {
@@ -2007,7 +2021,9 @@ export default function PlayersPage() {
         </td>
         <td className="px-3 py-3 text-center font-mono text-sm font-bold text-cyan-700 dark:text-cyan-300">{rank || '-'}</td>
         <td className="px-3 py-3 text-center font-mono text-sm text-slate-600 dark:text-slate-300">{player.roster_percentage ?? 0}%</td>
-        {statCategoriesForType.map((stat) => {
+        {isDnpPlayer(player) ? (
+          <td colSpan={statCategoriesForType.length} data-testid="dnp-cell" className="px-3 py-3 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+        ) : statCategoriesForType.map((stat) => {
           const isForced = !baseCategoriesForType.includes(stat);
           const statAbbr = getStatAbbr(stat).toLowerCase();
           const isFp = statAbbr === 'fp';
@@ -2058,10 +2074,12 @@ export default function PlayersPage() {
         <div className="mt-2.5 overflow-x-auto" style={{ WebkitOverflowScrolling: 'touch' }}>
           <div className="flex min-w-max gap-1.5">
             <div className="flex min-w-[3rem] flex-col items-center rounded-lg bg-slate-100 px-2 py-1 dark:bg-white/5">
-              <span className="text-[9px] font-bold tracking-wider text-slate-400">擁有率</span>
+              <span className="text-[9px] font-bold tracking-wider text-slate-400">持有率</span>
               <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-200">{player.roster_percentage ?? 0}%</span>
             </div>
-            {statCategoriesForType.map((stat) => {
+            {isDnpPlayer(player) ? (
+              <div data-testid="dnp-cell" className="flex min-w-[5rem] items-center justify-center rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-400 dark:bg-white/5 dark:text-slate-500">未上場</div>
+            ) : statCategoriesForType.map((stat) => {
               const isForced = !baseCategoriesForType.includes(stat);
               const statAbbr = getStatAbbr(stat).toLowerCase();
               const isFp = statAbbr === 'fp';
@@ -2109,7 +2127,7 @@ export default function PlayersPage() {
                 <tr>
                   <th className="sticky left-0 z-40 w-14 bg-slate-100 px-2 py-3 dark:bg-slate-800"></th>
                   <th className="sticky left-14 z-40 bg-slate-100 px-3 py-3 text-left dark:bg-slate-800">球員</th>
-                  {[{ key: 'rank', label: '排名' }, { key: 'roster_percentage', label: '擁有率' }].map((col) => (
+                  {[{ key: 'rank', label: '排名' }, { key: 'roster_percentage', label: '持有率' }].map((col) => (
                     <th key={col.key} className="cursor-pointer select-none px-3 py-3 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort(col.key)}>
                       <span className="inline-flex items-center gap-1">
                         {col.label}

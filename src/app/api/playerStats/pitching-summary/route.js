@@ -34,7 +34,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Unexpected error:', err);
     return NextResponse.json(
-      { success: false, error: err?.message || 'An unexpected error occurred' },
+      { success: false, error: err?.message || '發生未預期的錯誤' },
       { status: 500 }
     );
   }

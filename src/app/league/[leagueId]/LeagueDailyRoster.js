@@ -70,6 +70,7 @@ export default function LeagueDailyRoster({
     previewOnly = false,
 }) {
     const [selectedDate, setSelectedDate] = useState('');
+    const [dnpIds, setDnpIds] = useState(() => new Set()); // 球隊已登錄當天數據、但沒有上場的球員
     const [availableDates, setAvailableDates] = useState([]);
     const [selectedManagerId, setSelectedManagerId] = useState('');
     const [rosterData, setRosterData] = useState({ batters: [], pitchers: [] });
@@ -479,6 +480,17 @@ export default function LeagueDailyRoster({
             default: return 'text-slate-400';
         }
     };
+
+    // 選到的日期：球隊已登錄比賽、球員沒有數據 → 顯示「未上場」
+    useEffect(() => {
+        if (!selectedDate) { setDnpIds(new Set()); return; }
+        let cancelled = false;
+        fetch(`/api/playerStats/game-day-status?date=${selectedDate}`)
+            .then((r) => r.json())
+            .then((d) => { if (!cancelled) setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); })
+            .catch(() => { if (!cancelled) setDnpIds(new Set()); });
+        return () => { cancelled = true; };
+    }, [selectedDate]);
 
     const parseStatKey = (cat) => {
         const matches = cat.match(/\(([^)]+)\)/g);
@@ -1033,9 +1045,11 @@ export default function LeagueDailyRoster({
         const displayCats = isPitcher ? displayPitcherCats : displayBatterCats;
 
         const statsRow = !isEmpty && displayCats.length > 0 ? (
-            <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: '#4b5563 transparent' }}>
+            <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--sb-thumb) transparent' }}>
                 <div className="flex items-stretch gap-1.5 flex-nowrap min-w-max">
-                    {displayCats.map((cat) => {
+                    {(!((isPitcher ? pitcherStats : batterStats)[String(p.player_id)] || (isPitcher ? pitcherStats : batterStats)[p.name]) && dnpIds.has(String(p.player_id))) ? (
+                        <div data-testid="dnp-cell" className="flex items-center rounded-md bg-slate-900/60 px-3 py-1.5 text-xs font-bold text-slate-500">未上場</div>
+                    ) : displayCats.map((cat) => {
                         const abbr = parseStatKey(cat);
                         const val = getStatValue(p, cat);
                         const isZeroOrDash = val === '-' || val === 0 || val === '0';

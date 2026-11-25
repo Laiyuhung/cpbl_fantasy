@@ -1,5 +1,8 @@
 // 聯盟總覽頁共用的定義與小元件（顏色皆有深色／淺色兩套）。
 
+import { SCORING_TYPE_INFO } from '@/lib/scoringTypes'
+
+
 // ── 樣式常數 ─────────────────────────────────────────────
 export const SURFACE = 'bg-white border border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 rounded-2xl'
 export const PRIMARY_BUTTON = 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold shadow-lg shadow-cyan-500/25 transition-all'
@@ -48,9 +51,9 @@ export function translateWeekLabel(label) {
 
 // ── 計分方式 ─────────────────────────────────────────────
 export const SCORING_TYPE_LABELS = {
-  'Head-to-Head': '類別對戰',
-  'Head-to-Head One Win': '單勝制對戰',
-  'Head-to-Head Fantasy Points': '積分制對戰',
+  'Head-to-Head': SCORING_TYPE_INFO['Head-to-Head'].short,
+  'Head-to-Head One Win': SCORING_TYPE_INFO['Head-to-Head One Win'].short,
+  'Head-to-Head Fantasy Points': SCORING_TYPE_INFO['Head-to-Head Fantasy Points'].short,
 }
 
 // ── 日期格式 ─────────────────────────────────────────────

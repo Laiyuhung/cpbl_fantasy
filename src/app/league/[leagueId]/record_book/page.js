@@ -613,7 +613,7 @@ export default function RecordBookPage() {
       />
 
       <RecordTable
-        title="類別勝負紀錄・打擊"
+        title="各項目勝負紀錄・打擊"
         description="每週對戰中，每個打擊項目各記一筆 勝-敗-和。"
         categories={sectionData.batter}
         managers={managerList}
@@ -622,7 +622,7 @@ export default function RecordBookPage() {
       />
 
       <RecordTable
-        title="類別勝負紀錄・投球"
+        title="各項目勝負紀錄・投球"
         description="每週對戰中，每個投球項目各記一筆 勝-敗-和。"
         categories={sectionData.pitcher}
         managers={managerList}

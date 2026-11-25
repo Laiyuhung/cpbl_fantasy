@@ -26,11 +26,12 @@ export async function PUT(request) {
             return NextResponse.json({ success: false, error: 'No scores provided' }, { status: 400 });
         }
 
-        const { data, error } = await supabaseAdmin
-            .from('cpbl_schedule_2026')
-            .update(updates)
-            .eq('uuid', uuid)
-            .select();
+        // 賽事可能在新表（2027 起）或舊表（2026），兩張都試
+        let data = null, error = null;
+        for (const table of ['cpbl_schedule', 'cpbl_schedule_2026']) {
+            ({ data, error } = await supabaseAdmin.from(table).update(updates).eq('uuid', uuid).select());
+            if (error || (data && data.length > 0)) break;
+        }
 
         if (error) {
             console.error('[CPBL Schedule Score API] Update Error:', error);

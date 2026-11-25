@@ -11,7 +11,7 @@ export async function GET(req) {
   }
 
   const { data, error } = await supabase
-    .from('cpbl_schedule')
+    .from('cpbl_schedule_2026')
     .select('*')
     .eq('date', date)
     .order('time', { ascending: true })

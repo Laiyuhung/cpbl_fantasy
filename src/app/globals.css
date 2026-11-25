@@ -215,10 +215,21 @@ html {
   font-family: 'Google Sans', sans-serif;
 }
 
-/* Custom Scrollbar Styles - Applied globally */
+/* 捲軸：青色系，淺色／深色各一組（跟全站主色一致） */
+:root {
+  --sb-track: rgba(226, 232, 240, 0.7);   /* slate-200 */
+  --sb-thumb: rgba(6, 182, 212, 0.45);    /* cyan-500 */
+  --sb-thumb-hover: rgba(8, 145, 178, 0.75); /* cyan-600 */
+}
+.dark {
+  --sb-track: rgba(15, 23, 42, 0.5);      /* slate-900 */
+  --sb-thumb: rgba(34, 211, 238, 0.28);   /* cyan-400 */
+  --sb-thumb-hover: rgba(34, 211, 238, 0.55);
+}
+
 * {
   scrollbar-width: thin;
-  scrollbar-color: rgba(139, 92, 246, 0.3) rgba(15, 23, 42, 0.5);
+  scrollbar-color: var(--sb-thumb) var(--sb-track);
 }
 
 *::-webkit-scrollbar {
@@ -227,21 +238,21 @@ html {
 }
 
 *::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: var(--sb-track);
   border-radius: 4px;
 }
 
 *::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.3);
+  background: var(--sb-thumb);
   border-radius: 4px;
 }
 
 *::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.5);
+  background: var(--sb-thumb-hover);
 }
 
 *::-webkit-scrollbar-corner {
-  background: rgba(15, 23, 42, 0.5);
+  background: var(--sb-track);
 }
 
 /* Custom scrollbar class for specific elements */
@@ -250,16 +261,16 @@ html {
 }
 
 .custom-scrollbar::-webkit-scrollbar-track {
-  background: rgba(15, 23, 42, 0.5);
+  background: var(--sb-track);
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb {
-  background: rgba(139, 92, 246, 0.3);
+  background: var(--sb-thumb);
   border-radius: 3px;
 }
 
 .custom-scrollbar::-webkit-scrollbar-thumb:hover {
-  background: rgba(139, 92, 246, 0.5);
+  background: var(--sb-thumb-hover);
 }
 
 /* Hide scrollbar utility */

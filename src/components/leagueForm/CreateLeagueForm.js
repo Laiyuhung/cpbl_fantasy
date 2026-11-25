@@ -791,6 +791,9 @@ export default function CreateLeagueForm({
     if (!settings.league['Make League Publicly Viewable']) errors.push('❌ Make League Publicly Viewable setting is required');
     if (!settings.league['Invite Permissions']) errors.push('❌ Invite Permissions setting is required');
 
+    // 積分制：每個計分項目的權重都要合法（-10～10、最多 1 位小數）
+    if (hasWeightErrors()) errors.push('❌ Category weights must be between -10 and 10 (1 decimal place max)');
+
     return errors;
   };
 
