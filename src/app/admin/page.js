@@ -20,6 +20,12 @@ const ADMIN_CARDS = [
     "desc": "檢視與管理中職比賽賽程"
   },
   {
+    "href": "/admin/schedule-weeks",
+    "icon": "M4 6h16M4 10h16M4 14h16M4 18h16",
+    "title": "週次管理",
+    "desc": "管理 2027 起的對戰週與異動週"
+  },
+  {
     "href": "/admin/stats-entry",
     "icon": "M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z",
     "title": "數據登錄",

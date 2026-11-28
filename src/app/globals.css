@@ -297,3 +297,14 @@ select::-ms-expand {
 }
 
 
+
+/* 球員頭像（球衣背面樣式，見 components/PlayerAvatar.js）：高度由呼叫端決定，寬度約 1.6 倍；字大小跟著頭像高度（cqh）縮放。 */
+/*
+   --w 是球員名字的估計寬度（以字高 em 計），名字越長字越小，才放得進去。頭像太矮（約 31px 以下）時只顯示名字。 */
+.pa-plate { container-type: size; aspect-ratio: 1.6 / 1; } /* 實際比例（1.6～2.4）由元件用 inline style 依名字長度設定 */
+.pa-name { font-size: min(36cqh, calc(90cqh * var(--r, 1.6) / var(--w, 4))); font-weight: 900; line-height: 1; letter-spacing: 0.02em; white-space: nowrap; }
+.pa-abbr { font-size: 22cqh; font-weight: 800; line-height: 1; letter-spacing: 0.06em; opacity: 0.92; }
+@container (max-height: 31px) {
+  .pa-abbr, .pa-arch-abbr { display: none; }
+  .pa-name { font-size: min(48cqh, calc(90cqh * var(--r, 1.6) / var(--w, 4))); }
+}

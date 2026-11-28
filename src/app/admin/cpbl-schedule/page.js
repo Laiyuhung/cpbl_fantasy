@@ -6,6 +6,7 @@
 //   · 「批次新增系列賽」可一次產生連續幾天的同一組對戰。
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+import { restDayInfo } from '@/lib/twHolidays';
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'];
 const TEAM_SHORT = { '統一獅': '統一', '中信兄弟': '中信', '樂天桃猿': '樂天', '富邦悍將': '富邦', '味全龍': '味全', '台鋼雄鷹': '台鋼' };
@@ -55,6 +56,9 @@ export default function CpblScheduleAdmin() {
     // 連續多天批次新增：開啟選取模式後，在月曆上點「開始日」再點「結束日」
     const [pickMode, setPickMode] = useState(false);
     const [pick, setPick] = useState({ start: null, end: null });
+    // 批次選取賽事：開啟後點賽事（或點日期選那天全部）來選取，再批次修改或刪除
+    const [selMode, setSelMode] = useState(false);
+    const [sel, setSel] = useState(() => new Map()); // uuid → 賽事（跨月也保留）
 
     const grid = useMemo(() => buildGrid(ym.y, ym.m), [ym]);
     const range = useMemo(() => ({ from: grid[0].date, to: grid[grid.length - 1].date }), [grid]);
@@ -94,7 +98,7 @@ export default function CpblScheduleAdmin() {
         return map;
     }, [visible]);
 
-    const isMakeup = (g) => !g.is_postponed && (g.original_schedule_uuid || visible.some((o) => o.is_postponed && o.uuid !== g.uuid && sameSeries(o, g)));
+    const isMakeup = (g) => !g.is_postponed && (g.original_schedule_uuid || g.remark === '補賽' || visible.some((o) => o.is_postponed && o.uuid !== g.uuid && sameSeries(o, g)));
 
     const monthCount = visible.filter((g) => g.date.startsWith(`${ym.y}-${pad(ym.m)}`)).length;
     const shiftMonth = (delta) => setYm(({ y, m }) => { const d = new Date(Date.UTC(y, m - 1 + delta, 1)); return { y: d.getUTCFullYear(), m: d.getUTCMonth() + 1 }; });
@@ -107,6 +111,7 @@ export default function CpblScheduleAdmin() {
         return out;
     }, [pick]);
     const clickDay = (d) => {
+        if (selMode) { selectDay(d); return; }
         if (!pickMode) return;
         setPick((p) => {
             if (!p.start || p.end) return { start: d, end: null }; // 第一下：開始日（也用來重新選）
@@ -114,6 +119,25 @@ export default function CpblScheduleAdmin() {
         });
     };
     const stopPick = () => { setPickMode(false); setPick({ start: null, end: null }); };
+    const toggleSel = (g) => setSel((p) => { const n = new Map(p); if (n.has(g.uuid)) n.delete(g.uuid); else n.set(g.uuid, g); return n; });
+    const selectDay = (d) => {
+        const list = byDate[d] || [];
+        if (list.length === 0) return;
+        setSel((p) => { const n = new Map(p); const all = list.every((g) => n.has(g.uuid)); list.forEach((g) => (all ? n.delete(g.uuid) : n.set(g.uuid, g))); return n; });
+    };
+    const selectAllVisible = () => setSel((p) => { const n = new Map(p); visible.forEach((g) => n.set(g.uuid, g)); return n; });
+    const stopSel = () => { setSelMode(false); setSel(new Map()); };
+    const bulkDelete = async () => {
+        const list = [...sel.values()].sort((a, b) => a.date.localeCompare(b.date) || a.game_no - b.game_no);
+        const preview = list.slice(0, 5).map((g) => `${g.date.slice(5)} #${g.game_no} ${g.away}@${g.home}`).join('\n');
+        if (!window.confirm(`確定要刪除選取的 ${list.length} 場賽事嗎？此動作無法復原。\n\n${preview}${list.length > 5 ? `\n…還有 ${list.length - 5} 場` : ''}`)) return;
+        try {
+            const res = await fetch('/api/admin/cpbl-schedule/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', uuids: list.map((g) => g.uuid) }) });
+            const data = await res.json();
+            if (data.success) { setSel(new Map()); notify(`已刪除 ${data.count} 場賽事`); load(); }
+            else notify(`${data.error}${data.blocked?.length ? `：${data.blocked.slice(0, 3).join('；')}${data.blocked.length > 3 ? '…' : ''}` : ''}`, 'err');
+        } catch { notify('刪除失敗，請稍後再試', 'err'); }
+    };
 
     const tabBtn = (active, tone = 'cyan') => `flex-1 rounded-md px-3 py-1.5 text-sm font-bold transition-all ${active
         ? (tone === 'cyan' ? 'bg-cyan-600 text-white shadow dark:bg-cyan-500 dark:text-slate-950' : 'bg-emerald-600 text-white shadow')
@@ -124,7 +148,8 @@ export default function CpblScheduleAdmin() {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-3xl font-bold text-cyan-600 dark:text-cyan-400">中職賽程</h1>
                 <div className="flex flex-wrap gap-2">
-                    <button onClick={() => (pickMode ? stopPick() : setPickMode(true))} data-testid="pick-toggle" className={pickMode ? MODAL_PRIMARY_BTN : MODAL_GHOST_BTN}>{pickMode ? '結束選取' : '在月曆上選連續幾天批次新增'}</button>
+                    <button onClick={() => { if (pickMode) stopPick(); else { stopSel(); setPickMode(true); } }} data-testid="pick-toggle" className={pickMode ? MODAL_PRIMARY_BTN : MODAL_GHOST_BTN}>{pickMode ? '結束選取' : '在月曆上選連續幾天批次新增'}</button>
+                    <button onClick={() => { if (selMode) stopSel(); else { stopPick(); setSelMode(true); } }} data-testid="sel-toggle" className={selMode ? MODAL_PRIMARY_BTN : MODAL_GHOST_BTN}>{selMode ? '結束批次選取賽事' : '批次選取賽事（修改／刪除）'}</button>
                     <button onClick={() => setBatchOpen((v) => !v)} data-testid="batch-toggle" className={MODAL_GHOST_BTN}>{batchOpen ? '收起表單式批次新增' : '表單式批次新增'}</button>
                 </div>
             </div>
@@ -139,6 +164,20 @@ export default function CpblScheduleAdmin() {
             )}
 
             {batchOpen && <BatchPanel onDone={(firstDate, n) => { notify(`已新增 ${n} 場賽事`); if (firstDate) setYm({ y: Number(firstDate.slice(0, 4)), m: Number(firstDate.slice(5, 7)) }); load(); }} onError={(t) => notify(t, 'err')} />}
+
+            {selMode && (
+                <div data-testid="sel-bar" className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-300 bg-cyan-50 px-4 py-2.5 text-sm text-cyan-900 dark:border-cyan-500/40 dark:bg-cyan-900/20 dark:text-cyan-100">
+                    <span data-testid="sel-count">{sel.size === 0 ? '點賽事來選取（點日期可選那一天的全部賽事，可以跨月）。' : `已選 ${sel.size} 場`}</span>
+                    <button onClick={selectAllVisible} data-testid="sel-all" className={MODAL_GHOST_BTN}>全選目前畫面的 {visible.length} 場</button>
+                    {sel.size > 0 && (
+                        <>
+                            <button onClick={() => setModal({ type: 'bulk' })} data-testid="sel-edit" className={MODAL_PRIMARY_BTN}>批次修改</button>
+                            <button onClick={bulkDelete} data-testid="sel-delete" className="inline-flex items-center justify-center rounded-xl bg-red-500 px-5 py-2 text-sm font-bold text-white transition-colors hover:bg-red-400">批次刪除</button>
+                            <button onClick={() => setSel(new Map())} className={MODAL_GHOST_BTN}>清除選取</button>
+                        </>
+                    )}
+                </div>
+            )}
 
             {pickMode && (
                 <div data-testid="pick-bar" className="mb-3 flex flex-wrap items-center gap-3 rounded-xl border border-cyan-300 bg-cyan-50 px-4 py-2.5 text-sm text-cyan-900 dark:border-cyan-500/40 dark:bg-cyan-900/20 dark:text-cyan-100">
@@ -193,20 +232,29 @@ export default function CpblScheduleAdmin() {
                         {grid.map((cell, idx) => {
                             const list = byDate[cell.date] || [];
                             const isToday = cell.date === today;
+                            const rest = restDayInfo(cell.date); // 台灣行事曆的休息日（週末、國定假日、補假）
                             return (
                                 <div
                                     key={cell.date}
                                     data-testid="day-cell"
                                     data-date={cell.date}
                                     onClick={() => clickDay(cell.date)}
-                                    className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 dark:border-slate-800 ${pickMode ? 'cursor-pointer' : ''} ${inPick(cell.date) ? 'bg-cyan-100 ring-2 ring-inset ring-cyan-400 dark:bg-cyan-500/20' : cell.inMonth ? '' : 'bg-slate-50/70 dark:bg-slate-950/40'} ${idx % 7 === 6 ? 'border-r-0' : ''}`}
+                                    className={`group relative min-h-[112px] border-b border-r border-slate-100 p-1.5 dark:border-slate-800 ${pickMode || selMode ? 'cursor-pointer' : ''} ${inPick(cell.date) ? 'bg-cyan-100 ring-2 ring-inset ring-cyan-400 dark:bg-cyan-500/20' : cell.inMonth ? '' : 'bg-slate-50/70 dark:bg-slate-950/40'} ${idx % 7 === 6 ? 'border-r-0' : ''}`}
                                 >
                                     <div className="mb-1 flex items-center justify-between">
-                                        <span className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${isToday ? 'bg-cyan-500 text-slate-950' : cell.inMonth ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-600'}`}>
-                                            {Number(cell.date.slice(8))}
+                                        <span className="flex min-w-0 items-center gap-1">
+                                            <span
+                                                data-testid="day-number"
+                                                data-rest={rest.rest ? '1' : '0'}
+                                                title={rest.name || (rest.rest ? '休息日' : undefined)}
+                                                className={`inline-flex h-6 min-w-6 items-center justify-center rounded-full px-1 text-xs font-bold ${isToday ? 'bg-cyan-500 text-slate-950' : rest.rest ? (cell.inMonth ? 'text-red-600 dark:text-red-400' : 'text-red-300 dark:text-red-900') : cell.inMonth ? 'text-slate-700 dark:text-slate-200' : 'text-slate-300 dark:text-slate-600'}`}
+                                            >
+                                                {Number(cell.date.slice(8))}
+                                            </span>
+                                            {rest.name && <span data-testid="holiday-name" className={`truncate text-[10px] font-bold ${cell.inMonth ? 'text-red-500 dark:text-red-400' : 'text-red-300 dark:text-red-900'}`}>{rest.name}</span>}
                                         </span>
                                         <button
-                                            onClick={(e) => { e.stopPropagation(); if (!pickMode) setModal({ type: 'add', date: cell.date }); }}
+                                            onClick={(e) => { e.stopPropagation(); if (!pickMode && !selMode) setModal({ type: 'add', date: cell.date }); }}
                                             aria-label={`在 ${cell.date} 新增賽事`}
                                             data-testid="add-on-day"
                                             className="rounded-md px-1.5 text-sm font-bold text-cyan-600 opacity-40 transition-opacity hover:bg-cyan-50 hover:opacity-100 group-hover:opacity-100 dark:text-cyan-400 dark:hover:bg-cyan-500/20"
@@ -216,22 +264,29 @@ export default function CpblScheduleAdmin() {
                                         {list.map((g) => (
                                             <button
                                                 key={g.uuid}
-                                                onClick={(e) => { if (pickMode) return; e.stopPropagation(); setModal({ type: 'edit', game: g }); }}
+                                                onClick={(e) => { if (pickMode) return; e.stopPropagation(); if (selMode) toggleSel(g); else setModal({ type: 'edit', game: g }); }}
+                                                data-selected={selMode && sel.has(g.uuid) ? '1' : '0'}
                                                 data-testid="game-chip"
                                                 data-uuid={g.uuid}
                                                 title={`#${g.game_no} ${g.away} @ ${g.home}${g.stadium ? `（${g.stadium}）` : ''}`}
-                                                className={`flex w-full items-center gap-1 rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight transition-colors ${g.is_postponed
+                                                className={`flex w-full flex-col gap-0.5 rounded-md border px-1.5 py-1 text-left text-[11px] leading-tight transition-colors ${selMode && sel.has(g.uuid) ? 'ring-2 ring-cyan-400 ring-offset-1 dark:ring-offset-slate-900' : ''} ${g.is_postponed
                                                     ? 'border-red-200 bg-red-50/70 opacity-70 hover:bg-red-100 dark:border-red-500/30 dark:bg-red-900/20 dark:hover:bg-red-900/40'
                                                     : 'border-slate-200 bg-slate-50 hover:bg-cyan-50 dark:border-slate-700 dark:bg-slate-800/60 dark:hover:bg-slate-700'}`}
                                             >
-                                                <span className="shrink-0 font-mono text-slate-400">{timeOf(g)}</span>
-                                                <span className={`min-w-0 flex-1 truncate font-bold ${g.is_postponed ? 'line-through' : ''}`}>
+                                                {/* 第一行：賽事編號、時間、延／補標記；第二行：對戰 */}
+                                                <span className="flex w-full items-center gap-1">
+                                                    {selMode && <span aria-hidden className={`shrink-0 text-[12px] leading-none ${sel.has(g.uuid) ? 'text-cyan-500' : 'text-slate-400'}`}>{sel.has(g.uuid) ? '☑' : '☐'}</span>}
+                                                    <span data-testid="game-no" className="shrink-0 rounded bg-slate-200 px-1 font-mono text-[10px] font-bold text-slate-600 dark:bg-slate-700 dark:text-slate-200">#{g.game_no}</span>
+                                                    <span className="min-w-0 flex-1 truncate font-mono text-slate-400">{timeOf(g)}</span>
+                                                    {g.is_postponed && <span className="shrink-0 rounded bg-red-500 px-1 text-[10px] font-bold text-white">延</span>}
+                                                    {isMakeup(g) && <span className="shrink-0 rounded bg-amber-500 px-1 text-[10px] font-bold text-slate-950">補</span>}
+                                                </span>
+                                                <span className={`w-full truncate font-bold ${g.is_postponed ? 'line-through' : ''}`}>
                                                     <span className={TEAM_COLOR[g.away]}>{TEAM_SHORT[g.away] || g.away}</span>
                                                     <span className="px-0.5 text-slate-400">@</span>
                                                     <span className={TEAM_COLOR[g.home]}>{TEAM_SHORT[g.home] || g.home}</span>
                                                 </span>
-                                                {g.is_postponed && <span className="shrink-0 rounded bg-red-500 px-1 text-[10px] font-bold text-white">延</span>}
-                                                {isMakeup(g) && <span className="shrink-0 rounded bg-amber-500 px-1 text-[10px] font-bold text-slate-950">補</span>}
+                                                {g.stadium && <span data-testid="game-stadium" className="w-full truncate text-[10px] text-slate-500 dark:text-slate-400">📍{g.stadium}</span>}
                                             </button>
                                         ))}
                                     </div>
@@ -241,10 +296,13 @@ export default function CpblScheduleAdmin() {
                     </div>
                 </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">延＝延賽、補＝補賽。點賽事可編輯；2027 年起的賽事存在新的 cpbl_schedule 表，2026 年的仍在 cpbl_schedule_2026。</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">紅色日期＝台灣休息日（週末、國定假日、補假）。#數字＝賽事編號、📍＝地點、延＝延賽、補＝補賽（在延賽的編輯視窗新增，或按「＋」新增時勾「這是補賽」）。點賽事可編輯；2027 年起的賽事存在新的 cpbl_schedule 表，2026 年的仍在 cpbl_schedule_2026。</p>
 
             {modal?.type === 'edit' && (
                 <EditModal key={modal.game.uuid} game={modal.game} onClose={() => setModal(null)} onSaved={(msg, tone) => { setModal(null); notify(msg, tone); load(); }} />
+            )}
+            {modal?.type === 'bulk' && (
+                <BulkEditModal games={[...sel.values()]} onClose={() => setModal(null)} onSaved={(msg) => { setModal(null); setSel(new Map()); notify(msg); load(); }} />
             )}
             {modal?.type === 'range' && (
                 <RangeModal dates={modal.dates} defaults={{ major: levelTab === 'major', stage: stageTab === 'spring_training' ? 'spring_training' : 'regular_season' }} onClose={() => setModal(null)} onSaved={(n) => { setModal(null); setPick({ start: null, end: null }); notify(`已新增 ${n} 場賽事`); load(); }} />
@@ -261,9 +319,9 @@ function Field({ label, children, className = '' }) {
     return <div className={className}><label className={LABEL}>{label}</label>{children}</div>;
 }
 
-function TeamSelect({ value, onChange, testid }) {
+function TeamSelect({ value, onChange, testid, disabled = false }) {
     return (
-        <select value={value} onChange={(e) => onChange(e.target.value)} data-testid={testid} className={INPUT}>
+        <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} data-testid={testid} className={`${INPUT} disabled:opacity-60`}>
             <option value="">選擇球隊</option>
             {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
         </select>
@@ -335,8 +393,8 @@ function EditModal({ game, onClose, onSaved }) {
             )}
         >
             <div data-testid="edit-modal" className="space-y-4">
-                <div className="grid grid-cols-3 gap-3">
-                    <Field label="場次"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} className={INPUT} /></Field>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <Field label="場次" className="col-span-2 sm:col-span-1"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} className={INPUT} /></Field>
                     <Field label="日期"><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} className={INPUT} /></Field>
                     <Field label="時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} className={INPUT} /></Field>
                 </div>
@@ -364,8 +422,8 @@ function EditModal({ game, onClose, onSaved }) {
                         ) : (
                             <>
                                 <p className="text-xs text-slate-500 dark:text-slate-400">補賽日期還沒定可以先留空，只儲存延賽；之後再回來這裡新增補賽。補賽會沿用同樣的場次編號、隊伍、一軍／二軍與階段。</p>
-                                <div className="grid grid-cols-3 gap-3">
-                                    <Field label="補賽日期"><input type="date" value={makeup.date} onChange={(e) => setMakeup((p) => ({ ...p, date: e.target.value }))} data-testid="makeup-date" className={INPUT} /></Field>
+                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                                    <Field label="補賽日期" className="col-span-2 sm:col-span-1"><input type="date" value={makeup.date} onChange={(e) => setMakeup((p) => ({ ...p, date: e.target.value }))} data-testid="makeup-date" className={INPUT} /></Field>
                                     <Field label="時間"><input type="time" value={makeup.time} onChange={(e) => setMakeup((p) => ({ ...p, time: e.target.value }))} data-testid="makeup-time" className={INPUT} /></Field>
                                     <Field label="球場（選填）"><input type="text" value={makeup.stadium} onChange={(e) => setMakeup((p) => ({ ...p, stadium: e.target.value }))} className={INPUT} /></Field>
                                 </div>
@@ -384,11 +442,12 @@ function EditModal({ game, onClose, onSaved }) {
 // ── 在月曆上選好連續幾天後，一次新增 ─────────────────────────
 const WD = ['日', '一', '二', '三', '四', '五', '六'];
 function RangeModal({ dates, defaults, onClose, onSaved }) {
-    const [form, setForm] = useState({ time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, startNo: '', step: '2' });
+    const [form, setForm] = useState({ time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, startNo: '', step: '3' });
     const [used, setUsed] = useState(() => new Set()); // 該年度該軍別該階段已用過的場次編號
     const [manual, setManual] = useState(false); // 逐場手動輸入編號
     const [manualNos, setManualNos] = useState({}); // { 日期: 編號 }
     const [skip, setSkip] = useState(() => new Set()); // 這幾天裡不要新增的日期
+    const [times, setTimes] = useState({}); // { 日期: 'HH:mm' } 逐天調整過的開賽時間；沒調整的用上面的統一時間
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
     const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
@@ -427,6 +486,8 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
         setManual(on);
     };
 
+    const timeFor = (d) => times[d] ?? form.time;
+    const overridden = Object.keys(times).filter((d) => times[d] !== form.time && dates.includes(d));
     const toggle = (d) => setSkip((prev) => { const n = new Set(prev); n.has(d) ? n.delete(d) : n.add(d); return n; });
 
     const save = async () => {
@@ -435,13 +496,14 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
         if (form.away === form.home) { setError('主隊與客隊不能是同一隊'); return; }
         if (chosen.length === 0) { setError('至少要保留一天'); return; }
         if (!form.startNo) { setError('請填起始場次編號'); return; }
+        if (chosen.some((d) => !/^\d{2}:\d{2}$/.test(timeFor(d) || ''))) { setError('每一天都要有開賽時間'); return; }
         if (!manual && (!Number.isInteger(Number(form.step)) || Number(form.step) < 1)) { setError('「每場加幾」要是 1 以上的整數'); return; }
         const nos = chosen.map((d) => noOf(d));
         if (nos.some((n) => !Number.isInteger(n) || n < 1)) { setError('場次編號必須是 1 以上的整數'); return; }
         if (new Set(nos).size !== nos.length) { setError('場次編號有重複，請修改'); return; }
         setBusy(true);
         try {
-            const schedules = chosen.map((d, i) => ({ date: d, time: form.time, away: form.away, home: form.home, stadium: form.stadium, major_game: form.major_game, stage: form.stage, game_no: nos[i] }));
+            const schedules = chosen.map((d, i) => ({ date: d, time: timeFor(d), away: form.away, home: form.home, stadium: form.stadium, major_game: form.major_game, stage: form.stage, game_no: nos[i] }));
             const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules }) });
             const data = await res.json();
             if (data.success) onSaved(data.count); else setError(data.error || '新增失敗');
@@ -457,7 +519,7 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
                     <Field label="主隊"><TeamSelect value={form.home} onChange={(v) => set('home', v)} testid="range-home" /></Field>
                 </div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <Field label="每天的時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} data-testid="range-time" className={INPUT} /></Field>
+                    <Field label="統一開賽時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} data-testid="range-time" className={INPUT} /></Field>
                     <Field label="起始場次編號"><input type="number" min="1" value={form.startNo} onChange={(e) => set('startNo', e.target.value)} data-testid="range-start-no" className={INPUT} /></Field>
                     <Field label="每場加幾（例如 +2）"><input type="number" min="1" value={form.step} onChange={(e) => set('step', e.target.value)} disabled={manual} data-testid="range-step" className={`${INPUT} disabled:opacity-50`} /></Field>
                     <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" data-testid="range-stadium" className={INPUT} /></Field>
@@ -474,7 +536,10 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
                     逐場手動輸入場次編號（不用上面的「起始編號＋每場加幾」）
                 </label>
                 <div>
-                    <p className={LABEL}>要新增的日期（取消勾選的那天會跳過）</p>
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+                        <p className={`${LABEL} !mb-0`}>要新增的日期（取消勾選的那天會跳過；每天的開賽時間可以各自調整）</p>
+                        {overridden.length > 0 && <button type="button" onClick={() => setTimes({})} data-testid="range-reset-times" className="text-xs font-bold text-cyan-600 underline dark:text-cyan-400">全部改回統一時間</button>}
+                    </div>
                     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                         {dates.map((d) => {
                             const idx = chosen.indexOf(d);
@@ -482,7 +547,8 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
                             return (
                                 <label key={d} data-testid="range-date" className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-1.5 text-sm ${skip.has(d) ? 'border-slate-200 text-slate-400 line-through dark:border-slate-700' : 'border-cyan-300 bg-cyan-50 text-slate-800 dark:border-cyan-500/40 dark:bg-cyan-900/20 dark:text-slate-100'}`}>
                                     <input type="checkbox" checked={!skip.has(d)} onChange={() => toggle(d)} className="h-4 w-4" />
-                                    <span className="flex-1">{d.slice(5).replace('-', '/')}（{WD[wk]}）</span>
+                                    <span className="flex-1 whitespace-nowrap">{d.slice(5).replace('-', '/')}（{WD[wk]}）</span>
+                                    <input type="time" value={timeFor(d)} onChange={(e) => setTimes((p) => ({ ...p, [d]: e.target.value }))} onClick={(e) => e.stopPropagation()} disabled={skip.has(d)} data-testid="range-time-input" className={`w-28 rounded border bg-white px-1.5 py-1 font-mono text-xs dark:bg-slate-800 ${timeFor(d) !== form.time ? 'border-cyan-500 ring-1 ring-cyan-400' : 'border-slate-300 dark:border-slate-600'}`} />
                                     {idx >= 0 && form.startNo && (manual
                                         ? <input type="number" min="1" value={manualNos[d] ?? ''} onChange={(e) => setManualNos((p) => ({ ...p, [d]: e.target.value }))} onClick={(e) => e.stopPropagation()} data-testid="range-no-input" className="w-20 rounded border border-slate-300 bg-white px-2 py-1 text-right font-mono text-sm dark:border-slate-600 dark:bg-slate-800" />
                                         : <span data-testid="range-no" className="font-mono text-xs text-slate-500">#{noOf(d)}</span>)}
@@ -498,29 +564,104 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
     );
 }
 
-// ── 新增單場賽事 ─────────────────────────────────────────────
-function AddModal({ date, defaults, onClose, onSaved }) {
-    const [form, setForm] = useState({ date, time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, game_no: '' });
+// ── 批次修改選取的賽事（對戰組合、開賽時間、球場）────────────────
+function BulkEditModal({ games, onClose, onSaved }) {
+    const [f, setF] = useState({ away: '', home: '', swap: false, time: '', stadium: '', clearStadium: false });
     const [busy, setBusy] = useState(false);
     const [error, setError] = useState('');
+    const [blocked, setBlocked] = useState([]);
+    const set = (k, v) => setF((p) => ({ ...p, [k]: v }));
+    const sorted = [...games].sort((a, b) => a.date.localeCompare(b.date) || a.game_no - b.game_no);
+
+    const summary = [
+        f.swap && '主客互換',
+        !f.swap && f.away && `客隊 → ${f.away}`,
+        !f.swap && f.home && `主隊 → ${f.home}`,
+        f.time && `開賽時間 → ${f.time}`,
+        f.stadium && `球場 → ${f.stadium}`,
+        f.clearStadium && '清空球場',
+    ].filter(Boolean);
+
+    const save = async () => {
+        setError(''); setBlocked([]);
+        if (summary.length === 0) { setError('請至少設定一個要修改的項目（沒填的項目不會變動）'); return; }
+        setBusy(true);
+        try {
+            const updates = { swap: f.swap || undefined, away: f.away || undefined, home: f.home || undefined, time: f.time || undefined, stadium: f.stadium || undefined, clear_stadium: f.clearStadium || undefined };
+            const res = await fetch('/api/admin/cpbl-schedule/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', uuids: games.map((g) => g.uuid), updates }) });
+            const data = await res.json();
+            if (data.success) onSaved(data.message || `已修改 ${data.count} 場賽事`);
+            else { setError(data.error || '修改失敗'); setBlocked(data.blocked || []); }
+        } catch { setError('修改失敗，請稍後再試'); } finally { setBusy(false); }
+    };
+
+    return (
+        <ModalShell isOpen onClose={onClose} title={`批次修改 ${games.length} 場賽事`} subtitle="沒填的項目不會變動；每一場保留自己的日期與場次編號" maxWidth="max-w-xl"
+            footer={<div className="flex justify-end gap-2"><button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button><button onClick={save} disabled={busy} data-testid="bulk-save" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : `套用到 ${games.length} 場`}</button></div>}>
+            <div data-testid="bulk-modal" className="space-y-4">
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="客隊（不選＝不變更）"><select value={f.away} onChange={(e) => set('away', e.target.value)} disabled={f.swap} data-testid="bulk-away" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+                    <Field label="主隊（不選＝不變更）"><select value={f.home} onChange={(e) => set('home', e.target.value)} disabled={f.swap} data-testid="bulk-home" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><input type="checkbox" checked={f.swap} onChange={(e) => setF((p) => ({ ...p, swap: e.target.checked, away: '', home: '' }))} data-testid="bulk-swap" className="h-4 w-4" />主客互換（每一場的主隊和客隊對調）</label>
+                <div className="grid grid-cols-2 gap-3">
+                    <Field label="開賽時間（空白＝不變更）"><input type="time" value={f.time} onChange={(e) => set('time', e.target.value)} data-testid="bulk-time" className={INPUT} /></Field>
+                    <Field label="球場（空白＝不變更）"><input type="text" value={f.stadium} onChange={(e) => setF((p) => ({ ...p, stadium: e.target.value, clearStadium: e.target.value ? false : p.clearStadium }))} disabled={f.clearStadium} placeholder="例如：台北大巨蛋" data-testid="bulk-stadium" className={`${INPUT} disabled:opacity-50`} /></Field>
+                </div>
+                <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><input type="checkbox" checked={f.clearStadium} onChange={(e) => setF((p) => ({ ...p, clearStadium: e.target.checked, stadium: e.target.checked ? '' : p.stadium }))} data-testid="bulk-clear-stadium" className="h-4 w-4" />清空球場</label>
+                <div className="rounded-xl bg-slate-100 p-3 text-sm dark:bg-white/5">
+                    <p className="font-bold text-slate-700 dark:text-slate-200">{summary.length ? `將修改：${summary.join('、')}` : '還沒有設定要修改的項目'}</p>
+                    <ul data-testid="bulk-list" className="mt-2 max-h-40 space-y-0.5 overflow-y-auto text-xs text-slate-500 dark:text-slate-400">
+                        {sorted.map((g) => <li key={g.uuid}>{g.date.slice(5).replace('-', '/')}　#{g.game_no}　{g.away} @ {g.home}　{timeOf(g)}{g.stadium ? `　📍${g.stadium}` : ''}</li>)}
+                    </ul>
+                </div>
+                {error && <div data-testid="modal-error" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300"><p>{error}</p>{blocked.length > 0 && <ul className="mt-1 list-disc pl-5 text-xs">{blocked.slice(0, 8).map((b) => <li key={b}>{b}</li>)}{blocked.length > 8 && <li>…還有 {blocked.length - 8} 場</li>}</ul>}</div>}
+            </div>
+        </ModalShell>
+    );
+}
+
+// ── 新增單場賽事 ─────────────────────────────────────────────
+function AddModal({ date, defaults, onClose, onSaved }) {
+    const [form, setForm] = useState({ date, time: '18:35', away: '', home: '', stadium: '', major_game: defaults.major, stage: defaults.stage, game_no: '', is_makeup: false, original_schedule_uuid: '' });
+    const [busy, setBusy] = useState(false);
+    const [error, setError] = useState('');
+    const [openPostponed, setOpenPostponed] = useState([]); // 還沒有補賽的延賽
     const set = (k, v) => setForm((p) => ({ ...p, [k]: v }));
     const year = form.date.slice(0, 4);
+    const linked = form.is_makeup && form.original_schedule_uuid; // 連結了原延賽：場次、隊伍、軍別、階段由原賽事決定
 
-    // 場次編號自動帶「該年度、該軍別、該階段」的下一個號碼
+    // 場次編號自動帶「該年度、該軍別、該階段」的下一個號碼（補賽的場次要沿用原賽事，不自動帶）
     useEffect(() => {
-        if (!/^\d{4}$/.test(year)) return;
+        if (!/^\d{4}$/.test(year) || form.is_makeup) return;
         let cancelled = false;
         fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${form.major_game}&stage=${form.stage}`).then((r) => r.json())
             .then((d) => { if (!cancelled && d.success) set('game_no', d.next_no); }).catch(() => { });
         return () => { cancelled = true; };
-    }, [year, form.major_game, form.stage]);
+    }, [year, form.major_game, form.stage, form.is_makeup]);
+
+    // 勾「補賽」後，列出該年度還沒補的延賽讓你選
+    useEffect(() => {
+        if (!form.is_makeup || !/^\d{4}$/.test(year)) return;
+        let cancelled = false;
+        fetch(`/api/admin/cpbl-schedule?open_postponed=1&year=${year}`).then((r) => r.json())
+            .then((d) => { if (!cancelled && d.success) setOpenPostponed(d.data || []); }).catch(() => { });
+        return () => { cancelled = true; };
+    }, [form.is_makeup, year]);
+
+    const toggleMakeup = (on) => setForm((p) => ({ ...p, is_makeup: on, original_schedule_uuid: '', game_no: on ? '' : p.game_no }));
+    const pickOriginal = (uuid) => {
+        const o = openPostponed.find((x) => x.uuid === uuid);
+        if (!o) { set('original_schedule_uuid', ''); return; }
+        setForm((p) => ({ ...p, original_schedule_uuid: uuid, game_no: o.game_no, away: o.away, home: o.home, major_game: o.major_game !== false, stage: o.stage || 'regular_season', stadium: p.stadium || o.stadium || '' }));
+    };
 
     const save = async () => {
         setBusy(true); setError('');
         try {
-            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: [{ ...form, game_no: Number(form.game_no) }] }) });
+            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: [{ ...form, game_no: Number(form.game_no), original_schedule_uuid: form.original_schedule_uuid || null }] }) });
             const data = await res.json();
-            if (data.success) onSaved(`已新增 ${form.date} 的賽事`); else setError(data.error || '新增失敗');
+            if (data.success) onSaved(`已新增 ${form.date} 的${form.is_makeup ? '補賽' : '賽事'}`); else setError(data.error || '新增失敗');
         } catch { setError('新增失敗，請稍後再試'); } finally { setBusy(false); }
     };
 
@@ -528,19 +669,37 @@ function AddModal({ date, defaults, onClose, onSaved }) {
         <ModalShell isOpen onClose={onClose} title="新增賽事" subtitle={form.date} maxWidth="max-w-xl"
             footer={<div className="flex justify-end gap-2"><button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button><button onClick={save} disabled={busy} data-testid="save-new-game" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : '新增'}</button></div>}>
             <div data-testid="add-modal" className="space-y-4">
-                <div className="grid grid-cols-3 gap-3">
-                    <Field label="日期"><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} data-testid="add-date" className={INPUT} /></Field>
+                <div className="space-y-2 rounded-xl border border-amber-300/60 bg-amber-50/60 p-3 dark:border-amber-500/30 dark:bg-amber-900/10">
+                    <label className="flex items-center gap-2 text-sm font-bold text-amber-800 dark:text-amber-300">
+                        <input type="checkbox" checked={form.is_makeup} onChange={(e) => toggleMakeup(e.target.checked)} data-testid="add-is-makeup" className="h-4 w-4" />
+                        這是補賽（月曆上會標示 <span className="rounded bg-amber-500 px-1 text-[10px] text-slate-950">補</span>）
+                    </label>
+                    {form.is_makeup && (
+                        <div className="space-y-1">
+                            <select value={form.original_schedule_uuid} onChange={(e) => pickOriginal(e.target.value)} data-testid="add-original" className={INPUT}>
+                                <option value="">不連結延賽，自己輸入場次與隊伍</option>
+                                {openPostponed.map((o) => <option key={o.uuid} value={o.uuid}>{o.date.slice(5).replace('-', '/')} 延賽　#{o.game_no}　{o.away} @ {o.home}{o.major_game === false ? '（二軍）' : ''}</option>)}
+                            </select>
+                            <p className="text-xs text-slate-500 dark:text-slate-400">
+                                {openPostponed.length === 0 ? `${year} 年目前沒有「還沒補賽的延賽」。` : `${year} 年還有 ${openPostponed.length} 場延賽沒補。`}
+                                選一場延賽會自動帶入它的場次、隊伍、軍別與階段（不能改）；不連結的話，要自己填場次與隊伍。
+                            </p>
+                        </div>
+                    )}
+                </div>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                    <Field label="日期" className="col-span-2 sm:col-span-1"><input type="date" value={form.date} onChange={(e) => set('date', e.target.value)} data-testid="add-date" className={INPUT} /></Field>
                     <Field label="時間"><input type="time" value={form.time} onChange={(e) => set('time', e.target.value)} className={INPUT} /></Field>
-                    <Field label="場次"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} data-testid="add-game-no" className={INPUT} /></Field>
+                    <Field label="場次"><input type="number" min="1" value={form.game_no} disabled={!!linked} onChange={(e) => set('game_no', e.target.value)} data-testid="add-game-no" className={`${INPUT} disabled:opacity-60`} /></Field>
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                    <Field label="客隊"><TeamSelect value={form.away} onChange={(v) => set('away', v)} testid="add-away" /></Field>
-                    <Field label="主隊"><TeamSelect value={form.home} onChange={(v) => set('home', v)} testid="add-home" /></Field>
+                    <Field label="客隊"><TeamSelect value={form.away} disabled={!!linked} onChange={(v) => set('away', v)} testid="add-away" /></Field>
+                    <Field label="主隊"><TeamSelect value={form.home} disabled={!!linked} onChange={(v) => set('home', v)} testid="add-home" /></Field>
                 </div>
                 <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
-                    <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
-                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                    <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} disabled={!!linked} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
+                    <select value={form.stage} disabled={!!linked} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5 disabled:opacity-60`}>
                         <option value="regular_season">例行賽</option>
                         <option value="spring_training">春訓</option>
                     </select>
@@ -553,7 +712,7 @@ function AddModal({ date, defaults, onClose, onSaved }) {
 
 // ── 批次新增系列賽 ───────────────────────────────────────────
 function BatchPanel({ onDone, onError }) {
-    const [config, setConfig] = useState({ startDate: '', startGameNo: '', step: 2, count: 3, time: '18:35', homeTeam: '', awayTeam: '', stadium: '', majorGame: true, stage: 'regular_season' });
+    const [config, setConfig] = useState({ startDate: '', startGameNo: '', step: 3, count: 3, time: '18:35', homeTeam: '', awayTeam: '', stadium: '', majorGame: true, stage: 'regular_season' });
     const [games, setGames] = useState([]);
     const [usedNos, setUsedNos] = useState(() => new Set());
     const [busy, setBusy] = useState(false);

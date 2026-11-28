@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabase from '@/lib/supabaseServer'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
+import { cleanOriginalName, resolvePlayerNames, cleanEnglishLastName, englishLastNameError } from '@/lib/playerNames'
 
 // 验证管理员权限
 async function checkAdmin(userId) {
@@ -38,7 +39,7 @@ export async function GET(req) {
 
     // 只在搜尋字串至少 1 個字元時才進行搜尋
     if (search && search.length > 0) {
-      query = query.or(`name.ilike.%${search}%,original_name.ilike.%${search}%`)
+      query = query.or(`name.ilike.%${search}%,original_name.ilike.%${search}%,english_last_name.ilike.%${search}%`)
     }
     if (team) {
       query = query.eq('team', team)
@@ -96,11 +97,16 @@ export async function POST(req) {
     }
 
     const body = await req.json()
-    const { name, team, original_name, batter_or_pitcher, identity } = body
+    const { name, team, original_name, english_last_name, batter_or_pitcher, identity } = body
 
     if (!name || !batter_or_pitcher) {
       return NextResponse.json({ error: 'Player name and type are required' }, { status: 400 })
     }
+
+    // 英文姓：有填才驗證、才寫入（沒填就不帶這個欄位）
+    const englishLastName = cleanEnglishLastName(english_last_name)
+    const englishError = englishLastNameError(englishLastName)
+    if (englishError) return NextResponse.json({ error: englishError }, { status: 400 })
 
     const { data, error } = await supabase
       .from('player_list')
@@ -108,7 +114,8 @@ export async function POST(req) {
         {
           name,
           team: team || null,
-          original_name: original_name || null,
+          original_name: cleanOriginalName(name, original_name),
+          ...(englishLastName ? { english_last_name: englishLastName } : {}),
           batter_or_pitcher,
           identity: identity || 'local',
           add_date: new Date().toISOString().split('T')[0],
@@ -197,16 +204,25 @@ export async function PUT(req) {
     }
 
     const body = await req.json()
-    const { player_id, name, team, original_name, batter_or_pitcher, identity, available } = body
+    const { player_id, name, team, original_name, english_last_name, batter_or_pitcher, identity, available } = body
 
     if (!player_id) {
       return NextResponse.json({ error: 'Player ID is required' }, { status: 400 })
     }
 
     const updateData = {}
-    if (name !== undefined) updateData.name = name
+    if (name !== undefined || original_name !== undefined) {
+      const { data: current } = await supabase.from('player_list').select('name, original_name').eq('player_id', player_id).maybeSingle()
+      if (!current) return NextResponse.json({ error: 'Player not found' }, { status: 404 })
+      Object.assign(updateData, resolvePlayerNames(current, { name, original_name }))
+    }
+    if (english_last_name !== undefined) {
+      const englishLastName = cleanEnglishLastName(english_last_name)
+      const englishError = englishLastNameError(englishLastName)
+      if (englishError) return NextResponse.json({ error: englishError }, { status: 400 })
+      updateData.english_last_name = englishLastName
+    }
     if (team !== undefined) updateData.team = team
-    if (original_name !== undefined) updateData.original_name = original_name
     if (batter_or_pitcher !== undefined) updateData.batter_or_pitcher = batter_or_pitcher
     if (identity !== undefined) updateData.identity = identity
     if (available !== undefined) updateData.available = available
@@ -243,16 +259,25 @@ export async function DELETE(req) {
       return NextResponse.json({ error: 'Player ID is required' }, { status: 400 })
     }
 
-    const { error } = await supabase
-      .from('player_list')
-      .delete()
-      .eq('player_id', playerId)
+    const missingFn = (error) => error?.code === 'PGRST202' || error?.code === '42883' || /could not find the function/i.test(error?.message || '')
+    const needSql = { error: '資料庫還沒有「連帶刪除球員」的函式，請先執行 supabase/migrations/20261127_delete_player_cascade.sql' }
 
+    // ?preview=1：只列出刪除這個球員會牽連哪些資料（各表幾筆），不刪任何東西
+    if (searchParams.get('preview')) {
+      const { data, error } = await supabase.rpc('player_delete_impact', { p_player_id: playerId })
+      if (error) return NextResponse.json(missingFn(error) ? needSql : { error: error.message }, { status: 500 })
+      return NextResponse.json({ success: true, impact: data || [] }, { status: 200 })
+    }
+
+    // 在同一個資料庫交易裡，連同這個球員在其他表的資料（數據、選秀、聯盟持有、交易…）一起刪除；任何一步失敗就整個還原
+    const { data, error } = await supabase.rpc('delete_player_cascade', { p_player_id: playerId })
     if (error) {
+      if (missingFn(error)) return NextResponse.json(needSql, { status: 500 })
+      if (error.code === 'P0002') return NextResponse.json({ error: '找不到這位球員（可能已經被刪除）' }, { status: 404 })
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ success: true }, { status: 200 })
+    return NextResponse.json({ success: true, deleted: data || {} }, { status: 200 })
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }

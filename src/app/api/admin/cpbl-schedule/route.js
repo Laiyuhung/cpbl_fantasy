@@ -64,7 +64,27 @@ export async function POST(request) {
                 major_game: g.major_game !== false,
                 stage: g.stage || 'regular_season',
                 is_postponed: false,
+                // 獨立新增的補賽：備註固定記「補賽」（月曆靠它標示【補】）；有指定原延賽就連結過去
+                ...(g.is_makeup ? { remark: '補賽', original_schedule_uuid: g.original_schedule_uuid || null } : {}),
             });
+        }
+
+        // 連結原延賽的補賽：原賽事必須是同一場的延賽、同一張表、還沒有補賽
+        const linked = rows.filter((r) => r.original_schedule_uuid);
+        if (new Set(linked.map((r) => r.original_schedule_uuid)).size !== linked.length) return fail('同一場延賽不能同時新增兩場補賽');
+        for (const r of linked) {
+            const orig = await findGame(r.original_schedule_uuid);
+            const at = `${r.date} #${r.game_no}（${r.away} @ ${r.home}）`;
+            if (!orig) return fail(`${at}：找不到要補的那場延賽，請重新整理後再試`, 404);
+            if (orig.table !== tableForDate(r.date)) return fail(`${at}：補賽日期和原延賽不在同一個年度，不能連結`);
+            if (!orig.row.is_postponed) return fail(`${at}：原賽事不是延賽狀態`);
+            if (Number(orig.row.game_no) !== Number(r.game_no) || orig.row.home !== r.home || orig.row.away !== r.away
+                || (orig.row.major_game !== false) !== (r.major_game !== false) || (orig.row.stage === 'spring_training') !== (r.stage === 'spring_training')) {
+                return fail(`${at}：和原延賽的場次、隊伍、軍別或階段不一致`);
+            }
+            const sibs = await siblingsOf(orig.table, orig.row);
+            const active = sibs.find((s) => !s.is_postponed);
+            if (active) return fail(`${at}：這場延賽已經有補賽（${active.date}），請到月曆點那場補賽去編輯`, 409);
         }
 
         // 依年度分到對應的資料表，並擋掉「同一天同場次同隊伍」的重複
@@ -119,6 +139,19 @@ export async function GET(request) {
             let next = 1;
             while (usedSet.has(next)) next++;
             return NextResponse.json({ success: true, next_no: next, used });
+        }
+
+        // 還沒有補賽的延賽（獨立新增補賽時選擇要補哪一場）：?open_postponed=1&year=2027
+        if (searchParams.get('open_postponed')) {
+            const year = Number(searchParams.get('year'));
+            if (!Number.isInteger(year)) return fail('年度不正確');
+            const { data, error } = await supabaseAdmin.from(tableForYear(year)).select('uuid, date, game_no, home, away, stadium, major_game, stage, is_postponed')
+                .gte('date', `${year}-01-01`).lte('date', `${year}-12-31`).limit(5000);
+            if (error) return fail(error.message, 500);
+            const keyOf = (g) => [g.game_no, g.home, g.away, g.major_game !== false, g.stage === 'spring_training'].join('|');
+            const hasActive = new Set((data || []).filter((g) => !g.is_postponed).map(keyOf));
+            const open = (data || []).filter((g) => g.is_postponed && !hasActive.has(keyOf(g))).sort((a, b) => a.date.localeCompare(b.date) || a.game_no - b.game_no);
+            return NextResponse.json({ success: true, data: open });
         }
 
         // 同一場的所有列（原賽事＋補賽）：?related=<uuid>
