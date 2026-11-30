@@ -84,6 +84,22 @@ export default function CpblBoxPage() {
       }
     } catch { /* 下一輪再試 */ } finally { setIngestBusy(false) }
   }, [loadList])
+  // 手動抓取（一次一場）：下一場／指定場次／清單每列的按鈕共用。官網暫停期間會先問要不要硬試。
+  const [manual, setManual] = useState({ busy: false, result: null })
+  const runManual = useCallback(async (body) => {
+    setManual({ busy: true, result: null })
+    let j
+    try {
+      const res = await fetch('/api/admin/cpbl-box-games/ingest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+      j = await res.json()
+    } catch { j = { success: false, outcome: 'error', message: '連線失敗，請稍後再試' } }
+    if (j.outcome === 'paused' && !body.force) {
+      if (window.confirm(`${j.message}\n\n仍要強制嘗試嗎？`)) return runManual({ ...body, force: true })
+    }
+    setManual({ busy: false, result: j })
+    loadIngest(); loadList(false)
+  }, [loadIngest, loadList])
+
   useEffect(() => {
     if (!ready) return
     loadIngest()
@@ -102,7 +118,7 @@ export default function CpblBoxPage() {
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
       <FormHero eyebrow="CPBL" title="官網比賽數據" subtitle="cpbl_schedule_2026 與 cpbl_schedule 的全部比賽。點「查看數據」看官網的逐局比分與打擊／投球成績。" />
 
-      <IngestPanel s={ingest} busy={ingestBusy} at={ingestAt} onRefresh={loadIngest} />
+      <IngestPanel s={ingest} busy={ingestBusy} at={ingestAt} onRefresh={loadIngest} manual={manual} onManual={runManual} seasons={data?.seasons || [2026]} />
 
       <div data-testid="season-counts" className="grid gap-3 sm:grid-cols-2">
         {(data?.seasons || []).map((y) => (
@@ -168,10 +184,14 @@ export default function CpblBoxPage() {
                 {clickable ? (
                   <>
                     <button data-testid="view" onClick={() => setPicked(g)} className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400">查看數據</button>
+                    <button data-testid="row-refetch" disabled={manual.busy} onClick={() => runManual({ season: g.season, kindCode: g.kindCode, gameNo: g.game_no })} title="重新向官網抓這一場並更新資料庫" className="text-xs font-semibold text-slate-500 hover:text-cyan-600 disabled:opacity-50 dark:text-slate-400">{manual.busy ? '抓取中…' : '重新抓取'}</button>
                     <a href={g.boxUrl} target="_blank" rel="noreferrer" className="text-xs font-semibold text-slate-500 hover:text-cyan-600 dark:text-slate-400">官網 ↗</a>
                   </>
                 ) : (
+                  <>
+                    {g.status === 'not_stored' && <button data-testid="row-ingest" disabled={manual.busy} onClick={() => runManual({ season: g.season, kindCode: g.kindCode, gameNo: g.game_no })} className="rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-amber-300 disabled:opacity-50">{manual.busy ? '抓取中…' : '抓取'}</button>}
                   <button data-testid="why" onClick={() => setPicked(g)} className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs font-semibold text-slate-500 dark:border-slate-600 dark:text-slate-400">為什麼沒有？</button>
+                  </>
                 )}
               </div>
             </li>
@@ -204,8 +224,9 @@ const ago = (iso) => {
 }
 
 // 寫入資料庫的狀況：已寫入幾場／還剩幾場、進行中、最近寫入、失敗清單、官網斷路器
-function IngestPanel({ s, busy, at, onRefresh }) {
+function IngestPanel({ s, busy, at, onRefresh, manual, onManual, seasons }) {
   const [showErrors, setShowErrors] = useState(false)
+  const [form, setForm] = useState({ season: '2026', kindCode: 'A', gameNo: '' })
   const [, tick] = useState(0)
   useEffect(() => { const t = setInterval(() => tick((x) => x + 1), 15000); return () => clearInterval(t) }, []) // 讓「N 分鐘前」會動
   const box = 'rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900'
@@ -257,6 +278,34 @@ function IngestPanel({ s, busy, at, onRefresh }) {
           {s.errors.map((e) => <li key={e.label} className="flex flex-wrap gap-x-2"><b className="text-slate-800 dark:text-slate-100">{e.label}</b><span className="text-slate-500">{twTime(e.at)}</span><span className="text-rose-600 dark:text-rose-300">{e.error}</span></li>)}
         </ul>
       )}
+
+      <div data-testid="manual-box" className="space-y-2 rounded-xl border border-dashed border-slate-300 p-3 dark:border-slate-600">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-bold text-slate-500 dark:text-slate-400">手動抓取（一次一場）</span>
+          <button type="button" data-testid="manual-next" disabled={manual.busy} onClick={() => onManual({ mode: 'next' })}
+            className="rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-50">{manual.busy ? '抓取中…' : '抓下一場（補歷史）'}</button>
+          <span className="text-xs text-slate-400">補歷史佇列裡最舊、還沒寫入的那一場</span>
+        </div>
+        <form className="flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (form.gameNo) onManual({ season: Number(form.season), kindCode: form.kindCode, gameNo: Number(form.gameNo) }) }}>
+          <label className="font-bold text-slate-500 dark:text-slate-400">賽季
+            <select data-testid="manual-season" className={`${INPUT} mt-1 block !py-1.5`} value={form.season} onChange={(e) => setForm({ ...form, season: e.target.value })}>{seasons.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+          </label>
+          <label className="font-bold text-slate-500 dark:text-slate-400">賽事
+            <select data-testid="manual-kind" className={`${INPUT} mt-1 block !py-1.5`} value={form.kindCode} onChange={(e) => setForm({ ...form, kindCode: e.target.value })}><option value="A">一軍</option><option value="D">二軍</option><option value="G">春訓</option></select>
+          </label>
+          <label className="font-bold text-slate-500 dark:text-slate-400">場次
+            <input data-testid="manual-no" type="number" min="1" max="9999" inputMode="numeric" placeholder="例如 308" className={`${INPUT} mt-1 block w-28 !py-1.5`} value={form.gameNo} onChange={(e) => setForm({ ...form, gameNo: e.target.value })} />
+          </label>
+          <button type="submit" data-testid="manual-one" disabled={manual.busy || !form.gameNo} className="rounded-lg border border-cyan-500 px-3 py-1.5 font-bold text-cyan-700 hover:bg-cyan-500/10 disabled:opacity-50 dark:text-cyan-300">抓取這一場</button>
+        </form>
+        {manual.result && (
+          <div data-testid="manual-result" className={`rounded-lg px-3 py-2 text-xs font-semibold ${manual.result.outcome === 'ok' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : manual.result.outcome === 'nothing' ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300' : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'}`}>
+            {manual.result.outcome === 'ok' && manual.result.summary
+              ? <>✓ 已寫入 {manual.result.game}：{manual.result.summary.away} {manual.result.summary.awayRuns} – {manual.result.summary.homeRuns} {manual.result.summary.home}（{manual.result.summary.statusText}{manual.result.summary.finished ? '，已結束' : '，進行中'}，第 {manual.result.summary.fetchCount} 次寫入）</>
+              : <>{manual.result.outcome === 'ok' ? '✓' : manual.result.outcome === 'nothing' ? 'ℹ' : '✗'} {manual.result.game ? `${manual.result.game}：` : ''}{manual.result.message}</>}
+          </div>
+        )}
+      </div>
 
       <div>
         <div className="mb-1 text-xs font-bold text-slate-500 dark:text-slate-400">最近寫入</div>

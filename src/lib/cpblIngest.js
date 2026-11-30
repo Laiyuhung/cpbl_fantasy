@@ -11,7 +11,7 @@
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
 import { fetchCpblBox } from './cpblLive.js'
-import { tableForDate, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
+import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
 
 export const DEFAULTS = {
   delayMs: 5000,       // 場與場之間的間隔
@@ -184,4 +184,69 @@ export async function ingestBackfill(supabase, opts = {}) {
   const games = await selectBackfillGames(supabase, { from: opts.from, to: opts.to })
   if (opts.dryRun) return { dryRun: true, selected: games.length, games: games.slice(0, opts.limit || 20).map((g) => keyOf(g.season, g.kindCode, g.gameNo)) }
   return { totalMissing: games.length, ...(await ingestGames(supabase, games, { ...opts, now, maxGames: opts.limit || 20 })) }
+}
+
+// ── 手動抓取（後台按鈕）──────────────────────────────────────────────
+// 一次只抓一場；為了不被官網擋：連按太快會擋下（minGapMs）、官網暫停期間預設不抓（要 force 才硬試）。
+async function claimManualSlot(supabase, minGapMs, now) {
+  const { data, error } = await supabase.from('cpbl_scrape_state').select('updated_at').eq('key', 'manual_last').maybeSingle()
+  if (error) throw error
+  if (data?.updated_at && now.getTime() - new Date(data.updated_at).getTime() < minGapMs) return false
+  const { error: upErr } = await supabase.from('cpbl_scrape_state').upsert({ key: 'manual_last', updated_at: now.toISOString() })
+  if (upErr) throw upErr
+  return true
+}
+
+/** 賽程表裡指定的那一場（不是延賽；同編號有補賽時取日期最晚的）。找不到回 null。 */
+export async function findScheduleGame(supabase, { season, kindCode, gameNo }) {
+  const { data, error } = await supabase.from(tableForYear(season)).select(SCHEDULE_COLS).eq('game_no', gameNo).eq('is_postponed', false).gte('date', `${season}-01-01`).lte('date', `${season}-12-31`).order('date', { ascending: false })
+  if (error) throw error
+  const row = (data || []).find((r) => kindCodeOf(r) === kindCode)
+  return row ? toGame(row) : null
+}
+
+/**
+ * 後台的手動抓取。body：
+ *   { mode: 'next' }                              補歷史佇列的下一場（沒有就找今天已開打、還沒結束的）
+ *   { season, kindCode, gameNo }                  指定場次（已經抓過的會重新抓、更新資料）
+ *   force: true                                   官網暫停期間仍然硬試一次（可能讓暫停延長）
+ * 回傳 { status（給 HTTP 用）, outcome, message, game?, summary? }；
+ *   outcome：ok／nothing／cooldown／paused／not_in_schedule／not_found／blocked／error／bad_request
+ */
+export async function manualIngest(supabase, body = {}, opts = {}) {
+  const now = opts.now || new Date()
+  const fetchBox = opts.fetchBox || fetchCpblBox
+  const out = (status, outcome, message, extra = {}) => ({ status, outcome, message, ...extra })
+
+  let game = null
+  if (body.mode !== 'next') {
+    const season = Number(body.season), gameNo = Number(body.gameNo), kindCode = String(body.kindCode || '').toUpperCase()
+    if (!Number.isInteger(season) || season < 2000 || season > 2100 || !/^[A-Z]$/.test(kindCode) || !Number.isInteger(gameNo) || gameNo < 1 || gameNo > 9999) {
+      return out(400, 'bad_request', '賽季、賽事或場次格式不正確')
+    }
+    game = await findScheduleGame(supabase, { season, kindCode, gameNo })
+    if (!game) return out(404, 'not_in_schedule', `賽程表沒有 ${season} ${kindCode} #${gameNo} 這一場（或這一場是延賽，延賽的數據在補賽那場）`)
+  }
+
+  if (!(await claimManualSlot(supabase, opts.minGapMs ?? 8000, now))) return out(429, 'cooldown', '剛剛才抓過，請隔幾秒再按（避免被官網擋住）')
+
+  const blockedUntil = await getBlockedUntil(supabase)
+  if (blockedUntil && blockedUntil > now && !body.force) {
+    return out(409, 'paused', `官網目前把我們擋住，暫停到 ${blockedUntil.toISOString()}；硬試可能讓暫停延長`, { blockedUntil: blockedUntil.toISOString() })
+  }
+
+  if (!game) {
+    game = (await selectBackfillGames(supabase, {}))[0] || (await selectTodayGames(supabase, { now }))[0]
+    if (!game) return out(200, 'nothing', '沒有需要抓的比賽（歷史比賽都已寫入、今天也沒有進行中的）')
+  }
+  const key = keyOf(game.season, game.kindCode, game.gameNo)
+
+  const r = await ingestGames(supabase, [game], { now, fetchBox, delayMs: 0, maxGames: 1, blockMinutes: DEFAULTS.blockMinutes })
+  if (r.blocked) return out(502, 'blocked', `官網把連線轉回首頁（IP 被限流），已暫停到 ${r.blocked.until}`, { game: key, blockedUntil: r.blocked.until })
+  if (r.errors.length) return out(r.errors[0].notFound ? 404 : 502, r.errors[0].notFound ? 'not_found' : 'error', r.errors[0].error, { game: key })
+
+  const { data: row } = await supabase.from(BOXES).select('data, finished, fetched_at, fetch_count').eq('season', game.season).eq('kind_code', game.kindCode).eq('game_no', game.gameNo).maybeSingle()
+  const d = row?.data
+  const summary = d ? { away: d.away?.teamName, awayRuns: d.away?.runs, home: d.home?.teamName, homeRuns: d.home?.runs, statusText: d.statusText, finished: !!row.finished, fetchCount: row.fetch_count } : null
+  return out(200, 'ok', '已寫入資料庫', { game: key, summary })
 }
