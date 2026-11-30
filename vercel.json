@@ -3,6 +3,14 @@
     "src/app/api/**/*.js": {
       "memory": 512,
       "maxDuration": 20
+    },
+    "src/app/api/cron/cpbl-ingest/route.js": {
+      "memory": 512,
+      "maxDuration": 60
+    },
+    "src/app/api/admin/cpbl-box-games/ingest/route.js": {
+      "memory": 512,
+      "maxDuration": 60
     }
   }
 }

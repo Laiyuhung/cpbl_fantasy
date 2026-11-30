@@ -211,7 +211,61 @@ async function getPage(url) {
   throw new Error('官網頁面轉址次數過多')
 }
 
+// ── 透過 Scrape.do（台灣家用 IP）取得資料 ────────────────────────────────────────────
+// 官網會擋雲端機房的 IP（Vercel／Supabase／Google Cloud 實測都被 CDN 規則回 404 NOT FOUND），但放行台灣的家用 IP。
+// 設定環境變數 CPBL_FETCH_VIA=scrapedo 與 SCRAPE_DO_TOKEN 後，抓取改由 Scrape.do 的台灣家用 IP 出去（每個請求扣 10 credits）：
+//   · 同一個 sessionId ＝ 同一個 IP；Scrape.do 會替這個 session 保管官網發的 cookie，所以不用（也不能）自己帶 cookie：
+//     它的 setCookies 參數不能跟 customHeaders 一起用，一起用會回 400（2026-11-30 實測）
+//   · 流程跟直接連一樣：先 GET box 頁拿驗證 token，再用同一個 session POST /box/getlive
+//   · token 不會出現在任何錯誤訊息或回傳值裡
+const scrapeDoUsage = { calls: 0, credits: 0, remaining: null }
+export const getScrapeDoUsage = () => ({ ...scrapeDoUsage })
+export const usingScrapeDo = () => process.env.CPBL_FETCH_VIA === 'scrapedo' && !!process.env.SCRAPE_DO_TOKEN
+const SCRAPE_DO_TIMEOUT_MS = 25_000 // 一個請求最多等 25 秒；一場要兩個請求，加起來要在 Vercel 的 60 秒上限內
+
+async function viaScrapeDo(session, { url, method = 'GET', body, headers }) {
+  const q = new URLSearchParams({ token: process.env.SCRAPE_DO_TOKEN, url, super: 'true', geoCode: 'tw', sessionId: String(session) })
+  if (headers) q.set('customHeaders', 'True')
+  let res
+  try {
+    res = await fetch(`https://api.scrape.do/?${q}`, { method, body, headers, signal: AbortSignal.timeout(SCRAPE_DO_TIMEOUT_MS), cache: 'no-store' })
+  } catch (e) {
+    throw new Error(`Scrape.do 連線失敗（${String(e?.cause?.code || e?.name || e?.message).slice(0, 60)}）`)
+  }
+  const text = await res.text()
+  scrapeDoUsage.calls++
+  scrapeDoUsage.credits += Number(res.headers.get('scrape.do-request-cost')) || 0
+  const remaining = res.headers.get('scrape.do-remaining-credits')
+  if (remaining !== null) scrapeDoUsage.remaining = Number(remaining)
+  if (res.status === 401 || res.status === 403) throw new Error(`Scrape.do 拒絕請求（HTTP ${res.status}）：請檢查 SCRAPE_DO_TOKEN 與額度`)
+  if (res.status === 429) throw new Error('Scrape.do 速率或並行上限（HTTP 429）')
+  return { status: res.status, text }
+}
+
+async function fetchRawViaScrapeDo({ year, kindCode, gameSno }) {
+  const pageUrl = `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
+  const session = Math.floor(Math.random() * 900000) + 1
+  const page = await viaScrapeDo(session, { url: pageUrl })
+  // 官網的 CDN 規則會對被擋的來源回 404、內容 NOT FOUND（即使是 Scrape.do 的機房 IP 也一樣）
+  if (page.status === 404 && /^\s*NOT FOUND\s*$/i.test(page.text)) throw new Error('官網回 404 NOT FOUND（來源被擋）：Scrape.do 這次用的 IP 被官網拒絕')
+  if (page.status >= 400) throw new Error(`Scrape.do 取得官網頁面失敗（HTTP ${page.status}）`)
+  const token = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/.exec(page.text)?.[1]
+  if (!token) throw new Error('官網頁面格式改變：找不到驗證 token')
+
+  const body = new URLSearchParams({ __RequestVerificationToken: token, GameSno: String(gameSno), KindCode: kindCode, Year: String(year), PrevOrNext: '', PresentStatus: '' }).toString()
+  const live = await viaScrapeDo(session, {
+    url: `${ORIGIN}/box/getlive`, method: 'POST', body,
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: pageUrl, Origin: ORIGIN },
+  })
+  let json = null
+  try { json = JSON.parse(live.text) } catch { /* 不是 JSON：官網轉去別的頁面，代表沒有這場 */ }
+  if (!json) throw new Error('找不到這場比賽（年份、賽事代碼或場次不存在）')
+  if (!json.Success) throw new Error('官網回應失敗（這場比賽可能還沒有資料）')
+  return json
+}
+
 async function fetchRaw({ year, kindCode, gameSno }) {
+  if (usingScrapeDo()) return fetchRawViaScrapeDo({ year, kindCode, gameSno })
   const pageUrl = `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
   const { html, cookie } = await getPage(pageUrl)
   const token = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/.exec(html)?.[1]

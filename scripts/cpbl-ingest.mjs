@@ -13,7 +13,8 @@
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'
-import { ingestToday, ingestBackfill } from '../src/lib/cpblIngest.js'
+import { ingestToday, ingestBackfill, manualIngest } from '../src/lib/cpblIngest.js'
+import { getScrapeDoUsage, usingScrapeDo } from '../src/lib/cpblLive.js'
 
 dotenv.config({ path: fileURLToPath(new URL('../.env.local', import.meta.url)), quiet: true })
 
@@ -29,9 +30,18 @@ const supabase = createClient(url, key)
 const delayMs = Math.max(3000, Number(value('delay')) || 5000)
 const opts = { delayMs, dryRun: flag('dry-run'), log: (m) => console.log(`[${new Date().toISOString()}] ${m}`) }
 
-const result = flag('backfill')
+// --game A-274：只抓指定的一場（賽季預設 2026，可加 --season）。想透過 Scrape.do 的台灣家用 IP 抓：.env.local 設 CPBL_FETCH_VIA=scrapedo 與 SCRAPE_DO_TOKEN
+const gameArg = value('game')
+const gm = gameArg && /^([A-Za-z])-(\d{1,4})$/.exec(gameArg)
+if (gameArg && !gm) { console.error('--game 格式例如 A-274、G-1、D-229'); process.exit(1) }
+console.log(`抓取方式：${usingScrapeDo() ? '透過 Scrape.do（台灣家用 IP，每個請求扣 10 credits）' : '直接連官網（用這台電腦的網路）'}`)
+
+const result = gm
+  ? await manualIngest(supabase, { season: Number(value('season')) || 2026, kindCode: gm[1].toUpperCase(), gameNo: Number(gm[2]) }, { minGapMs: 0 })
+  : flag('backfill')
   ? await ingestBackfill(supabase, { ...opts, limit: Number(value('limit')) || 20, from: value('from'), to: value('to') })
   : await ingestToday(supabase, { ...opts, date: value('date') })
 
 console.log(JSON.stringify(result, null, 2))
-process.exit(result.blocked || result.paused ? 2 : 0)
+if (usingScrapeDo()) { const u = getScrapeDoUsage(); console.log(`Scrape.do 用量：${u.calls} 個請求、扣 ${u.credits} credits、帳戶剩餘 ${u.remaining ?? '?'}`) }
+process.exit(result.blocked || result.paused || (gm && !['ok', 'nothing'].includes(result.outcome)) ? 2 : 0)

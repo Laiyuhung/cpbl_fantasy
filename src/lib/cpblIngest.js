@@ -10,7 +10,7 @@
 //   · 比賽結束（官網 GameStatus＝3）存下來後就不再抓
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
-import { fetchCpblBox } from './cpblLive.js'
+import { fetchCpblBox, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
 import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
 
 export const DEFAULTS = {
@@ -26,7 +26,7 @@ const SCHEDULE_COLS = 'date, game_no, time, is_postponed, major_game, stage, awa
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const twDate = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10)
 const keyOf = (season, kind, no) => `${season}-${kind}-${no}`
-const isBlockError = (e) => /轉回首頁|驗證 token|HTTP (403|429|503)/.test(String(e?.message || e))
+const isBlockError = (e) => /轉回首頁|驗證 token|來源被擋|HTTP (403|429|503)|Scrape\.do 拒絕請求|Scrape\.do 速率/.test(String(e?.message || e))
 const isNotFound = (e) => /找不到這場比賽/.test(String(e?.message || e))
 
 // ── 斷路器 ─────────────────────────────────────────────
@@ -241,12 +241,17 @@ export async function manualIngest(supabase, body = {}, opts = {}) {
   }
   const key = keyOf(game.season, game.kindCode, game.gameNo)
 
+  const started = Date.now()
+  const u0 = getScrapeDoUsage()
+  const viaScrapeDo = usingScrapeDo() && !opts.fetchBox
+  // 回報用：用什麼方式抓、耗時、Scrape.do 這次扣的 credits 與帳戶剩餘
+  const meta = () => { const u1 = getScrapeDoUsage(); return { via: viaScrapeDo ? 'scrapedo' : 'direct', elapsedMs: Date.now() - started, ...(viaScrapeDo ? { scrapeDo: { credits: u1.credits - u0.credits, remaining: u1.remaining } } : {}) } }
   const r = await ingestGames(supabase, [game], { now, fetchBox, delayMs: 0, maxGames: 1, blockMinutes: DEFAULTS.blockMinutes })
-  if (r.blocked) return out(502, 'blocked', `官網把連線轉回首頁（IP 被限流），已暫停到 ${r.blocked.until}`, { game: key, blockedUntil: r.blocked.until })
-  if (r.errors.length) return out(r.errors[0].notFound ? 404 : 502, r.errors[0].notFound ? 'not_found' : 'error', r.errors[0].error, { game: key })
+  if (r.blocked) return out(502, 'blocked', `官網擋住了這次的來源，已暫停到 ${r.blocked.until}（${r.blocked.reason}）`, { game: key, blockedUntil: r.blocked.until, ...meta() })
+  if (r.errors.length) return out(r.errors[0].notFound ? 404 : 502, r.errors[0].notFound ? 'not_found' : 'error', r.errors[0].error, { game: key, ...meta() })
 
   const { data: row } = await supabase.from(BOXES).select('data, finished, fetched_at, fetch_count').eq('season', game.season).eq('kind_code', game.kindCode).eq('game_no', game.gameNo).maybeSingle()
   const d = row?.data
   const summary = d ? { away: d.away?.teamName, awayRuns: d.away?.runs, home: d.home?.teamName, homeRuns: d.home?.runs, statusText: d.statusText, finished: !!row.finished, fetchCount: row.fetch_count } : null
-  return out(200, 'ok', '已寫入資料庫', { game: key, summary })
+  return out(200, 'ok', '已寫入資料庫', { game: key, summary, ...meta() })
 }

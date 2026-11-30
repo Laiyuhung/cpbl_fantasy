@@ -303,6 +303,13 @@ function IngestPanel({ s, busy, at, onRefresh, manual, onManual, seasons }) {
             {manual.result.outcome === 'ok' && manual.result.summary
               ? <>✓ 已寫入 {manual.result.game}：{manual.result.summary.away} {manual.result.summary.awayRuns} – {manual.result.summary.homeRuns} {manual.result.summary.home}（{manual.result.summary.statusText}{manual.result.summary.finished ? '，已結束' : '，進行中'}，第 {manual.result.summary.fetchCount} 次寫入）</>
               : <>{manual.result.outcome === 'ok' ? '✓' : manual.result.outcome === 'nothing' ? 'ℹ' : '✗'} {manual.result.game ? `${manual.result.game}：` : ''}{manual.result.message}</>}
+            {(manual.result.via || manual.result.elapsedMs) && (
+              <span data-testid="manual-meta" className="ml-2 font-normal opacity-80">
+                {manual.result.via === 'scrapedo' ? '・透過 Scrape.do' : manual.result.via === 'direct' ? '・直接連官網' : ''}
+                {manual.result.scrapeDo ? `，扣 ${manual.result.scrapeDo.credits} credits，剩餘 ${manual.result.scrapeDo.remaining ?? '?'}` : ''}
+                {manual.result.elapsedMs ? `，耗時 ${(manual.result.elapsedMs / 1000).toFixed(1)} 秒` : ''}
+              </span>
+            )}
           </div>
         )}
       </div>
@@ -392,10 +399,11 @@ function ScrollTable({ children }) {
   )
 }
 
-// 每局打席結果的顏色：安打類（含全壘打、場內全壘打「內全」、場地安打）＋RBI 紅色、保送類（四壞／故四／死球）黃色、其餘（出局、野選、失誤、犧牲打…）灰色
+// 每局打席結果的顏色：安打類（含全壘打、場內全壘打「內全」、場地安打）＋RBI 紅色、保送類（四壞／故四／死球）與犧牲打類（犧短／犧飛／犧短誤／界犧飛）黃色、其餘（出局、野選、失誤…）灰色
 const HIT_RESULTS = new Set(['一安', '二安', '三安', '內安', '場安', '場二', '全打', '內全'])
 const WALK_RESULTS = new Set(['四壞', '故四', '死球'])
-const resultClass = (r) => (HIT_RESULTS.has(r) ? 'font-black text-red-500 dark:text-red-400' : WALK_RESULTS.has(r) ? 'font-bold text-yellow-600 dark:text-yellow-300' : 'text-slate-400 dark:text-slate-500')
+const isYellow = (r) => WALK_RESULTS.has(r) || r.includes('犧') // 保送類＋所有犧牲打（犧短、犧飛、犧短誤、界犧飛…）
+const resultClass = (r) => (HIT_RESULTS.has(r) ? 'font-black text-red-500 dark:text-red-400' : isYellow(r) ? 'font-bold text-yellow-600 dark:text-yellow-300' : 'text-slate-400 dark:text-slate-500')
 const RBI_BADGE = 'rounded bg-red-500 text-white'
 
 const BADGE = 'ml-1.5 inline-block rounded px-1.5 py-0.5 align-middle text-[11px] font-black leading-none'
@@ -505,11 +513,12 @@ function BoxBody({ d }) {
           </button>
         ))}
       </div>
-      <div role="tablist" className="flex gap-2">
+      <div role="tablist" className="flex flex-wrap items-center gap-2">
         {[['log', '逐局記錄'], ['stats', '數據統計']].map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={view === k} data-testid={`view-${k}`} onClick={() => { setView(k); setPick(null) }}
             className={`rounded-full border px-4 py-1.5 text-sm font-bold transition-colors ${view === k ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300' : 'border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-white/5'}`}>{label}</button>
         ))}
+        {view === 'log' && <span data-testid="legend" className="text-[11px] text-slate-400">圓點＝打席開始時的出局數｜菱形＝壘上有人｜結果右下的紅色數字＝該打席的打點（RBI）｜點格子看轉播文字</span>}
       </div>
       {[side === 1 ? d.away : d.home].map((t) => (
         <div key={t.teamCode} className="space-y-3">
@@ -527,9 +536,13 @@ function BoxBody({ d }) {
                       {rs.map(({ x, key }) => (
                         <button key={key} type="button" data-testid="pa" data-key={key} onClick={() => setPick(pick?.key === key ? null : { key, a: x, name: b.name })}
                           className={`relative block w-full rounded-md px-1 pb-1 pt-1 text-center hover:bg-cyan-500/10 ${pick?.key === key ? 'bg-cyan-500/15 ring-1 ring-cyan-400' : ''} ${rs.length > 1 ? 'border-t border-slate-500/20 first:border-t-0' : ''}`}>
-                          <div className={`whitespace-nowrap ${resultClass(x.result)}`}>{x.result}</div>
+                          <div className="flex justify-center">
+                            <span className={`relative inline-block whitespace-nowrap ${resultClass(x.result)}`}>
+                              {x.result}
+                              {x.rbi > 0 && <span data-testid="rbi" title={`${x.rbi} 分打點（RBI）`} aria-label={`${x.rbi}RBI`} className="pointer-events-none absolute -bottom-1 -right-3.5 inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-red-600 px-[3px] text-[10px] font-black leading-none text-white shadow ring-1 ring-red-300/40 dark:bg-red-500 dark:ring-red-950">{x.rbi}</span>}
+                            </span>
+                          </div>
                           <div className="mt-0.5 flex flex-col items-center gap-px"><Diamond bases={x.bases} /><OutDots n={x.outsBefore} /></div>
-                          {x.rbi > 0 && <span data-testid="rbi" className={`${RBI_BADGE} absolute bottom-0.5 right-0.5 px-[3px] py-px text-[8px] font-black leading-none`}>{x.rbi}RBI</span>}
                         </button>
                       ))}
                     </td>
