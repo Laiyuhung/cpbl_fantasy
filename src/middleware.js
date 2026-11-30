@@ -114,7 +114,8 @@ async function isAdminUser(userId) {
 
 async function maintenanceGate(request, treatAsGuest = false) {
   const { pathname } = request.nextUrl
-  if (MAINT_ALLOWED_PAGES.has(pathname) || MAINT_ALLOWED_API.has(pathname)) return null
+  // /api/cron/cpbl-*（抓取與診斷）：都用 CPBL_INGEST_SECRET 把關，維護期間也放行
+  if (MAINT_ALLOWED_PAGES.has(pathname) || MAINT_ALLOWED_API.has(pathname) || pathname.startsWith('/api/cron/cpbl-')) return null
   if (!(await isUnderMaintenance())) return null
 
   const userId = request.cookies.get(USER_COOKIE)?.value
