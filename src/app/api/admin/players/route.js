@@ -81,7 +81,19 @@ export async function GET(req) {
       return NextResponse.json({ error: error.message }, { status: 500 })
     }
 
-    return NextResponse.json({ players: data }, { status: 200 })
+    // 尚未生效的轉隊（生效日在今天之後）：列表上顯示「→ 新球隊（幾月幾日起）」
+    const pending = {}
+    try {
+      const { data: future } = await supabase
+        .from('player_team_history')
+        .select('player_id, team, start_date')
+        .gt('start_date', getTaiwanDateString(new Date()))
+        .order('start_date', { ascending: true })
+      for (const r of future || []) (pending[r.player_id] ||= []).push({ team: r.team, start_date: r.start_date })
+    } catch (e) { /* 還沒建轉隊紀錄表就略過 */ }
+    const players = (data || []).map((p) => (pending[p.player_id] ? { ...p, pending_transfers: pending[p.player_id] } : p))
+
+    return NextResponse.json({ players }, { status: 200 })
   } catch (err) {
     return NextResponse.json({ error: err.message }, { status: 500 })
   }
@@ -222,10 +234,23 @@ export async function PUT(req) {
       if (englishError) return NextResponse.json({ error: englishError }, { status: 400 })
       updateData.english_last_name = englishLastName
     }
-    if (team !== undefined) updateData.team = team
+    // 球隊不能直接改：改初始球隊（更正登錄錯誤）或轉隊（有生效日）都要走 /api/admin/players/transfer，
+    // 這樣整個系統才知道是從哪一天起換球隊。帶來的球隊和目前一樣就當作沒改。
+    if (team !== undefined) {
+      const { data: cur } = await supabase.from('player_list').select('team').eq('player_id', player_id).maybeSingle()
+      if (!cur) return NextResponse.json({ error: 'Player not found' }, { status: 404 })
+      if ((team || null) !== (cur.team || null)) {
+        return NextResponse.json({ error: '球隊不能直接修改：請選「更改初始球隊」（更正一開始登錄錯的球隊），或「轉隊」（指定生效日）', code: 'TEAM_CHANGE_NOT_ALLOWED' }, { status: 400 })
+      }
+    }
     if (batter_or_pitcher !== undefined) updateData.batter_or_pitcher = batter_or_pitcher
     if (identity !== undefined) updateData.identity = identity
     if (available !== undefined) updateData.available = available
+
+    if (Object.keys(updateData).length === 0) {
+      const { data: same } = await supabase.from('player_list').select('*').eq('player_id', player_id).maybeSingle()
+      return NextResponse.json({ success: true, player: same }, { status: 200 })
+    }
 
     const { data, error } = await supabase
       .from('player_list')

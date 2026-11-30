@@ -114,7 +114,8 @@ export default function StatsEntryPage() {
   useEffect(() => {
     const fetchPlayers = async () => {
       try {
-        const res = await fetch('/api/playerslist')
+        // 帶比賽日期：球員的球隊是「那一天」的球隊（轉隊生效日前登錄的比賽，仍算原球隊）
+        const res = await fetch(`/api/playerslist${date ? `?date=${date}` : ''}`)
         const data = await res.json()
         if (data.success && data.players) {
           const map = {}
@@ -129,7 +130,7 @@ export default function StatsEntryPage() {
       }
     }
     fetchPlayers()
-  }, [])
+  }, [date])
 
   // Fetch ALL games for selected date (both major and minor)
   useEffect(() => {

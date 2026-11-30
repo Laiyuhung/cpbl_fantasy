@@ -4,6 +4,7 @@ import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 import {
@@ -181,10 +182,13 @@ async function getRosterForManager(leagueId, managerId, gameDate) {
     Util: 12, SP: 13, RP: 14, P: 15, BN: 16, NA: 17,
   };
 
+  // 球員「這一天」所屬的球隊（轉隊生效日前後各用各的球隊對賽程）
+  const teamHistory = await getTeamHistory();
+
   const roster = (rosterData || []).map((item) => {
     const defaultPos = item.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util';
     const posList = positionMap[item.player_id] || defaultPos;
-    const team = item.player?.team;
+    const team = teamOn(teamHistory, item.player_id, gameDate, item.player?.team);
     const gameInfo = team ? gameMap[team] : null;
 
     return {
@@ -584,7 +588,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
     }
 
-    const [overview, settingsRes, eliminatedRes] = await Promise.all([
+    const [overview, settingsRes, eliminatedRes, archivedRes] = await Promise.all([
       getLeagueOverviewData(supabase, leagueId),
       supabase
         .from('league_settings')
@@ -596,6 +600,8 @@ export async function GET(request, { params }) {
         .select('*')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
+      // 已封存的賽季（見 supabase/migrations/20261201）：只保留最後一天的陣容
+      supabase.from('archived_leagues').select('league_id').eq('league_id', leagueId).maybeSingle(),
     ]);
 
     if (settingsRes.error || !settingsRes.data) {
@@ -649,6 +655,7 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       success: true,
       apiIntegrationBeta: true,
+      archived: !!archivedRes?.data,
       overview,
       settings,
       initialSelectedDate,

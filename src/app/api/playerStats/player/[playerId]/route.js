@@ -104,18 +104,25 @@ export async function GET(request, { params }) {
     });
 
     // 今天／昨天沒有數據時，球隊若已登錄當天比賽 → 前端顯示「未上場」
+    // 二軍期間（球隊已登錄、球員沒有數據）→ 前端顯示「二軍」
     let dnp = { Today: false, Yesterday: false };
+    let minor = { Today: false, Yesterday: false };
     try {
       const [today, yesterday] = await Promise.all([getGameDayStatus(taiwanDate(0)), getGameDayStatus(taiwanDate(-1))]);
       dnp = {
         Today: !statsByWindow.Today && today.dnp_player_ids.includes(playerId),
         Yesterday: !statsByWindow.Yesterday && yesterday.dnp_player_ids.includes(playerId),
       };
-    } catch { /* 判斷失敗就不顯示未上場 */ }
+      minor = {
+        Today: !statsByWindow.Today && today.minor_player_ids.includes(playerId),
+        Yesterday: !statsByWindow.Yesterday && yesterday.minor_player_ids.includes(playerId),
+      };
+    } catch { /* 判斷失敗就不顯示未上場／二軍 */ }
 
     return NextResponse.json({
       success: true,
       dnp,
+      minor,
       batting: isPitcher ? {} : statsByWindow,
       pitching: isPitcher ? statsByWindow : {},
       isPitcher

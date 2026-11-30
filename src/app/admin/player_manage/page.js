@@ -6,6 +6,7 @@ import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } fr
 import { invalidatePlayerEnglishNames } from '@/lib/playerEnglishNames'
 import EditableCell from './EditableCell'
 import useDialogs from './useDialogs'
+import TransferModal from './TransferModal'
 
 const TEAM_OPTIONS = ['', '統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹'].map((t) => ({ value: t, label: t || '（無球隊）' }))
 const TYPE_OPTIONS = [{ value: 'batter', label: '打者' }, { value: 'pitcher', label: '投手' }]
@@ -51,7 +52,8 @@ const DELETE_IMPACT_LABEL = {
 
 export default function PlayerManagePage() {
   const router = useRouter()
-  const { askConfirm, showNotice, showToast, dialogs } = useDialogs()
+  const { askConfirm, askChoice, askSelect, showNotice, showToast, dialogs } = useDialogs()
+  const [transferPlayer, setTransferPlayer] = useState(null) // 轉隊視窗（看轉隊狀況、登錄、撤銷）
   const [loading, setLoading] = useState(true)
   const [isAdmin, setIsAdmin] = useState(false)
   const [players, setPlayers] = useState([])
@@ -369,6 +371,51 @@ export default function PlayerManagePage() {
     }
   }
 
+  // 球隊不能直接改：先問是「更改初始球隊」（更正一開始登錄錯的）還是「轉隊」（有生效日）
+  const changeTeam = async (player) => {
+    const choice = await askChoice({
+      title: `更改 ${player.name} 的球隊`,
+      message: `目前球隊：${player.team || '（無球隊）'}。請先選擇要做哪一種：`,
+      options: [
+        { value: 'transfer', label: '轉隊', description: '球員真的換了球隊。指定生效日，從生效日起每日數據、陣容、賽程都依新球隊顯示，之前的仍是原球隊。' },
+        { value: 'initial', label: '更改初始球隊', description: '一開始登錄錯球隊的更正。不是轉隊，不會留下轉隊紀錄，整段期間都當作是新選的球隊。' },
+      ],
+    })
+    if (choice === 'transfer') return setTransferPlayer(player)
+    if (choice === 'initial') return editInitialTeam(player)
+  }
+
+  // 更正「初始球隊」（一開始登錄錯的球隊；不是轉隊）
+  const editInitialTeam = async (player) => {
+    try {
+      const res = await fetch(`/api/admin/players/transfer?player_id=${player.player_id}`)
+      const info = await res.json()
+      if (!res.ok || !info.success) throw new Error(info.error || '讀取轉隊紀錄失敗')
+      const initial = info.history[0]?.team || player.team || ''
+      const moved = info.history.length > 1
+      const team = await askSelect({
+        title: '更改初始球隊',
+        message: moved
+          ? `${player.name} 轉過隊，初始球隊是「${initial}」。這裡只會更正最早那一段，目前球隊與轉隊日期都不變。`
+          : `${player.name} 目前球隊（也是初始球隊）：${initial || '（無球隊）'}。`,
+        options: TEAM_OPTIONS.filter((t) => t.value && t.value !== initial),
+        placeholder: '選擇正確的球隊',
+        confirmLabel: '更改初始球隊',
+        warning: '這是更正登錄錯誤，不是轉隊。如果球員是真的換了球隊，請改選「轉隊」。',
+      })
+      if (!team) return
+      const put = await fetch('/api/admin/players/transfer', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player_id: player.player_id, initial_team: team }) })
+      const data = await put.json()
+      if (!put.ok || !data.success) throw new Error(data.error || '更改失敗')
+      showToast('已更改初始球隊')
+      fetchAllPlayers()
+    } catch (err) {
+      showNotice(err.message, { title: '更改初始球隊失敗' })
+    }
+  }
+
+  const pendingText = (player) => (player.pending_transfers || []).map((t) => `→ ${t.team}（${t.start_date.slice(5).replace('-', '/')} 起）`).join(' ')
+
   const toggleAvailable = async (player) => {
     try {
       const res = await fetch('/api/admin/players', {
@@ -641,12 +688,14 @@ export default function PlayerManagePage() {
                 const registered = registeredPlayerIds.has(player.player_id)
                 const major = majorPlayerIds.has(player.player_id)
                 const sub = [player.team || '無球隊', player.english_last_name ? player.english_last_name.toUpperCase() : null, player.original_name].filter(Boolean).join('・')
+                const pending = pendingText(player)
                 return (
                   <div key={player.player_id} data-testid="player-card" className="rounded-xl border border-slate-200 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-slate-900/70">
                     <div className="flex items-start justify-between gap-3">
                       <div className="min-w-0">
                         <p data-testid="card-name" className="truncate text-base font-bold text-slate-900 dark:text-white">{player.name}</p>
                         <p className="mt-0.5 break-words text-xs text-slate-500 dark:text-slate-400">{sub}</p>
+                        {pending && <p data-testid="card-pending-transfer" className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{pending}</p>}
                       </div>
                       <span className="shrink-0 text-xs text-slate-400 dark:text-slate-500">{player.add_date}</span>
                     </div>
@@ -658,6 +707,7 @@ export default function PlayerManagePage() {
                       <button type="button" data-testid="card-major" disabled={!registered} onClick={() => toggleMajor(player)} className={`min-h-[32px] rounded-full px-3 py-1 ${!registered ? 'cursor-not-allowed bg-slate-50 text-gray-300 dark:bg-white/5' : major ? 'bg-cyan-100 text-cyan-800 dark:bg-cyan-500/15 dark:text-cyan-300' : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'}`}>{major ? '一軍' : '非一軍'}</button>
                     </div>
                     <div className="mt-3 flex gap-2 border-t border-slate-100 pt-3 dark:border-white/10">
+                      <button type="button" data-testid="card-transfer" onClick={() => setTransferPlayer(player)} className="flex-1 rounded-lg border border-slate-300 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">轉隊</button>
                       <button type="button" data-testid="card-edit" onClick={() => handleOpenModal(player)} className="flex-1 rounded-lg border border-cyan-600/30 py-2 text-sm font-medium text-cyan-700 hover:bg-cyan-50 dark:border-cyan-400/30 dark:text-cyan-300 dark:hover:bg-cyan-500/10">編輯</button>
                       <button type="button" data-testid="card-delete" onClick={() => handleDelete(player.player_id, player.name)} className="flex-1 rounded-lg border border-red-500/30 py-2 text-sm font-medium text-red-600 hover:bg-red-50 dark:border-red-400/30 dark:text-red-300 dark:hover:bg-red-500/10">刪除</button>
                     </div>
@@ -671,7 +721,7 @@ export default function PlayerManagePage() {
         {/* 電腦版：表格（<1024px 隱藏，改看上面的卡片） */}
         <div className="hidden overflow-hidden rounded-lg bg-white/90 shadow-md dark:bg-slate-900/70 lg:block">
           <p data-testid="inline-hint" className="px-6 pt-3 text-xs text-slate-500 dark:text-slate-400">
-            💡 在表格上<b>點兩下</b>「姓名、球隊、別名、英文姓、類型、身分」就能直接修改（Enter 儲存、Esc 取消）；狀態、季初登錄、開季一軍直接點一下切換；要改更多欄位請按右邊的「編輯」。
+            💡 在表格上<b>點兩下</b>「姓名、別名、英文姓、類型、身分」就能直接修改（Enter 儲存、Esc 取消）；<b>球隊不能直接改</b>，點兩下球隊會先問「轉隊」或「更改初始球隊」；狀態、季初登錄、開季一軍直接點一下切換；要改更多欄位請按右邊的「編輯」。
           </p>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-slate-100 dark:divide-white/5">
@@ -704,8 +754,13 @@ export default function PlayerManagePage() {
                         title="點兩下直接修改（改名時，如果原本沒有別名，舊姓名會留成別名）"
                         validate={(v) => (v ? null : '球員姓名不能空白')}
                         onSave={(v) => saveInline(player, 'name', v)} />
-                      <EditableCell testid="cell-team" type="select" options={TEAM_OPTIONS} className={`${TD} text-slate-500 dark:text-slate-400`} value={player.team || ''} display={player.team || '-'}
-                        onSave={(v) => saveInline(player, 'team', v || null)} />
+                      <td data-testid="cell-team" className={`${TD} text-slate-500 dark:text-slate-400`} onDoubleClick={() => changeTeam(player)} title="點兩下更改球隊（會先問是「轉隊」還是「更改初始球隊」）">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                          <span>{player.team || '-'}</span>
+                          {player.pending_transfers?.length > 0 && <span data-testid="pending-transfer" className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{pendingText(player)}</span>}
+                          <button type="button" data-testid="open-transfer" onClick={() => setTransferPlayer(player)} className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:text-slate-300 dark:hover:bg-white/10">轉隊紀錄</button>
+                        </div>
+                      </td>
                       <EditableCell testid="cell-original-name" className="px-6 py-4 text-sm text-slate-500 dark:text-slate-400" value={player.original_name || ''} display={player.original_name || '-'}
                         placeholder="沒有別名就留空"
                         onSave={(v) => saveInline(player, 'original_name', v)} />
@@ -817,11 +872,18 @@ export default function PlayerManagePage() {
                 </div>
 
                 <div>
-                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">球隊</label>
+                  <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">{editingPlayer ? '球隊' : '球隊（初始球隊）'}</label>
+                  {editingPlayer && (
+                    <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">
+                      已建立的球員不能在這裡直接改球隊。
+                      <button type="button" data-testid="form-change-team" onClick={() => changeTeam(editingPlayer)} className="ml-1 font-semibold text-cyan-700 underline-offset-2 hover:underline dark:text-cyan-300">更改球隊…（轉隊／更改初始球隊）</button>
+                    </p>
+                  )}
                   <select
                     value={formData.team}
+                    disabled={!!editingPlayer}
                     onChange={(e) => setFormData({ ...formData, team: e.target.value })}
-                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
+                    className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white disabled:opacity-60"
                   >
                     <option value="">選擇球隊</option>
                     <option value="統一獅">統一獅</option>
@@ -937,6 +999,10 @@ export default function PlayerManagePage() {
             </form>
           </div>
         </div>
+      )}
+      {transferPlayer && (
+        <TransferModal player={transferPlayer} onClose={() => setTransferPlayer(null)} onChanged={fetchAllPlayers}
+          onEditInitial={() => editInitialTeam(transferPlayer)} showNotice={showNotice} askConfirm={askConfirm} showToast={showToast} />
       )}
       {dialogs}
     </div>

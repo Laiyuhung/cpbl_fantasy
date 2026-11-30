@@ -68,6 +68,7 @@ export default function PlayersPage() {
   const [pitcherStatCategories, setPitcherStatCategories] = useState([]); // 投手統計項目
   const [playerStats, setPlayerStats] = useState({}); // 球員統計數據
   const [dnpIds, setDnpIds] = useState(() => new Set()); // 今天／昨天：球隊已登錄當天數據、但沒有上場的球員
+  const [minorIds, setMinorIds] = useState(() => new Set()); // 今天／昨天：球隊已登錄當天數據、球員在二軍期間
   const [fetchingStats, setFetchingStats] = useState(false); // 統計數據讀取中
   const [playerRankings, setPlayerRankings] = useState({}); // Z-score rankings
   const [fetchingRankings, setFetchingRankings] = useState(false); // 排名讀取中
@@ -616,16 +617,22 @@ export default function PlayersPage() {
 
   // 今天／昨天的單日數據：球隊已登錄比賽、球員沒有數據 → 顯示「未上場」
   useEffect(() => {
-    if (timeWindow !== 'Today' && timeWindow !== 'Yesterday') { setDnpIds(new Set()); return; }
+    if (timeWindow !== 'Today' && timeWindow !== 'Yesterday') { setDnpIds(new Set()); setMinorIds(new Set()); return; }
     let cancelled = false;
     const day = new Date(Date.now() + 8 * 3600 * 1000 + (timeWindow === 'Yesterday' ? -86400000 : 0)).toISOString().slice(0, 10);
     fetch(`/api/playerStats/game-day-status?date=${day}`)
       .then((r) => r.json())
-      .then((d) => { if (!cancelled) setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); })
-      .catch(() => { if (!cancelled) setDnpIds(new Set()); });
+      .then((d) => { if (!cancelled) { setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); setMinorIds(new Set((d?.minor_player_ids || []).map(String))); } })
+      .catch(() => { if (!cancelled) { setDnpIds(new Set()); setMinorIds(new Set()); } });
     return () => { cancelled = true; };
   }, [timeWindow]);
-  const isDnpPlayer = (player) => !playerStats[player.player_id] && dnpIds.has(String(player.player_id));
+  // 當天沒有數據時的標示：一軍期間沒上場 → 未上場；二軍期間 → 二軍；其餘 null（照常顯示數字或 -）
+  const dayLabel = (player) => {
+    if (playerStats[player.player_id]) return null;
+    const id = String(player.player_id);
+    return dnpIds.has(id) ? '未上場' : minorIds.has(id) ? '二軍' : null;
+  };
+  const isDnpPlayer = (player) => dayLabel(player) !== null;
 
   // 取得球員的統計數據
   const getPlayerStat = (playerId, statKey) => {
@@ -2022,7 +2029,7 @@ export default function PlayersPage() {
         <td className="px-3 py-3 text-center font-mono text-sm font-bold text-cyan-700 dark:text-cyan-300">{rank || '-'}</td>
         <td className="px-3 py-3 text-center font-mono text-sm text-slate-600 dark:text-slate-300">{player.roster_percentage ?? 0}%</td>
         {isDnpPlayer(player) ? (
-          <td colSpan={statCategoriesForType.length} data-testid="dnp-cell" className="px-3 py-3 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+          <td colSpan={statCategoriesForType.length} data-testid="dnp-cell" className="px-3 py-3 text-center text-sm font-bold text-slate-400 dark:text-slate-500">{dayLabel(player)}</td>
         ) : statCategoriesForType.map((stat) => {
           const isForced = !baseCategoriesForType.includes(stat);
           const statAbbr = getStatAbbr(stat).toLowerCase();
@@ -2078,7 +2085,7 @@ export default function PlayersPage() {
               <span className="font-mono text-xs font-bold text-slate-700 dark:text-slate-200">{player.roster_percentage ?? 0}%</span>
             </div>
             {isDnpPlayer(player) ? (
-              <div data-testid="dnp-cell" className="flex min-w-[5rem] items-center justify-center rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-400 dark:bg-white/5 dark:text-slate-500">未上場</div>
+              <div data-testid="dnp-cell" className="flex min-w-[5rem] items-center justify-center rounded-lg bg-slate-100 px-3 py-1 text-xs font-bold text-slate-400 dark:bg-white/5 dark:text-slate-500">{dayLabel(player)}</div>
             ) : statCategoriesForType.map((stat) => {
               const isForced = !baseCategoriesForType.includes(stat);
               const statAbbr = getStatAbbr(stat).toLowerCase();

@@ -4,6 +4,7 @@ import supabase from '@/lib/supabaseServer';
 import { getTaiwanDateString } from '@/lib/taiwanDate';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 
 const isBenchSlot = (position) => ['BN', 'NA'].includes(position);
 
@@ -51,7 +52,7 @@ export async function POST(request, { params }) {
                 .eq('league_id', leagueId)
                 .eq('manager_id', managerId)
                 .eq('game_date', gameDate),
-            supabase.from('player_list').select('Team').eq('player_id', playerId).single(),
+            supabase.from('player_list').select('team').eq('player_id', playerId).single(),
             supabase.from('league_settings').select('roster_positions').eq('league_id', leagueId).single(),
             targetPosition === 'NA'
                 ? supabase.from('real_life_player_status').select('status').eq('player_id', playerId).single()
@@ -68,7 +69,8 @@ export async function POST(request, { params }) {
         }
 
         // --- 2. 當天比賽開打後的鎖定規則 ---
-        const playerTeam = playerRes.data?.Team;
+        // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
+        const playerTeam = teamOn(await getTeamHistory(), playerId, todayStr, playerRes.data?.team);
         if (playerTeam && gameDate === todayStr) {
             const { data: gameData } = await supabase
                 .from('cpbl_schedule_2026')

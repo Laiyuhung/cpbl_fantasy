@@ -1,0 +1,187 @@
+// 把中職官網的比賽數據「抓進資料庫」。玩家只讀資料庫（cpbl_game_boxscores），不會直接打官網。
+//
+//   ingestToday      每 5 分鐘由排程呼叫：今天、已過開賽時間、資料庫顯示還沒結束（或還沒抓過）的比賽，一場一場抓進來
+//   ingestBackfill   補歷史：已經打完但資料庫還沒有的比賽，慢慢補（只在手動執行腳本時用）
+//
+// 為什麼這麼慢、這麼保守：官網的 CDN 會擋太頻繁的來源（約一分鐘幾十個請求就會被轉回首頁，之後內頁全部打不開，要等一段時間）。
+//   · 一次只抓一場，場與場之間隔 delayMs；一次最多 maxGames 場
+//   · 被擋（轉回首頁／token／403／429／503）就立刻停手，並在 cpbl_scrape_state 記下 blocked_until，期間之後的排程直接跳過
+//   · 單場「官網還沒有」（找不到這場比賽）只記錄在那一列的 last_error，繼續下一場，下次排程再試
+//   · 比賽結束（官網 GameStatus＝3）存下來後就不再抓
+//
+// 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
+import { fetchCpblBox } from './cpblLive.js'
+import { tableForDate, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
+
+export const DEFAULTS = {
+  delayMs: 5000,       // 場與場之間的間隔
+  maxGames: 15,        // 一次排程最多抓幾場
+  blockMinutes: 60,    // 被擋之後暫停多久
+  maxAgeHours: 8,      // 開賽超過幾小時還沒結束就不再抓（避免取消／保留的比賽永遠重試）
+}
+const STATE_KEY = 'box'
+const BOXES = 'cpbl_game_boxscores'
+const SCHEDULE_COLS = 'date, game_no, time, is_postponed, major_game, stage, away_team_score, home_team_score'
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+export const twDate = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10)
+const keyOf = (season, kind, no) => `${season}-${kind}-${no}`
+const isBlockError = (e) => /轉回首頁|驗證 token|HTTP (403|429|503)/.test(String(e?.message || e))
+const isNotFound = (e) => /找不到這場比賽/.test(String(e?.message || e))
+
+// ── 斷路器 ─────────────────────────────────────────────
+export async function getBlockedUntil(supabase) {
+  const { data, error } = await supabase.from('cpbl_scrape_state').select('blocked_until').eq('key', STATE_KEY).maybeSingle()
+  if (error) throw error
+  return data?.blocked_until ? new Date(data.blocked_until) : null
+}
+async function setBlocked(supabase, until, message) {
+  const { error } = await supabase.from('cpbl_scrape_state').upsert({ key: STATE_KEY, blocked_until: until.toISOString(), last_error: String(message).slice(0, 500), updated_at: new Date().toISOString() })
+  if (error) throw error
+}
+
+// ── 找出要抓的比賽 ──────────────────────────────────────
+async function scheduleRows(supabase, table, build) {
+  let out = [], from = 0
+  for (;;) {
+    const { data, error } = await build(supabase.from(table).select(SCHEDULE_COLS)).order('date', { ascending: true }).order('game_no', { ascending: true }).range(from, from + 999)
+    if (error) throw error
+    out = out.concat(data || [])
+    if (!data || data.length < 1000) return out
+    from += 1000
+  }
+}
+const toGame = (r) => ({ season: Number(String(r.date).slice(0, 4)), kindCode: kindCodeOf(r), gameNo: r.game_no, date: r.date, start: r.time ? new Date(r.time) : null, scored: r.away_team_score !== null && r.home_team_score !== null })
+const dedupe = (games) => [...new Map(games.map((g) => [keyOf(g.season, g.kindCode, g.gameNo), g])).values()]
+
+/** 資料庫裡已結束的比賽：Set<key>。 */
+async function finishedKeys(supabase, build) {
+  let out = new Set(), from = 0
+  for (;;) {
+    const { data, error } = await build(supabase.from(BOXES).select('season, kind_code, game_no').eq('finished', true)).range(from, from + 999)
+    if (error) throw error
+    for (const r of data || []) out.add(keyOf(r.season, r.kind_code, r.game_no))
+    if (!data || data.length < 1000) return out
+    from += 1000
+  }
+}
+
+/** 今天（台灣日期）、已過開賽時間、還沒結束的比賽，依開賽時間排序。 */
+export async function selectTodayGames(supabase, { now = new Date(), date = twDate(now.getTime()), maxAgeHours = DEFAULTS.maxAgeHours, ignoreAge = false } = {}) {
+  const rows = await scheduleRows(supabase, tableForDate(date), (q) => q.eq('date', date).eq('is_postponed', false))
+  const finished = await finishedKeys(supabase, (q) => q.eq('game_date', date))
+  const oldest = now.getTime() - maxAgeHours * 3600 * 1000
+  return dedupe(rows.map(toGame))
+    .filter((g) => g.start && g.start.getTime() <= now.getTime() && (ignoreAge || g.start.getTime() >= oldest))
+    .filter((g) => !finished.has(keyOf(g.season, g.kindCode, g.gameNo)))
+    .sort((a, b) => a.start - b.start || a.gameNo - b.gameNo)
+}
+
+/** 最近 sinceMs 內抓取失敗過、而且還沒結束的比賽：Set<key>（補歷史時先跳過，避免一場永遠抓不到的比賽卡住整個進度）。 */
+async function recentErrorKeys(supabase, sinceMs) {
+  const since = new Date(Date.now() - sinceMs).toISOString()
+  const out = new Set()
+  let from = 0
+  for (;;) {
+    const { data, error } = await supabase.from(BOXES).select('season, kind_code, game_no').eq('finished', false).gte('last_error_at', since).range(from, from + 999)
+    if (error) throw error
+    for (const r of data || []) out.add(keyOf(r.season, r.kind_code, r.game_no))
+    if (!data || data.length < 1000) return out
+    from += 1000
+  }
+}
+
+/** 已經打完（賽程表有比分、不是延賽）但資料庫還沒有結束紀錄的比賽，由舊到新。最近 retryAfterHours 內失敗過的先跳過。 */
+export async function selectBackfillGames(supabase, { from = '2026-01-01', to = twDate(Date.now()), retryAfterHours = 6 } = {}) {
+  const games = []
+  for (const table of tablesForRange(from, to)) {
+    games.push(...(await scheduleRows(supabase, table, (q) => q.gte('date', from).lte('date', to).eq('is_postponed', false))).map(toGame))
+  }
+  const finished = await finishedKeys(supabase, (q) => q)
+  const failedRecently = await recentErrorKeys(supabase, retryAfterHours * 3600 * 1000)
+  return dedupe(games.filter((g) => g.scored)).filter((g) => !finished.has(keyOf(g.season, g.kindCode, g.gameNo)) && !failedRecently.has(keyOf(g.season, g.kindCode, g.gameNo))).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.gameNo - b.gameNo))
+}
+
+// ── 抓取並存進資料庫 ────────────────────────────────────
+async function saveOk(supabase, g, data, prevCount, now) {
+  const { error } = await supabase.from(BOXES).upsert({
+    season: g.season, kind_code: g.kindCode, game_no: g.gameNo, game_date: g.date,
+    status: data.status, status_text: data.statusText, finished: !!data.finished, data,
+    fetch_count: prevCount + 1, fetched_at: now.toISOString(), finished_at: data.finished ? now.toISOString() : null,
+    last_error: null, last_error_at: null,
+  })
+  if (error) throw error
+}
+async function saveError(supabase, g, message, now) {
+  const { error } = await supabase.from(BOXES).upsert({ season: g.season, kind_code: g.kindCode, game_no: g.gameNo, game_date: g.date, last_error: String(message).slice(0, 500), last_error_at: now.toISOString() })
+  if (error) throw error
+}
+async function fetchCounts(supabase, games) {
+  const seasons = [...new Set(games.map((g) => g.season))]
+  const map = new Map()
+  for (const season of seasons) {
+    const { data, error } = await supabase.from(BOXES).select('kind_code, game_no, fetch_count').eq('season', season).in('game_no', games.filter((g) => g.season === season).map((g) => g.gameNo))
+    if (error) throw error
+    for (const r of data || []) map.set(keyOf(season, r.kind_code, r.game_no), r.fetch_count || 0)
+  }
+  return map
+}
+
+/**
+ * 依序抓這些比賽（一次一場）。回傳 { selected, processed, finished, errors, blocked, skipped（陣列：這次沒抓的場次）}。
+ * ingestToday／ingestBackfill 在斷路器暫停期間直接回傳 { paused: true, blockedUntil }，一個請求都不打。
+ * opts: { now, delayMs, maxGames, blockMinutes, fetchBox（測試用，預設 fetchCpblBox）, log }
+ */
+export async function ingestGames(supabase, games, opts = {}) {
+  const o = { ...DEFAULTS, now: new Date(), fetchBox: fetchCpblBox, log: () => {}, ...opts }
+  const result = { selected: games.length, processed: [], finished: [], errors: [], blocked: null, skipped: [] }
+  const todo = games.slice(0, o.maxGames)
+  result.skipped = games.slice(o.maxGames).map((g) => keyOf(g.season, g.kindCode, g.gameNo))
+  const counts = await fetchCounts(supabase, todo)
+  for (let i = 0; i < todo.length; i++) {
+    const g = todo[i]
+    const key = keyOf(g.season, g.kindCode, g.gameNo)
+    if (i > 0) await sleep(o.delayMs)
+    try {
+      const data = await o.fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
+      await saveOk(supabase, g, data, counts.get(key) || 0, o.now)
+      result.processed.push(key)
+      if (data.finished) result.finished.push(key)
+      o.log(`✓ ${key} ${data.away.teamName} ${data.away.runs}-${data.home.runs} ${data.home.teamName}（${data.statusText}）`)
+    } catch (e) {
+      if (isBlockError(e)) {
+        const until = new Date(o.now.getTime() + o.blockMinutes * 60 * 1000)
+        await setBlocked(supabase, until, e.message)
+        result.blocked = { until: until.toISOString(), reason: e.message }
+        result.skipped.push(...todo.slice(i).map((x) => keyOf(x.season, x.kindCode, x.gameNo)))
+        o.log(`✗ ${key} 被官網擋住，停止並暫停到 ${until.toISOString()}：${e.message}`)
+        break
+      }
+      await saveError(supabase, g, e.message, o.now)
+      result.errors.push({ game: key, error: e.message, notFound: isNotFound(e) })
+      o.log(`✗ ${key} ${e.message}`)
+    }
+  }
+  return result
+}
+
+/** 排程入口（每 5 分鐘）：今天、已過開賽時間、資料庫顯示還沒結束的比賽。 */
+export async function ingestToday(supabase, opts = {}) {
+  const now = opts.now || new Date()
+  const blockedUntil = await getBlockedUntil(supabase)
+  if (blockedUntil && blockedUntil > now) return { paused: true, blockedUntil: blockedUntil.toISOString(), selected: 0, processed: [] }
+  const games = await selectTodayGames(supabase, { now, date: opts.date, maxAgeHours: opts.maxAgeHours, ignoreAge: !!opts.date })
+  if (opts.dryRun) return { dryRun: true, selected: games.length, games: games.map((g) => keyOf(g.season, g.kindCode, g.gameNo)) }
+  if (!games.length) return { selected: 0, processed: [], message: '現在沒有需要抓的比賽' }
+  return ingestGames(supabase, games, { ...opts, now })
+}
+
+/** 補歷史：opts.limit 限制這次最多補幾場（預設 20），場間隔建議 ≥ 5 秒。 */
+export async function ingestBackfill(supabase, opts = {}) {
+  const now = opts.now || new Date()
+  const blockedUntil = await getBlockedUntil(supabase)
+  if (blockedUntil && blockedUntil > now) return { paused: true, blockedUntil: blockedUntil.toISOString(), selected: 0, processed: [] }
+  const games = await selectBackfillGames(supabase, { from: opts.from, to: opts.to })
+  if (opts.dryRun) return { dryRun: true, selected: games.length, games: games.slice(0, opts.limit || 20).map((g) => keyOf(g.season, g.kindCode, g.gameNo)) }
+  return { totalMissing: games.length, ...(await ingestGames(supabase, games, { ...opts, now, maxGames: opts.limit || 20 })) }
+}

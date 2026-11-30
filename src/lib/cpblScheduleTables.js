@@ -18,3 +18,6 @@ export function tablesForRange(from, to) {
 
 export const CPBL_TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹']
 export const STAGES = ['regular_season', 'spring_training']
+
+/** 官網 box 頁的賽事代碼：A＝一軍、G＝熱身賽（春訓）、D＝二軍（stage=spring_training→G、major_game=false→D、其餘→A）。 */
+export const kindCodeOf = (g) => (g.stage === 'spring_training' ? 'G' : g.major_game === false ? 'D' : 'A')

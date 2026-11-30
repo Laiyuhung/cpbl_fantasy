@@ -1,6 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getRegisteredTeams } from '@/lib/gameDayStatus';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { getTeamHistory, teamOn, teamSegments } from '@/lib/playerTeams';
+import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/realLifeStatusHistory';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 
 // Helper: parse W/L/SV/HLD from record string
@@ -187,6 +189,29 @@ export async function GET(request) {
         const today = new Date().toISOString().split('T')[0];
         console.log('[Recent Games] today (UTC):', today, '| Now ISO:', new Date().toISOString());
 
+        // 球員自己的賽程：轉過隊的球員，每一段只看「那段期間那支球隊」的比賽（生效日前後各用各的球隊）。
+        // 沒有轉隊紀錄就是 team 參數那一支。
+        const teamHistory = await getTeamHistory();
+        const segments = teamSegments(teamHistory, playerId, team);
+        const teamOfGame = (date) => teamOn(teamHistory, playerId, date, team);
+        const playerGames = async ({ select, lte, gt, dates, ascending = false, limit = 50, notPostponed = false }) => {
+            const parts = await Promise.all(segments.map(async (seg) => {
+                let q = supabaseAdmin.from('cpbl_schedule_2026').select(select)
+                    .or(`home.eq.${seg.team},away.eq.${seg.team}`)
+                    .eq('major_game', true);
+                if (seg.from) q = q.gte('date', seg.from);
+                if (seg.to) q = q.lte('date', seg.to);
+                if (lte) q = q.lte('date', lte);
+                if (gt) q = q.gt('date', gt);
+                if (dates) q = q.in('date', dates);
+                if (notPostponed) q = q.or('is_postponed.is.null,is_postponed.eq.false');
+                const { data, error } = await q.order('date', { ascending }).limit(limit);
+                if (error) throw error;
+                return (data || []).map((g) => ({ ...g, __team: seg.team }));
+            }));
+            return parts.flat().sort((a, b) => (ascending ? (a.date < b.date ? -1 : 1) : (a.date < b.date ? 1 : -1))).slice(0, limit);
+        };
+
         // If pitcher: get last 8 games from pitching_stats_2026
         if (type === 'pitcher') {
             const TARGET_GAMES = 8;
@@ -209,20 +234,15 @@ export async function GET(request) {
             const existingDates = new Set();
 
             // Process existing pitching stats
-            if (pitchingGames && pitchingGames.length > 0 && team) {
+            if (pitchingGames && pitchingGames.length > 0 && segments.length > 0) {
                 const gameDates = pitchingGames.map(g => g.game_date);
                 gameDates.forEach(d => existingDates.add(d));
 
-                const { data: scheduleData } = await supabaseAdmin
-                    .from('cpbl_schedule_2026')
-                    .select('date, home, away')
-                    .or(`home.eq.${team},away.eq.${team}`)
-                    .eq('major_game', true)
-                    .in('date', gameDates);
+                const scheduleData = await playerGames({ select: 'date, home, away', dates: gameDates });
 
                 const scheduleMap = {};
                 (scheduleData || []).forEach(s => {
-                    scheduleMap[s.date] = { opponent: s.home === team ? s.away : s.home, is_home: s.home === team };
+                    scheduleMap[s.date] = { opponent: s.home === s.__team ? s.away : s.home, is_home: s.home === s.__team };
                 });
 
                 enrichedPitchingGames = pitchingGames.map(g => {
@@ -253,23 +273,16 @@ export async function GET(request) {
             }
 
             // If not enough games, fill with team's upcoming schedule
-            if (team && enrichedPitchingGames.length < TARGET_GAMES) {
+            if (segments.length > 0 && enrichedPitchingGames.length < TARGET_GAMES) {
                 const neededGames = TARGET_GAMES - enrichedPitchingGames.length;
 
-                const { data: futureGames } = await supabaseAdmin
-                    .from('cpbl_schedule_2026')
-                    .select('date, home, away')
-                    .or(`home.eq.${team},away.eq.${team}`)
-                    .eq('major_game', true)
-                    .gt('date', today)
-                    .order('date', { ascending: true })
-                    .limit(neededGames);
+                const futureGames = await playerGames({ select: 'date, home, away', gt: today, ascending: true, limit: neededGames });
 
                 if (futureGames && futureGames.length > 0) {
                     const futureEnriched = futureGames.map(fg => ({
                         game_date: fg.date,
-                        opponent: fg.home === team ? fg.away : fg.home,
-                        is_home: fg.home === team,
+                        opponent: fg.home === fg.__team ? fg.away : fg.home,
+                        is_home: fg.home === fg.__team,
                         has_stats: false,
                         is_future: true,
                         IP: '-', APP: '-', GS: '-', RAPP: '-', H: '-', R: '-', ER: '-', BB: '-', K: '-', HR: '-',
@@ -289,24 +302,17 @@ export async function GET(request) {
         }
 
         // If batter: need to get team's last 10 game dates, then fetch batting stats for those dates
-        if (!team) {
+        if (segments.length === 0) {
             return NextResponse.json({ success: false, error: 'team is required for batters' }, { status: 400 });
         }
 
         const TARGET_GAMES = 10;
 
-        // Step 1: Get team's recent completed games from cpbl_schedule_2026
-        const { data: pastGames, error: pastError } = await supabaseAdmin
-            .from('cpbl_schedule_2026')
-            .select('date, home, away, is_postponed')
-            .or(`home.eq.${team},away.eq.${team}`)
-            .eq('major_game', true)
-            .lte('date', today)
-            .or('is_postponed.is.null,is_postponed.eq.false') // not postponed
-            .order('date', { ascending: false })
-            .limit(TARGET_GAMES);
-
-        if (pastError) {
+        // Step 1: 球員自己的最近比賽（轉過隊就把各段球隊的比賽合併，依日期取最近 10 場）
+        let pastGames;
+        try {
+            pastGames = await playerGames({ select: 'date, home, away, is_postponed', lte: today, notPostponed: true, limit: TARGET_GAMES });
+        } catch (pastError) {
             console.error('[Recent Games API] Schedule Error:', pastError);
             return NextResponse.json({ success: false, error: pastError.message }, { status: 500 });
         }
@@ -317,14 +323,7 @@ export async function GET(request) {
         if (allScheduleGames.length < TARGET_GAMES) {
             const neededGames = TARGET_GAMES - allScheduleGames.length;
 
-            const { data: futureGames } = await supabaseAdmin
-                .from('cpbl_schedule_2026')
-                .select('date, home, away')
-                .or(`home.eq.${team},away.eq.${team}`)
-                .eq('major_game', true)
-                .gt('date', today)
-                .order('date', { ascending: true })
-                .limit(neededGames);
+            const futureGames = await playerGames({ select: 'date, home, away', gt: today, ascending: true, limit: neededGames });
 
             if (futureGames && futureGames.length > 0) {
                 // Mark future games
@@ -374,17 +373,23 @@ export async function GET(request) {
         }
 
         // 沒有數據的過去比賽：球隊當天是否已登錄（只對目前是一軍的球員判斷）
+        // 那一天球員在一軍還是二軍：看升降紀錄（一軍期間沒上場 → 未上場；二軍期間 → 標示二軍）
         const registeredByDate = {};
-        let isMajorPlayer = false;
+        const statusByDate = {};
+        let isMajorPlayer = false; // 完全沒有升降紀錄時才用的舊猜法
         const missingDates = allScheduleGames.filter(g => !g.is_future && !battingMap[g.date]).map(g => g.date);
         if (missingDates.length > 0) {
             try {
-                const { data: st } = await supabaseAdmin.from('real_life_player_status').select('status').eq('player_id', playerId).maybeSingle();
-                // 目前是一軍，或最近這幾場一軍有出賽過（球季末被降二軍的球員也算）
-                isMajorPlayer = st?.status === 'MAJOR' || Object.keys(battingMap).length > 0;
-                if (isMajorPlayer) {
-                    await Promise.all([...new Set(missingDates)].map(async (d) => { registeredByDate[d] = await getRegisteredTeams(d); }));
+                const uniqueMissing = [...new Set(missingDates)];
+                const statusRows = await getPlayerStatusRows(playerId, uniqueMissing.map(yearOf));
+                uniqueMissing.forEach((d) => { statusByDate[d] = statusOn(statusRows, d); });
+                if (statusRows.length === 0) {
+                    const { data: st } = await supabaseAdmin.from('real_life_player_status').select('status').eq('player_id', playerId).maybeSingle();
+                    // 目前是一軍，或最近這幾場一軍有出賽過（球季末被降二軍的球員也算）
+                    isMajorPlayer = st?.status === 'MAJOR' || Object.keys(battingMap).length > 0;
                 }
+                const needRegistered = uniqueMissing.filter((d) => statusByDate[d] === 'MAJOR' || statusByDate[d] === 'MINOR' || (statusByDate[d] == null && isMajorPlayer));
+                await Promise.all(needRegistered.map(async (d) => { registeredByDate[d] = await getRegisteredTeams(d); }));
             } catch (e) {
                 console.error('[Recent Games] DNP check failed:', e);
             }
@@ -392,8 +397,9 @@ export async function GET(request) {
 
         // Build enriched games
         const enrichedGames = allScheduleGames.map(sg => {
-            const opponent = sg.home === team ? sg.away : sg.home;
-            const is_home = sg.home === team;
+            const gameTeam = sg.__team || teamOfGame(sg.date); // 球員「那一天」所屬的球隊
+            const opponent = sg.home === gameTeam ? sg.away : sg.home;
+            const is_home = sg.home === gameTeam;
 
             // Future game - check if stats exist anyway (test data)
             if (sg.is_future) {
@@ -445,13 +451,17 @@ export async function GET(request) {
 
             if (!b) {
                 console.log(`[Recent Games] PAST game ${sg.date} vs ${opponent} → NO batting data (player did not play)`);
+                const stOn = statusByDate[sg.date];
+                const registered = registeredByDate[sg.date]?.has(gameTeam) === true;
                 return {
                     game_date: sg.date,
                     opponent,
                     is_home,
                     has_stats: false,
-                    // 球隊已登錄那天的比賽、球員卻沒有數據 → 前端顯示「未上場」
-                    did_not_play: isMajorPlayer && registeredByDate[sg.date]?.has(team) === true,
+                    // 一軍期間、球隊已登錄那天的比賽，球員卻沒有數據 → 前端顯示「未上場」
+                    did_not_play: (stOn == null ? isMajorPlayer : stOn === 'MAJOR') && registered,
+                    // 二軍期間（球隊已登錄那天的比賽）→ 前端顯示「二軍」
+                    in_minor: stOn === 'MINOR' && registered,
                     GP: '-', AB: '-', H: '-', R: '-', RBI: '-', HR: '-', SB: '-', BB: '-', K: '-',
                     CS: '-', '2B': '-', '3B': '-', '1B': '-', CYC: '-', XBH: '-', TB: '-', PA: '-',
                     AVG: '-', OBP: '-', SLG: '-', OPS: '-', E: '-', SF: '-', SH: '-',

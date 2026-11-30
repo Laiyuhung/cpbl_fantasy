@@ -123,7 +123,7 @@ export default function StartingLineupPage() {
     useEffect(() => {
         if (!isAdmin) return
         fetchPlayers()
-    }, [isAdmin])
+    }, [isAdmin, selectedLineupDate, selectedPitcherDate])
 
     const normalize = (v) => String(v || '').trim().toLowerCase()
 
@@ -131,18 +131,23 @@ export default function StartingLineupPage() {
 
     const fetchPlayers = async () => {
         try {
-            const res = await fetch('/api/playerslist?available=false')
-            const data = await res.json()
-            if (!data.success || !Array.isArray(data.players)) return
+            // 先發投手日期與先發打序日期可能不同天：兩天各取一次，球員在那一天所屬的球隊都能對得到（同一位球員不重複）
+            const dates = [...new Set([selectedLineupDate, selectedPitcherDate].filter(Boolean))]
+            const results = await Promise.all(dates.map((d) => fetch(`/api/playerslist?available=false&date=${d}`).then((r) => r.json())))
+            if (!results.some((data) => data.success && Array.isArray(data.players))) return
 
             const map = {}
-            data.players.forEach((p) => {
-                const key = makePlayerKey(p.team || p.Team, p.name || p.Name)
-                if (!map[key]) map[key] = []
-                map[key].push({
-                    player_id: p.player_id,
-                    name: p.name || p.Name,
-                    team: p.team || p.Team
+            results.forEach((data) => {
+                if (!data.success || !Array.isArray(data.players)) return
+                data.players.forEach((p) => {
+                    const key = makePlayerKey(p.team || p.Team, p.name || p.Name)
+                    if (!map[key]) map[key] = []
+                    if (map[key].some((e) => e.player_id === p.player_id)) return
+                    map[key].push({
+                        player_id: p.player_id,
+                        name: p.name || p.Name,
+                        team: p.team || p.Team
+                    })
                 })
             })
             setPlayerMap(map)

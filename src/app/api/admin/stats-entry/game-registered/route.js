@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { getTeamHistory, teamOn } from '@/lib/playerTeams'
 
 import { requireSiteAdmin } from '@/lib/auth'
 export async function GET(request) {
@@ -61,8 +62,10 @@ export async function GET(request) {
         return NextResponse.json({ success: false, error: playersError.message }, { status: 500 })
       }
 
+      // 球員「比賽那天」所屬的球隊（轉隊後，之前的比賽仍算原球隊）
+      const history = await getTeamHistory()
       ;(players || []).forEach(p => {
-        teamByPlayerId[p.player_id] = p.team
+        teamByPlayerId[p.player_id] = teamOn(history, p.player_id, date, p.team)
       })
     }
 

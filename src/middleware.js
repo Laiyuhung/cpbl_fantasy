@@ -65,7 +65,8 @@ async function handlePhotoPrivacy(request) {
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const MAINT_ALLOWED_PAGES = new Set(['/maintenance', '/login'])
-const MAINT_ALLOWED_API = new Set(['/api/login', '/api/logout', '/api/username', '/api/announcements'])
+// /api/cron/cpbl-ingest：排程用，自己用 CPBL_INGEST_SECRET 把關；維護期間也要能繼續抓比賽數據
+const MAINT_ALLOWED_API = new Set(['/api/login', '/api/logout', '/api/username', '/api/announcements', '/api/cron/cpbl-ingest'])
 let maintCache = { at: 0, on: false }
 const adminCache = new Map()
 

@@ -100,7 +100,8 @@ export default function StatsVerifyPage() {
         const fetchAll = async () => {
             try {
                 const [playersRes, verifyRes] = await Promise.all([
-                    fetch('/api/playerslist'),
+                    // 帶核對日期：球員的球隊是「那一天」的球隊
+                    fetch(`/api/playerslist${date ? `?date=${date}` : ''}`),
                     fetch('/api/admin/stats-verify-log')
                 ])
                 const playersData = await playersRes.json()
@@ -124,7 +125,7 @@ export default function StatsVerifyPage() {
             } catch (err) { console.error('Failed to fetch data:', err) }
         }
         fetchAll()
-    }, [])
+    }, [date])
 
     const verifiedCount = Object.keys(verifiedMap).length
 

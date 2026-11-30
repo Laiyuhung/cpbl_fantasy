@@ -63,6 +63,22 @@ export async function GET(request, { params }) {
         }
 
         // 設定、對戰、每週數據、成員、戰績彼此不相依，同時查詢（原本是一個接一個）
+        // 已封存的賽季（見 supabase/migrations/20261201）：各類別的勝負與得分是固定資料，不再用數據即時比較
+        const [archivedRes, categoriesRes] = await Promise.all([
+            supabase.from('archived_leagues').select('league_id, season').eq('league_id', leagueId).maybeSingle(),
+            supabase
+                .from('archived_matchup_categories')
+                .select('matchup_id, category_type, category_name, col_name, sort_order, value_a, value_b, result, points_a, points_b, under_ip_a, under_ip_b')
+                .eq('league_id', leagueId)
+                .eq('week_number', selectedWeek)
+                .order('sort_order', { ascending: true }),
+        ]);
+        const isArchived = !!archivedRes.data;
+        const categoriesByMatchup = {};
+        if (isArchived && !categoriesRes.error) {
+            (categoriesRes.data || []).forEach((r) => { (categoriesByMatchup[r.matchup_id] ||= []).push(r); });
+        }
+
         const [settingsRes, matchupsRes, statsRes, membersRes, standingsRes] = await Promise.all([
             supabase
                 .from('league_settings')
@@ -147,7 +163,8 @@ export async function GET(request, { params }) {
                 manager1_stats: stats1,
                 manager2_stats: stats2,
                 manager1_id: manager1Id,
-                manager2_id: manager2Id
+                manager2_id: manager2Id,
+                ...(isArchived ? { category_results: categoriesByMatchup[match.id] || [] } : {}),
             };
         });
 
@@ -194,6 +211,7 @@ export async function GET(request, { params }) {
 
         const responsePayload = {
             success: true,
+            ...(isArchived ? { archived: true, archived_season: archivedRes.data.season } : {}),
             matchups: finalMatchups,
             settings: {
                 batter_categories: settings.batter_stat_categories,

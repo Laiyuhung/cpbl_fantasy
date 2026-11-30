@@ -35,6 +35,7 @@ export default function MatchupsPage() {
     const [playerStatsLoading, setPlayerStatsLoading] = useState(false);
     const [bootstrapReady, setBootstrapReady] = useState(false);
     const [loadedWeek, setLoadedWeek] = useState('');
+    const [archived, setArchived] = useState(false); // 已封存的賽季：沒有每日陣容，所以沒有「該週由哪些球員組成」
 
     // Get current user's manager ID
     useEffect(() => {
@@ -56,6 +57,7 @@ export default function MatchupsPage() {
                 const result = await response.json();
 
                 if (result.success) {
+                    setArchived(!!result.archived);
                     setScheduleData(result.schedule || []);
 
                     const weeks = Array.isArray(result.availableWeeks)
@@ -93,6 +95,7 @@ export default function MatchupsPage() {
                 const data = await res.json();
 
                 if (data.success) {
+                    setArchived(!!data.archived);
                     setMatchups(data.matchups);
                     setScoringSettings(data.settings);
                     setLoadedWeek(String(selectedWeek));
@@ -112,6 +115,7 @@ export default function MatchupsPage() {
     // Fetch player stats when tab switches to 'stats' or matchup changes
     useEffect(() => {
         if (activeTab !== 'stats' || !leagueId || !selectedWeek || !matchups[selectedMatchupIndex]) return;
+        if (archived) { setPlayerStats({ batting: [], pitching: [] }); return; } // 已封存：不需要去查球員明細
 
         const fetchPlayerStats = async () => {
             setPlayerStatsLoading(true);
@@ -128,7 +132,7 @@ export default function MatchupsPage() {
             }
         };
         fetchPlayerStats();
-    }, [activeTab, leagueId, selectedWeek, selectedMatchupIndex, matchups]);
+    }, [activeTab, leagueId, selectedWeek, selectedMatchupIndex, matchups, archived]);
 
     // 獨立處理 auto-select 用戶的對戰
     useEffect(() => {
@@ -267,10 +271,19 @@ export default function MatchupsPage() {
         return now > weekEnd;
     })();
 
+    // 已封存的賽季：各類別的勝負、投球局數是否達標，都是固定資料（API 回傳 category_results），不再用數據即時比較
+    const storedCategories = activeMatchup?.category_results?.length ? activeMatchup.category_results : null;
+    const storedByCol = storedCategories ? Object.fromEntries(storedCategories.map((r) => [String(r.col_name).toLowerCase(), r])) : null;
+    const storedWinner = (dbCol) => {
+        const r = storedByCol?.[String(dbCol || '').toLowerCase()];
+        return r ? (r.result === 'a' ? 1 : r.result === 'b' ? 2 : null) : undefined; // undefined = 沒有固定資料，退回即時比較
+    };
+    const storedPitching = storedCategories?.filter((r) => r.category_type === 'pitcher');
+
     const manager1IPValue = parseBaseballInnings(activeMatchup?.manager1_stats?.p_ip);
     const manager2IPValue = parseBaseballInnings(activeMatchup?.manager2_stats?.p_ip);
-    const manager1PitchingJudged = isPastWeek && minPitchingInnings > 0 && manager1IPValue < minPitchingInnings;
-    const manager2PitchingJudged = isPastWeek && minPitchingInnings > 0 && manager2IPValue < minPitchingInnings;
+    const manager1PitchingJudged = storedPitching?.length ? storedPitching.some((r) => r.under_ip_a) : isPastWeek && minPitchingInnings > 0 && manager1IPValue < minPitchingInnings;
+    const manager2PitchingJudged = storedPitching?.length ? storedPitching.some((r) => r.under_ip_b) : isPastWeek && minPitchingInnings > 0 && manager2IPValue < minPitchingInnings;
 
     const getPitchingValueCellClass = ({ side, dbCol, winner }) => {
         const isIPCategory = dbCol?.toLowerCase() === 'p_ip';
@@ -606,7 +619,8 @@ export default function MatchupsPage() {
                                 const val1 = activeMatchup.manager1_stats[dbCol];
                                 const val2 = activeMatchup.manager2_stats[dbCol];
                                 const weight = scroingSettings?.category_weights?.batter?.[cat];
-                                const winner = getWinningValue(val1, val2, dbCol, activeMatchup.manager1_stats, activeMatchup.manager2_stats);
+                                const storedW = storedWinner(dbCol);
+                                const winner = storedW !== undefined ? storedW : getWinningValue(val1, val2, dbCol, activeMatchup.manager1_stats, activeMatchup.manager2_stats);
                                 return (
                                     <CategoryRow
                                         key={cat}
@@ -642,9 +656,11 @@ export default function MatchupsPage() {
                                 const val1 = activeMatchup.manager1_stats[dbCol];
                                 const val2 = activeMatchup.manager2_stats[dbCol];
                                 const weight = scroingSettings?.category_weights?.pitcher?.[cat];
-                                let winner = getWinningValue(val1, val2, dbCol, activeMatchup.manager1_stats, activeMatchup.manager2_stats);
+                                const stored = storedWinner(dbCol);
+                                let winner = stored !== undefined ? stored : getWinningValue(val1, val2, dbCol, activeMatchup.manager1_stats, activeMatchup.manager2_stats);
 
-                                if (isPastWeek) {
+                                // 固定資料已經把「投球局數未達下限」的判定算進勝負，不需要再改一次
+                                if (stored === undefined && isPastWeek) {
                                     if (manager1PitchingJudged && manager2PitchingJudged) {
                                         winner = null;
                                     } else if (manager1PitchingJudged && !manager2PitchingJudged) {
@@ -672,7 +688,12 @@ export default function MatchupsPage() {
                     {/* 球員數據 */}
                     {activeTab === 'stats' && (
                         <div className="p-4 sm:p-6">
-                            {playerStatsLoading ? (
+                            {archived ? (
+                                <div data-testid="archived-notice" className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-10 text-center text-sm text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                                    <p className="text-base font-bold text-slate-700 dark:text-slate-200">這是已結束的賽季</p>
+                                    <p className="mt-1">沒有每日陣容明細，所以沒有這一週的球員數據。上面「項目比較」的數據與勝負都完整保留。</p>
+                                </div>
+                            ) : playerStatsLoading ? (
                                 <div className="flex flex-col items-center justify-center py-12">
                                     <div className="mb-4 h-12 w-12 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
                                     <span className="font-bold text-slate-500 dark:text-slate-400">載入球員數據中…</span>

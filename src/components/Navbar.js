@@ -243,6 +243,12 @@ export default function Navbar() {
             <Icon d={ICONS.home} />
             {!rail && '首頁'}
           </a>
+          {userName && (
+            <Link href="/history" title="歷史賽季" data-testid="nav-history" className={`${itemBase} ${rail ? 'justify-center px-0' : ''} ${(pathname || '').startsWith('/history') ? itemActive : itemIdle}`}>
+              <Icon d={ICONS.clock} />
+              {!rail && '歷史賽季'}
+            </Link>
+          )}
         </div>
 
         {userName && (
@@ -322,6 +328,17 @@ export default function Navbar() {
                               </li>
                             )
                           })}
+                          {league.status === 'finished' && (
+                            <li>
+                              <Link
+                                href={`/history/${league.league_id}`}
+                                data-testid="nav-league-history"
+                                className={`block rounded-md px-3 py-1.5 text-[13px] font-semibold transition-colors ${(pathname || '').startsWith(`/history/${league.league_id}`) ? itemActive : 'text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/10'}`}
+                              >
+                                歷史賽季 →
+                              </Link>
+                            </li>
+                          )}
                           {league.role && (
                             <li className="px-3 pt-1 text-[11px] text-slate-400 dark:text-slate-600">我的身分：{getRoleLabel(league.role)}</li>
                           )}

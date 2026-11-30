@@ -3,6 +3,8 @@
 //   askConfirm({ title, message, items, warning, confirmLabel, danger }) → Promise<boolean>
 //   showNotice(message, { title, tone, onClose })   錯誤／提醒，要按「知道了」
 //   showToast(text)                                 成功訊息，幾秒後自己消失
+//   askChoice({ title, message, options: [{ value, label, description }] }) → Promise<value | null>
+//   askSelect({ title, message, options: [{ value, label }], placeholder, confirmLabel, warning, initial }) → Promise<value | null>
 // 把回傳的 dialogs 放進頁面的 JSX 就會顯示。
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
@@ -23,6 +25,14 @@ export default function useDialogs() {
 
   const askConfirm = useCallback((opts) => new Promise((resolve) => { resolveRef.current = resolve; setConfirmState(opts) }), [])
   const answer = useCallback((value) => { const r = resolveRef.current; resolveRef.current = null; setConfirmState(null); r?.(value) }, [])
+
+  // 二選一／多選一（askChoice）與「選一個值」（askSelect）：回傳選到的值，取消回傳 null
+  const [promptState, setPromptState] = useState(null)
+  const promptRef = useRef(null)
+  const [promptValue, setPromptValue] = useState('')
+  const askChoice = useCallback((opts) => new Promise((resolve) => { promptRef.current = resolve; setPromptState({ kind: 'choice', ...opts }) }), [])
+  const askSelect = useCallback((opts) => new Promise((resolve) => { promptRef.current = resolve; setPromptValue(opts.initial || ''); setPromptState({ kind: 'select', ...opts }) }), [])
+  const answerPrompt = useCallback((value) => { const r = promptRef.current; promptRef.current = null; setPromptState(null); r?.(value) }, [])
 
   const showNotice = useCallback((message, opts = {}) => { noticeCloseRef.current = opts.onClose || null; setNotice({ message, ...opts }) }, [])
   const closeNotice = useCallback(() => { const f = noticeCloseRef.current; noticeCloseRef.current = null; setNotice(null); f?.() }, [])
@@ -68,6 +78,47 @@ export default function useDialogs() {
       </ModalShell>
 
       <ModalShell
+        isOpen={!!promptState}
+        onClose={() => answerPrompt(null)}
+        title={promptState?.title || '請選擇'}
+        maxWidth="max-w-md"
+        zIndex={DIALOG_Z}
+        footer={promptState?.kind === 'select' ? (
+          <div className="flex justify-end gap-2">
+            <button type="button" data-testid="prompt-cancel" onClick={() => answerPrompt(null)} className={MODAL_GHOST_BTN}>取消</button>
+            <button type="button" data-testid="prompt-ok" disabled={!promptValue} onClick={() => answerPrompt(promptValue)} className={MODAL_PRIMARY_BTN}>{promptState?.confirmLabel || '確定'}</button>
+          </div>
+        ) : (
+          <div className="flex justify-end"><button type="button" data-testid="prompt-cancel" onClick={() => answerPrompt(null)} className={MODAL_GHOST_BTN}>取消</button></div>
+        )}
+      >
+        <div data-testid="prompt-dialog" className="space-y-3 text-sm text-slate-700 dark:text-slate-200">
+          {promptState?.message && <p className="leading-relaxed">{promptState.message}</p>}
+          {promptState?.kind === 'choice' && (
+            <div className="space-y-2">
+              {promptState.options.map((o) => (
+                <button key={o.value} type="button" data-testid={`choice-${o.value}`} onClick={() => answerPrompt(o.value)}
+                  className="block w-full rounded-xl border border-slate-300 px-4 py-3 text-left transition-colors hover:border-cyan-500 hover:bg-cyan-50 dark:border-white/15 dark:hover:border-cyan-400 dark:hover:bg-cyan-500/10">
+                  <span className="block font-bold text-slate-900 dark:text-white">{o.label}</span>
+                  {o.description && <span className="mt-0.5 block text-xs text-slate-500 dark:text-slate-400">{o.description}</span>}
+                </button>
+              ))}
+            </div>
+          )}
+          {promptState?.kind === 'select' && (
+            <select data-testid="prompt-select" value={promptValue} onChange={(e) => setPromptValue(e.target.value)}
+              className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white">
+              <option value="">{promptState.placeholder || '請選擇'}</option>
+              {promptState.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          )}
+          {promptState?.warning && (
+            <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">{promptState.warning}</p>
+          )}
+        </div>
+      </ModalShell>
+
+      <ModalShell
         isOpen={!!notice}
         onClose={closeNotice}
         title={notice?.title || (notice?.tone === 'info' ? '提醒' : '無法完成')}
@@ -86,5 +137,5 @@ export default function useDialogs() {
     </>
   )
 
-  return { askConfirm, showNotice, showToast, dialogs }
+  return { askConfirm, askChoice, askSelect, showNotice, showToast, dialogs }
 }

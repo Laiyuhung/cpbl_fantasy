@@ -107,6 +107,7 @@ export default function RosterPage() {
     const [isAutoStarting, setIsAutoStarting] = useState(false);
     const [activeTradePlayerIds, setActiveTradePlayerIds] = useState(new Set());
     const [leagueStatus, setLeagueStatus] = useState('unknown');
+    const [archived, setArchived] = useState(false); // 已封存的賽季：只保留最後一天的陣容
     const [bootstrapReady, setBootstrapReady] = useState(false);
 
     // Watch State
@@ -328,6 +329,7 @@ export default function RosterPage() {
         const fetchBootstrap = async () => {
             try {
                 const payload = await getRosterBootstrap(leagueId);
+                setArchived(!!payload.archived);
                 const overview = payload.overview || {};
                 const settings = payload.settings || {};
                 const initialSelectedDate = payload.initialSelectedDate || null;
@@ -1975,6 +1977,11 @@ export default function RosterPage() {
             )}
 
             <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
+                {archived && (
+                    <div data-testid="archived-roster-notice" className="rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
+                        <b>這是已結束的賽季。</b>只保留最後一天的陣容，其他日期沒有每日陣容明細（戰績、對戰分數、異動都完整保留）。
+                    </div>
+                )}
                 {/* 頁首（永遠是深色，跟側邊欄一致） */}
                 <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-5 text-white shadow-xl sm:p-7">
                     <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-500/20 blur-3xl" />

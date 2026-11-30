@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -19,6 +20,12 @@ export async function GET(request, { params }) {
 
     if (!leagueId || !week) {
       return NextResponse.json({ success: false, error: 'Missing required parameters' }, { status: 400 });
+    }
+
+    // 已封存的賽季（見 supabase/migrations/20261201）：不保留每日陣容，所以沒有「該週由哪些球員組成」的明細
+    const { data: archived } = await supabase.from('archived_leagues').select('league_id').eq('league_id', leagueId).maybeSingle();
+    if (archived) {
+      return NextResponse.json({ success: true, archived: true, batting: [], pitching: [] });
     }
 
     const { data: leagueSettings } = await supabase
@@ -93,11 +100,15 @@ export async function GET(request, { params }) {
       }
     }
 
+    // 每筆數據顯示「那場比賽當天」的球隊（轉隊前的數據仍是原球隊）
+    const teamHistory = await getTeamHistory();
+    const teamOfStat = (stat) => teamOn(teamHistory, stat.player_id, stat.game_date, playerMap[stat.player_id]?.team) || '';
+
     // Enrich stats with player names
     const battingStats = battingResult.data.map(stat => ({
       ...stat,
       player_name: playerMap[stat.player_id]?.name || 'Unknown',
-      player_team: playerMap[stat.player_id]?.team || '',
+      player_team: teamOfStat(stat),
       fp: leagueSettings?.scoring_type === FANTASY_POINTS_SCORING_TYPE
         ? calculateFantasyPoints(stat, leagueSettings.batter_stat_categories || [], categoryWeights.batter)
         : null
@@ -114,7 +125,7 @@ export async function GET(request, { params }) {
         ...stat,
         'k/bb': normalizedKbb,
         player_name: playerMap[stat.player_id]?.name || 'Unknown',
-        player_team: playerMap[stat.player_id]?.team || '',
+        player_team: teamOfStat(stat),
         fp: leagueSettings?.scoring_type === FANTASY_POINTS_SCORING_TYPE
           ? calculateFantasyPoints(stat, leagueSettings.pitcher_stat_categories || [], categoryWeights.pitcher)
           : null

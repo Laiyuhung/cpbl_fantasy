@@ -1,0 +1,98 @@
+// 球員「某一天」所屬的球隊。
+//   · 資料來源：player_team_history（每段期間一列，end_date 空白 = 目前這段，含起訖日）。
+//   · player_list.team 永遠是「台灣今天」的球隊；轉隊有預約生效日（未來）時，要到了那天才會換。
+//     所以所有「看某一天」的顯示（每日數據、陣容、賽程、未上場…）都要用這裡的函式，不要直接拿 player_list.team 對日期。
+//   · 沒有轉隊紀錄的球員（絕大多數）沒有任何額外查詢成本：只撈「轉過隊的人」的紀錄，其他人退回 player_list.team。
+import supabaseAdmin from '@/lib/supabaseAdmin'
+
+const TTL_MS = 30 * 1000
+const APPLY_TTL_MS = 30 * 1000
+let historyCache = null // { at, map }
+let applyAt = 0
+
+/** 某位球員在 date 那天所屬的球隊：依轉隊紀錄（含起訖日），沒有紀錄就用 fallbackTeam。 */
+export function pickTeamOn(historyRows, date, fallbackTeam) {
+  if (!historyRows || historyRows.length === 0 || !date) return fallbackTeam
+  const hit = historyRows
+    .filter((h) => h.start_date <= date && (!h.end_date || h.end_date >= date))
+    .sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0]
+  return hit ? hit.team : fallbackTeam
+}
+
+/** 台灣時間「今天」（YYYY-MM-DD）。 */
+export function taiwanToday() {
+  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+}
+
+/**
+ * 把已經到生效日的轉隊反映到 player_list.team（資料庫每天 00:05 也會自動做；這裡是保險，30 秒最多呼叫一次）。
+ * 失敗（例如還沒建函式）不影響頁面。
+ */
+export async function applyDueTransfers() {
+  if (Date.now() - applyAt < APPLY_TTL_MS) return
+  applyAt = Date.now()
+  try {
+    const { error } = await supabaseAdmin.rpc('apply_due_player_transfers')
+    if (error) throw error
+    historyCache = null
+  } catch (e) {
+    console.error('[playerTeams] apply_due_player_transfers 失敗：', e?.message || e)
+  }
+}
+
+/**
+ * 轉過隊的球員的紀錄：Map(player_id → rows)。沒轉過隊的球員不在裡面（呼叫 teamOn 會退回 player_list.team）。
+ * 只撈「不是單純初始那一列」的人：有結束日的、或起始日在 2000-01-01 之後的。
+ */
+export async function getTeamHistory() {
+  await applyDueTransfers()
+  if (historyCache && Date.now() - historyCache.at < TTL_MS) return historyCache.map
+  const { data, error } = await supabaseAdmin
+    .from('player_team_history')
+    .select('player_id, team, start_date, end_date')
+    .or('end_date.not.is.null,start_date.gt.2000-01-01')
+  if (error) {
+    // 還沒建表：全部退回 player_list.team
+    return new Map()
+  }
+  const ids = [...new Set((data || []).map((r) => r.player_id))]
+  // 只有「轉過隊的人」才需要完整紀錄（含他們目前這一段，哪怕那段是初始日）
+  let rows = data || []
+  if (ids.length > 0) {
+    const { data: full } = await supabaseAdmin
+      .from('player_team_history')
+      .select('player_id, team, start_date, end_date')
+      .in('player_id', ids)
+    rows = full || rows
+  }
+  const map = new Map()
+  for (const r of rows) {
+    if (!map.has(r.player_id)) map.set(r.player_id, [])
+    map.get(r.player_id).push(r)
+  }
+  historyCache = { at: Date.now(), map }
+  return map
+}
+
+/** history（getTeamHistory 的結果）裡，某位球員 date 那天的球隊。 */
+export function teamOn(history, playerId, date, fallbackTeam) {
+  return pickTeamOn(history?.get(playerId), date, fallbackTeam)
+}
+
+/**
+ * 球員的「球隊區段」：[{ team, from, to }]（from／to 含，null 表示沒有限制），依時間排序。
+ * 用來查「這位球員自己的」賽程：每一段只看那段期間那支球隊的比賽。沒有紀錄就是 fallbackTeam 一段。
+ */
+export function teamSegments(history, playerId, fallbackTeam) {
+  const rows = history?.get(playerId)
+  if (!rows || rows.length === 0) return fallbackTeam ? [{ team: fallbackTeam, from: null, to: null }] : []
+  return [...rows]
+    .sort((a, b) => (a.start_date < b.start_date ? -1 : 1))
+    .map((r) => ({ team: r.team, from: r.start_date <= '2000-01-01' ? null : r.start_date, to: r.end_date || null }))
+}
+
+/** 清掉快取（轉隊後馬上呼叫，讓同一個伺服器實例立刻看到新資料）。 */
+export function invalidateTeamHistory() {
+  historyCache = null
+  applyAt = 0
+}

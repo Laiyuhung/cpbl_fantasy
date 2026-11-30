@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer'
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -9,7 +10,7 @@ const CACHE_TTL_MS = 15 * 1000;
 const cache = new Map(); // availableOnly -> { at, players }
 const inflight = new Map();
 
-async function buildPlayers(availableOnly) {
+async function buildPlayers(availableOnly, dateOverride = null) {
   let query = supabase
     .from('player_list')
     .select('*')
@@ -19,10 +20,11 @@ async function buildPlayers(availableOnly) {
     query = query.eq('available', true);
   }
 
-  // 賽程日期固定抓台灣今天
+  // 賽程日期：預設台灣今天；管理端可以指定某一天（?date=）
   const now = new Date();
   const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-  const scheduleDateStr = `${nowTaiwan.getFullYear()}-${String(nowTaiwan.getMonth() + 1).padStart(2, '0')}-${String(nowTaiwan.getDate()).padStart(2, '0')}`;
+  const todayStr = `${nowTaiwan.getFullYear()}-${String(nowTaiwan.getMonth() + 1).padStart(2, '0')}-${String(nowTaiwan.getDate()).padStart(2, '0')}`;
+  const scheduleDateStr = dateOverride || todayStr;
 
   // 互不相依的查詢同時送出（原本是一個接一個，再加第二批）
   const [
@@ -35,6 +37,7 @@ async function buildPlayers(availableOnly) {
     leagueRes,
     testLeagueRes,
     leagueStatusRes,
+    teamHistory,
   ] = await Promise.all([
     query,
     supabase.from('v_batter_positions').select('player_id, position_list'),
@@ -46,6 +49,7 @@ async function buildPlayers(availableOnly) {
     supabase.from('league_settings').select('league_id'),
     supabase.from('test_league').select('league_id'),
     supabase.from('league_statuses').select('league_id, status'),
+    getTeamHistory(), // 轉隊紀錄（也會先把已到生效日的轉隊換到 player_list.team）
   ]);
 
   if (error) {
@@ -90,13 +94,18 @@ async function buildPlayers(availableOnly) {
   });
 
   // 將位置資料、真實狀態和賽程資料加入球員資料
-  return (players || []).map(player => ({
-    ...player,
-    position_list: positionMap[player.player_id] || null,
-    real_life_status: statusMap[player.player_id] || 'UNREGISTERED', // 預設
-    game_info: gameMap[normalizeTeamKey(player.team ?? player.Team)] || null,
-    roster_percentage: rosterPercentageMap[player.player_id] ?? 0
-  }));
+  return (players || []).map(player => {
+    // 球員「那一天」所屬的球隊（有轉隊的球員，生效日前後各用各的球隊）
+    const team = teamOn(teamHistory, player.player_id, scheduleDateStr, player.team ?? player.Team);
+    return {
+      ...player,
+      team,
+      position_list: positionMap[player.player_id] || null,
+      real_life_status: statusMap[player.player_id] || 'UNREGISTERED', // 預設
+      game_info: gameMap[normalizeTeamKey(team)] || null,
+      roster_percentage: rosterPercentageMap[player.player_id] ?? 0
+    };
+  });
 }
 
 // GET - 獲取球員列表
@@ -105,17 +114,26 @@ export async function GET(req) {
     const { searchParams } = new URL(req.url);
     const availableOnly = searchParams.get('available') !== 'false';
 
-    const hit = cache.get(availableOnly);
+    // ?date=YYYY-MM-DD：回傳「那一天」的球隊與賽事資訊（管理端登錄過去的每日數據、先發名單用）。不帶就是台灣今天。
+    const dateParam = searchParams.get('date');
+    const dateOverride = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : null;
+    const key = `${availableOnly}|${dateOverride || ''}`;
+
+    const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
       return NextResponse.json({ success: true, players: hit.players });
     }
 
-    let pending = inflight.get(availableOnly);
+    let pending = inflight.get(key);
     if (!pending) {
-      pending = buildPlayers(availableOnly)
-        .then((players) => { cache.set(availableOnly, { at: Date.now(), players }); return players; })
-        .finally(() => inflight.delete(availableOnly));
-      inflight.set(availableOnly, pending);
+      pending = buildPlayers(availableOnly, dateOverride)
+        .then((players) => {
+          if (cache.size > 30) cache.clear();
+          cache.set(key, { at: Date.now(), players });
+          return players;
+        })
+        .finally(() => inflight.delete(key));
+      inflight.set(key, pending);
     }
     const players = await pending;
 

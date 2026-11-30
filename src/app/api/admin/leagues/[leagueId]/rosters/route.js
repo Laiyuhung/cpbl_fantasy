@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabase from '../../../../../../lib/supabaseServer';
 import { getSessionUserId } from '@/lib/auth';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 
 export async function GET(request, { params }) {
     try {
@@ -125,10 +126,13 @@ export async function GET(request, { params }) {
             'SP': 13, 'RP': 14, 'P': 15, 'BN': 16, 'NA': 17 // Minor
         };
 
+        // 球員「這一天」所屬的球隊（轉隊生效日前後各用各的球隊對賽程）
+        const teamHistory = await getTeamHistory();
+
         const formattedRoster = (rosterData || []).map(item => {
             const defaultPos = item.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util';
             const posList = positionMap[item.player_id] || defaultPos;
-            const team = item.player?.team;
+            const team = teamOn(teamHistory, item.player_id, searchDateStr, item.player?.team);
             const gameInfo = team ? gameMap[team] : null;
 
             return {

@@ -5,6 +5,7 @@ import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -154,12 +155,14 @@ export async function POST(request, { params }) {
                 .single();
 
             if (rosterPos && !['BN', 'NA'].includes(rosterPos.position)) {
+                // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
+                const dropTeamToday = teamOn(await getTeamHistory(), dropPlayerId, taiwanDateStr, dropPlayerInfo.team);
                 const { data: teamGame } = await supabase
                     .from('cpbl_schedule_2026')
                     .select('time, is_postponed')
                     .eq('date', taiwanDateStr)
                     .eq('major_game', true)
-                    .or(`home.eq.${dropPlayerInfo.team},away.eq.${dropPlayerInfo.team}`)
+                    .or(`home.eq.${dropTeamToday},away.eq.${dropTeamToday}`)
                     .single();
 
                 if (teamGame && teamGame.time && !teamGame.is_postponed) {

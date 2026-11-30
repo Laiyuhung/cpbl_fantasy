@@ -15,6 +15,7 @@ import MatchupSection from '@/components/overview/MatchupSection';
 import StandingsSection from '@/components/overview/StandingsSection';
 import ActivityFeed from '@/components/overview/ActivityFeed';
 import FinalStandingsCard from '@/components/overview/FinalStandingsCard';
+import HistoryLinkBanner from '@/components/history/HistoryLinkBanner';
 import DraftPanel from '@/components/overview/DraftPanel';
 import DraftResetPanel from '@/components/overview/DraftResetPanel';
 import MemberGrid from '@/components/overview/MemberGrid';
@@ -1392,6 +1393,8 @@ export default function LeaguePage() {
           <div className="flex flex-col xl:flex-row xl:items-start gap-8">
             {/* 主要內容 */}
             <div className="flex-1 min-w-0 space-y-10">
+              {leagueStatus === 'finished' && <HistoryLinkBanner leagueId={leagueId} />}
+
               {leagueStatus === 'finished' && (
                 <FinalStandingsCard
                   finalStandings={finalStandings}

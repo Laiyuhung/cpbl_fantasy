@@ -308,8 +308,8 @@ export default function PlayerDetailModal({
                                 <tr key={tw} className={tw === SEASON_WINDOW ? 'bg-cyan-500/5' : 'hover:bg-slate-50 dark:hover:bg-white/5'}>
                                     <td className={stickyCell}>{WINDOW_LABELS[tw]}</td>
                                     <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm font-black text-cyan-600 dark:text-cyan-300">{formatRankValue(splitRanks[tw])}</td>
-                                    {!stats && detail?.dnp?.[tw] ? (
-                                        <td colSpan={abbreviations.length} data-testid="dnp-cell" className="whitespace-nowrap px-3 py-2.5 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+                                    {!stats && (detail?.dnp?.[tw] || detail?.minor?.[tw]) ? (
+                                        <td colSpan={abbreviations.length} data-testid={detail?.minor?.[tw] ? 'minor-cell' : 'dnp-cell'} className="whitespace-nowrap px-4 py-2.5 text-left text-sm font-bold sm:text-center text-slate-400 dark:text-slate-500">{detail?.minor?.[tw] ? '二軍' : '未上場'}</td>
                                     ) : abbreviations.map((abbr) => {
                                         const shown = cellValue(abbr, stats);
                                         return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
@@ -343,8 +343,8 @@ export default function PlayerDetailModal({
                                     {dateStr} <span className="text-slate-400">{game.is_home ? 'vs' : '@'}</span> {game.opponent || ''}
                                     {game.is_future && <span className="ml-1.5 rounded bg-slate-200 dark:bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-slate-500 dark:text-slate-400">未開賽</span>}
                                 </td>
-                                {game.did_not_play ? (
-                                    <td colSpan={abbreviations.length} data-testid="dnp-cell" className="whitespace-nowrap px-3 py-2.5 text-center text-sm font-bold text-slate-400 dark:text-slate-500">未上場</td>
+                                {game.did_not_play || game.in_minor ? (
+                                    <td colSpan={abbreviations.length} data-testid={game.in_minor ? 'minor-cell' : 'dnp-cell'} className="whitespace-nowrap px-4 py-2.5 text-left text-sm font-bold sm:text-center text-slate-400 dark:text-slate-500">{game.in_minor ? '二軍' : '未上場'}</td>
                                 ) : abbreviations.map((abbr) => {
                                     const raw = game[abbr];
                                     const shown = abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
