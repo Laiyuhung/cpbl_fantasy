@@ -22,7 +22,7 @@ export async function GET(request) {
     const dryRun = q.get('dry') === '1'
     const result = q.get('mode') === 'backfill'
       ? await ingestBackfill(supabaseAdmin, { limit: Math.min(5, Math.max(1, Number(q.get('limit')) || 1)), delayMs: 4000, dryRun })
-      : await ingestToday(supabaseAdmin, { maxGames: 5, delayMs: 4000, dryRun })
+      : await ingestToday(supabaseAdmin, { maxGames: 5, delayMs: 4000, concurrency: 3, dryRun })
     return NextResponse.json({ success: true, ...result })
   } catch (err) {
     console.error('[cpbl-ingest] 失敗：', err)

@@ -10,7 +10,7 @@
 //   · 比賽結束（官網 GameStatus＝3）存下來後就不再抓
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
-import { fetchCpblBox, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
+import { fetchCpblBox, fetchCpblBoxes, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
 import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
 
 export const DEFAULTS = {
@@ -18,6 +18,8 @@ export const DEFAULTS = {
   maxGames: 15,        // 一次排程最多抓幾場
   blockMinutes: 60,    // 被擋之後暫停多久
   maxAgeHours: 8,      // 開賽超過幾小時還沒結束就不再抓（避免取消／保留的比賽永遠重試）
+  concurrency: 3,      // 透過 Scrape.do 時，各場資料請求同時送出的上限（Scrape.do 免費版同時最多 5 個）
+  budgetMs: 45_000,    // 一場一場抓時的時間預算：超過就不再開始新的一場（Vercel 單次執行上限 60 秒）
 }
 const STATE_KEY = 'box'
 const BOXES = 'cpbl_game_boxscores'
@@ -138,12 +140,42 @@ export async function ingestGames(supabase, games, opts = {}) {
   const todo = games.slice(0, o.maxGames)
   result.skipped = games.slice(o.maxGames).map((g) => keyOf(g.season, g.kindCode, g.gameNo))
   const counts = await fetchCounts(supabase, todo)
+  const t0 = Date.now()
+  // 透過 Scrape.do 且一次不只一場：同一個 session、頁面只打一次、各場並行（約 10～15 秒完成，不隨場數加長）
+  let batch = null
+  if (!opts.fetchBox && usingScrapeDo() && todo.length > 1) {
+    try {
+      batch = await fetchCpblBoxes(todo.map((g) => ({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })), { concurrency: o.concurrency })
+    } catch (e) { // 整批的頁面步驟就失敗了
+      const keys = todo.map((x) => keyOf(x.season, x.kindCode, x.gameNo))
+      if (isBlockError(e)) {
+        const until = new Date(o.now.getTime() + o.blockMinutes * 60 * 1000)
+        await setBlocked(supabase, until, e.message)
+        result.blocked = { until: until.toISOString(), reason: e.message }
+        result.skipped.push(...keys)
+        o.log(`✗ 被官網擋住，停止並暫停到 ${until.toISOString()}：${e.message}`)
+        return result
+      }
+      for (const g of todo) await saveError(supabase, g, e.message, o.now)
+      result.errors.push(...keys.map((game) => ({ game, error: e.message, notFound: false })))
+      o.log(`✗ 整批失敗：${e.message}`)
+      return result
+    }
+  }
   for (let i = 0; i < todo.length; i++) {
     const g = todo[i]
     const key = keyOf(g.season, g.kindCode, g.gameNo)
-    if (i > 0) await sleep(o.delayMs)
+    if (!batch) {
+      if (i > 0) await sleep(o.delayMs)
+      if (i > 0 && o.budgetMs && Date.now() - t0 > o.budgetMs) { // 時間快用完了：剩下的留給下一輪，避免被平台強制中斷
+        result.skipped.push(...todo.slice(i).map((x) => keyOf(x.season, x.kindCode, x.gameNo)))
+        o.log(`… 時間預算用完（${o.budgetMs} ms），剩下 ${todo.length - i} 場留給下一輪`)
+        break
+      }
+    }
     try {
-      const data = await o.fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
+      if (batch && batch[i].error) throw batch[i].error
+      const data = batch ? batch[i].data : await o.fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
       await saveOk(supabase, g, data, counts.get(key) || 0, o.now)
       result.processed.push(key)
       if (data.finished) result.finished.push(key)

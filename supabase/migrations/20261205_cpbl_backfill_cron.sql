@@ -85,11 +85,11 @@ begin
   select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'cpbl_cron_secret';
   if v_url is null or v_secret is null then raise exception '找不到 Vault 設定 cpbl_app_url／cpbl_cron_secret，請先執行第 1 步'; end if;
 
-  -- 請網站補 1 場（非同步送出；結果看 net._http_response）
+  -- 請網站補 1 場（非同步送出；結果看 net._http_response）。等待上限 60 秒＝網站在 Vercel 的單次執行上限（vercel.json 設 60 秒）
   select net.http_get(
     url := v_url || '/api/cron/cpbl-ingest?mode=backfill&limit=1',
     headers := jsonb_build_object('Authorization', 'Bearer ' || v_secret),
-    timeout_milliseconds := 30000
+    timeout_milliseconds := 60000
   ) into v_req;
 
   return '已送出請求 #' || v_req || '（還剩 ' || v_missing || ' 場）';
@@ -130,7 +130,7 @@ select public.cpbl_backfill_tick();
 --     if v_blocked is not null and v_blocked > now() then return null; end if;
 --     select decrypted_secret into v_url from vault.decrypted_secrets where name = 'cpbl_app_url';
 --     select decrypted_secret into v_secret from vault.decrypted_secrets where name = 'cpbl_cron_secret';
---     select net.http_get(url := v_url || '/api/cron/cpbl-ingest', headers := jsonb_build_object('Authorization', 'Bearer ' || v_secret), timeout_milliseconds := 30000) into v_req;
+--     select net.http_get(url := v_url || '/api/cron/cpbl-ingest', headers := jsonb_build_object('Authorization', 'Bearer ' || v_secret), timeout_milliseconds := 60000) into v_req;
 --     return v_req;
 --   end $f$;
 --   revoke all on function public.cpbl_ingest_today_tick() from public, anon, authenticated;

@@ -273,6 +273,15 @@
 - [ ] 若聯盟之後有實際獎金或報名費，會被歸為「真錢遊戲」，兩邊商店都有額外資格要求，風險很高；目前程式裡沒有任何金流或獎金功能
 - [ ] deep link：驗證信、重設密碼的連結要能開啟 App；登入 cookie 在內嵌網頁的行為要實測
 
+### 透過 Scrape.do 抓取（雲端免機器；2026-11-30 實測通過）
+- [x] 官網擋雲端機房 IP（Vercel／Supabase／Google Cloud 都回 404 NOT FOUND），但**放行台灣家用 IP**。Scrape.do 的機房 IP 兩種都被擋，**只有家用 IP（`super=true&geoCode=tw`）通過**，每個請求扣 10 credits。設環境變數 `CPBL_FETCH_VIA=scrapedo` ＋ `SCRAPE_DO_TOKEN` 就走這條路（沒設就直連官網）：`src/lib/cpblLive.js` 的 `fetchRawViaScrapeDo`／`fetchCpblBoxes`
+- [x] 流程：同一個 `sessionId`（同一個 IP，Scrape.do 自己保管官網的 cookie；**不能用 `setCookies`，它不能跟 `customHeaders` 一起用，會回 400**）→ GET box 頁拿驗證 token → POST `/box/getlive` 要資料。token 跟 session 綁、不綁場次，所以同一個 session 可以給很多場共用
+- [x] **批次抓取（避免 Vercel 逾時）**：一次不只一場時，頁面只打一次、各場資料請求並行（上限 3）。實測 3 場 13.9 秒、40 credits（一場一場抓約 40 秒、60 credits）；一場 10.7 秒、20 credits。時間不隨場數加長。另外一場一場抓時有 45 秒時間預算，超過就留給下一輪
+- [x] Vercel 逾時規定：新制（Fluid compute）Hobby 預設與上限 300 秒；舊制 Hobby 預設 10 秒、上限 60 秒。`vercel.json` 把兩個抓取路由（`/api/cron/cpbl-ingest`、`/api/admin/cpbl-box-games/ingest`）設為 60 秒，兩制都合法。Scrape.do 單一請求逾時 25 秒；pg_net 等待上限改為 60 秒（SQL 檔已改，重新貼才會更新）
+- [x] **已在 Vercel 實測成功**（後台「手動抓取」按指定場次）：一軍 #251 味全 9 – 樂天 4，透過 Scrape.do、扣 20 credits、耗時 10.7 秒、寫進資料庫
+- [x] 歷史補抓（直連官網，用你電腦的一般網路）已全部完成：2026 年 628 場都在資料庫（`--backfill --dry-run` 回 0 場）
+- [ ] 還沒做：每月 credits 額度保護、只輪詢一軍＋春訓（二軍賽後各抓一次）、token 跨輪詢暫存（session 閒置 5 分鐘失效，輪詢間隔 ≤4 分鐘才能沿用）、面板顯示本月 Scrape.do 用量、Supabase 排程恢復（目前已停）；也還沒決定每天賽後一次（免費）或每月 $29 的即時輪詢
+
 ### CPBL 比賽數據進資料庫（玩家只讀資料庫，不碰官網；需先執行 20261204）
 - [x] `supabase/migrations/20261204_cpbl_game_boxscores.sql`（**要先在 Supabase 執行**，可重複執行；我已在 2026-11-30 用本機連線執行過一次，目前兩張表都是空的）：`cpbl_game_boxscores`（主鍵 season + kind_code + game_no；data＝整理好的 JSON、finished、fetched_at、finished_at、fetch_count、last_error）與 `cpbl_scrape_state`（斷路器 blocked_until）。RLS 開啟，只有 service role 能讀寫（已驗證 anon／authenticated 讀不到）
 - [x] **玩家端 `/api/cpbl/live` 只讀資料庫**，絕對不打官網（瀏覽器端也沒有任何請求送到 cpbl.com.tw）；沒有資料回 404 + `pending: true`；彈窗顯示「資料更新於 …（比賽已結束，不再更新／比賽進行中，每 5 分鐘更新）」

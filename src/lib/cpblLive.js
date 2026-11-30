@@ -242,26 +242,37 @@ async function viaScrapeDo(session, { url, method = 'GET', body, headers }) {
   return { status: res.status, text }
 }
 
-async function fetchRawViaScrapeDo({ year, kindCode, gameSno }) {
-  const pageUrl = `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
-  const session = Math.floor(Math.random() * 900000) + 1
-  const page = await viaScrapeDo(session, { url: pageUrl })
+const newSession = () => Math.floor(Math.random() * 900000) + 1
+const pageUrlOf = ({ year, kindCode, gameSno }) => `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
+
+// 步驟 1：打開（任何一場的）box 頁拿驗證 token。token 與 cookie 綁在同一個 session，不綁場次，所以同一個 session 可以給很多場共用。
+async function scrapeDoToken(session, p) {
+  const page = await viaScrapeDo(session, { url: pageUrlOf(p) })
   // 官網的 CDN 規則會對被擋的來源回 404、內容 NOT FOUND（即使是 Scrape.do 的機房 IP 也一樣）
   if (page.status === 404 && /^\s*NOT FOUND\s*$/i.test(page.text)) throw new Error('官網回 404 NOT FOUND（來源被擋）：Scrape.do 這次用的 IP 被官網拒絕')
   if (page.status >= 400) throw new Error(`Scrape.do 取得官網頁面失敗（HTTP ${page.status}）`)
   const token = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/.exec(page.text)?.[1]
   if (!token) throw new Error('官網頁面格式改變：找不到驗證 token')
+  return token
+}
 
-  const body = new URLSearchParams({ __RequestVerificationToken: token, GameSno: String(gameSno), KindCode: kindCode, Year: String(year), PrevOrNext: '', PresentStatus: '' }).toString()
+// 步驟 2：用 token 要某一場的資料（POST /box/getlive）
+async function scrapeDoLive(session, token, p) {
+  const body = new URLSearchParams({ __RequestVerificationToken: token, GameSno: String(p.gameSno), KindCode: p.kindCode, Year: String(p.year), PrevOrNext: '', PresentStatus: '' }).toString()
   const live = await viaScrapeDo(session, {
     url: `${ORIGIN}/box/getlive`, method: 'POST', body,
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: pageUrl, Origin: ORIGIN },
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: pageUrlOf(p), Origin: ORIGIN },
   })
   let json = null
   try { json = JSON.parse(live.text) } catch { /* 不是 JSON：官網轉去別的頁面，代表沒有這場 */ }
   if (!json) throw new Error('找不到這場比賽（年份、賽事代碼或場次不存在）')
   if (!json.Success) throw new Error('官網回應失敗（這場比賽可能還沒有資料）')
   return json
+}
+
+async function fetchRawViaScrapeDo(p) {
+  const session = newSession()
+  return scrapeDoLive(session, await scrapeDoToken(session, p), p)
 }
 
 async function fetchRaw({ year, kindCode, gameSno }) {
@@ -290,6 +301,35 @@ async function fetchRaw({ year, kindCode, gameSno }) {
  */
 export async function fetchCpblBox(p) {
   return normalize(await fetchRaw(p), p)
+}
+
+/**
+ * 一次抓多場。透過 Scrape.do 時：同一個 session、**頁面只打一次**拿 token，各場的資料請求再「同時」送出（最多 concurrency 個一起）。
+ * 所以不管幾場，總時間都約等於「一個頁面請求＋一輪資料請求」（約 10～15 秒），不會隨場數一場一場加長，
+ * credits 也從每場 20 降成「10＋每場 10」。這是為了讓 Vercel 的單次執行不會逾時。
+ * 回傳與輸入同順序的 [{ game, data } | { game, error }]；整批的頁面步驟失敗（被擋、格式改變）時直接丟出錯誤。
+ * 沒有設定 Scrape.do、或只有一場時，就一場一場照原本的方式抓。
+ * @param {{year:number, kindCode:string, gameSno:number}[]} list
+ */
+export async function fetchCpblBoxes(list, { concurrency = 3 } = {}) {
+  if (!usingScrapeDo() || list.length <= 1) {
+    const out = []
+    for (const game of list) { try { out.push({ game, data: await fetchCpblBox(game) }) } catch (error) { out.push({ game, error }) } }
+    return out
+  }
+  const session = newSession()
+  const token = await scrapeDoToken(session, list[0])
+  const out = new Array(list.length)
+  let next = 0
+  const worker = async () => {
+    while (next < list.length) {
+      const i = next++
+      const game = list[i]
+      try { out[i] = { game, data: normalize(await scrapeDoLive(session, token, game), game) } } catch (error) { out[i] = { game, error } }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker))
+  return out
 }
 
 /**
