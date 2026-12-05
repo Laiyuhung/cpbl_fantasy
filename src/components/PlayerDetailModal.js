@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // 時間區間（資料庫的值）與顯示名稱
 const TIME_WINDOWS = [
@@ -388,22 +389,8 @@ export default function PlayerDetailModal({
     };
 
     // Transaction Helpers
-    const isTradeDeadlinePassed = () => {
-        if (!tradeEndDate || tradeEndDate.trim().toLowerCase() === 'no trade deadline') return false;
-        try {
-            const trimmedDate = tradeEndDate.trim();
-            let dateStr = trimmedDate;
-            if (!/\d{4}/.test(trimmedDate)) {
-                dateStr = `${trimmedDate}, ${seasonYear || new Date().getFullYear()}`;
-            }
-            const deadline = new Date(dateStr);
-            if (isNaN(deadline.getTime())) return false;
-            deadline.setHours(23, 59, 59, 999);
-            return new Date() > deadline;
-        } catch {
-            return false;
-        }
-    };
+    // 截止日當天還可以交易，過了當天就不行；用台灣日期判斷（和伺服器、資料庫一致）
+    const isTradeDeadlinePassed = () => isDeadlinePassed(tradeEndDate);
 
     const renderActionButton = () => {
         if (!previewOnly && (!myManagerId || (!onAdd && !onDrop && !onTrade))) return null;

@@ -6,6 +6,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { FormHero, Chip, FormSection, FieldRow, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { optionLabel, fieldLabel } from '@/components/leagueForm/labels';
+import StatName from '@/components/StatName';
 
 // 唯讀顯示一個設定值：空值顯示「—」，並把英文選項轉成中文
 const show = (key, value) => (value === null || value === undefined || value === '' ? '—' : optionLabel(key, value));
@@ -173,7 +174,7 @@ export default function JoinLeaguePage() {
       <div className="flex flex-wrap gap-1.5">
         {list.map((stat, idx) => (
           <span key={idx} className="inline-flex items-center gap-1.5 rounded-lg bg-white dark:bg-slate-800 border border-slate-200 dark:border-white/10 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200">
-            {stat}
+            <StatName option={stat} pitcher={title === '投手'} />
             {fantasyPoints && weights[stat] && <span className="font-bold text-amber-600 dark:text-amber-300">×{weights[stat]}</span>}
           </span>
         ))}
@@ -204,7 +205,6 @@ export default function JoinLeaguePage() {
             <FieldRow label={<span className="inline-flex items-center gap-1.5">{fieldLabel('Scoring Type')}<ScoringTypeInfo type={s.scoring_type} /></span>}><Value>{show('Scoring Type', s.scoring_type)}</Value></FieldRow>
             <FieldRow label={fieldLabel('Start Scoring On')}><Value>{show('Start Scoring On', s.start_scoring_on)}</Value></FieldRow>
             <FieldRow label={fieldLabel('Make League Publicly Viewable')}><Value>{show('Make League Publicly Viewable', s.make_league_publicly_viewable)}</Value></FieldRow>
-            <FieldRow label={fieldLabel('Invite Permissions')}><Value>{show('Invite Permissions', s.invite_permissions)}</Value></FieldRow>
           </FormSection>
 
           <FormSection id="draft" index={2} title="選秀設定">

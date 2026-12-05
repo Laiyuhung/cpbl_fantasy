@@ -609,7 +609,7 @@ export default function MatchupsPage() {
                     {/* 項目比較 */}
                     {activeTab === 'categories' && (
                         <div>
-                            <div className="bg-slate-50 py-2 text-center text-xs font-black tracking-[0.2em] text-slate-500 dark:bg-white/5 dark:text-slate-400">打擊</div>
+                            <div className="bg-slate-50 py-2 text-center text-xs font-black tracking-[0.2em] text-slate-500 dark:bg-white/5 dark:text-slate-400">打者</div>
                             {/* AB：不是計分項目時才顯示（僅供參考） */}
                             {!scroingSettings?.batter_categories?.some(cat => getAbbr(cat).toLowerCase() === 'ab') && (
                                 <CategoryRow muted label="AB" left={activeMatchup.manager1_stats.b_ab || 0} right={activeMatchup.manager2_stats.b_ab || 0} />
@@ -634,7 +634,7 @@ export default function MatchupsPage() {
                                 );
                             })}
 
-                            <div className="mt-2 bg-slate-50 py-2 text-center text-xs font-black tracking-[0.2em] text-slate-500 dark:bg-white/5 dark:text-slate-400">投球</div>
+                            <div className="mt-2 bg-slate-50 py-2 text-center text-xs font-black tracking-[0.2em] text-slate-500 dark:bg-white/5 dark:text-slate-400">投手</div>
                             {(manager1PitchingJudged || manager2PitchingJudged) && (
                                 <div className="border-b border-slate-100 bg-red-500/5 px-4 py-2 text-center text-xs text-red-600 dark:border-white/5 dark:text-red-300">
                                     {[manager1PitchingJudged && activeMatchup.manager1.nickname, manager2PitchingJudged && activeMatchup.manager2.nickname].filter(Boolean).join('、')} 的投球局數未達 {minPitchingInnings} 局（紅色標示），投球項目以落敗計算
@@ -700,10 +700,10 @@ export default function MatchupsPage() {
                                 </div>
                             ) : (
                                 <div className="space-y-8">
-                                    {renderPlayerTable({ managerName: activeMatchup.manager1.nickname, kindLabel: '打擊', rows: battingRows(activeMatchup.manager1_id), columns: batterColumns, accent: 'bg-cyan-500', emptyText: '還沒有打擊數據' })}
-                                    {renderPlayerTable({ managerName: activeMatchup.manager2.nickname, kindLabel: '打擊', rows: battingRows(activeMatchup.manager2_id), columns: batterColumns, accent: 'bg-sky-500', emptyText: '還沒有打擊數據' })}
-                                    {renderPlayerTable({ managerName: activeMatchup.manager1.nickname, kindLabel: '投球', rows: pitchingRows(activeMatchup.manager1_id), columns: pitcherColumns, accent: 'bg-cyan-500', emptyText: '還沒有投球數據' })}
-                                    {renderPlayerTable({ managerName: activeMatchup.manager2.nickname, kindLabel: '投球', rows: pitchingRows(activeMatchup.manager2_id), columns: pitcherColumns, accent: 'bg-sky-500', emptyText: '還沒有投球數據' })}
+                                    {renderPlayerTable({ managerName: activeMatchup.manager1.nickname, kindLabel: '打者', rows: battingRows(activeMatchup.manager1_id), columns: batterColumns, accent: 'bg-cyan-500', emptyText: '還沒有打者數據' })}
+                                    {renderPlayerTable({ managerName: activeMatchup.manager2.nickname, kindLabel: '打者', rows: battingRows(activeMatchup.manager2_id), columns: batterColumns, accent: 'bg-sky-500', emptyText: '還沒有打者數據' })}
+                                    {renderPlayerTable({ managerName: activeMatchup.manager1.nickname, kindLabel: '投手', rows: pitchingRows(activeMatchup.manager1_id), columns: pitcherColumns, accent: 'bg-cyan-500', emptyText: '還沒有投手數據' })}
+                                    {renderPlayerTable({ managerName: activeMatchup.manager2.nickname, kindLabel: '投手', rows: pitchingRows(activeMatchup.manager2_id), columns: pitcherColumns, accent: 'bg-sky-500', emptyText: '還沒有投手數據' })}
                                 </div>
                             )}
                         </div>

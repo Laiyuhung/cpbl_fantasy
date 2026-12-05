@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 const TEAM_VARIANTS = {
     '統一獅': ['統一7-ELEVEn獅', '統一7-eleven獅', '統一7-11獅'],
@@ -63,8 +64,7 @@ export default function CpblTransactionsPage() {
     useEffect(() => {
         const checkAdminStatus = async () => {
             try {
-                const res = await fetch('/api/username', { method: 'POST' })
-                const data = await res.json()
+                const data = await getUsernameInfo()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
                     alert('你沒有管理員權限')
                     router.push('/home')

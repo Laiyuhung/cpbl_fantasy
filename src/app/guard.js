@@ -127,9 +127,9 @@ export default function GuardLayout({ children }) {
     <>
       {/* 全站背景：青色光暈＋淡格線（和登入頁相同語彙），固定在內容後面 */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 overflow-hidden">
-        <div className="absolute -top-40 -left-40 h-[480px] w-[480px] rounded-full bg-cyan-400/20 blur-3xl dark:bg-cyan-500/10" />
-        <div className="absolute -bottom-40 -right-40 h-[480px] w-[480px] rounded-full bg-sky-400/20 blur-3xl dark:bg-sky-600/10" />
-        <div className="absolute inset-0 bg-[linear-gradient(to_right,#94a3b830_1px,transparent_1px),linear-gradient(to_bottom,#94a3b830_1px,transparent_1px)] bg-[size:40px_40px] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)]" />
+        <div className="absolute -top-40 -left-40 h-[480px] w-[480px] rounded-full bg-amber-300/30 blur-3xl dark:bg-cyan-500/10" />
+        <div className="absolute -bottom-40 -right-40 h-[480px] w-[480px] rounded-full bg-orange-300/25 blur-3xl dark:bg-sky-600/10" />
+        <div className="absolute inset-0 bg-[linear-gradient(to_right,#b39f7430_1px,transparent_1px),linear-gradient(to_bottom,#b39f7430_1px,transparent_1px)] bg-[size:40px_40px] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)]" />
       </div>
 
       {showNavbar && <Navbar />}

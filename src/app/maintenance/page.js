@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 export default function MaintenancePage() {
   const router = useRouter();
@@ -26,8 +27,7 @@ export default function MaintenancePage() {
 
         if (userId) {
           try {
-            const userRes = await fetch('/api/username', { method: 'POST' });
-            const userData = await userRes.json();
+            const userData = await getUsernameInfo()
             if (isMounted && (userData?.is_admin ?? userData?.isAdmin)) setIsAdmin(true);
           } catch (e) { console.error('Admin check error:', e); }
         }

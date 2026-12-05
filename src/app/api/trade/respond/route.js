@@ -2,6 +2,7 @@ import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
+import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/tradeDeadline';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -87,6 +88,12 @@ export async function POST(request) {
             if (settingsError || !leagueSettings) {
                 console.error('Settings error:', settingsError);
                 return NextResponse.json({ success: false, error: 'League settings not found' }, { status: 404 });
+            }
+
+            // 交易截止日過了（台灣日期）就不能再接受；這筆交易也不會履行，直接標成「超過交易大限自動取消」（和資料庫的 auto_cancel_expired_trades 同一個狀態）
+            if (isTradeDeadlinePassed(leagueSettings.trade_end_date)) {
+                await supabase.from('pending_trade').update({ status: 'auto canceled - deadline past', updated_at: new Date() }).eq('id', trade_id);
+                return NextResponse.json({ success: false, error: TRADE_DEADLINE_PASSED_MESSAGE }, { status: 400 });
             }
 
             const tradeReview = leagueSettings.trade_review || 'League votes';

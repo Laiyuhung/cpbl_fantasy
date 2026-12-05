@@ -6,6 +6,41 @@ import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import ScrollStrip from '@/components/ScrollStrip';
+
+// 打者／投手合計：上面一條色塊標題（打者＝粉紅、投手＝橘）加人數說明，下面是每項合計的小方塊（橫跨整個寬度），和球員的數據方塊同樣的樣式；
+// 項目多時可以橫向捲動（右邊淡出提示還有更多）。
+const TOTALS_TONE = {
+    batter: { box: 'border-pink-500/25 bg-pink-500/[0.06]', head: 'bg-pink-500/20 text-pink-800 dark:text-pink-100', sub: 'text-pink-700 dark:text-pink-300/80', value: 'text-pink-800 dark:text-pink-100' },
+    pitcher: { box: 'border-orange-500/25 bg-orange-500/[0.06]', head: 'bg-orange-500/20 text-orange-800 dark:text-orange-100', sub: 'text-orange-700 dark:text-orange-300/80', value: 'text-orange-800 dark:text-orange-100' },
+};
+
+function TotalsPanel({ kind, title, count, items }) {
+    const tone = TOTALS_TONE[kind];
+    return (
+        <div data-testid={`totals-${kind}`} className={`mb-3 overflow-hidden rounded-xl border ${tone.box}`}>
+            {/* 上面：標題＋說明；下面：數據橫跨整個寬度 */}
+            <div className={`flex items-center gap-2 px-3 py-1.5 ${tone.head}`}>
+                <span className="text-sm font-black leading-none tracking-wide">{title}</span>
+                <span className={`text-[11px] font-bold leading-none ${tone.sub}`}>合計・{count} 人</span>
+            </div>
+            <div className="px-2 py-2">
+                <ScrollStrip className="flex items-stretch gap-1.5">
+                    {items.map((item) => {
+                        const num = parseFloat(item.value);
+                        const zero = item.value === '-' || (Number.isFinite(num) && num === 0); // 0、0.0、0.00、.000 都算零，顏色調暗
+                        return (
+                            <div key={`${kind}-total-${item.abbr}`} data-testid="totals-tile" className="flex min-w-[2.6rem] shrink-0 flex-col items-center rounded-md bg-slate-100 dark:bg-slate-900/60 px-2 py-1">
+                                <span className="text-[9px] font-semibold leading-none tracking-wide text-slate-500">{item.abbr}</span>
+                                <span className={`mt-0.5 font-mono text-sm font-bold leading-tight ${zero ? 'text-slate-400 dark:text-slate-600' : tone.value}`}>{item.value}</span>
+                            </div>
+                        );
+                    })}
+                </ScrollStrip>
+            </div>
+        </div>
+    );
+}
 
 function toAbbr(team) {
     switch (team) {
@@ -472,13 +507,13 @@ export default function LeagueDailyRoster({
 
     const getTeamColor = (team) => {
         switch (team) {
-            case '統一獅': return 'text-orange-400';
-            case '富邦悍將': return 'text-blue-400';
-            case '台鋼雄鷹': return 'text-green-400';
-            case '味全龍': return 'text-red-400';
-            case '樂天桃猿': return 'text-rose-400';
-            case '中信兄弟': return 'text-yellow-400';
-            default: return 'text-slate-400';
+            case '統一獅': return 'text-orange-600 dark:text-orange-400';
+            case '富邦悍將': return 'text-blue-600 dark:text-blue-400';
+            case '台鋼雄鷹': return 'text-green-600 dark:text-green-400';
+            case '味全龍': return 'text-red-600 dark:text-red-400';
+            case '樂天桃猿': return 'text-rose-600 dark:text-rose-400';
+            case '中信兄弟': return 'text-yellow-600 dark:text-yellow-400';
+            default: return 'text-slate-500 dark:text-slate-400';
         }
     };
 
@@ -514,7 +549,7 @@ export default function LeagueDailyRoster({
         if (val === undefined || val === null) return '-';
         const formatted = formatStatDisplayValue(val, parseStatKey(statKey));
         if (formatted !== val) return formatted;
-        if (Number(val) === 0) return <span className="text-slate-600">0</span>;
+        if (Number(val) === 0) return <span className="text-slate-400 dark:text-slate-600">0</span>;
         return val;
     };
 
@@ -952,24 +987,24 @@ export default function LeagueDailyRoster({
         if (!isEmpty && p.player_id) {
             if (p.identity && p.identity.toLowerCase() === 'foreigner') {
                 statBadges.push(
-                    <span key="f" title="Foreign Player" className="w-5 h-5 flex items-center justify-center rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">F</span>
+                    <span key="f" title="Foreign Player" className="w-5 h-5 flex items-center justify-center rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">F</span>
                 );
             }
 
             const status = (p.real_life_status || '').toUpperCase();
             if (status.includes('MN') || status.includes('MINOR') || status === 'NA') {
                 statBadges.push(
-                    <span key="na" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">NA</span>
+                    <span key="na" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-yellow-500/20 text-yellow-700 dark:text-yellow-300 border border-yellow-500/30">NA</span>
                 );
             }
             if (status.includes('DEREGISTERED') || status === 'DR' || status === 'D') {
                 statBadges.push(
-                    <span key="dr" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-500/30">DR</span>
+                    <span key="dr" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-700 dark:text-red-300 border border-red-500/30">DR</span>
                 );
             }
             if (status.includes('UNREGISTERED') || status === 'NR') {
                 statBadges.push(
-                    <span key="nr" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-300 border border-red-500/30">NR</span>
+                    <span key="nr" className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-red-500/20 text-red-700 dark:text-red-300 border border-red-500/30">NR</span>
                 );
             }
         }
@@ -993,19 +1028,19 @@ export default function LeagueDailyRoster({
         }
         if (!isEmpty && p.game_info) {
             if (p.game_info.is_postponed) {
-                gameInfoEl = <span className="text-[11px] text-red-400 font-bold flex-shrink-0 ml-1">PPD</span>;
+                gameInfoEl = <span className="text-[11px] text-red-600 dark:text-red-400 font-bold flex-shrink-0 ml-1">PPD</span>;
             } else if (p.game_info.away_team_score != null && p.game_info.home_team_score != null) {
                 const myScore = p.game_info.is_home ? p.game_info.home_team_score : p.game_info.away_team_score;
                 const oppScore = p.game_info.is_home ? p.game_info.away_team_score : p.game_info.home_team_score;
                 const result = myScore > oppScore ? 'W' : myScore < oppScore ? 'L' : 'T';
-                const resultColor = result === 'W' ? 'text-green-400' : result === 'L' ? 'text-red-400' : 'text-cyan-300';
+                const resultColor = result === 'W' ? 'text-green-600 dark:text-green-400' : result === 'L' ? 'text-red-600 dark:text-red-400' : 'text-cyan-700 dark:text-cyan-300';
                 const vsAt = p.game_info.is_home ? 'vs' : '@';
                 const opp = p.game_info.opponent || '';
                 gameInfoEl = (
                     <span className="flex items-center gap-1 flex-shrink-0 ml-1 font-mono text-[11px]">
                         <span className={`font-bold ${resultColor}`}>{myScore}:{oppScore} {result}</span>
-                        <span className="text-cyan-400">{vsAt}</span>
-                        <span className="text-cyan-400 font-bold">{opp}</span>
+                        <span className="text-cyan-600 dark:text-cyan-400">{vsAt}</span>
+                        <span className="text-cyan-600 dark:text-cyan-400 font-bold">{opp}</span>
                     </span>
                 );
             } else {
@@ -1030,7 +1065,7 @@ export default function LeagueDailyRoster({
                 }
 
                 gameInfoEl = (
-                    <span className="flex items-center gap-1 flex-shrink-0 ml-1 text-cyan-400 font-mono text-[11px]">
+                    <span className="flex items-center gap-1 flex-shrink-0 ml-1 text-cyan-600 dark:text-cyan-400 font-mono text-[11px]">
                         {datePrefix && <span>{datePrefix}</span>}
                         <span className="font-bold">{timeStr}</span>
                         <span>{vsAt}</span>
@@ -1039,7 +1074,7 @@ export default function LeagueDailyRoster({
                 );
             }
         } else if (!isEmpty && !p.game_info) {
-            gameInfoEl = <span className="text-[10px] text-slate-400 flex-shrink-0 ml-1">無賽事</span>;
+            gameInfoEl = <span className="text-[10px] text-slate-500 dark:text-slate-400 flex-shrink-0 ml-1">無賽事</span>;
         }
 
         // Stats — horizontal scroll, vertical chip layout
@@ -1049,7 +1084,7 @@ export default function LeagueDailyRoster({
             <div className="overflow-x-auto mt-1.5 pb-0.5" style={{ scrollbarWidth: 'thin', scrollbarColor: 'var(--sb-thumb) transparent' }}>
                 <div className="flex items-stretch gap-1.5 flex-nowrap min-w-max">
                     {(!((isPitcher ? pitcherStats : batterStats)[String(p.player_id)] || (isPitcher ? pitcherStats : batterStats)[p.name]) && (dnpIds.has(String(p.player_id)) || minorIds.has(String(p.player_id)))) ? (
-                        <div data-testid={dnpIds.has(String(p.player_id)) ? 'dnp-cell' : 'minor-cell'} className="flex items-center rounded-md bg-slate-900/60 px-3 py-1.5 text-xs font-bold text-slate-500">{dnpIds.has(String(p.player_id)) ? '未上場' : '二軍'}</div>
+                        <div data-testid={dnpIds.has(String(p.player_id)) ? 'dnp-cell' : 'minor-cell'} className="flex items-center rounded-md bg-slate-100 dark:bg-slate-900/60 px-3 py-1.5 text-xs font-bold text-slate-500">{dnpIds.has(String(p.player_id)) ? '未上場' : '二軍'}</div>
                     ) : displayCats.map((cat) => {
                         const abbr = parseStatKey(cat);
                         const val = getStatValue(p, cat);
@@ -1057,9 +1092,9 @@ export default function LeagueDailyRoster({
                         const isFp = abbr === 'FP';
                         const isForced = !statCats.includes(cat);
                         return (
-                            <div key={abbr} className="flex min-w-[2.4rem] flex-shrink-0 flex-col items-center rounded-md bg-slate-900/60 px-1.5 py-1">
-                                <span className={`text-[9px] font-semibold leading-none tracking-wide ${isFp ? 'text-amber-300' : isForced ? 'text-slate-600' : 'text-slate-500'}`}>{abbr}</span>
-                                <span className={`text-xs font-mono font-bold leading-tight mt-0.5 ${isFp ? 'text-amber-300' : isForced ? 'text-slate-500' : (isZeroOrDash ? 'text-slate-600' : 'text-cyan-200')}`}>{val}</span>
+                            <div key={abbr} className="flex min-w-[2.4rem] flex-shrink-0 flex-col items-center rounded-md bg-slate-100 dark:bg-slate-900/60 px-1.5 py-1">
+                                <span className={`text-[9px] font-semibold leading-none tracking-wide ${isFp ? 'text-amber-700 dark:text-amber-300' : isForced ? 'text-slate-400 dark:text-slate-600' : 'text-slate-500'}`}>{abbr}</span>
+                                <span className={`text-xs font-mono font-bold leading-tight mt-0.5 ${isFp ? 'text-amber-700 dark:text-amber-300' : isForced ? 'text-slate-500' : (isZeroOrDash ? 'text-slate-400 dark:text-slate-600' : 'text-cyan-800 dark:text-cyan-200')}`}>{val}</span>
                             </div>
                         );
                     })}
@@ -1069,32 +1104,40 @@ export default function LeagueDailyRoster({
 
         const slot = p.position;
         const slotTone = isEmpty
-            ? 'border-dashed border-slate-700 bg-transparent text-slate-500'
-            : slot === 'BN' ? 'border-slate-600 bg-slate-700/60 text-slate-300'
-            : slot === 'NA' ? 'border-amber-500/30 bg-amber-500/15 text-amber-300'
-            : slot === 'IL' ? 'border-red-500/30 bg-red-500/15 text-red-300'
-            : 'border-cyan-500/30 bg-cyan-500/15 text-cyan-300';
+            ? 'border-dashed border-slate-300 dark:border-slate-700 bg-transparent text-slate-500'
+            : slot === 'BN' ? 'border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-700/60 text-slate-700 dark:text-slate-300'
+            : slot === 'NA' ? 'border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300'
+            : slot === 'IL' ? 'border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-300'
+            : 'border-cyan-500/30 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300';
+
+        const slotEl = (
+            <span className={`flex h-8 w-11 flex-shrink-0 items-center justify-center rounded-lg border text-xs font-black ${slotTone} ${isEmpty ? '' : 'mt-1'}`}>
+                {p.position}
+            </span>
+        );
 
         return (
             <div
                 key={p.id || `empty-${p.position}-${Math.random()}`}
-                className={`flex gap-3 rounded-xl border px-3 py-2.5 transition-colors ${isEmpty ? 'items-center border-dashed border-white/10' : 'items-start border-white/5 bg-slate-800/30 hover:bg-slate-800/60'}`}
+                className={`rounded-xl border px-3 py-2.5 transition-colors ${isEmpty ? 'flex items-center gap-3 border-dashed border-slate-200 dark:border-white/10' : 'flex flex-col border-slate-200 dark:border-white/5 bg-slate-50 dark:bg-slate-800/30 hover:bg-slate-50 dark:hover:bg-slate-800/60'}`}
             >
-                <span className={`flex h-8 w-11 flex-shrink-0 items-center justify-center rounded-lg border text-xs font-black ${slotTone} ${isEmpty ? '' : 'mt-1'}`}>
-                    {p.position}
-                </span>
-
                 {isEmpty ? (
-                    <span className="text-sm font-bold italic text-slate-500">Empty</span>
+                    <>
+                        {slotEl}
+                        <span className="text-sm font-bold italic text-slate-500">Empty</span>
+                    </>
                 ) : (
                     <>
+                        {/* 上面一排：守位格、球員圖標、姓名／球隊／標籤／可守位置／賽事；數據列在下面，從守位格下方起整排橫跨整張卡片 */}
+                        <div className="flex items-start gap-3">
+                        {slotEl}
                         <PlayerAvatar player={p} />
 
                         <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
                             {/* 第一行：姓名、球隊、狀態標籤、先發標示 */}
                             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                                 <span
-                                    className="cursor-pointer text-sm font-bold text-slate-100 transition-colors hover:text-cyan-300"
+                                    className="cursor-pointer text-sm font-bold text-slate-900 dark:text-slate-100 transition-colors hover:text-cyan-700 dark:hover:text-cyan-300"
                                     onClick={() => setSelectedPlayerModal(p)}
                                 >
                                     {name}
@@ -1112,11 +1155,13 @@ export default function LeagueDailyRoster({
                                 {gameInfoEl}
                             </div>
 
-                            {/* 第三行：數據（可橫向捲動） */}
-                            {statsLoading ? (
-                                <div className="mt-1 text-[10px] italic text-slate-600">載入中…</div>
-                            ) : statsRow}
                         </div>
+                        </div>
+
+                        {/* 第二排：數據（可橫向捲動），從守位格下方起橫跨整張卡片 */}
+                        {statsLoading ? (
+                            <div className="mt-1 text-[10px] italic text-slate-400 dark:text-slate-600">載入中…</div>
+                        ) : statsRow}
                     </>
                 )}
             </div>
@@ -1127,8 +1172,8 @@ export default function LeagueDailyRoster({
     const displayPitchers = withEmptySlots(rosterData.pitchers, ['SP', 'RP', 'P']);
 
     return (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 sm:p-5 shadow-xl w-full relative">
-            <h3 className="text-lg font-black text-white mb-4 tracking-wide flex items-center gap-2">
+        <div className="rounded-2xl border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 sm:p-5 shadow-xl w-full relative">
+            <h3 className="text-lg font-black text-slate-900 dark:text-white mb-4 tracking-wide flex items-center gap-2">
                 <span className="w-1.5 h-5 bg-cyan-500 rounded-full"></span>
                 玩家每日陣容
             </h3>
@@ -1136,8 +1181,8 @@ export default function LeagueDailyRoster({
             {/* Controls — Date + Manager on same row */}
             <div className="flex items-center gap-2 mb-6">
                 {/* Date Selector */}
-                <div className="flex items-center gap-1 bg-slate-800/80 rounded-xl p-1 border border-white/10 flex-shrink-0" ref={dateControlRef}>
-                    <button onClick={() => handleDateChange(-1)} disabled={!canGoPrev} className={`p-1.5 rounded transition-colors ${canGoPrev ? 'hover:bg-white/10 text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
+                <div className="flex items-center gap-1 bg-slate-50 dark:bg-slate-800/80 rounded-xl p-1 border border-slate-200 dark:border-white/10 flex-shrink-0" ref={dateControlRef}>
+                    <button onClick={() => handleDateChange(-1)} disabled={!canGoPrev} className={`p-1.5 rounded transition-colors ${canGoPrev ? 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                     </button>
 
@@ -1163,24 +1208,24 @@ export default function LeagueDailyRoster({
                                 }
                                 setShowDatePicker(!showDatePicker);
                             }}
-                            className="flex items-center gap-1.5 px-2 py-1 hover:bg-white/5 rounded transition-colors"
+                            className="flex items-center gap-1.5 px-2 py-1 hover:bg-slate-100 dark:hover:bg-white/5 rounded transition-colors"
                         >
-                            <svg className="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <svg className="w-3.5 h-3.5 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                             </svg>
-                            <span className="text-sm font-bold text-white font-mono">{formatDate(selectedDate)}</span>
+                            <span className="text-sm font-bold text-slate-900 dark:text-white font-mono">{formatDate(selectedDate)}</span>
                         </button>
 
                         {/* Calendar — rendered via portal to escape stacking context */}
                         {showDatePicker && createPortal(
                             <div className="fixed inset-0 z-[890]" onClick={() => setShowDatePicker(false)}>
-                                <div className="fixed bg-slate-900 border border-cyan-500/40 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
+                                <div className="fixed bg-white dark:bg-slate-900 border border-cyan-500/40 rounded-xl shadow-2xl p-4 w-[280px] max-w-[90vw] z-[900]" style={{ top: pickerPosition.top, left: pickerPosition.left }} onClick={(e) => e.stopPropagation()}>
                                     <div className="flex justify-between items-center mb-4">
-                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-cyan-300">
+                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() - 1); setViewDate(nd); }} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-cyan-700 dark:text-cyan-300">
                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" /></svg>
                                         </button>
-                                        <span className="text-white font-bold text-sm">{viewDate.toLocaleString('zh-TW', { year: 'numeric', month: 'long' })}</span>
-                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-700 rounded text-cyan-300">
+                                        <span className="text-slate-900 dark:text-white font-bold text-sm">{viewDate.toLocaleString('zh-TW', { year: 'numeric', month: 'long' })}</span>
+                                        <button onClick={(e) => { e.stopPropagation(); const nd = new Date(viewDate); nd.setMonth(nd.getMonth() + 1); setViewDate(nd); }} className="p-1 hover:bg-slate-200 dark:hover:bg-slate-700 rounded text-cyan-700 dark:text-cyan-300">
                                             <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                                         </button>
                                     </div>
@@ -1204,8 +1249,8 @@ export default function LeagueDailyRoster({
                                                     disabled={!isAvailable}
                                                     className={`h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold transition-all
                                                         ${isSelected ? 'bg-cyan-500 text-slate-950 shadow-lg scale-110' : ''}
-                                                        ${!isSelected && isToday && isAvailable ? 'border border-green-500 text-green-400' : ''}
-                                                        ${!isSelected && !isToday && isAvailable ? 'text-slate-300 hover:bg-cyan-500/20 hover:text-white' : ''}
+                                                        ${!isSelected && isToday && isAvailable ? 'border border-green-500 text-green-600 dark:text-green-400' : ''}
+                                                        ${!isSelected && !isToday && isAvailable ? 'text-slate-700 dark:text-slate-300 hover:bg-cyan-500/20 hover:text-slate-900 dark:hover:text-white' : ''}
                                                         ${!isAvailable ? 'text-slate-700 cursor-not-allowed opacity-40' : ''}
                                                     `}>{day}</button>
                                             );
@@ -1217,7 +1262,7 @@ export default function LeagueDailyRoster({
                         )}
                     </div>
 
-                    <button onClick={() => handleDateChange(1)} disabled={!canGoNext} className={`p-1.5 rounded transition-colors ${canGoNext ? 'hover:bg-white/10 text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
+                    <button onClick={() => handleDateChange(1)} disabled={!canGoNext} className={`p-1.5 rounded transition-colors ${canGoNext ? 'hover:bg-slate-100 dark:hover:bg-white/10 text-slate-700 dark:text-slate-300' : 'text-slate-700 cursor-not-allowed'}`}>
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
                     </button>
                 </div>
@@ -1226,7 +1271,7 @@ export default function LeagueDailyRoster({
                 <select
                     value={selectedManagerId}
                     onChange={(e) => setSelectedManagerId(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-800/80 border border-white/10 rounded-xl px-3 py-2 text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
+                    className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
                 >
                     <option value="">選擇玩家…</option>
                     {members && members.map(m => (
@@ -1237,9 +1282,9 @@ export default function LeagueDailyRoster({
 
             {/* Content */}
             {!selectedManagerId ? (
-                <div className="h-48 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/10 text-center">
+                <div className="h-48 flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-slate-200 dark:border-white/10 text-center">
                     <span className="text-2xl">👥</span>
-                    <span className="text-slate-400 text-sm">選擇一位玩家，查看他當天的陣容</span>
+                    <span className="text-slate-500 dark:text-slate-400 text-sm">選擇一位玩家，查看他當天的陣容</span>
                 </div>
             ) : loading ? (
                 <div className="h-64 flex items-center justify-center">
@@ -1249,46 +1294,28 @@ export default function LeagueDailyRoster({
                 <div className="space-y-6 max-h-[640px] overflow-y-auto pr-1 custom-scrollbar">
                     {/* Batters */}
                     <div>
-                        <h4 className="text-sm font-black text-slate-300 tracking-wide mb-2 border-b border-white/10 pb-1.5 flex justify-between items-end">
+                        <h4 className="text-sm font-black text-slate-700 dark:text-slate-300 tracking-wide mb-2 border-b border-slate-200 dark:border-white/10 pb-1.5 flex justify-between items-end">
                             <span>打者</span>
                             <span className="text-[11px] font-medium text-slate-500">{rosterData.batters.length} 人</span>
                         </h4>
-                        <div className="mb-3 overflow-x-auto pb-1">
-                            <div className="inline-flex items-center gap-2 min-w-max">
-                                <span className="px-2 py-1 rounded bg-pink-500/20 text-pink-200 border border-pink-500/30 text-[11px] font-bold">打者合計</span>
-                                {batterCategoryTotals.map((item) => (
-                                    <span key={`overview-b-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
-                                        {item.abbr}: {item.value}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
+                        <TotalsPanel kind="batter" title="打者" count={rosterData.batters.length} items={batterCategoryTotals} />
                         <div className="flex flex-col gap-1.5">
                             {displayBatters.length === 0 ? (
-                                <div className="text-slate-600 text-xs italic py-2">沒有打者</div>
+                                <div className="text-slate-400 dark:text-slate-600 text-xs italic py-2">沒有打者</div>
                             ) : displayBatters.map(renderPlayerRow)}
                         </div>
                     </div>
 
                     {/* Pitchers */}
                     <div>
-                        <h4 className="text-sm font-black text-slate-300 tracking-wide mb-2 border-b border-white/10 pb-1.5 flex justify-between items-end">
+                        <h4 className="text-sm font-black text-slate-700 dark:text-slate-300 tracking-wide mb-2 border-b border-slate-200 dark:border-white/10 pb-1.5 flex justify-between items-end">
                             <span>投手</span>
                             <span className="text-[11px] font-medium text-slate-500">{rosterData.pitchers.length} 人</span>
                         </h4>
-                        <div className="mb-3 overflow-x-auto pb-1">
-                            <div className="inline-flex items-center gap-2 min-w-max">
-                                <span className="px-2 py-1 rounded bg-orange-500/20 text-orange-200 border border-orange-500/30 text-[11px] font-bold">投手合計</span>
-                                {pitcherCategoryTotals.map((item) => (
-                                    <span key={`overview-p-total-${item.abbr}`} className="px-2 py-1 rounded bg-slate-700/50 text-slate-100 border border-slate-600/50 text-[11px] font-mono font-bold">
-                                        {item.abbr}: {item.value}
-                                    </span>
-                                ))}
-                            </div>
-                        </div>
+                        <TotalsPanel kind="pitcher" title="投手" count={rosterData.pitchers.length} items={pitcherCategoryTotals} />
                         <div className="flex flex-col gap-1.5">
                             {displayPitchers.length === 0 ? (
-                                <div className="text-slate-600 text-xs italic py-2">沒有投手</div>
+                                <div className="text-slate-400 dark:text-slate-600 text-xs italic py-2">沒有投手</div>
                             ) : displayPitchers.map(renderPlayerRow)}
                         </div>
                     </div>
@@ -1324,7 +1351,7 @@ export default function LeagueDailyRoster({
                         <span className="text-2xl">✓</span>
                         <div>
                             <div className="font-bold">{tradeSuccessMessage.title}</div>
-                            <div className="text-sm text-green-100">{tradeSuccessMessage.description}</div>
+                            <div className="text-sm text-green-800 dark:text-green-100">{tradeSuccessMessage.description}</div>
                         </div>
                     </div>
                 </div>
@@ -1337,7 +1364,7 @@ export default function LeagueDailyRoster({
                         <span className="text-2xl">✕</span>
                         <div>
                             <div className="font-bold">{tradeErrorMessage.title}</div>
-                            <div className="text-sm text-red-100">{tradeErrorMessage.description}</div>
+                            <div className="text-sm text-red-800 dark:text-red-100">{tradeErrorMessage.description}</div>
                         </div>
                     </div>
                 </div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin'
+import { pagedQuery } from '@/lib/pagedQuery'
 
 // 球員頭像用的英文姓對照：{ names: { player_id: 'MACUARE', ... } }，只列有填英文姓的球員（沒填的頭像會顯示中文姓名）。
 // 頭像在二十幾個地方出現、資料來源各不相同，所以統一從這裡查，不用每支 API 都多帶一個欄位。
@@ -8,11 +9,11 @@ export async function GET() {
   const userId = await getSessionUserId()
   if (!userId) return NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 })
 
-  const { data, error } = await supabaseAdmin
+  const { data, error } = await pagedQuery(() => supabaseAdmin
     .from('player_list')
     .select('player_id, english_last_name')
     .not('english_last_name', 'is', null)
-    .limit(5000)
+    .order('player_id', { ascending: true }))
   if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
 
   const names = {}

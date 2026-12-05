@@ -7,6 +7,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { pagedQuery } from '@/lib/pagedQuery'
 import {
   FANTASY_POINTS_SCORING_TYPE,
   buildCategoryWeights,
@@ -454,10 +455,10 @@ async function getPlayerRosterAndStats(leagueId, gameDate) {
 
 async function getPlayersBootstrap() {
   const [playersRes, batterPosRes, pitcherPosRes, realStatusRes, rosterPercentageMap] = await Promise.all([
-    supabaseAdmin.from('player_list').select('*').order('add_date', { ascending: false }),
-    supabaseAdmin.from('v_batter_positions').select('player_id, position_list'),
-    supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list'),
-    supabaseAdmin.from('real_life_player_status').select('player_id, status'),
+    pagedQuery(() => supabaseAdmin.from('player_list').select('*').order('add_date', { ascending: false }).order('player_id', { ascending: true })),
+    pagedQuery(() => supabaseAdmin.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    pagedQuery(() => supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    pagedQuery(() => supabaseAdmin.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
     getRosterPercentageMap(supabaseAdmin),
   ]);
 
@@ -480,11 +481,12 @@ async function getPlayersBootstrap() {
 
 async function getTransactionsBootstrap(leagueId, managerId) {
   const [transRes, waiverRes, membersRes, watchedRes] = await Promise.all([
-    supabaseAdmin
+    pagedQuery(() => supabaseAdmin
       .from('transactions_2026')
       .select('*')
       .eq('league_id', leagueId)
-      .order('transaction_time', { ascending: false }),
+      .order('transaction_time', { ascending: false })
+      .order('transaction_id', { ascending: false })),
     supabaseAdmin
       .from('waiver_claims')
       .select('*')

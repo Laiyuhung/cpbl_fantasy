@@ -11,7 +11,7 @@ export async function PATCH(request, { params }) {
     const currentUserId = await getSessionUserId();
     if (!currentUserId) {
       return NextResponse.json(
-        { success: false, error: 'Not authenticated' },
+        { success: false, error: '請先登入' },
         { status: 401 }
       );
     }
@@ -33,7 +33,7 @@ export async function PATCH(request, { params }) {
 
     if (member.role !== 'Commissioner' && member.role !== 'Co-Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Only Commissioner and Co-Commissioner can update finalized status' },
+        { success: false, error: '只有聯盟的管理員或共同管理員可以鎖定或解除鎖定隊伍' },
         { status: 403 }
       );
     }
@@ -47,14 +47,14 @@ export async function PATCH(request, { params }) {
 
     if (leagueStatusError || !leagueStatusData) {
       return NextResponse.json(
-        { success: false, error: 'Failed to check league status' },
+        { success: false, error: '無法確認聯盟狀態，請稍後再試' },
         { status: 500 }
       );
     }
 
     if (leagueStatusData.status !== 'pre-draft') {
       return NextResponse.json(
-        { success: false, error: 'Finalized status can only be changed during pre-draft phase' },
+        { success: false, error: '只有選秀前（pre-draft）才能鎖定或解除鎖定隊伍' },
         { status: 400 }
       );
     }
@@ -68,14 +68,14 @@ export async function PATCH(request, { params }) {
 
       if (countError) {
         return NextResponse.json(
-          { success: false, error: 'Failed to check member count' },
+          { success: false, error: '無法確認成員人數，請稍後再試' },
           { status: 500 }
         );
       }
 
       if (members.length % 2 !== 0) {
         return NextResponse.json(
-          { success: false, error: `Cannot finalize with odd number of managers. Current: ${members.length}` },
+          { success: false, error: `成員人數需要是偶數才能鎖定隊伍（目前 ${members.length} 位）` },
           { status: 400 }
         );
       }
@@ -90,10 +90,15 @@ export async function PATCH(request, { params }) {
         .select()
         .single();
 
+      // 23505：這個聯盟已經鎖定過了（例如重複按、或另一個視窗已經鎖定）→ 目標狀態已達成，當作成功
+      if (statusError?.code === '23505') {
+        return NextResponse.json({ success: true, alreadyFinalized: true, message: '隊伍已經是鎖定狀態' });
+      }
+
       if (statusError) {
         console.error('Error inserting finalized status:', statusError);
         return NextResponse.json(
-          { success: false, error: 'Failed to finalize teams' },
+          { success: false, error: '鎖定隊伍失敗，請稍後再試' },
           { status: 500 }
         );
       }
@@ -101,7 +106,7 @@ export async function PATCH(request, { params }) {
       return NextResponse.json({
         success: true,
         data: statusRecord,
-        message: 'Teams finalized successfully'
+        message: '隊伍已鎖定'
       });
     } else {
       // Unlock: Delete the record
@@ -113,14 +118,14 @@ export async function PATCH(request, { params }) {
       if (deleteError) {
         console.error('Error deleting finalized status:', deleteError);
         return NextResponse.json(
-          { success: false, error: 'Failed to unlock teams' },
+          { success: false, error: '解除鎖定失敗，請稍後再試' },
           { status: 500 }
         );
       }
 
       return NextResponse.json({
         success: true,
-        message: 'Teams unlocked successfully'
+        message: '隊伍已解除鎖定'
       });
     }
   } catch (error) {

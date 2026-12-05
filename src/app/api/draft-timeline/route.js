@@ -1,155 +1,82 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, loadDraftSchedule, leaguesInSlot, isDraftSlotMs } from '@/lib/draftSlots';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
   process.env.SUPABASE_SERVICE_ROLE_KEY
 );
 
-const MIN_DRAFT_GAP_MINUTES = 90;
-const DRAFT_DURATION_MINUTES = 90;
+const TIMELINE_DAYS = 7;
 
-function toMillis(timeValue) {
-  if (!timeValue) return null;
-  const ms = new Date(timeValue).getTime();
-  return Number.isNaN(ms) ? null : ms;
-}
-
+// 選秀時段規則見 src/lib/draftSlots.js：只能整點／半點，同一時段最多 2 個聯盟，沒有間隔限制。
 export async function GET(request) {
   try {
     const url = new URL(request.url);
     const proposedDraftTime = url.searchParams.get('proposedTime');
     const excludeLeagueId = url.searchParams.get('excludeLeagueId');
 
-    const { data: leagues, error: leaguesError } = await supabase
-      .from('league_settings')
-      .select('league_id, league_name, live_draft_time, draft_type, start_scoring_on')
-      .eq('draft_type', 'Live Draft');
-
-    if (leaguesError) {
-      return NextResponse.json({ error: 'Failed to fetch leagues', details: leaguesError.message }, { status: 500 });
+    let schedule;
+    try {
+      schedule = await loadDraftSchedule(supabase);
+    } catch (e) {
+      return NextResponse.json({ error: 'Failed to fetch draft schedule', details: e.message }, { status: 500 });
     }
 
-    if (!leagues || leagues.length === 0) {
-      return NextResponse.json({
-        success: true,
-        timeline: [],
-        conflicts: [],
-        availableSlots: [],
-        minGapMinutes: MIN_DRAFT_GAP_MINUTES,
-        draftDurationMinutes: DRAFT_DURATION_MINUTES,
-      });
-    }
-
-    const leagueIds = leagues.map((league) => league.league_id);
-    const { data: slots, error: slotsError } = await supabase
-      .from('draft_reschedule_slots')
-      .select('league_id, queue_number, rescheduled_draft_time')
-      .in('league_id', leagueIds);
-
-    if (slotsError) {
-      return NextResponse.json({ error: 'Failed to fetch reschedule slots', details: slotsError.message }, { status: 500 });
-    }
-
-    const slotMap = {};
-    (slots || []).forEach((slot) => {
-      slotMap[slot.league_id] = slot;
-    });
-
-    const fixedLeaguesWithTime = leagues
-      .filter(league => {
-        const slot = slotMap[league.league_id];
-        const effectiveTime = slot?.rescheduled_draft_time || league.live_draft_time;
-        return effectiveTime != null;
-      })
-      .map(league => {
-        const slot = slotMap[league.league_id];
-        const effectiveTime = slot?.rescheduled_draft_time || league.live_draft_time;
-        const draftStartMs = toMillis(effectiveTime);
-        return {
-          league_id: league.league_id,
-          league_name: league.league_name,
-          draft_time: effectiveTime,
-          draft_start_ms: draftStartMs,
-          draft_end_ms: draftStartMs + DRAFT_DURATION_MINUTES * 60 * 1000,
-          queue_number: slot?.queue_number ?? null,
-        };
-      })
-      .sort((a, b) => a.draft_start_ms - b.draft_start_ms);
-
+    // 這個時段已經有 2 個（其他）聯盟 → 衝突；時間不是整點／半點也算不合規
     let conflicts = [];
+    let invalidSlot = false;
     if (proposedDraftTime) {
-      const proposedMs = toMillis(proposedDraftTime);
-      if (proposedMs) {
-        const foundConflicts = [];
-        for (const league of fixedLeaguesWithTime) {
-          if (excludeLeagueId && league.league_id === excludeLeagueId) continue;
-          
-          const gapMs = Math.abs(proposedMs - league.draft_start_ms);
-          if (gapMs < MIN_DRAFT_GAP_MINUTES * 60 * 1000) {
-            foundConflicts.push({
-              league_id: league.league_id,
-              league_name: league.league_name,
-              minutes_apart: Math.floor(gapMs / 60 / 1000),
-            });
-          }
-        }
-        
-        if (foundConflicts.length >= 2) {
-          conflicts = foundConflicts;
+      const proposedMs = new Date(proposedDraftTime).getTime();
+      if (Number.isFinite(proposedMs)) {
+        if (!isDraftSlotMs(proposedMs)) invalidSlot = true;
+        const taken = leaguesInSlot(schedule, proposedMs, excludeLeagueId);
+        if (taken.length >= MAX_LEAGUES_PER_SLOT) {
+          conflicts = taken.map((l) => ({ league_id: l.league_id, league_name: l.league_name }));
         }
       }
     }
 
+    // 接下來 48 小時內還有空位（不到 2 個聯盟）的整點／半點
     const now = Date.now();
+    const slotMs = SLOT_MINUTES * 60 * 1000;
     const availableSlots = [];
-    for (let hourOffset = 0; hourOffset <= 48; hourOffset++) {
-      const slotTime = new Date(now);
-      slotTime.setHours(slotTime.getHours() + hourOffset, 0, 0, 0);
-      const slotMs = slotTime.getTime();
-      if (slotMs < now) continue;
-
-      const overlappingCount = fixedLeaguesWithTime.filter(league => {
-        const gapMs = Math.abs(slotMs - league.draft_start_ms);
-        return gapMs < MIN_DRAFT_GAP_MINUTES * 60 * 1000;
-      }).length;
-
-      if (overlappingCount < 2) {
-        availableSlots.push({
-          time: slotTime.toISOString(),
-          displayTime: slotTime.toLocaleString('zh-TW'),
-          hourOffset,
-        });
+    // 最早是 48 小時後（見 draftSlots.js 的 MIN_LEAD_HOURS）
+    for (let t = Math.ceil((now + MIN_LEAD_HOURS * 3600 * 1000) / slotMs) * slotMs, i = 0; i <= 96; t += slotMs, i++) {
+      if (leaguesInSlot(schedule, t, excludeLeagueId).length < MAX_LEAGUES_PER_SLOT) {
+        const d = new Date(t);
+        availableSlots.push({ time: d.toISOString(), displayTime: d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), hourOffset: MIN_LEAD_HOURS + i / 2 });
       }
     }
 
-    const timelineA = [];
-    const timelineB = [];
-    for (const league of fixedLeaguesWithTime) {
-      const canAddToA = timelineA.every(existing => {
-        const gapMs = Math.abs(league.draft_start_ms - existing.draft_start_ms);
-        return gapMs >= MIN_DRAFT_GAP_MINUTES * 60 * 1000;
-      });
-      if (canAddToA) {
-        timelineA.push(league);
-      } else {
-        timelineB.push(league);
-      }
+    // 時間線：同一個時段的第 1 個放 A 線、第 2 個放 B 線
+    const lineA = [];
+    const lineB = [];
+    const seen = new Map();
+    // 只回傳「現在起未來 7 天內」的選秀（已過去或太遠的不需要畫在時間線上；衝突檢查上面仍用完整排程）
+    const windowEnd = now + TIMELINE_DAYS * 24 * 3600 * 1000;
+    const upcoming = schedule.filter((l) => l.draft_ms >= now && l.draft_ms <= windowEnd);
+    for (const l of upcoming) {
+      const entry = { league_id: l.league_id, league_name: l.league_name, draft_time: l.draft_time, draft_start_ms: l.draft_ms, queue_number: l.queue_number };
+      const n = seen.get(l.draft_ms) || 0;
+      seen.set(l.draft_ms, n + 1);
+      (n === 0 ? lineA : lineB).push(entry);
     }
 
     return NextResponse.json({
       success: true,
-      minGapMinutes: MIN_DRAFT_GAP_MINUTES,
-      draftDurationMinutes: DRAFT_DURATION_MINUTES,
-      timeline: { lineA: timelineA, lineB: timelineB },
+      slotMinutes: SLOT_MINUTES,
+      maxLeaguesPerSlot: MAX_LEAGUES_PER_SLOT,
+      timeline: { lineA, lineB },
       conflicts,
+      invalidSlot,
       availableSlots: availableSlots.slice(0, 15),
-      allLeaguesCount: leagues.length,
-      scheduledLeaguesCount: fixedLeaguesWithTime.length,
+      timelineDays: TIMELINE_DAYS,
+      allLeaguesCount: upcoming.length,
+      scheduledLeaguesCount: upcoming.length,
     });
   } catch (error) {
     console.error('Draft timeline GET error:', error);
     return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
   }
 }
-

@@ -1,13 +1,12 @@
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { requireLeagueRole } from '@/lib/auth';
+import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
     process.env.SUPABASE_SERVICE_ROLE_KEY
 );
-
-const MIN_DRAFT_GAP_MINUTES = 90;
 
 async function getLeagueStatus(leagueId) {
     const { data, error } = await supabase
@@ -99,60 +98,10 @@ export async function POST(request, { params }) {
             return NextResponse.json({ success: false, error: 'Invalid datetime' }, { status: 400 });
         }
 
-        // Enforce draft gap rule against all other live-draft leagues.
-        const { data: leagues, error: leaguesError } = await supabase
-            .from('league_settings')
-            .select('league_id, league_name, live_draft_time, draft_type')
-            .eq('draft_type', 'Live Draft');
-
-        if (leaguesError) {
-            return NextResponse.json({ success: false, error: leaguesError.message }, { status: 500 });
-        }
-
-        const leagueIds = (leagues || []).map((league) => league.league_id);
-        const { data: slots, error: slotsError } = await supabase
-            .from('draft_reschedule_slots')
-            .select('league_id, rescheduled_draft_time')
-            .in('league_id', leagueIds);
-
-        if (slotsError) {
-            return NextResponse.json({ success: false, error: slotsError.message }, { status: 500 });
-        }
-
-        const slotMap = {};
-        (slots || []).forEach((slot) => {
-            slotMap[slot.league_id] = slot;
-        });
-
-        const targetMs = d.getTime();
-        const conflicts = [];
-        for (const league of leagues || []) {
-            if (league.league_id === leagueId) continue;
-            const effectiveTime = slotMap[league.league_id]?.rescheduled_draft_time || league.live_draft_time;
-            if (!effectiveTime) continue;
-            const existingMs = new Date(effectiveTime).getTime();
-            if (Number.isNaN(existingMs)) continue;
-
-            const gapMs = Math.abs(targetMs - existingMs);
-            if (gapMs < MIN_DRAFT_GAP_MINUTES * 60 * 1000) {
-                conflicts.push({
-                    league_id: league.league_id,
-                    league_name: league.league_name,
-                    minutes_apart: Math.floor(gapMs / 60 / 1000),
-                });
-            }
-        }
-
-        if (conflicts.length > 0) {
-            return NextResponse.json(
-                {
-                    success: false,
-                    error: 'Draft time conflict: at most 2 leagues can draft concurrently, and any additional draft must be at least 90 minutes apart.',
-                    minGapMinutes: MIN_DRAFT_GAP_MINUTES,
-                    conflicts,
-                },
-                { status: 400 }
-            );
+        // 選秀時段規則：只能整點／半點，同一時段最多 2 個聯盟（排除自己）
+        const check = await validateDraftTime(supabase, d.toISOString(), leagueId);
+        if (!check.ok) {
+            return NextResponse.json({ success: false, error: check.error, conflicts: check.conflicts }, { status: check.status });
         }
 
         // Update league_settings with the new draft time
@@ -162,6 +111,9 @@ export async function POST(request, { params }) {
             .eq('league_id', leagueId);
 
         if (updateError) {
+            // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
+            const slotError = draftSlotDbError(updateError);
+            if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
             return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
         }
 

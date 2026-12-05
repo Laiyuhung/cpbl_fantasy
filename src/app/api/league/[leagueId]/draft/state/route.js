@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -46,10 +47,11 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], req
     // To get the best ranked player, we fetch the dynamic rankings for this league
     // Need absolute URL for fetch inside server action if URL is provided
     try {
-        let rankingsUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/api/league/${leagueId}/rankings`;
+        const windowQuery = `?time_window=${encodeURIComponent(DRAFT_STAT_WINDOW)}`;
+        let rankingsUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/api/league/${leagueId}/rankings${windowQuery}`;
         if (requestUrl) {
             const parsedUrl = new URL(requestUrl);
-            rankingsUrl = `${parsedUrl.origin}/api/league/${leagueId}/rankings`;
+            rankingsUrl = `${parsedUrl.origin}/api/league/${leagueId}/rankings${windowQuery}`;
         }
 
         const res = await fetch(rankingsUrl, { cache: 'no-store', signal: AbortSignal.timeout(3000) });

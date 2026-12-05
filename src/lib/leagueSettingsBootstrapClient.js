@@ -10,14 +10,14 @@ function getCurrentUserId() {
 async function fetchLegacySettingsBootstrap(leagueId) {
   const currentUserId = getCurrentUserId();
   if (!currentUserId) {
-    throw new Error('Not authenticated. Please login.');
+    throw new Error('請先登入');
   }
 
   const leagueResponse = await fetch(`/api/league/${leagueId}`);
   const leagueResult = await leagueResponse.json();
 
   if (!leagueResponse.ok || !leagueResult.success) {
-    throw new Error(leagueResult.error || 'Failed to load league data');
+    throw new Error(leagueResult.error || '無法載入聯盟資料');
   }
 
   const currentMember = leagueResult.members?.find((m) => m.manager_id === currentUserId);
@@ -46,7 +46,7 @@ async function fetchLegacySettingsBootstrap(leagueId) {
   const res = await fetch(`/api/league-settings?league_id=${leagueId}`);
   const json = await res.json();
   if (!res.ok || !json.success) {
-    throw new Error(json.error || 'Failed to load league settings');
+    throw new Error(json.error || '無法載入聯盟設定');
   }
 
   let categoryWeights = { batter: {}, pitcher: {} };
@@ -74,7 +74,7 @@ async function fetchLegacySettingsBootstrap(leagueId) {
 
 export async function getLeagueSettingsBootstrap(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
-    throw new Error('leagueId is required');
+    throw new Error('缺少聯盟 ID');
   }
 
   if (!forceRefresh && settingsBootstrapCache.has(leagueId)) {

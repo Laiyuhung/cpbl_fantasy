@@ -67,7 +67,7 @@ export default function DraftTimelineInline({
     return null;
   }
 
-  const { timeline, conflicts, minGapMinutes } = timelineData;
+  const { timeline, conflicts } = timelineData;
   const lineA = timeline?.lineA || [];
   const lineB = timeline?.lineB || [];
   const allDrafts = [...lineA, ...lineB];
@@ -98,7 +98,7 @@ export default function DraftTimelineInline({
           <div className="space-y-0.5 text-xs text-red-700 dark:text-red-200">
             {conflicts.map((conflict, idx) => (
               <div key={idx}>
-                {conflict.league_name} - 相差 {conflict.minutes_apart} 分鐘
+                {conflict.league_name} - 也排在這個時段
               </div>
             ))}
           </div>
@@ -107,7 +107,7 @@ export default function DraftTimelineInline({
 
       <div className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 p-3">
         <div className="text-xs font-bold text-slate-600 dark:text-slate-300 mb-2">已排選秀時間（今天起）</div>
-        <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">規則：最多同時 2 個聯盟選秀；第 3 個聯盟需與任一既有選秀間隔至少 90 分鐘。</div>
+        <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">規則：選秀時間只能選整點或半點，同一時段最多 2 個聯盟。</div>
         {upcomingDraftTimes.length === 0 ? (
           <div className="text-xs text-slate-500 dark:text-slate-400">目前沒有已排選秀時間</div>
         ) : (
@@ -124,10 +124,6 @@ export default function DraftTimelineInline({
         )}
       </div>
 
-      {/* 圖例 */}
-      <div className="text-xs text-slate-500 dark:text-slate-400 px-1">
-        間隔需 ≥ {minGapMinutes} 分鐘
-      </div>
     </div>
   );
 }

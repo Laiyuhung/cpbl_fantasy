@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
 import { LEGACY_TABLE, CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
+import { pagedQuery } from '@/lib/pagedQuery'
 
 // 後台中職賽程。2026 賽季的資料在 cpbl_schedule_2026，2027 起在 cpbl_schedule（用比賽日期的年份決定）。
 // 輸入的日期時間都是台灣時間，資料庫存 UTC timestamp。
@@ -129,10 +130,12 @@ export async function GET(request) {
             const year = Number(searchParams.get('year'));
             if (!Number.isInteger(year)) return fail('年度不正確');
             const table = tableForYear(year);
-            let q = supabaseAdmin.from(table).select('game_no').gte('date', `${year}-01-01`).lte('date', `${year}-12-31`);
-            q = searchParams.get('major') === 'false' ? q.eq('major_game', false) : q.neq('major_game', false);
-            q = searchParams.get('stage') === 'spring_training' ? q.eq('stage', 'spring_training') : q.neq('stage', 'spring_training');
-            const { data, error } = await q.limit(5000);
+            const { data, error } = await pagedQuery(() => {
+                let q = supabaseAdmin.from(table).select('uuid, game_no').gte('date', `${year}-01-01`).lte('date', `${year}-12-31`);
+                q = searchParams.get('major') === 'false' ? q.eq('major_game', false) : q.neq('major_game', false);
+                q = searchParams.get('stage') === 'spring_training' ? q.eq('stage', 'spring_training') : q.neq('stage', 'spring_training');
+                return q.order('uuid', { ascending: true });
+            });
             if (error) return fail(error.message, 500);
             const used = [...new Set((data || []).map((r) => Number(r.game_no)))].sort((a, b) => a - b);
             const usedSet = new Set(used);
@@ -145,8 +148,8 @@ export async function GET(request) {
         if (searchParams.get('open_postponed')) {
             const year = Number(searchParams.get('year'));
             if (!Number.isInteger(year)) return fail('年度不正確');
-            const { data, error } = await supabaseAdmin.from(tableForYear(year)).select('uuid, date, game_no, home, away, stadium, major_game, stage, is_postponed')
-                .gte('date', `${year}-01-01`).lte('date', `${year}-12-31`).limit(5000);
+            const { data, error } = await pagedQuery(() => supabaseAdmin.from(tableForYear(year)).select('uuid, date, game_no, home, away, stadium, major_game, stage, is_postponed')
+                .gte('date', `${year}-01-01`).lte('date', `${year}-12-31`).order('uuid', { ascending: true }));
             if (error) return fail(error.message, 500);
             const keyOf = (g) => [g.game_no, g.home, g.away, g.major_game !== false, g.stage === 'spring_training'].join('|');
             const hasActive = new Set((data || []).filter((g) => !g.is_postponed).map(keyOf));

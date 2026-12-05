@@ -1,7 +1,7 @@
 // 陣容格位的共用定義。
 //
-// NA 格：放「非一軍」球員（二軍、未註冊、註銷）。放在 NA 的球員不計入活躍名單，
-// 也不計入活躍洋將上限，數據也不列入計分。
+// NA 格：放「非一軍」球員（二軍、未註冊、註銷）。放在 NA 的球員不計入 Active 名單，
+// 也不計入 Active 洋將上限，數據也不列入計分。
 //
 // 歷史包袱：聯盟設定 roster_positions 裡，這個格位的鍵原本叫 'Minor'，
 // 但陣容資料（league_roster_positions.position）和資料庫函式一直都用 'NA'，
@@ -17,8 +17,8 @@ export const ROSTER_SLOT_MAX = 10
 export const ACTIVE_ROSTER_MAX = 25
 
 /** 給使用者看的說明文字 */
-export const NA_SLOT_DESCRIPTION = 'NA 格只能放非一軍球員（二軍、未註冊、註銷）。放在 NA 的球員不佔活躍名單名額，數據也不列入計分。'
-export const NA_SLOT_SHORT_DESCRIPTION = '放非一軍球員，不佔活躍名單'
+export const NA_SLOT_DESCRIPTION = 'NA 格只能放非一軍球員（二軍、未註冊、註銷）。放在 NA 的球員不佔 Active 名單名額，數據也不列入計分。'
+export const NA_SLOT_SHORT_DESCRIPTION = '放非一軍球員，不佔 Active 名單'
 
 /** 顯示順序：野手 → 投手 → 板凳 → NA */
 export const ROSTER_POSITION_ORDER = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'SP', 'RP', 'P', 'BN', NA_SLOT]
@@ -62,7 +62,7 @@ export function getNaLimit(rosterPositions) {
   return parseInt(value, 10) || 0
 }
 
-/** 活躍名單上限：所有格位加總，扣掉 NA 格 */
+/** Active 名單上限：所有格位加總，扣掉 NA 格 */
 export function getActiveRosterLimit(rosterPositions) {
   if (!rosterPositions) return 0
   return Object.entries(rosterPositions)

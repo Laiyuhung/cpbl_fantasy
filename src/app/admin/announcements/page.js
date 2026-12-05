@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 export default function AdminAnnouncementsPage() {
   const router = useRouter();
@@ -36,8 +37,7 @@ export default function AdminAnnouncementsPage() {
         }
 
         // Check if user is admin
-        const adminRes = await fetch('/api/username', { method: 'POST' });
-        const adminData = await adminRes.json();
+        const adminData = await getUsernameInfo()
 
         if (!(adminData?.is_admin ?? adminData?.isAdmin)) {
           router.push('/home');

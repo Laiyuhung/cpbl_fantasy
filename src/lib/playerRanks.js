@@ -330,3 +330,122 @@ export async function getRankedList(leagueId, timeWindow) {
     }
     return pending;
 }
+
+// ── 玩家（隊伍）排名：把每位玩家選到的球員，各項 Z 分數加總，再和其他玩家比 ─────────────────
+// 與球員排名完全同一套算法：各項 Z 分數（H2H 點數制再乘上項目權重）。
+//   · 某一項的「總和」＝這位玩家所有已選球員在該項的 Z 分數相加
+//   · 某一項的相對排名＝玩家之間比該項總和（同分並列）
+//   · 總分＝所有計分項目的總和相加（和球員的 total_z 一樣），總排名依總分
+// 球員的 Z 分數資料跟聯盟無關，依時間區間快取 2 分鐘；選秀名單每次都讀最新的。
+const teamWindowCache = new Map(); // timeWindow -> { at, bat, pitch }
+const teamWindowInflight = new Map();
+
+async function getWindowRows(timeWindow) {
+    const hit = teamWindowCache.get(timeWindow);
+    if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit;
+    let pending = teamWindowInflight.get(timeWindow);
+    if (!pending) {
+        pending = Promise.all([fetchPagedWindow('v_batting_scoring', timeWindow), fetchPagedWindow('v_pitching_scoring', timeWindow)])
+            .then(([bat, pitch]) => {
+                const entry = { at: Date.now(), bat: new Map(bat.map((r) => [r.player_id, r])), pitch: new Map(pitch.map((r) => [r.player_id, r])) };
+                teamWindowCache.set(timeWindow, entry);
+                return entry;
+            })
+            .finally(() => teamWindowInflight.delete(timeWindow));
+        teamWindowInflight.set(timeWindow, pending);
+    }
+    return pending;
+}
+
+// 同分並列：名次 = 1 + 分數比他高的人數
+function competitionRanks(entries) {
+    const sorted = [...entries].sort((a, b) => b.value - a.value);
+    const out = new Map();
+    sorted.forEach((e, i) => {
+        out.set(e.id, i > 0 && sorted[i - 1].value === e.value ? out.get(sorted[i - 1].id) : i + 1);
+    });
+    return out;
+}
+
+/**
+ * { time_window, categories: { batter: [名稱…], pitcher: [名稱…] },
+ *   teams: [{ manager_id, nickname, pick_count, rank, total_z, bat_z, pitch_z, cells: { 'b:<項目>' | 'p:<項目>': { z, rank } } }] }
+ * teams 依總排名排序。
+ */
+export async function getTeamRankings(leagueId, timeWindow) {
+    const { data: settings, error: settingsError } = await supabaseAdmin
+        .from('league_settings')
+        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
+        .eq('league_id', leagueId)
+        .single();
+    if (settingsError || !settings) {
+        const err = new Error('Settings not found');
+        err.status = 404;
+        throw err;
+    }
+    const isH2HPoints = settings.scoring_type === 'Head-to-Head Fantasy Points';
+    const batterCats = (settings.batter_stat_categories || []).filter((c) => BATTER_STAT_MAP[c]);
+    const pitcherCats = (settings.pitcher_stat_categories || []).filter((c) => PITCHER_STAT_MAP[c]);
+
+    const [win, picksRes, membersRes, weightsRes] = await Promise.all([
+        getWindowRows(timeWindow),
+        supabaseAdmin.from('draft_picks').select('manager_id, player_id').eq('league_id', leagueId).not('player_id', 'is', null),
+        supabaseAdmin.from('league_members').select('manager_id, nickname, joined_at').eq('league_id', leagueId).order('joined_at', { ascending: true }),
+        isH2HPoints
+            ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
+            : Promise.resolve({ data: [] }),
+    ]);
+    if (picksRes.error) throw new Error(`draft_picks: ${picksRes.error.message}`);
+    if (membersRes.error) throw new Error(`league_members: ${membersRes.error.message}`);
+
+    const weight = { batter: {}, pitcher: {} };
+    (weightsRes.data || []).forEach((w) => { if (weight[w.category_type]) weight[w.category_type][w.category_name] = Number(w.weight); });
+    const wOf = (type, cat) => (isH2HPoints ? (weight[type][cat] ?? 1.0) : 1.0);
+
+    const picksBy = new Map();
+    (picksRes.data || []).forEach((p) => {
+        if (!picksBy.has(p.manager_id)) picksBy.set(p.manager_id, []);
+        picksBy.get(p.manager_id).push(p.player_id);
+    });
+
+    const teams = (membersRes.data || []).map((m) => {
+        const ids = picksBy.get(m.manager_id) || [];
+        const cells = {};
+        let batZ = 0;
+        let pitchZ = 0;
+        batterCats.forEach((cat) => {
+            const col = BATTER_STAT_MAP[cat];
+            let z = 0;
+            ids.forEach((id) => { const row = win.bat.get(id); if (row && row[col] != null) z += Number(row[col]) * wOf('batter', cat); });
+            cells[`b:${cat}`] = { z: Number(z.toFixed(2)) };
+            batZ += z;
+        });
+        pitcherCats.forEach((cat) => {
+            const col = PITCHER_STAT_MAP[cat];
+            let z = 0;
+            ids.forEach((id) => { const row = win.pitch.get(id); if (row && row[col] != null) z += Number(row[col]) * wOf('pitcher', cat); });
+            cells[`p:${cat}`] = { z: Number(z.toFixed(2)) };
+            pitchZ += z;
+        });
+        return {
+            manager_id: m.manager_id,
+            nickname: m.nickname || '未知',
+            pick_count: ids.length,
+            bat_z: Number(batZ.toFixed(2)),
+            pitch_z: Number(pitchZ.toFixed(2)),
+            total_z: Number((batZ + pitchZ).toFixed(2)),
+            cells,
+        };
+    });
+
+    // 每一項的相對排名
+    [...batterCats.map((c) => `b:${c}`), ...pitcherCats.map((c) => `p:${c}`)].forEach((key) => {
+        const ranks = competitionRanks(teams.map((t) => ({ id: t.manager_id, value: t.cells[key].z })));
+        teams.forEach((t) => { t.cells[key].rank = ranks.get(t.manager_id); });
+    });
+    const totalRanks = competitionRanks(teams.map((t) => ({ id: t.manager_id, value: t.total_z })));
+    teams.forEach((t) => { t.rank = totalRanks.get(t.manager_id); });
+    teams.sort((a, b) => a.rank - b.rank || a.nickname.localeCompare(b.nickname));
+
+    return { time_window: timeWindow, categories: { batter: batterCats, pitcher: pitcherCats }, teams };
+}

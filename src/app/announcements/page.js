@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { FormHero, Notice, GHOST_BTN, PRIMARY_BTN } from '@/components/leagueForm/ui';
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 export default function AnnouncementsPage() {
   const router = useRouter();
@@ -43,8 +44,7 @@ export default function AnnouncementsPage() {
       const userId = userIdCookie?.split('=')[1];
 
       if (userId) {
-        const res = await fetch('/api/username', { method: 'POST' });
-        const data = await res.json();
+        const data = await getUsernameInfo()
         setIsAdmin(Boolean(data?.is_admin ?? data?.isAdmin));
       }
     } catch (e) {

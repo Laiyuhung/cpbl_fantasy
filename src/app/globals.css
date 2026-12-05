@@ -4,6 +4,20 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* 米色色階：淺色模式的主色調（先用在選秀頁，之後整站沿用）。用法：bg-beige-100、border-beige-300、text-beige-700 … */
+@theme {
+  --color-beige-50: #fcfaf5;
+  --color-beige-100: #f6efe0;
+  --color-beige-200: #eee3cc;
+  --color-beige-300: #e3d4b3;
+  --color-beige-400: #cfbb90;
+  --color-beige-500: #b39f74;
+  --color-beige-600: #8f7d57;
+  --color-beige-700: #6b5c40;
+  --color-beige-800: #4a3f2c;
+  --color-beige-900: #2f281c;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
@@ -217,7 +231,7 @@ html {
 
 /* 捲軸：青色系，淺色／深色各一組（跟全站主色一致） */
 :root {
-  --sb-track: rgba(226, 232, 240, 0.7);   /* slate-200 */
+  --sb-track: rgba(227, 212, 179, 0.7);   /* 米色 beige-300（淺色模式） */
   --sb-thumb: rgba(6, 182, 212, 0.45);    /* cyan-500 */
   --sb-thumb-hover: rgba(8, 145, 178, 0.75); /* cyan-600 */
 }
@@ -273,6 +287,61 @@ html {
   background: var(--sb-thumb-hover);
 }
 
+/* 橫向數據列（ScrollStrip）：手機隱藏捲動條；電腦（有滑鼠）顯示一條細的捲動條 */
+.strip-scroll { -ms-overflow-style: none; scrollbar-width: none; }
+.strip-scroll::-webkit-scrollbar { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .strip-scroll { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.55) transparent; padding-bottom: 6px; }
+  .strip-scroll::-webkit-scrollbar { display: block; height: 6px; }
+  .strip-scroll::-webkit-scrollbar-track { background: transparent; }
+  .strip-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.55); border-radius: 999px; }
+  .strip-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.85); }
+}
+
+/* ============================================================================
+   淺色模式配色：米色（和選秀頁一致）
+   只在淺色模式（<html> 沒有 .dark）生效，深色模式完全不受影響。
+   做法：不一頁一頁改 class，而是在這裡一次改掉「淺色底」用到的色票：
+     · Tailwind 的 slate 50～300（卡片底、頁面底、標頭、邊框）換成米色
+     · 純白底（bg-white、bg-white/90…）換成帶一點米色的奶油白
+     · shadcn 風格的變數（--background、--card、--border…）換成米色
+   slate 400 以後（文字用的灰色）不動，米色底上看起來剛好。
+   米色色階另外定義在上面的 @theme（beige-50 ～ beige-900），新寫的畫面可以直接用 bg-beige-100 這類 class。
+   ============================================================================ */
+:root:not(.dark) {
+  --color-slate-50: #f6efe0;   /* beige-100：卡片、淺底 */
+  --color-slate-100: #eee3cc;  /* beige-200：標頭、小方塊、頁面底 */
+  --color-slate-200: #e3d4b3;  /* beige-300：邊框、分隔線 */
+  --color-slate-300: #cfbb90;  /* beige-400：較深的邊框 */
+  --color-gray-50: #f6efe0;
+  --color-gray-100: #eee3cc;
+  --color-gray-200: #e3d4b3;
+  --color-gray-300: #cfbb90;
+
+  --background: #f1e8d5;
+  --card: #f9f4e7;
+  --popover: #f9f4e7;
+  --secondary: #eee3cc;
+  --muted: #eee3cc;
+  --accent: #eee3cc;
+  --border: #e3d4b3;
+  --input: #e3d4b3;
+  --ring: #b39f74;
+  --sidebar: #f6efe0;
+  --sidebar-accent: #eee3cc;
+  --sidebar-border: #e3d4b3;
+  --sidebar-ring: #b39f74;
+}
+
+/* 純白底 → 奶油米色（半透明的也一樣，保持原本的透明度） */
+:root:not(.dark) .bg-white,
+:root:not(.dark) .hover\:bg-white:hover { background-color: #f9f4e7; }
+:root:not(.dark) .bg-white\/95 { background-color: rgb(249 244 231 / 0.95); }
+:root:not(.dark) .bg-white\/90 { background-color: rgb(249 244 231 / 0.9); }
+:root:not(.dark) .bg-white\/80 { background-color: rgb(249 244 231 / 0.8); }
+:root:not(.dark) .bg-white\/70 { background-color: rgb(249 244 231 / 0.7); }
+:root:not(.dark) .bg-white\/60 { background-color: rgb(249 244 231 / 0.6); }
+
 /* Hide scrollbar utility */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
@@ -308,3 +377,5 @@ select::-ms-expand {
   .pa-abbr, .pa-arch-abbr { display: none; }
   .pa-name { font-size: min(48cqh, calc(90cqh * var(--r, 1.6) / var(--w, 4))); }
 }
+
+

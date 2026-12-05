@@ -14,7 +14,7 @@ export async function GET(request) {
 
     if (!leagueId) {
       return Response.json(
-        { success: false, error: 'Missing league_id' },
+        { success: false, error: '缺少聯盟 ID' },
         { status: 400 }
       );
     }
@@ -29,7 +29,7 @@ export async function GET(request) {
     if (error) {
       console.error('Error fetching weights:', error);
       return Response.json(
-        { success: false, error: 'Failed to fetch weights' },
+        { success: false, error: '讀取項目權重失敗' },
         { status: 500 }
       );
     }
@@ -52,7 +52,7 @@ export async function POST(request) {
 
     if (!league_id) {
       return Response.json(
-        { success: false, error: 'Missing league_id' },
+        { success: false, error: '缺少聯盟 ID' },
         { status: 400 }
       );
     }
@@ -63,7 +63,7 @@ export async function POST(request) {
 
     if (!categoryWeights || typeof categoryWeights !== 'object') {
       return Response.json(
-        { success: false, error: 'Invalid categoryWeights' },
+        { success: false, error: '項目權重格式不正確' },
         { status: 400 }
       );
     }
@@ -77,7 +77,7 @@ export async function POST(request) {
     if (deleteError) {
       console.error('Error deleting old weights:', deleteError);
       return Response.json(
-        { success: false, error: 'Failed to delete old weights' },
+        { success: false, error: '刪除舊的項目權重失敗' },
         { status: 500 }
       );
     }
@@ -118,7 +118,7 @@ export async function POST(request) {
       if (insertError) {
         console.error('Error inserting weights:', insertError);
         return Response.json(
-          { success: false, error: 'Failed to insert weights' },
+          { success: false, error: '儲存項目權重失敗' },
           { status: 500 }
         );
       }
@@ -146,7 +146,7 @@ export async function DELETE(request) {
 
     if (!leagueId) {
       return Response.json(
-        { success: false, error: 'Missing league_id' },
+        { success: false, error: '缺少聯盟 ID' },
         { status: 400 }
       );
     }
@@ -163,7 +163,7 @@ export async function DELETE(request) {
     if (error) {
       console.error('Error deleting weights:', error);
       return Response.json(
-        { success: false, error: 'Failed to delete weights' },
+        { success: false, error: '刪除項目權重失敗' },
         { status: 500 }
       );
     }

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 
@@ -85,8 +86,7 @@ export default function StartingLineupPage() {
     useEffect(() => {
         const check = async () => {
             try {
-                const res = await fetch('/api/username', { method: 'POST' })
-                const data = await res.json()
+                const data = await getUsernameInfo()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
                     alert('你沒有管理員權限')
                     router.push('/home')

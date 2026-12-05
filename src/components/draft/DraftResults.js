@@ -16,7 +16,11 @@ export default function DraftResults({ picks, positions = {}, members, myManager
     const [managerId, setManagerId] = useState(null);
 
     const nick = (id) => members.find(m => m.manager_id === id)?.nickname || '未知';
-    const posOf = (p) => positions[p.player_id] || (p.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util');
+    // 守位完整列出（球員所有具備的守位，用「, 」分隔，空間不夠時換行，不截斷）
+    const posOf = (p) => {
+        const raw = positions[p.player_id] || (p.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util');
+        return String(raw).split(',').map((x) => x.trim()).filter(Boolean).join(', ');
+    };
 
     const { rounds, columns, byManager } = useMemo(() => {
         const rounds = new Map();
@@ -47,15 +51,15 @@ export default function DraftResults({ picks, positions = {}, members, myManager
             );
         }
         return (
-            <div className={`flex h-full min-h-[52px] items-center gap-2 rounded-lg border px-2 py-1.5 ${p.manager_id === myManagerId ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-slate-200 bg-slate-50 dark:border-white/10 dark:bg-white/5'}`}>
+            <div className={`flex h-full min-h-[52px] items-center gap-2 rounded-lg border px-2 py-1.5 ${p.manager_id === myManagerId ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-beige-300 bg-beige-200/70 dark:border-white/10 dark:bg-white/5'}`}>
                 <PlayerAvatar player={{ ...p.player, player_id: p.player_id }} size={compact ? 'h-7 w-7' : 'h-8 w-8'} textSize="text-[11px]" />
                 <div className="min-w-0">
                     <div className="truncate text-xs font-bold text-slate-900 dark:text-white">{p.player?.name}</div>
                     <div className="mt-0.5 flex items-center gap-1">
                         <TeamChip team={p.player?.team} />
-                        <span className="truncate text-[10px] text-slate-500">{posOf(p)}</span>
                         <span className="font-mono text-[10px] text-slate-400">#{p.pick_number}</span>
                     </div>
+                    <div data-testid="result-positions" className="mt-0.5 break-words text-[10px] leading-tight text-slate-500 dark:text-slate-400">{posOf(p)}</div>
                 </div>
             </div>
         );
@@ -72,7 +76,7 @@ export default function DraftResults({ picks, positions = {}, members, myManager
                         <PlayerAvatar player={{ ...p.player, player_id: p.player_id }} size="h-8 w-8" textSize="text-xs" />
                         <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{p.player?.name}</span>
                         <TeamChip team={p.player?.team} />
-                        <span className="w-14 shrink-0 truncate text-right text-[11px] text-slate-500">{posOf(p)}</span>
+                        <span data-testid="result-positions" className="max-w-[9rem] shrink-0 break-words text-right text-[11px] leading-tight text-slate-500 dark:text-slate-400">{posOf(p)}</span>
                     </>
                 ) : (
                     <span className={`text-xs italic ${isCurrent ? 'animate-pulse font-bold text-cyan-600 dark:text-cyan-300' : 'text-slate-400'}`}>{isCurrent ? '選秀中…' : '尚未選出'}</span>
@@ -85,8 +89,8 @@ export default function DraftResults({ picks, positions = {}, members, myManager
         <div data-testid="draft-results">
             <div className="mb-4 flex flex-wrap items-center gap-3">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">選秀結果</h2>
-                <span className="rounded border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:bg-white/5">{picked} / {(picks || []).length}</span>
-                <div className="ml-auto flex rounded-lg border border-slate-200 bg-slate-100 p-0.5 dark:border-white/10 dark:bg-white/5">
+                <span className="rounded border border-beige-300 bg-beige-200/70 px-2 py-0.5 font-mono text-[11px] text-slate-500 dark:border-white/10 dark:bg-white/5">{picked} / {(picks || []).length}</span>
+                <div className="ml-auto flex rounded-lg border border-beige-300 bg-beige-300/60 p-0.5 dark:border-white/10 dark:bg-white/5">
                     {VIEWS.map(v => (
                         <button key={v.key} data-testid={`results-view-${v.key}`} onClick={() => setView(v.key)}
                             className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${view === v.key ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
@@ -101,13 +105,13 @@ export default function DraftResults({ picks, positions = {}, members, myManager
             ) : !(picks || []).length ? (
                 <div className="py-16 text-center text-sm text-slate-500">還沒有選秀順位</div>
             ) : view === 'round-grid' ? (
-                <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
-                    <table className="w-full min-w-[640px] border-collapse">
-                        <thead className="bg-slate-100 text-[11px] font-bold text-slate-500 dark:bg-slate-800">
+                <div className="min-w-[640px] rounded-xl border border-beige-300 dark:border-white/10">
+                    <table className="w-full border-collapse">
+                        <thead className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             <tr>
-                                <th className="w-14 p-2 text-center">輪次</th>
+                                <th className="sticky -top-4 z-10 sm:-top-5 w-14 rounded-tl-[11px] bg-beige-200 p-2 text-center dark:bg-slate-800">輪次</th>
                                 {columns.map(id => (
-                                    <th key={id} className={`p-2 text-center ${id === myManagerId ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>{nick(id)}{id === myManagerId ? '（你）' : ''}</th>
+                                    <th key={id} data-testid="results-sticky-th" className={`sticky -top-4 z-10 sm:-top-5 bg-beige-200 p-2 text-center dark:bg-slate-800 ${id === myManagerId ? 'text-emerald-600 dark:text-emerald-400' : ''}`}>{nick(id)}{id === myManagerId ? '（你）' : ''}</th>
                                 ))}
                             </tr>
                         </thead>
@@ -128,10 +132,10 @@ export default function DraftResults({ picks, positions = {}, members, myManager
                 <div className="space-y-4">
                     {[...rounds.keys()].sort((a, b) => a - b).map(r => (
                         <div key={r}>
-                            <h3 className="mb-1.5 flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
+                            <h3 data-testid="results-sticky-round" className="sticky -top-4 z-10 sm:-top-5 mb-1.5 flex items-center gap-2 bg-beige-100 py-1.5 text-sm font-black text-slate-800 dark:bg-slate-900 dark:text-slate-100">
                                 <span className="h-4 w-1 rounded-full bg-cyan-500" />第 {r} 輪
                             </h3>
-                            <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/10">
+                            <div className="overflow-hidden rounded-xl border border-beige-300 dark:border-white/10">
                                 {[...rounds.get(r)].sort((a, b) => a.pick_number - b.pick_number).map(p => listRow(p, true))}
                             </div>
                         </div>
@@ -139,16 +143,16 @@ export default function DraftResults({ picks, positions = {}, members, myManager
                 </div>
             ) : (
                 <div>
-                    <div className="mb-3 flex flex-wrap gap-1.5">
+                    <div data-testid="results-sticky-pills" className="sticky -top-4 z-10 sm:-top-5 mb-3 flex flex-wrap gap-1.5 bg-beige-100 py-1.5 dark:bg-slate-900">
                         {columns.map(id => (
                             <button key={id} data-testid="results-manager-pill" onClick={() => setManagerId(id)}
-                                className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${activeManager === id ? 'border-cyan-500 bg-cyan-500 text-slate-950' : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'}`}>
+                                className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${activeManager === id ? 'border-cyan-500 bg-cyan-500 text-slate-950' : 'border-beige-300 bg-white text-slate-600 hover:bg-beige-200 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'}`}>
                                 {nick(id)}{id === myManagerId ? '（你）' : ''}
                                 <span className="ml-1 font-mono text-[10px] opacity-70">{(byManager.get(id) || []).filter(p => p.player_id).length}/{(byManager.get(id) || []).length}</span>
                             </button>
                         ))}
                     </div>
-                    <div className="overflow-hidden rounded-xl border border-slate-200 dark:border-white/10">
+                    <div className="overflow-hidden rounded-xl border border-beige-300 dark:border-white/10">
                         {(byManager.get(activeManager) || []).sort((a, b) => a.pick_number - b.pick_number).map(p => listRow(p, false, true))}
                     </div>
                 </div>

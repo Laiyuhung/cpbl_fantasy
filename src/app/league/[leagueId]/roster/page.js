@@ -12,6 +12,7 @@ import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。
@@ -1736,31 +1737,8 @@ export default function RosterPage() {
 
 
 
-    const isTradeDeadlinePassed = () => {
-        if (!tradeEndDate || tradeEndDate.trim().toLowerCase() === 'no trade deadline') {
-            return false;
-        }
-
-        try {
-            const trimmedDate = tradeEndDate.trim();
-            let dateStr = trimmedDate;
-            if (!/\d{4}/.test(trimmedDate)) {
-                dateStr = `${trimmedDate}, ${seasonYear}`;
-            }
-
-            const deadline = new Date(dateStr);
-            if (isNaN(deadline.getTime())) return false;
-
-            deadline.setHours(23, 59, 59, 999);
-            const now = new Date();
-            const passed = now > deadline;
-
-            return passed;
-        } catch (e) {
-            console.error('Error checking trade deadline:', e);
-            return false;
-        }
-    };
+    // 截止日當天還可以交易，過了當天就不行；用台灣日期判斷（和伺服器、資料庫一致）
+    const isTradeDeadlinePassed = () => isDeadlinePassed(tradeEndDate);
 
     // ── 畫面 ────────────────────────────────────────────────────────────
     if (error) {

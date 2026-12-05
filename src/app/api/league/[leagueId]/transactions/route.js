@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
+import { pagedQuery } from '@/lib/pagedQuery'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -15,11 +16,12 @@ export async function GET(request, { params }) {
     try {
         // 1. Fetch transactions and waiver claims
         const [transRes, waiverRes, membersRes] = await Promise.all([
-            supabase
+            pagedQuery(() => supabase
                 .from('transactions_2026')
                 .select('*')
                 .eq('league_id', leagueId)
-                .order('transaction_time', { ascending: false }),
+                .order('transaction_time', { ascending: false })
+                .order('transaction_id', { ascending: false })),
             supabase
                 .from('waiver_claims')
                 .select('*')

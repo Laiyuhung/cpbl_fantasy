@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 export default function StatsEntryPage() {
   const router = useRouter()
@@ -76,8 +77,7 @@ export default function StatsEntryPage() {
   useEffect(() => {
     const checkAdminStatus = async () => {
       try {
-        const res = await fetch('/api/username', { method: 'POST' })
-        const data = await res.json()
+        const data = await getUsernameInfo()
 
         if (!(data?.is_admin ?? data?.isAdmin)) {
           alert('你沒有管理員權限')

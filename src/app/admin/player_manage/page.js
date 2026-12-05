@@ -7,6 +7,7 @@ import { invalidatePlayerEnglishNames } from '@/lib/playerEnglishNames'
 import EditableCell from './EditableCell'
 import useDialogs from './useDialogs'
 import TransferModal from './TransferModal'
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 const TEAM_OPTIONS = ['', '統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹'].map((t) => ({ value: t, label: t || '（無球隊）' }))
 const TYPE_OPTIONS = [{ value: 'batter', label: '打者' }, { value: 'pitcher', label: '投手' }]
@@ -100,8 +101,7 @@ export default function PlayerManagePage() {
 
   const checkAdminStatus = async () => {
     try {
-      const res = await fetch('/api/username', { method: 'POST' })
-      const data = await res.json()
+      const data = await getUsernameInfo()
 
       if (!(data?.is_admin ?? data?.isAdmin)) {
         showNotice('你沒有管理員權限', { title: '無法進入', onClose: () => router.push('/home') })
@@ -526,10 +526,10 @@ export default function PlayerManagePage() {
     return dialogs // 沒有管理員權限：只留「無法進入」的提示視窗，按下後導回首頁
   }
 
-  const sortTh = (label, key) => {
+  const sortTh = (label, key, sticky = false) => {
     const active = sort.key === key
     return (
-      <th key={key} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className="px-6 py-3 whitespace-nowrap text-left text-xs font-medium uppercase tracking-wider">
+      <th key={key} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'} className={`px-6 py-3 whitespace-nowrap text-left text-xs font-medium uppercase tracking-wider ${sticky ? 'sticky left-0 z-20 bg-slate-50 dark:bg-slate-800' : ''}`}>
         <button type="button" onClick={() => toggleSort(key)} data-testid={`sort-${key}`} data-active={active ? sort.dir : ''} title={`點一下依「${label}」排序`}
           className={`inline-flex items-center gap-1 uppercase tracking-wider transition-colors hover:text-cyan-600 dark:hover:text-cyan-300 ${active ? 'text-cyan-600 dark:text-cyan-300' : 'text-slate-500 dark:text-slate-400'}`}>
           {label}
@@ -727,7 +727,7 @@ export default function PlayerManagePage() {
             <table className="min-w-full divide-y divide-slate-100 dark:divide-white/5">
               <thead className="bg-slate-50 dark:bg-white/5">
                 <tr>
-                  {sortTh('球員姓名', 'name')}
+                  {sortTh('球員姓名', 'name', true)}
                   {sortTh('球隊', 'team')}
                   {sortTh('別名', 'original_name')}
                   {sortTh('英文姓', 'english_last_name')}
@@ -749,8 +749,8 @@ export default function PlayerManagePage() {
                   </tr>
                 ) : (
                   players.map((player) => (
-                    <tr key={player.player_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
-                      <EditableCell testid="cell-name" className={`${TD} font-medium text-slate-900 dark:text-white`} value={player.name} display={player.name}
+                    <tr key={player.player_id} className="group hover:bg-slate-50 dark:hover:bg-white/5">
+                      <EditableCell testid="cell-name" className={`${TD} sticky left-0 z-10 bg-white font-medium text-slate-900 group-hover:bg-slate-50 dark:bg-slate-900 dark:text-white dark:group-hover:bg-slate-800`} value={player.name} display={player.name}
                         title="點兩下直接修改（改名時，如果原本沒有別名，舊姓名會留成別名）"
                         validate={(v) => (v ? null : '球員姓名不能空白')}
                         onSave={(v) => saveInline(player, 'name', v)} />

@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import { normalizeRosterPositions } from '@/lib/rosterSlots'
+import { loadPreviewWeeks } from '@/lib/startScoringOptions'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -27,7 +28,7 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 });
     }
 
-    const [memberRes, settingsRes, statusRes] = await Promise.all([
+    const [memberRes, settingsRes, statusRes, finalizedRes] = await Promise.all([
       supabase
         .from('league_members')
         .select('role')
@@ -42,6 +43,12 @@ export async function GET(request, { params }) {
       supabase
         .from('league_statuses')
         .select('status')
+        .eq('league_id', leagueId)
+        .maybeSingle(),
+      // 有這一列就代表「已鎖定隊伍」（設定頁的鎖定開關要靠它顯示正確狀態）
+      supabase
+        .from('league_finalized_status')
+        .select('league_id')
         .eq('league_id', leagueId)
         .maybeSingle(),
     ]);
@@ -70,16 +77,16 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: settingsRes.error?.message || 'Failed to load league settings' }, { status: 404 });
     }
 
+    settingsRes.data.is_finalized = !finalizedRes.error && finalizedRes.data != null;
+
     // 舊資料的 NA 格鍵叫 'Minor'，統一成 'NA' 再往外傳
     if (settingsRes.data.roster_positions) {
       settingsRes.data.roster_positions = normalizeRosterPositions(settingsRes.data.roster_positions);
     }
 
     const [scheduleRes, draftPicksRes] = await Promise.all([
-      supabase
-        .from('schedule_date')
-        .select('*')
-        .order('week_id', { ascending: true }),
+      // 賽程預覽用的週次：舊的 schedule_date（2026、模擬）＋ schedule_week 的對戰週（2027 起）
+      loadPreviewWeeks(supabase).then((data) => ({ data, error: null })).catch((error) => ({ data: null, error })),
       supabase
         .from('draft_picks')
         .select('pick_number, manager_id, player_id, round_number')

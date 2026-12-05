@@ -2,9 +2,14 @@
 
 // 編輯聯盟設定。送出到資料庫的內容與舊版完全相同，只有畫面重新設計。
 import { useCallback, useEffect, useState } from 'react';
+import { useParams } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
 import { STATUS_LABELS, translateError } from '@/components/leagueForm/labels';
+import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
+import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
+import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
 import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
@@ -25,7 +30,7 @@ const baseSettings = {
     'Scoring Type': 'Head-to-Head',
   },
   acquisitions: {
-    'Trade Deadline': 'August 7, 2026',
+    'Trade Deadline': DEFAULT_TRADE_DEADLINE,
     'Max Acquisitions per Week': '6',
   },
   waivers: {
@@ -86,7 +91,7 @@ const settingOptions = {
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
   'Max Teams': ['4', '6', '8', '10'],
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
-  'Trade Deadline': ['No trade deadline', 'June 15, 2026', 'July 1, 2026', 'July 15, 2026', 'August 1, 2026', 'August 7, 2026', 'August 15, 2026', 'August 30, 2026'],
+  'Trade Deadline': TRADE_DEADLINE_OPTIONS, // 2027 賽季；舊聯盟目前的值不在清單內時，下面會另外列出（見 src/lib/tradeDeadline.js）
   'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
   'Allow non-major players from waivers or free agents to be added directly to the NA slot': ['Yes', 'No'],
   'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],
@@ -97,71 +102,9 @@ const settingOptions = {
   'Min Innings pitched per team per week': ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50'],
   'Foreigner On Team Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
   'Foreigner Active Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
-  'Start Scoring On': ['2026.3.28', '2026.4.6', '2026.4.13', '2026.4.20'],
-  'Batter Stat Categories': [
-    'Games Played (GP)',
-    'Plate Appearances (PA)',
-    'At Bats (AB)',
-    'Hits (H)',
-    'Singles (1B)',
-    'Doubles (2B)',
-    'Triples (3B)',
-    'Home Runs (HR)',
-    'Extra Base Hits (XBH)',
-    'Total Bases (TB)',
-    'Runs (R)',
-    'Runs Batted In (RBI)',
-    'Strikeouts (K)',
-    'Walks (BB)',
-    'Hit By Pitch (HBP)',
-    'Sacrifice Hits (SH)',
-    'Sacrifice Flies (SF)',
-    'Stolen Bases (SB)',
-    'Caught Stealing (CS)',
-    'Ground Into Double Play (GIDP)',
-    'Hitting for the Cycle (CYC)',
-    'Batting Average (AVG)',
-    'On-base Percentage (OBP)',
-    'Slugging Percentage (SLG)',
-    'On-base + Slugging Percentage (OPS)',
-  ],
-  'Pitcher Stat Categories': [
-    'Appearances (APP)',
-    'Games Started (GS)',
-    'Relief Appearances (RAPP)',
-    'Innings Pitched (IP)',
-    'Outs (OUT)',
-    'Total Batters Faced (TBF)',
-    'Pitch Count (PC)',
-    'Wins (W)',
-    'Losses (L)',
-    'Holds (HLD)',
-    'Saves (SV)',
-    'Saves + Holds (SV+HLD)',
-    'Relief Wins (RW)',
-    'Relief Losses (RL)',
-    'Hits (H)',
-    'Home Runs (HR)',
-    'Strikeouts (K)',
-    'Walks (BB)',
-    'Intentional Walks (IBB)',
-    'Hit Batters (HBP)',
-    'Runs Allowed (RA)',
-    'Earned Runs (ER)',
-    'Quality Starts (QS)',
-    'Complete Games (CG)',
-    'Shutouts (SHO)',
-    'Perfect Games (PG)',
-    'No Hitters (NH)',
-    'Earned Run Average (ERA)',
-    '(Walks + Hits)/ Innings Pitched (WHIP)',
-    'Winning Percentage (WIN%)',
-    'Strikeouts per Nine Innings (K/9)',
-    'Walks Per Nine Innings (BB/9)',
-    'Strikeout to Walk Ratio (K/BB)',
-    'Hits Per Nine Innings (H/9)',
-    'On-base Percentage Against (OBPA)',
-  ],
+  'Start Scoring On': [], // 動態：取自 schedule_week（見 /api/league-settings/start-dates）
+  'Batter Stat Categories': BATTER_STAT_CATEGORIES,
+  'Pitcher Stat Categories': PITCHER_STAT_CATEGORIES,
   'Playoffs': ['2 teams - 1 week', '4 teams - 2 weeks', '6 teams - 3 weeks', '8 teams - 3 weeks'],
   'Playoffs start': ['2026.8.24', '2026.8.31', '2026.9.7', '2026.9.14', '2026.9.21'],
   'Playoff/ranking Tie-Breaker': ['Higher seed wins', 'Head-to-head'],
@@ -215,7 +158,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
         const res = await fetch('/api/schedule-dates');
         const json = await res.json().catch(() => ({}));
         if (!res.ok || !json.success) {
-          setError('Failed to load schedule data');
+          setError('無法載入賽程資料');
           setAllScheduleData([]);
           return;
         }
@@ -223,7 +166,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
         setAllScheduleData(json.data || []);
         setError(null);
       } catch (err) {
-        setError('Error fetching schedule');
+        setError('讀取賽程時發生錯誤，請重新整理頁面');
         setAllScheduleData([]);
       } finally {
         setLoading(false);
@@ -301,7 +244,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
       }
     }
 
-    // 找出補賽預備週 (季後賽開始前一週)
+    // 找出補賽準備週 (季後賽開始前一週)
     const playoffStartDate = endDate;
     let makeupWeek = null;
     if (playoffStartDate && playoffLabels.length > 0) {
@@ -311,7 +254,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
       });
     }
 
-    // 篩選從 startDate 開始，但不包含補賽預備週的週次
+    // 篩選從 startDate 開始，但不包含補賽準備週的週次
     const regularSeasonWeeks = allScheduleData.filter((week) => {
       const weekStart = new Date(week.week_start);
 
@@ -320,7 +263,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
         return false;
       }
 
-      // 不包含補賽預備週
+      // 不包含補賽準備週
       if (makeupWeek && week.week_id === makeupWeek.week_id) {
         return false;
       }
@@ -347,7 +290,7 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
       return weekObj;
     });
 
-    // 如果有季後賽，加入補賽預備週和季後賽週次
+    // 如果有季後賽，加入補賽準備週和季後賽週次
     if (playoffStartDate && playoffLabels.length > 0 && makeupWeek) {
       scheduleWithTypes.push({
         ...makeupWeek,
@@ -361,7 +304,8 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
       const allPlayoffWeeks = allScheduleData
         .filter((week) => {
           const weekStart = new Date(week.week_start);
-          return weekStart >= playoffStartDate && week.week_id !== 23;
+          // 舊表（legacy）的 week_id 23 是補賽保留週，跳過；schedule_week 的第 23 週是一般的一週
+          return weekStart >= playoffStartDate && !(week.legacy && week.week_id === 23);
         })
         .slice(0, playoffLabels.length);
 
@@ -397,8 +341,11 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
       const weeksMatch = playoffsType.match(/(\d+) weeks?$/);
       if (weeksMatch) {
         const requiredPlayoffWeeks = parseInt(weeksMatch[1]);
-        if (allPlayoffWeeks.length < requiredPlayoffWeeks) {
-          const errorMsg = `Playoff schedule cannot complete by Week 22. Starting from ${playoffsStart}, only ${allPlayoffWeeks.length} week(s) available but ${requiredPlayoffWeeks} week(s) required. Week 23 is reserved for makeup games.`;
+        // 季後賽要放得下，而且之後一定要留 1 週準備週；放不下就不給過
+        if (allPlayoffWeeks.length < requiredPlayoffWeeks || afterPlayoffWeeks.length < 1) {
+          const errorMsg = allPlayoffWeeks.length < requiredPlayoffWeeks
+            ? `季後賽放不下：從 ${playoffsStart} 開始只剩 ${allPlayoffWeeks.length} 週可用，但需要 ${requiredPlayoffWeeks} 週。`
+            : '季後賽之後沒有可用的準備週（季後賽後一定要留 1 週準備週），請選更早的季後賽開始日。';
           setScheduleValidationError(errorMsg);
           if (onValidationChange) onValidationChange(errorMsg);
         } else {
@@ -483,8 +430,8 @@ const mapDbToSettings = (data) => ({
   },
 });
 
-const EditLeagueSettingsPage = ({ params }) => {
-  const { leagueId } = params;
+const EditLeagueSettingsPage = () => {
+  const { leagueId } = useParams(); // Next 15：params prop 變成 Promise，用 useParams 取值
   const [settings, setSettings] = useState(() => cloneSettings(baseSettings));
   const [status, setStatus] = useState('');
   const [isSaving, setIsSaving] = useState(false);
@@ -501,6 +448,25 @@ const EditLeagueSettingsPage = ({ params }) => {
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [categoryWeights, setCategoryWeights] = useState({ batter: {}, pitcher: {} });
   const [hasDraftOrder, setHasDraftOrder] = useState(false);
+  const [originalDraftTime, setOriginalDraftTime] = useState(''); // 載入時的選秀時間；沒改動的舊時間不用符合整點／半點
+  const [startScoringOptions, setStartScoringOptions] = useState(null); // 開始計分日可選項：取自 schedule_week 對戰週前 4 週（null＝還沒載入）
+  const [playoffsStartOptions, setPlayoffsStartOptions] = useState([]); // 季後賽開始日可選項：對戰週倒數第 7～倒數第 1 週
+  const [weekStarts, setWeekStarts] = useState([]); // 目標賽季全部對戰週的第一天：檢查季後賽＋準備週放不放得下
+  const [originalCategories, setOriginalCategories] = useState({ batter: [], pitcher: [] }); // 載入時的數據項目；沒改動就不檢查數量上限
+  const [originalSeasonDates, setOriginalSeasonDates] = useState({ start: '', playoffsStart: '', playoffs: '' }); // 載入時的日期與賽制；都沒改動就不檢查
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/league-settings/start-dates')
+      .then((r) => r.json())
+      .then((j) => {
+        if (cancelled) return;
+        setStartScoringOptions(j?.success && Array.isArray(j.options) ? j.options : []);
+        setPlayoffsStartOptions(j?.success && Array.isArray(j.playoffsStartOptions) ? j.playoffsStartOptions : []);
+        setWeekStarts(j?.success && Array.isArray(j.weekStarts) ? j.weekStarts : []);
+      })
+      .catch(() => { if (!cancelled) setStartScoringOptions([]); });
+    return () => { cancelled = true; };
+  }, []);
   const [draftOrder, setDraftOrder] = useState([]);
   const [isDraftOrderOpen, setIsDraftOrderOpen] = useState(false);
   const [scheduleData, setScheduleData] = useState([]); // Store calculated schedule
@@ -666,17 +632,9 @@ const EditLeagueSettingsPage = ({ params }) => {
         // console.log('Draft DateTime timestamp:', draftDateTime.getTime());
 
         // 檢查 1: Live Draft Time 必須至少是明天 0:00
-        const tomorrow = new Date();
-        tomorrow.setDate(tomorrow.getDate() + 1);
-        tomorrow.setHours(0, 0, 0, 0);
-        // console.log('Tomorrow (00:00:00):', tomorrow.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }));
-        // console.log('Tomorrow timestamp:', tomorrow.getTime());
-
-        if (draftDateTime < tomorrow) {
-          errors.draftTimeError = 'Live Draft Time must be at least tomorrow (00:00)';
-          // console.log('❌ FAIL: Live Draft Time is before tomorrow');
-        } else {
-          // console.log('✅ PASS: Live Draft Time is at least tomorrow');
+        // 距離現在至少 48 小時；沒有改動的時間不檢查（已經很接近的選秀，改其他設定時不會被卡住）
+        if (liveDraftTime !== originalDraftTime && liveDraftTime < minDraftTimeLocal()) {
+          errors.draftTimeError = 'Live Draft Time must be at least 48 hours from now';
         }
 
         // 檢查 2: Live Draft Time 必須至少在 Start Scoring On 的 2 天前
@@ -730,21 +688,19 @@ const EditLeagueSettingsPage = ({ params }) => {
     // console.log('draftTimeError:', errors.draftTimeError || 'none');
     // console.log('=========================\n');
 
+    // 選秀時間只能整點或半點、且距離現在至少 48 小時（選單已限制，這裡再擋一次；沒填開季日時上面的區塊不會跑，所以也在這裡檢查）。
+    // 沒有改動的舊時間不擋，才不會卡住其他設定的儲存。
+    if (liveDraftTime && settings.general['Draft Type'] === 'Live Draft' && !errors.draftTimeError && liveDraftTime !== originalDraftTime) {
+      if (!isDraftLocalTime(liveDraftTime)) errors.draftTimeError = 'Live Draft Time must be on the hour or half hour (:00 or :30)';
+      else if (liveDraftTime < minDraftTimeLocal()) errors.draftTimeError = 'Live Draft Time must be at least 48 hours from now';
+    }
     return errors;
   };
 
   const dateValidationErrors = validateDraftAndScoringDates();
 
-  const minDraftDateTime = () => {
-    const d = new Date();
-    d.setHours(0, 0, 0, 0);
-    d.setDate(d.getDate() + 1);
-    const pad = (n) => `${n}`.padStart(2, '0');
-    const y = d.getFullYear();
-    const m = pad(d.getMonth() + 1);
-    const day = pad(d.getDate());
-    return `${y}-${m}-${day}T00:00`;
-  };
+  // 最早可選的選秀時間：現在起 48 小時後的整點／半點（台灣時間）
+  const minDraftDateTime = () => minDraftTimeLocal();
 
   const isRosterPositions = (key) => {
     return key === 'Roster Positions';
@@ -984,7 +940,7 @@ const EditLeagueSettingsPage = ({ params }) => {
         errors.push('❌ Live Draft Time is required');
       }
       if (draftTimeConflicts.length > 0) {
-        errors.push('❌ Draft time conflict: at most 2 leagues can draft concurrently, and any additional draft must be at least 90 minutes apart');
+        errors.push('❌ Draft time conflict: at most 2 leagues can draft in the same time slot');
       }
     }
 
@@ -1085,6 +1041,15 @@ const EditLeagueSettingsPage = ({ params }) => {
     if (!Array.isArray(settings.scoring['Pitcher Stat Categories']) || settings.scoring['Pitcher Stat Categories'].length === 0) {
       errors.push('❌ At least one Pitcher Stat Category is required');
     }
+    {
+      // 打者＋投手合計最多 MAX_STAT_CATEGORIES 項。項目沒有改動的舊聯盟（例如當初選了 60 項）不檢查，才不會卡住其他設定的儲存
+      const b = settings.scoring['Batter Stat Categories'], p = settings.scoring['Pitcher Stat Categories'];
+      const unchanged = JSON.stringify(b) === JSON.stringify(originalCategories.batter) && JSON.stringify(p) === JSON.stringify(originalCategories.pitcher);
+      if (!unchanged && Array.isArray(b) && Array.isArray(p) && b.length > 0 && p.length > 0) {
+        const catError = statCategoriesError(b, p);
+        if (catError) errors.push(`❌ ${catError}`);
+      }
+    }
 
     // Validate Playoffs
     if (!settings.playoffs['Playoffs']) {
@@ -1106,6 +1071,13 @@ const EditLeagueSettingsPage = ({ params }) => {
 
       if (!settings.playoffs['Playoffs start']) {
         errors.push('❌ Playoffs start date is required');
+      }
+      const orderError = playoffsOrderError(settings);
+      if (orderError) errors.push(`❌ ${orderError}`);
+      // 季後賽＋之後 1 週準備週放不進可使用的週次 → 不給過（日期和賽制都沒改動的舊聯盟不檢查）
+      if (!(settings.scoring['Start Scoring On'] === originalSeasonDates.start && settings.playoffs['Playoffs start'] === originalSeasonDates.playoffsStart && settings.playoffs['Playoffs'] === originalSeasonDates.playoffs)) {
+        const fitError = checkPlayoffsFit({ weekStarts, playoffsType: settings.playoffs['Playoffs'], playoffsStart: settings.playoffs['Playoffs start'], startScoringOn: settings.scoring['Start Scoring On'] });
+        if (fitError) errors.push(`❌ ${fitError}`);
       }
       if (!settings.playoffs['Playoff/ranking Tie-Breaker']) {
         errors.push('❌ Playoff/ranking Tie-Breaker is required');
@@ -1150,7 +1122,11 @@ const EditLeagueSettingsPage = ({ params }) => {
         }
 
         setIsAuthorized(true);
-        setSettings(mapDbToSettings(payload.settings));
+        const loaded = mapDbToSettings(payload.settings);
+        setSettings(loaded);
+        setOriginalDraftTime(loaded.general['Live Draft Time'] || '');
+        setOriginalCategories({ batter: loaded.scoring['Batter Stat Categories'] || [], pitcher: loaded.scoring['Pitcher Stat Categories'] || [] });
+        setOriginalSeasonDates({ start: loaded.scoring['Start Scoring On'] || '', playoffsStart: loaded.playoffs['Playoffs start'] || '', playoffs: loaded.playoffs['Playoffs'] || '' });
         setStatus(payload.status || '');
         setCategoryWeights(payload.categoryWeights || { batter: {}, pitcher: {} });
         setBootstrapScheduleData(Array.isArray(payload.scheduleData) ? payload.scheduleData : []);
@@ -1205,7 +1181,7 @@ const EditLeagueSettingsPage = ({ params }) => {
       }
     } catch (err) {
       console.error('Update error:', err);
-      setSaveMessage(`❌ 更新失敗：${err.message}`);
+      setSaveMessage('❌ 更新失敗：網路連線異常，請檢查網路後再試一次');
     } finally {
       setIsSaving(false);
     }
@@ -1234,6 +1210,17 @@ const EditLeagueSettingsPage = ({ params }) => {
     (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
       ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
 
+  // 開始計分日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期）不在清單裡時也要列出，下拉選單才不會顯示成空白
+  const currentStartScoringOn = settings?.scoring?.['Start Scoring On'];
+  const startOptionsList = startScoringOptions || [];
+  const currentPlayoffsStart = settings?.playoffs?.['Playoffs start'];
+  const withCurrent = (current, list) => (current && !list.includes(current) ? [current, ...list] : list);
+  const effectiveSettingOptions = {
+    ...settingOptions,
+    'Start Scoring On': withCurrent(currentStartScoringOn, startOptionsList),
+    'Playoffs start': withCurrent(currentPlayoffsStart, playoffsStartOptions),
+    'Trade Deadline': withCurrent(settings?.acquisitions?.['Trade Deadline'], TRADE_DEADLINE_OPTIONS), // 舊聯盟的 2026 截止日不在新清單內也要列出，下拉才不會是空白
+  };
   const weightErrors = hasWeightErrors();
   const saveBlocked = isSaving || scheduleError || weightErrors;
   const isSuccessMessage = saveMessage.includes('✅');
@@ -1262,7 +1249,7 @@ const EditLeagueSettingsPage = ({ params }) => {
             <LeagueSettingsSections
               settings={settings}
               sectionKeys={SECTION_KEYS}
-              settingOptions={settingOptions}
+              settingOptions={effectiveSettingOptions}
               categoryWeights={categoryWeights}
               onChange={handleSettingChange}
               onToggleCategory={handleMultiSelectChange}
@@ -1275,12 +1262,12 @@ const EditLeagueSettingsPage = ({ params }) => {
               draftTimeConflicts={draftTimeConflicts}
               onConflicts={(conflicts) => {
                 setDraftTimeConflicts(conflicts);
-                if (conflicts.length > 0) {
-                  setSaveMessage('⚠️ 時間衝突：需要調整選秀時間以符合 1.5 小時間隔規則');
-                }
+                // 衝突時在底部提示；換成沒有衝突的時間後把這則提示收掉（不會蓋掉其他訊息）
+                const conflictMessage = '⚠️ 時間衝突：這個時段已經有 2 個聯盟選秀（同一時段最多 2 個），請改選其他時間';
+                setSaveMessage((cur) => (conflicts.length > 0 ? conflictMessage : (cur === conflictMessage ? '' : cur)));
               }}
               excludeLeagueId={leagueId}
-              maxCategories={30}
+              maxCategories={MAX_STAT_CATEGORIES}
               validateWeight={validateWeight}
               isAverageBased={isAverageBasedCategory}
             />

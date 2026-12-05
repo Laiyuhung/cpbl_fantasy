@@ -111,7 +111,7 @@ export default function MoveModal({
         }).length;
 
         if (projectedActiveForeignerCount > limit) {
-            return { isValid: false, message: `超過外籍球員先發上限（${limit}）` };
+            return { isValid: false, message: `超過外籍球員 Active 上限（${limit}）` };
         }
 
         // 2. Validate Total Active Limit

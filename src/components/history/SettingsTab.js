@@ -2,6 +2,7 @@
 import { fieldLabel, optionLabel } from '@/components/leagueForm/labels'
 import { SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Panel, fmtDay } from './ui'
+import StatName from '@/components/StatName'
 
 // 聯盟設定：當年的計分方式、計分項目、陣容、規則。（資料取自聯盟設定，賽季結束後不會再改）
 const ROWS = [
@@ -28,7 +29,7 @@ export default function SettingsTab({ data }) {
     <div className="flex flex-wrap gap-1.5">
       {(cats || []).map((c) => (
         <span key={c} className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-bold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
-          {c}{isFp && weightOf(type, c) !== undefined && <span className="ml-1 text-amber-600 dark:text-amber-300">×{Number(weightOf(type, c))}</span>}
+          <StatName option={c} pitcher={type === "pitcher"} />{isFp && weightOf(type, c) !== undefined && <span className="ml-1 text-amber-600 dark:text-amber-300">×{Number(weightOf(type, c))}</span>}
         </span>
       ))}
     </div>

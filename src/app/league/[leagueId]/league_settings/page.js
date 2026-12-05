@@ -6,10 +6,11 @@ import { useParams, useRouter } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { fieldLabel, optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
 import { FormHero, Chip, Notice, StateScreen, INPUT, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
+import { getLeagueSettingsBootstrap, clearLeagueSettingsBootstrapCache } from '@/lib/leagueSettingsBootstrapClient';
 import { NA_SLOT_DESCRIPTION, getNaLimit, normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getRoleLabel } from '@/lib/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
+import StatName from '@/components/StatName';
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -32,6 +33,7 @@ export default function LeagueSettingsPage() {
   const [deleteConfirmText, setDeleteConfirmText] = useState('');
   const [showPermissionsModal, setShowPermissionsModal] = useState(false);
   const [showTransferModal, setShowTransferModal] = useState(false);
+  const [showTransferInfo, setShowTransferInfo] = useState(false);
   const [transferStep, setTransferStep] = useState(1);
   const [transferOldManagerId, setTransferOldManagerId] = useState('');
   const [transferNewManagerId, setTransferNewManagerId] = useState('');
@@ -473,7 +475,7 @@ export default function LeagueSettingsPage() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
-        setTransferError(result.error || '驗證轉移請求失敗。');
+        setTransferError(result.error || '驗證移轉請求失敗。');
         return;
       }
 
@@ -481,7 +483,7 @@ export default function LeagueSettingsPage() {
       setTransferStep(2);
     } catch (err) {
       console.error('Transfer preview error:', err);
-      setTransferError('無法驗證轉移請求，請再試一次。');
+      setTransferError('無法驗證移轉請求，請再試一次。');
     } finally {
       setValidatingTransfer(false);
     }
@@ -489,7 +491,7 @@ export default function LeagueSettingsPage() {
 
   const handleConfirmTransferTeams = async () => {
     if (!transferPreview) {
-      setTransferError('缺少轉移預覽資料。');
+      setTransferError('缺少移轉預覽資料。');
       return;
     }
 
@@ -512,7 +514,7 @@ export default function LeagueSettingsPage() {
 
       if (!response.ok || !result.success) {
         const stageHint = result.failed_stage ? `（失敗階段：${result.failed_stage}）` : '';
-        setTransferError((result.error || '轉移失敗') + stageHint);
+        setTransferError((result.error || '移轉失敗') + stageHint);
         return;
       }
 
@@ -525,7 +527,7 @@ export default function LeagueSettingsPage() {
       resetTransferModalState();
 
       setSuccessMessage({
-        title: '隊伍轉移完成！',
+        title: '隊伍移轉完成！',
         description: `${transferPreview.old_manager_name} -> ${transferPreview.new_manager_name}`,
         updatedMember: null,
       });
@@ -539,7 +541,7 @@ export default function LeagueSettingsPage() {
       }, 1200);
     } catch (err) {
       console.error('Transfer execute error:', err);
-      setTransferError('無法執行轉移，請再試一次。');
+      setTransferError('無法執行移轉，請再試一次。');
     } finally {
       setSubmittingTransfer(false);
     }
@@ -578,6 +580,7 @@ export default function LeagueSettingsPage() {
       const result = await response.json();
 
       if (response.ok && result.success) {
+        clearLeagueSettingsBootstrapCache(leagueId);
         setIsFinalized(newFinalizedStatus);
         setShowFinalizedModal(false);
 
@@ -1010,7 +1013,7 @@ export default function LeagueSettingsPage() {
         </SettingsCard>
 
         <SettingsCard title="投手數據項目">
-          <CategoryList categories={leagueSettings.pitcher_stat_categories} weights={categoryWeights.pitcher} showWeight={isFantasyPoints} emptyText="尚未選擇投手數據項目" />
+          <CategoryList pitcher categories={leagueSettings.pitcher_stat_categories} weights={categoryWeights.pitcher} showWeight={isFantasyPoints} emptyText="尚未選擇投手數據項目" />
         </SettingsCard>
 
         <SettingsCard title="Waiver 設定">
@@ -1044,7 +1047,8 @@ export default function LeagueSettingsPage() {
       {/* 選秀管理 */}
       {(hasDraftOrder || isAdminRole) && leagueSettings.draft_type === 'Live Draft' && (
         <SettingsCard title="選秀管理">
-          <div className="mb-5 flex flex-wrap items-center gap-2">
+          {/* 已產生順序但還沒開始選時，下面的說明已經寫了「S 型、幾輪」，不重複顯示標籤 */}
+          <div className={`mb-5 flex flex-wrap items-center gap-2 ${hasDraftOrder && !draftOrder.some(p => p.player_id) ? 'hidden' : ''}`}>
             <span className="rounded-lg bg-cyan-500/15 px-3 py-1.5 text-sm font-bold text-cyan-700 dark:text-cyan-300">蛇形選秀</span>
             <span className="rounded-lg bg-slate-200 px-3 py-1.5 text-sm font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">{totalRounds} 輪</span>
           </div>
@@ -1071,6 +1075,31 @@ export default function LeagueSettingsPage() {
             </div>
           ) : (
             <div className="w-full">
+              {!draftOrder.some(p => p.player_id) && (() => {
+                // 還沒開始選秀：只列出選秀順序，並說明輪數與 S 型規則
+                const firstRound = draftOrder.filter(item => item.round_number === 1).sort((a, b) => a.pick_number - b.pick_number);
+                const n = firstRound.length;
+                return (
+                  <div data-testid="draft-order-preview">
+                    <p data-testid="draft-order-hint" className="mb-3 rounded-xl bg-cyan-500/10 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
+                      <strong>蛇形（S 型）選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                      第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
+                    </p>
+                    <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">選秀順序（隨機產生）</p>
+                    <ol className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-white/10">
+                      {firstRound.map((item) => (
+                        <li key={item.pick_number} data-testid="draft-order-row" className="flex items-center gap-3 rounded-lg px-3 py-2.5">
+                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 text-sm font-bold text-slate-600 dark:border-white/15 dark:text-slate-300">
+                            {item.pick_number}
+                          </span>
+                          <span className="font-medium text-slate-900 dark:text-white">{item.member_profile?.nickname || '未知'}</span>
+                        </li>
+                      ))}
+                    </ol>
+                  </div>
+                );
+              })()}
+              {draftOrder.some(p => p.player_id) && (<>
               <button
                 onClick={() => setIsDraftOrderOpen(!isDraftOrderOpen)}
                 className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-4 text-left transition-colors hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
@@ -1141,6 +1170,7 @@ export default function LeagueSettingsPage() {
                   </div>
                 </div>
               )}
+              </>)}
             </div>
           )}
         </SettingsCard>
@@ -1237,9 +1267,26 @@ export default function LeagueSettingsPage() {
           </div>
 
           <div className="mb-4">
-            <button onClick={handleOpenTransferModal} disabled={updatingPermissions} className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400`}>
-              轉移隊伍
-            </button>
+            <div className="flex items-center gap-2">
+              <button onClick={handleOpenTransferModal} disabled={updatingPermissions} className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400`}>
+                移轉隊伍
+              </button>
+              <button
+                type="button"
+                data-testid="transfer-info-btn"
+                onClick={() => setShowTransferInfo((v) => !v)}
+                aria-label="移轉隊伍說明"
+                aria-expanded={showTransferInfo}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-slate-400/60 text-xs font-bold italic text-slate-500 transition-colors hover:border-orange-400 hover:text-orange-500 dark:text-slate-400"
+              >
+                i
+              </button>
+            </div>
+            {showTransferInfo && (
+              <p data-testid="transfer-info" className="mt-2 rounded-lg bg-orange-500/10 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
+                把某位成員的隊伍（名單、戰績、交易紀錄等）完整移交給另一位玩家，原本的成員會失去這支隊伍。
+              </p>
+            )}
           </div>
 
           <div className="space-y-3">
@@ -1310,10 +1357,10 @@ export default function LeagueSettingsPage() {
         </ModalShell>
       )}
 
-      {/* 轉移隊伍 */}
+      {/* 移轉隊伍 */}
       {showTransferModal && (
         <ModalShell
-          title="轉移隊伍擁有權"
+          title="移轉隊伍擁有權"
           subtitle={`步驟 ${transferStep} / 2`}
           tone="orange"
           zIndex="z-[70]"
@@ -1324,7 +1371,7 @@ export default function LeagueSettingsPage() {
             <>
               <div className="mb-6 space-y-5">
                 <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">原本的成員（要轉移的隊伍）</label>
+                  <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">原本的成員（要移轉的隊伍）</label>
                   <select value={transferOldManagerId} onChange={(e) => setTransferOldManagerId(e.target.value)} className={INPUT}>
                     <option value="">選擇成員…</option>
                     {members
@@ -1365,7 +1412,7 @@ export default function LeagueSettingsPage() {
             <>
               <div className="mb-6 space-y-5">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/5">
-                  <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">請確認轉移對象：</p>
+                  <p className="mb-2 text-sm text-slate-600 dark:text-slate-300">請確認移轉對象：</p>
                   <div className="space-y-2 text-sm">
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-slate-500 dark:text-slate-400">原本的成員</span>
@@ -1383,7 +1430,7 @@ export default function LeagueSettingsPage() {
               <div className="flex gap-3">
                 <button onClick={() => { setTransferStep(1); setTransferError(''); }} disabled={submittingTransfer} className={`${GHOST_BTN} flex-1`}>上一步</button>
                 <button onClick={handleConfirmTransferTeams} disabled={submittingTransfer} className={`${DANGER_BTN} flex-1`}>
-                  {submittingTransfer ? '轉移中…' : '確認轉移'}
+                  {submittingTransfer ? '移轉中…' : '確認移轉'}
                 </button>
               </div>
             </>
@@ -1615,7 +1662,7 @@ function StatTile({ label, value }) {
   );
 }
 
-function CategoryList({ categories, weights = {}, showWeight, emptyText }) {
+function CategoryList({ categories, weights = {}, showWeight, emptyText, pitcher = false }) {
   if (!categories || categories.length === 0) {
     return <div className="py-8 text-center text-sm text-slate-500">{emptyText}</div>;
   }
@@ -1623,7 +1670,7 @@ function CategoryList({ categories, weights = {}, showWeight, emptyText }) {
     <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {categories.map((cat, index) => (
         <div key={index} className="flex items-center justify-between rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 dark:border-white/10 dark:bg-white/5">
-          <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{cat}</span>
+          <span className="text-sm font-medium text-slate-800 dark:text-slate-100"><StatName option={cat} pitcher={pitcher} /></span>
           {showWeight && (
             <span className="text-xs text-slate-500 dark:text-slate-400">權重 <span className="font-bold text-slate-900 dark:text-white">{weights?.[cat] ?? 'N/A'}</span></span>
           )}

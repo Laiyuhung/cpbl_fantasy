@@ -2,6 +2,7 @@
 
 import AmericanDatePicker from '@/components/AmericanDatePicker'
 import DraftTimeline from '@/components/DraftTimeline'
+import { minDraftTimeLocal } from '@/lib/draftSlots'
 
 // 選秀重排面板（僅管理員／共同管理員看得到）。
 // 日期選擇器與時間軸元件本身是深色設計，所以整個面板用深色。
@@ -12,12 +13,8 @@ export default function DraftResetPanel({
   conflicts, onConflictsChange,
   saving, success, onSubmit,
 }) {
-  const minDate = (() => {
-    const tomorrow = new Date()
-    tomorrow.setDate(tomorrow.getDate() + 1)
-    tomorrow.setHours(0, 0, 0, 0)
-    return tomorrow
-  })()
+  // 最早可選：現在起 48 小時後的整點／半點（台灣時間）。選擇器用的是同一個「表單字串」座標，所以直接傳字串。
+  const minDate = minDraftTimeLocal()
 
   const maxDate = (() => {
     if (!startScoringOn) return undefined
@@ -58,11 +55,13 @@ export default function DraftResetPanel({
               onChange={(val) => { onChangeTime(val); onErrorChange(''); onConflictsChange([]) }}
               minDate={minDate}
               maxDate={maxDate}
+              minuteOptions={[0, 30]}
+              minLabel="距離現在至少 48 小時"
             />
           </div>
 
           {startScoringOn && (
-            <p className="text-xs text-slate-400">至少要是明天，且須在開季日（{startScoringOn}）的 2 天前。</p>
+            <p className="text-xs text-slate-400">必須距離現在至少 48 小時，且須在開季日（{startScoringOn}）的 2 天前。</p>
           )}
 
           {error && (
@@ -76,7 +75,7 @@ export default function DraftResetPanel({
             onConflictDetected={(found) => {
               onConflictsChange(found || [])
               if (found && found.length > 0) {
-                onErrorChange(`時間衝突：${found.map((c) => `${c.league_name}（相隔 ${c.minutes_apart} 分鐘）`).join('、')}。選秀之間至少要間隔 1.5 小時。`)
+                onErrorChange(`時間衝突：${found.map((c) => c.league_name).join('、')} 也排在這個時段。同一時段最多 2 個聯盟選秀。`)
               } else {
                 onErrorChange('')
               }
@@ -88,8 +87,8 @@ export default function DraftResetPanel({
               ? 'border-red-500/30 bg-red-500/15 text-red-200'
               : 'border-emerald-500/30 bg-emerald-500/15 text-emerald-200'}`}>
               {conflicts.length > 0
-                ? '這個時段有衝突，無法重排（同時最多 2 個聯盟選秀，且需間隔 90 分鐘）'
-                : '這個時段可以重排（符合同時最多 2 個聯盟與 90 分鐘間隔的規則）'}
+                ? '這個時段已經有 2 個聯盟選秀，無法重排（同一時段最多 2 個聯盟）'
+                : '這個時段可以重排（同一時段最多 2 個聯盟）'}
             </div>
           )}
 

@@ -6,6 +6,8 @@ import AmericanDatePicker from '@/components/AmericanDatePicker'
 import DraftTimelineInline from '@/components/DraftTimelineInline'
 import { NA_SLOT_DESCRIPTION, ACTIVE_ROSTER_MAX, NA_SLOT_MAX } from '@/lib/rosterSlots'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo'
+import StatName from '@/components/StatName'
+import { statZhLabel } from '@/lib/statNames'
 import { SECTION_META, fieldLabel, fieldHint, optionLabel, translateError } from './labels'
 import { FormSection, FieldRow, INPUT, INPUT_INVALID, Notice } from './ui'
 
@@ -61,7 +63,7 @@ function RosterPositionsField({ value, onChange, disabled }) {
     <div className="space-y-4">
       <div className="flex flex-wrap gap-2 text-xs font-bold">
         <span className={`rounded-full px-3 py-1 ${activeOver ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300'}`}>
-          先發格合計 {activeTotal} / {ACTIVE_ROSTER_MAX}
+          Active 格合計 {activeTotal} / {ACTIVE_ROSTER_MAX}
         </span>
         <span className={`rounded-full px-3 py-1 ${naOver ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300'}`}>
           NA {naCount} / {NA_SLOT_MAX}
@@ -104,7 +106,8 @@ function StatCategoriesField({
   const [query, setQuery] = useState('')
   const selected = Array.isArray(value) ? value : []
   const categoryType = fieldKey === 'Batter Stat Categories' ? 'batter' : 'pitcher'
-  const shown = options.filter((o) => o.toLowerCase().includes(query.trim().toLowerCase()))
+  // 搜尋同時比對英文全名與中文名稱（例如搜「打席」或「plate」都找得到）
+  const shown = options.filter((o) => `${o} ${statZhLabel(o, categoryType === 'pitcher') || ''}`.toLowerCase().includes(query.trim().toLowerCase()))
   const empty = !disabled && selected.length === 0
 
   return (
@@ -132,9 +135,10 @@ function StatCategoriesField({
           const weightError = showWeight ? translateError(validateWeight(weight)) : null
           return (
             <div key={option} className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 transition-colors ${isChecked ? 'bg-cyan-500/10' : 'hover:bg-white dark:hover:bg-white/5'}`}>
-              <label className={`flex min-w-0 flex-1 items-center gap-2 text-sm ${blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
-                <input type="checkbox" className="h-4 w-4 accent-cyan-500" checked={isChecked} disabled={blocked} onChange={(e) => onToggle(option, e.target.checked)} />
-                <span className="truncate text-slate-800 dark:text-slate-200">{option}</span>
+              <label className={`flex min-w-0 flex-1 items-start gap-2 text-sm ${blocked ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
+                <input type="checkbox" className="mt-0.5 h-4 w-4 shrink-0 accent-cyan-500" checked={isChecked} disabled={blocked} onChange={(e) => onToggle(option, e.target.checked)} />
+                {/* 中文在上、英文在下，兩行後面都接縮寫；長名稱（例如 On-base + Slugging Percentage (OPS)）要換行，不能被截成「…」 */}
+                <span data-testid="stat-category-name" className="min-w-0 text-slate-800 dark:text-slate-200"><StatName option={option} pitcher={categoryType === 'pitcher'} /></span>
               </label>
               {showWeight && (
                 <div className="flex shrink-0 flex-col items-end">
@@ -181,7 +185,7 @@ export default function LeagueSettingsSections({
       const live = settings.general['Draft Type'] === 'Live Draft'
       return (
         <div className="space-y-3">
-          <AmericanDatePicker value={value} onChange={set} minDate={minDraftDateTime()} disabled={!live || disabled} className="w-full" />
+          <AmericanDatePicker value={value} onChange={set} minDate={minDraftDateTime()} minuteOptions={[0, 30]} minLabel="距離現在至少 48 小時" disabled={!live || disabled} className="w-full" />
           {live && value && dateErrors.draftTimeError && <p className="text-xs font-medium text-red-600 dark:text-red-400">{translateError(dateErrors.draftTimeError)}</p>}
           {live && !value && <p className="text-xs font-medium text-red-600 dark:text-red-400">請選擇選秀時間</p>}
           {live && value && !dateErrors.draftTimeError && draftTimeConflicts.length === 0 && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">✓ 這個時間可以安排</p>}

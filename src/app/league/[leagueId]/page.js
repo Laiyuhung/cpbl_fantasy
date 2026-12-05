@@ -9,6 +9,7 @@ import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import LeagueDailyRoster from './LeagueDailyRoster';
 import PlayerDetailModal from '@/components/PlayerDetailModal';
 import { isLeagueAdminRole } from '@/lib/roles';
+import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
 import { SectionHeading, GHOST_BUTTON, translateWeekLabel } from '@/components/overview/shared';
 import LeagueHero from '@/components/overview/LeagueHero';
 import MatchupSection from '@/components/overview/MatchupSection';
@@ -22,6 +23,7 @@ import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
 import { getLeagueOverview } from '@/lib/leagueOverviewClient';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // Playoff Bracket Cards Component
 const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {
@@ -850,21 +852,8 @@ export default function LeaguePage() {
     }
   };
 
-  const isTradeDeadlinePassed = () => {
-    if (!tradeEndDate || String(tradeEndDate).trim().toLowerCase() === 'no trade deadline') return false;
-
-    try {
-      const trimmedDate = String(tradeEndDate).trim();
-      const dateStr = /\d{4}/.test(trimmedDate) ? trimmedDate : `${trimmedDate}, ${seasonYear}`;
-      const deadline = new Date(dateStr);
-      if (Number.isNaN(deadline.getTime())) return false;
-      deadline.setHours(23, 59, 59, 999);
-      return new Date() > deadline;
-    } catch (error) {
-      console.error('Failed to evaluate trade deadline:', error);
-      return false;
-    }
-  };
+  // 截止日當天還可以交易，過了當天就不行；用台灣日期判斷（和伺服器、資料庫一致）
+  const isTradeDeadlinePassed = () => isDeadlinePassed(tradeEndDate);
 
   const getPlayerOwnership = (player) => {
     if (!player?.player_id) return null;
@@ -1191,12 +1180,13 @@ export default function LeaguePage() {
       return;
     }
 
-    // Must be at least tomorrow 00:00
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    tomorrow.setHours(0, 0, 0, 0);
-    if (draftDateTime < tomorrow) {
-      setDraftResetError('Draft time must be at least tomorrow (00:00)');
+    // 只能整點或半點、且距離現在至少 48 小時（伺服器也會再檢查一次）
+    if (!isDraftLocalTime(newDraftTime)) {
+      setDraftResetError('選秀時間只能選整點或半點（:00 或 :30）');
+      return;
+    }
+    if (newDraftTime < minDraftTimeLocal()) {
+      setDraftResetError('選秀時間必須距離現在至少 48 小時');
       return;
     }
 
@@ -1332,7 +1322,7 @@ export default function LeaguePage() {
 
   // 頁面底部的格線（與首頁一致）
   const gridBackground = (
-    <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#94a3b825_1px,transparent_1px),linear-gradient(to_bottom,#94a3b825_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+    <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#b39f7425_1px,transparent_1px),linear-gradient(to_bottom,#b39f7425_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
   );
 
   const inviteIcon = (
@@ -1481,8 +1471,8 @@ export default function LeaguePage() {
                 </div>
               </div>
 
-              {/* 每日陣容元件本身是深色設計，放在深色容器裡 */}
-              <div className="dark">
+              {/* 每日陣容：跟著網站的淺色／深色主題（以前被強制放在深色容器裡） */}
+              <div>
                 <LeagueDailyRoster
                   leagueId={leagueId}
                   members={members}

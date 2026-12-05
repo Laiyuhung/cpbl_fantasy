@@ -5,6 +5,7 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { translateWeekLabel } from '@/components/overview/shared';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import StatName from '@/components/StatName';
 
 export default function AdminLeagueOverviewPage() {
     const params = useParams();
@@ -139,7 +140,7 @@ export default function AdminLeagueOverviewPage() {
         { label: '開始計分日', value: optionLabel('Start Scoring On', league.start_scoring_on) || '-' },
         { label: '季後賽', value: optionLabel('Playoffs', league.playoffs) || '-' },
         { label: '季後賽重新排種', value: optionLabel('Playoff Reseeding', league.playoff_reseeding) || '-' },
-        { label: '交易截止日', value: optionLabel('Trade Deadline', league.trade_deadline) || '-' },
+        { label: '交易截止日', value: optionLabel('Trade Deadline', league.trade_end_date) || '-' },
         { label: 'Waiver 類型', value: league.waiver_type || '-' },
         { label: 'FA 加入規則', value: league.fa_acquisition || '-' },
         { label: '建立時間', value: formatDateTime(league.created_at) },
@@ -230,7 +231,7 @@ export default function AdminLeagueOverviewPage() {
                                 <div className="flex flex-wrap gap-1.5">
                                     {(league.batter_stat_categories || []).map((cat) => (
                                         <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-green-50 dark:bg-green-500/15 border border-green-200 dark:border-green-500/30 text-xs text-green-800 dark:text-green-300 font-medium">
-                                            {cat}
+                                            <StatName option={cat} />
                                             {league.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.batter[cat] !== undefined && (
                                                 <span className="text-green-500 font-bold">×{categoryWeights.batter[cat]}</span>
                                             )}
@@ -250,7 +251,7 @@ export default function AdminLeagueOverviewPage() {
                                 <div className="flex flex-wrap gap-1.5">
                                     {(league.pitcher_stat_categories || []).map((cat) => (
                                         <span key={cat} className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-orange-50 dark:bg-orange-500/15 border border-orange-200 dark:border-orange-500/30 text-xs text-orange-800 dark:text-orange-300 font-medium">
-                                            {cat}
+                                            <StatName option={cat} pitcher />
                                             {league.scoring_type === 'Head-to-Head Fantasy Points' && categoryWeights.pitcher[cat] !== undefined && (
                                                 <span className="text-orange-500 font-bold">×{categoryWeights.pitcher[cat]}</span>
                                             )}

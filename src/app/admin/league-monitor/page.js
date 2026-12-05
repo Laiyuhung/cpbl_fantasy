@@ -281,9 +281,9 @@ export default function LeagueMonitorPage() {
                         onChange={(e) => setFilterStatus(e.target.value)}
                         className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-white dark:bg-slate-800/60"
                     >
-                        <option value="all">所有狀態</option>
+                        <option value="all" className="bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100">所有狀態</option>
                         {allStatuses.map(s => (
-                            <option key={s} value={s}>{getStatusLabel(s)}</option>
+                            <option key={s} value={s} className="bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100">{getStatusLabel(s)}</option>
                         ))}
                     </select>
                     {(filterStatus !== 'all' || searchTerm) && (
@@ -368,7 +368,7 @@ export default function LeagueMonitorPage() {
                                                             className={`px-2 py-1 rounded-md text-[11px] font-semibold border bg-white/90 dark:bg-slate-900/70 ${getStatusColor(league.status)} disabled:opacity-60 disabled:cursor-not-allowed`}
                                                         >
                                                             {statusOptions.map(status => (
-                                                                <option key={status} value={status}>
+                                                                <option key={status} value={status} className="bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100">
                                                                     {getStatusLabel(status)}
                                                                 </option>
                                                             ))}

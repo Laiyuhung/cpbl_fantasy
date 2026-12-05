@@ -32,10 +32,20 @@ export async function GET() {
       return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
     }
 
-    const { data: managers, error: managersError } = await supabase
-      .from('managers')
-      .select('manager_id, name, email_address, must_change_password, email_verified, verification_token, verification_token_expires, created_at, verification_email_sent_count, last_verification_email_sent_at')
-      .order('created_at', { ascending: false });
+    // PostgREST 單次最多回 1000 筆，managers 已超過，所以分頁讀完（排序加 manager_id 讓分頁穩定）
+    const managers = [];
+    let managersError = null;
+    for (let from = 0; ; from += 1000) {
+      const { data, error } = await supabase
+        .from('managers')
+        .select('manager_id, name, email_address, must_change_password, email_verified, verification_token, verification_token_expires, created_at, verification_email_sent_count, last_verification_email_sent_at')
+        .order('created_at', { ascending: false })
+        .order('manager_id', { ascending: true })
+        .range(from, from + 999);
+      if (error) { managersError = error; break; }
+      managers.push(...(data || []));
+      if (!data || data.length < 1000) break;
+    }
 
     if (managersError) {
       return NextResponse.json({ error: 'Failed to fetch managers', details: managersError.message }, { status: 500 });

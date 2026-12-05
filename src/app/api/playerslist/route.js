@@ -3,6 +3,7 @@ import { requireSiteAdmin } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer'
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { pagedQuery } from '@/lib/pagedQuery'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -11,14 +12,15 @@ const cache = new Map(); // availableOnly -> { at, players }
 const inflight = new Map();
 
 async function buildPlayers(availableOnly, dateOverride = null) {
-  let query = supabase
-    .from('player_list')
-    .select('*')
-    .order('add_date', { ascending: false });
-
-  if (availableOnly) {
-    query = query.eq('available', true);
-  }
+  const playersQuery = () => {
+    let q = supabase
+      .from('player_list')
+      .select('*')
+      .order('add_date', { ascending: false })
+      .order('player_id', { ascending: true });
+    if (availableOnly) q = q.eq('available', true);
+    return q;
+  };
 
   // 賽程日期：預設台灣今天；管理端可以指定某一天（?date=）
   const now = new Date();
@@ -39,13 +41,13 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     leagueStatusRes,
     teamHistory,
   ] = await Promise.all([
-    query,
-    supabase.from('v_batter_positions').select('player_id, position_list'),
-    supabase.from('v_pitcher_positions').select('player_id, position_list'),
-    supabase.from('real_life_player_status').select('player_id, status'),
+    pagedQuery(playersQuery),
+    pagedQuery(() => supabase.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    pagedQuery(() => supabase.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    pagedQuery(() => supabase.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
     supabase.from('cpbl_schedule_2026').select('*').eq('date', scheduleDateStr).eq('major_game', true),
     // 計算球員持有率（排除 test_league，且排除 pre-draft / drafting now）
-    supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team'),
+    pagedQuery(() => supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team').order('id', { ascending: true })),
     supabase.from('league_settings').select('league_id'),
     supabase.from('test_league').select('league_id'),
     supabase.from('league_statuses').select('league_id, status'),

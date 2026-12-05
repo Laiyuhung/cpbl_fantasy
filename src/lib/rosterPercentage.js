@@ -1,3 +1,4 @@
+import { pagedQuery } from '@/lib/pagedQuery';
 // 持有率要掃全站所有聯盟的持有紀錄（數千筆），但數字變動很慢，
 // 所以算一次後在伺服器記憶體裡留 60 秒，期間的請求直接共用。
 const CACHE_TTL_MS = 60 * 1000;
@@ -16,7 +17,7 @@ export async function getRosterPercentageMap(supabase) {
 
   inFlight = (async () => {
     const [rosterRes, leagueRes, testLeagueRes, statusRes] = await Promise.all([
-      supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team'),
+      pagedQuery(() => supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team').order('id', { ascending: true })),
       supabase.from('league_settings').select('league_id'),
       supabase.from('test_league').select('league_id'),
       supabase.from('league_statuses').select('league_id, status'),

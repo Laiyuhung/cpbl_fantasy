@@ -72,14 +72,14 @@ export default function DraftTimeline({
     return (
       <div className="flex items-center justify-center py-8">
         <div className="w-5 h-5 border-2 border-blue-600 border-t-transparent rounded-full animate-spin"></div>
-        <span className="ml-3 text-slate-400">載入時間線...</span>
+        <span className="ml-3 text-slate-500 dark:text-slate-400">載入時間線...</span>
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-300">
+      <div className="px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-lg text-sm text-red-700 dark:text-red-300">
         {error}
       </div>
     );
@@ -89,7 +89,7 @@ export default function DraftTimeline({
     return null;
   }
 
-  const { timeline, conflicts, minGapMinutes } = timelineData;
+  const { timeline, conflicts } = timelineData;
   const lineA = timeline?.lineA || [];
   const lineB = timeline?.lineB || [];
   const allDrafts = [...lineA, ...lineB];
@@ -115,20 +115,20 @@ export default function DraftTimeline({
       {/* 警告：衝突顯示 */}
       {conflicts && conflicts.length > 0 && (
         <div className="px-4 py-3 bg-red-500/10 border border-red-500/30 rounded-lg">
-          <h4 className="font-bold text-red-300 mb-2">⚠️ 時間衝突</h4>
-          <div className="space-y-1 text-sm text-red-200">
+          <h4 className="font-bold text-red-700 dark:text-red-300 mb-2">⚠️ 時間衝突</h4>
+          <div className="space-y-1 text-sm text-red-800 dark:text-red-200">
             {conflicts.map((conflict, idx) => (
               <div key={idx}>
-                與「{conflict.league_name}」相差僅 {conflict.minutes_apart} 分鐘（最少需 {minGapMinutes} 分鐘）
+                「{conflict.league_name}」也排在這個時段（同一時段最多 2 個聯盟）
               </div>
             ))}
           </div>
         </div>
       )}
 
-      <div className="rounded-lg border border-slate-700/50 bg-slate-900/30 p-3">
-        <div className="text-xs text-slate-400 mb-2">已排選秀時間（今天起）</div>
-        <div className="text-xs text-slate-500 mb-2">規則：最多同時 2 個聯盟選秀；第 3 個聯盟需與任一既有選秀間隔至少 90 分鐘。</div>
+      <div className="rounded-lg border border-slate-300 dark:border-slate-700/50 bg-slate-100 dark:bg-slate-900/30 p-3">
+        <div className="text-xs text-slate-500 dark:text-slate-400 mb-2">已排選秀時間（今天起）</div>
+        <div className="text-xs text-slate-500 mb-2">規則：選秀時間只能選整點或半點，同一時段最多 2 個聯盟。</div>
         {upcomingDraftTimes.length === 0 ? (
           <div className="text-xs text-slate-500">目前沒有已排選秀時間</div>
         ) : (
@@ -136,7 +136,7 @@ export default function DraftTimeline({
             {upcomingDraftTimes.map((d, idx) => (
               <span
                 key={`${d.toISOString()}-${idx}`}
-                className="px-2 py-1 rounded-md text-xs font-semibold bg-slate-800/80 border border-slate-600/40 text-slate-200"
+                className="px-2 py-1 rounded-md text-xs font-semibold bg-slate-50 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-600/40 text-slate-800 dark:text-slate-200"
               >
                 {formatTimeWithDate(d.toISOString())}
               </span>
@@ -145,7 +145,6 @@ export default function DraftTimeline({
         )}
       </div>
 
-      <div className="text-xs text-slate-500">間隔需 ≥ {minGapMinutes} 分鐘</div>
     </div>
   );
 }

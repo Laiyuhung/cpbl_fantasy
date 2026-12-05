@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabase from '../../../../../../lib/supabaseServer';
 import { getSessionUserId } from '@/lib/auth';
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { pagedQuery } from '@/lib/pagedQuery'
 
 export async function GET(request, { params }) {
     try {
@@ -26,11 +27,12 @@ export async function GET(request, { params }) {
 
         // 2. Fetch transactions and waiver claims (Mimicking Overview)
         const [transRes, waiverRes, membersRes, priorityRes, rosterRes, leagueRes, testLeagueRes, leagueStatusRes] = await Promise.all([
-            supabase
+            pagedQuery(() => supabase
                 .from('transactions_2026')
                 .select('*')
                 .eq('league_id', leagueId)
-                .order('transaction_time', { ascending: false }),
+                .order('transaction_time', { ascending: false })
+                .order('transaction_id', { ascending: false })),
             supabase
                 .from('waiver_claims')
                 .select('*')
@@ -45,9 +47,10 @@ export async function GET(request, { params }) {
                 .from('waiver_priority')
                 .select('manager_id, rank')
                 .eq('league_id', leagueId),
-            supabase
+            pagedQuery(() => supabase
                 .from('league_player_ownership')
-                .select('player_id, league_id'),
+                .select('player_id, league_id')
+                .order('id', { ascending: true })),
             supabase
                 .from('league_settings')
                 .select('league_id'),

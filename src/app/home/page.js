@@ -288,7 +288,7 @@ export default function HomePage() {
   return (
     <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950 transition-colors">
       {/* 背景格線 */}
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#94a3b825_1px,transparent_1px),linear-gradient(to_bottom,#94a3b825_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#b39f7425_1px,transparent_1px),linear-gradient(to_bottom,#b39f7425_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 
       <div className="relative max-w-[1500px] mx-auto px-4 sm:px-8 py-5 sm:py-8">
         {!loading && <AnnouncementBanner initialAnnouncements={announcements} />}

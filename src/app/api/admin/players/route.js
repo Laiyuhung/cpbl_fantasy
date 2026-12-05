@@ -35,7 +35,7 @@ export async function GET(req) {
     let query = supabase
       .from('player_list')
       .select('*')
-      .limit(500) // 限制最大返回 500 條結果
+      .limit(1000) // 球員總數已超過 500（約 510），舊的 500 上限會把 add_date 最早的幾位截掉；Supabase 單次上限即 1000
 
     // 只在搜尋字串至少 1 個字元時才進行搜尋
     if (search && search.length > 0) {

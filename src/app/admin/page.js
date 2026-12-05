@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero } from '@/components/leagueForm/ui'
+import { getUsernameInfo } from '@/lib/usernameClient'
 
 // 後台各功能入口
 const ADMIN_CARDS = [
@@ -30,6 +31,12 @@ const ADMIN_CARDS = [
     "icon": "M4 6h16M4 10h16M4 14h16M4 18h16",
     "title": "週次管理",
     "desc": "管理 2027 起的對戰週與異動週"
+  },
+  {
+    "href": "/admin/quota",
+    "icon": "M15 5v2m0 4v2m0 4v2M5 5a2 2 0 00-2 2v3a2 2 0 110 4v3a2 2 0 002 2h14a2 2 0 002-2v-3a2 2 0 110-4V7a2 2 0 00-2-2H5z",
+    "title": "額度管理",
+    "desc": "查看與手動補發、扣回每位玩家的建立聯盟額度"
   },
   {
     "href": "/admin/stats-entry",
@@ -115,8 +122,7 @@ export default function AdminPage() {
 
   const checkAdminStatus = async () => {
     try {
-      const res = await fetch('/api/username', { method: 'POST' })
-      const data = await res.json()
+      const data = await getUsernameInfo()
 
       if (!(data?.is_admin ?? data?.isAdmin)) {
         alert('你沒有管理員權限')

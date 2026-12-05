@@ -2,6 +2,7 @@
 // 圖例：說明系統裡各種標籤、縮寫與數據格式的意思。
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
 import { NA_SLOT_DESCRIPTION } from '@/lib/rosterSlots'
+import { statZhName } from '@/lib/statNames'
 
 // "Stat Name (Abbr)" -> { name, abbr }
 const parseStat = (statString) => {
@@ -35,25 +36,13 @@ function Row({ badge, children }) {
     )
 }
 
-// 數據縮寫的中文名稱（縮寫本身維持英文）
-const STAT_ZH = {
-    GP: '出賽場數', PA: '打席', AB: '打數', H: '安打', '1B': '一壘安打', '2B': '二壘安打', '3B': '三壘安打', HR: '全壘打',
-    XBH: '長打', TB: '壘打數', R: '得分', RBI: '打點', K: '三振', BB: '四壞球', HBP: '觸身球', SH: '犧牲短打', SF: '犧牲飛球',
-    SB: '盜壘', CS: '盜壘失敗', GIDP: '雙殺打', CYC: '完全打擊', AVG: '打擊率', OBP: '上壘率', SLG: '長打率', OPS: '攻擊指數',
-    APP: '登板場數', GS: '先發場數', RAPP: '救援登板場數', IP: '投球局數', OUT: '出局數', TBF: '面對打者數', PC: '投球數',
-    W: '勝投', L: '敗投', HLD: '中繼成功', SV: '救援成功', 'SV+HLD': '救援＋中繼', RW: '救援勝投', RL: '救援敗投',
-    RA: '失分', ER: '責任失分', IBB: '故意四壞', QS: '優質先發', CG: '完投', SHO: '完封', PG: '完全比賽', NH: '無安打比賽',
-    ERA: '防禦率', WHIP: '每局被上壘率', 'WIN%': '勝率', 'K/9': '每九局三振', 'BB/9': '每九局保送', 'K/BB': '三振保送比',
-    'H/9': '每九局被安打', OBPA: '被上壘率',
-};
-
 function StatList({ stats, pitcher = false }) {
     return (
         <div className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-slate-50 dark:divide-white/5 dark:border-white/10 dark:bg-white/5">
             {stats.map((stat) => {
                 const { name, abbr } = parseStat(stat)
                 // 投手的 H、HR、K、BB、HBP 是「被／奪／保送」的意思，和打者的同縮寫不同
-                const zh = pitcher && ({ H: '被安打', HR: '被全壘打', K: '奪三振', BB: '保送', HBP: '觸身球' }[abbr]) || STAT_ZH[abbr]
+                const zh = statZhName(abbr, pitcher)
                 return (
                     <div key={stat} className="flex items-center justify-between gap-3 px-3.5 py-2 text-sm">
                         <span className="font-mono font-bold text-cyan-700 dark:text-cyan-300">{abbr}</span>

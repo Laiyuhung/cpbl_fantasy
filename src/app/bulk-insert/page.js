@@ -362,17 +362,6 @@ export default function BulkInsertPage() {
   }
 
   useEffect(() => {
-    const fetchManagers = async () => {
-      const res = await fetch('/api/rewards/managers')
-      const result = await res.json()
-      if (res.ok) {
-        setManagers(result)
-      }
-    }
-    fetchManagers()
-  }, [])
-
-  useEffect(() => {
     loadTomorrowStarters()
   }, [starterDate])
 

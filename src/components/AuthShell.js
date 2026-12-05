@@ -33,9 +33,9 @@ export default function AuthShell({ title, subtitle, children }) {
   return (
     <div className="relative min-h-screen flex items-center justify-center overflow-hidden px-4 py-10 bg-slate-100 dark:bg-slate-950 transition-colors">
       {/* 背景光暈與格線 */}
-      <div className="pointer-events-none absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-cyan-400/20 dark:bg-cyan-500/10 blur-3xl"></div>
-      <div className="pointer-events-none absolute -bottom-40 -right-40 w-[480px] h-[480px] rounded-full bg-sky-400/20 dark:bg-sky-600/10 blur-3xl"></div>
-      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#94a3b830_1px,transparent_1px),linear-gradient(to_bottom,#94a3b830_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
+      <div className="pointer-events-none absolute -top-40 -left-40 w-[480px] h-[480px] rounded-full bg-amber-300/30 dark:bg-cyan-500/10 blur-3xl"></div>
+      <div className="pointer-events-none absolute -bottom-40 -right-40 w-[480px] h-[480px] rounded-full bg-orange-300/25 dark:bg-sky-600/10 blur-3xl"></div>
+      <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#b39f7430_1px,transparent_1px),linear-gradient(to_bottom,#b39f7430_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 
       {/* 主題切換按鈕 */}
       <ThemeToggle className="absolute top-4 right-4 z-10 w-10 h-10 flex items-center justify-center rounded-full border bg-white/80 border-slate-300 text-slate-600 hover:bg-white dark:bg-slate-900/80 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800 backdrop-blur transition shadow-lg" />

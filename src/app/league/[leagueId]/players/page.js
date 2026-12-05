@@ -10,6 +10,7 @@ import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
 import { formatStatDisplayValue, extractStatAbbr } from '@/lib/statDisplayFormat';
 import { getNaLimit } from '@/lib/rosterSlots';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -1532,29 +1533,8 @@ export default function PlayersPage() {
     }
   };
 
-  const isTradeDeadlinePassed = () => {
-    if (!tradeEndDate || tradeEndDate.trim().toLowerCase() === 'no trade deadline') return false;
-
-    try {
-      const trimmedDate = tradeEndDate.trim();
-      let dateStr = trimmedDate;
-      // If the date string doesn't include a 4-digit year, append the season year
-      if (!/\d{4}/.test(trimmedDate)) {
-        dateStr = `${trimmedDate}, ${seasonYear}`;
-      }
-
-      const deadline = new Date(dateStr);
-      if (isNaN(deadline.getTime())) return false; // Fail safe
-
-      // Set deadline to end of day (23:59:59)
-      deadline.setHours(23, 59, 59, 999);
-
-      return new Date() > deadline;
-    } catch (e) {
-      console.error('Error checking trade deadline:', e);
-      return false;
-    }
-  };
+  // 截止日當天還可以交易，過了當天就不行；用台灣日期判斷（和伺服器、資料庫一致）
+  const isTradeDeadlinePassed = () => isDeadlinePassed(tradeEndDate);
 
   const getPlayerActionButton = (player) => {
     // 查找該球員的 ownership 資料

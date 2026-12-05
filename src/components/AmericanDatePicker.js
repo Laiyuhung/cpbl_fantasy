@@ -3,8 +3,13 @@ import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, X } from 'lucide-react';
 
-export default function AmericanDatePicker({ value, onChange, minDate, maxDate, disabled, className }) {
+const DEFAULT_MINUTE_OPTIONS = [0, 15, 30, 45];
+
+// minuteOptions：可選的分鐘（例如 [0, 30] 只能整點／半點）。送出的值一律對齊到這些分鐘。
+// minLabel：最早可選時間的規則說明（例如「距離現在至少 48 小時」），顯示在日曆下方與自動調整的提示裡。
+export default function AmericanDatePicker({ value, onChange, minDate, maxDate, disabled, className, minuteOptions = DEFAULT_MINUTE_OPTIONS, minLabel = '' }) {
     const [show, setShow] = useState(false);
+    const [notice, setNotice] = useState(''); // 選到的值被自動調整時的說明（下一次正常選擇就清掉）
     const [viewDate, setViewDate] = useState(new Date()); // Calendar view month
     const [popupPosition, setPopupPosition] = useState({ top: 0, left: 0 });
     const containerRef = useRef(null);
@@ -129,7 +134,25 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
         emitChange(newDate);
     };
 
-    const emitChange = (date) => {
+    const emitChange = (rawDate) => {
+        // 分鐘不在可選範圍就往下對齊到最近的可選分鐘（例如 :15 → :00），秒數歸零
+        const date = new Date(rawDate);
+        date.setSeconds(0, 0);
+        let adjusted = '';
+        if (!minuteOptions.includes(date.getMinutes())) {
+            const floor = [...minuteOptions].sort((a, b) => a - b).filter((m) => m <= date.getMinutes()).pop();
+            date.setMinutes(floor ?? minuteOptions[0]);
+            adjusted = `分鐘已自動調整為可選的時間（${minuteOptions.map((m) => m.toString().padStart(2, '0')).join('、')} 分）`;
+        }
+        // 早於最早可選時間（minDate）就直接拉到最早可選時間，選擇當下就不會選到不合規的時間
+        if (minDate) {
+            const min = new Date(minDate);
+            if (!Number.isNaN(min.getTime()) && date < min) {
+                date.setTime(min.getTime());
+                adjusted = `選的時間太早，已自動調整為最早可選時間：${formatDisplay(min)}${minLabel ? `（${minLabel}）` : ''}`;
+            }
+        }
+        setNotice(adjusted);
         // Format to YYYY-MM-DDTHH:mm
         const pad = (n) => n.toString().padStart(2, '0');
         const isoString = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
@@ -175,6 +198,8 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                 </span>
                 <CalendarIcon className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
             </div>
+
+            {notice && <p data-testid="picker-notice" role="status" className="mt-1.5 text-xs font-semibold text-amber-600 dark:text-amber-400">⚠ {notice}</p>}
 
             {/* Popup via Portal */}
             {show && typeof document !== 'undefined' && createPortal(
@@ -261,10 +286,10 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                                 onChange={(e) => handleTimeChange('minute', e.target.value)}
                                 className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
                             >
-                                {Array.from({ length: 4 }, (_, i) => i * 15).map(m => (
+                                {minuteOptions.map(m => (
                                     <option key={m} value={m}>{m.toString().padStart(2, '0')}</option>
                                 ))}
-                                {!Array.from({ length: 4 }, (_, i) => i * 15).includes(minutes) && (
+                                {!minuteOptions.includes(minutes) && (
                                     <option value={minutes}>{minutes.toString().padStart(2, '0')}</option>
                                 )}
                             </select>
@@ -285,6 +310,12 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                             完成
                         </button>
                     </div>
+                    {minDate && !Number.isNaN(new Date(minDate).getTime()) && (
+                        <p data-testid="picker-min-hint" className="mt-2 text-[11px] leading-snug text-slate-500 dark:text-slate-400">
+                            最早可選：{formatDisplay(new Date(minDate))}{minLabel ? `（${minLabel}）` : ''}
+                        </p>
+                    )}
+                    {notice && <p data-testid="picker-popup-notice" className="mt-1 text-[11px] font-semibold leading-snug text-amber-600 dark:text-amber-400">{notice}</p>}
                 </div>,
                 document.body
             )}

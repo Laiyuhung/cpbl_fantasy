@@ -5,6 +5,7 @@ import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
 import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { pagedQuery } from '@/lib/pagedQuery'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -74,11 +75,12 @@ export async function GET(request, { params }) {
         .from('waiver_priority')
         .select('manager_id, rank')
         .eq('league_id', leagueId),
-      supabaseAdmin
+      pagedQuery(() => supabaseAdmin
         .from('transactions_2026')
         .select('*')
         .eq('league_id', leagueId)
-        .order('transaction_time', { ascending: false }),
+        .order('transaction_time', { ascending: false })
+        .order('transaction_id', { ascending: false })),
       supabaseAdmin
         .from('waiver_claims')
         .select('*')
@@ -108,9 +110,10 @@ export async function GET(request, { params }) {
         .from('league_player_ownership')
         .select('player_id, league_id, manager_id, status')
         .eq('league_id', leagueId),
-      supabaseAdmin
+      pagedQuery(() => supabaseAdmin
         .from('league_player_ownership')
-        .select('player_id, league_id'),
+        .select('player_id, league_id')
+        .order('id', { ascending: true })),
       supabase
         .from('league_settings')
         .select('league_id'),

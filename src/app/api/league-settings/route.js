@@ -3,6 +3,10 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { consumeQuota, attachQuotaToLeague, refundQuota } from '@/lib/leagueQuota';
+import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
+import { validateSeasonDates } from '@/lib/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/tradeDeadline';
+import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -153,7 +157,7 @@ export async function POST(request) {
 
     if (!manager_id) {
       return NextResponse.json(
-        { error: 'Manager ID is required' },
+        { error: '缺少玩家 ID' },
         { status: 400 }
       );
     }
@@ -171,6 +175,29 @@ export async function POST(request) {
         { error: '找不到管理員資料', details: managerError?.message },
         { status: 404 }
       );
+    }
+
+    // 賽季日期：開始計分日必須在可選清單內（取自 schedule_week）、季後賽要晚於開始計分日。
+    // 以下的檢查都要在扣額度之前做，被擋下才不會白扣。
+    {
+      const seasonCheck = await validateSeasonDates(supabase, settings);
+      if (!seasonCheck.ok) return NextResponse.json({ error: seasonCheck.error }, { status: seasonCheck.status });
+    }
+    // 交易截止日：必須是允許的選項（不能只靠前端的下拉選單）
+    if (!isAllowedTradeDeadline(settings?.acquisitions?.['Trade Deadline'])) {
+      return NextResponse.json({ error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
+    }
+
+    // 網路選秀的時間：只能整點／半點、距離現在至少 48 小時，同一時段最多 2 個聯盟。
+    if (settings?.general?.['Draft Type'] === 'Live Draft') {
+      const check = await validateDraftTime(supabase, toTaiwanIso(settings.general['Live Draft Time']));
+      if (!check.ok) return NextResponse.json({ error: check.error, conflicts: check.conflicts }, { status: check.status });
+    }
+
+    // 數據項目：打者、投手各至少 1 項、都是合法項目、合計最多 MAX_STAT_CATEGORIES（30）項（畫面也會限制，這裡不能只靠畫面）
+    {
+      const catError = statCategoriesError(settings?.scoring?.['Batter Stat Categories'], settings?.scoring?.['Pitcher Stat Categories']);
+      if (catError) return NextResponse.json({ error: catError }, { status: 400 });
     }
 
     // 從額度帳本扣一點（原子操作；餘額不足會回 null）。後面建立失敗時會退回。
@@ -254,6 +281,9 @@ export async function POST(request) {
     if (error) {
       console.error('Supabase error:', error);
       await refundQuota(ledgerId, '建立聯盟失敗（寫入聯盟設定時出錯），退回額度');
+      // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
+      const slotError = draftSlotDbError(error);
+      if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
       return NextResponse.json(
         { error: '保存失敗', details: error.message },
         { status: 500 }
@@ -370,14 +400,14 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      message: 'League created successfully!',
+      message: '聯盟建立成功！',
       league_id: leagueId,
       data: data[0],
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: 'Server error', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
       { status: 500 }
     );
   }
@@ -394,7 +424,7 @@ export async function PUT(request) {
 
     if (!league_id) {
       return NextResponse.json(
-        { error: 'league_id is required' },
+        { error: '缺少聯盟 ID' },
         { status: 400 }
       );
     }
@@ -433,7 +463,7 @@ export async function PUT(request) {
 
     if (!memberCountError && count !== null && newMaxTeams < count) {
       return NextResponse.json(
-        { error: `Max Teams cannot be less than current member count (${count})` },
+        { error: `聯盟隊伍數上限不能少於目前的成員人數（目前有 ${count} 位成員）` },
         { status: 400 }
       );
     }
@@ -441,9 +471,43 @@ export async function PUT(request) {
     // 檢查 Scoring Type 是否改變
     const { data: currentSettings } = await supabase
       .from('league_settings')
-      .select('scoring_type')
+      .select('scoring_type, live_draft_time, start_scoring_on, playoffs_start, playoffs, trade_end_date, batter_stat_categories, pitcher_stat_categories')
       .eq('league_id', league_id)
       .single();
+
+    // 賽季日期：開始計分日必須在可選清單內、季後賽要晚於開始計分日；兩個日期都沒改動就不檢查
+    {
+      const seasonCheck = await validateSeasonDates(supabase, settings, currentSettings);
+      if (!seasonCheck.ok) return NextResponse.json({ error: seasonCheck.error }, { status: seasonCheck.status });
+    }
+    // 交易截止日：必須是允許的選項；沒有改動的舊值（例如 2026 的日期）不檢查
+    {
+      const newDeadline = settings?.acquisitions?.['Trade Deadline'];
+      if (newDeadline !== currentSettings?.trade_end_date && !isAllowedTradeDeadline(newDeadline)) {
+        return NextResponse.json({ error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
+      }
+    }
+
+    // 數據項目：項目有改動才檢查（打者、投手各至少 1 項、都是合法項目、合計最多 MAX_STAT_CATEGORIES（30）項）；沒改動的舊聯盟（例如當初選了 60 項）不重新檢查
+    {
+      const newB = settings?.scoring?.['Batter Stat Categories'], newP = settings?.scoring?.['Pitcher Stat Categories'];
+      const unchanged = JSON.stringify(newB) === JSON.stringify(currentSettings?.batter_stat_categories) && JSON.stringify(newP) === JSON.stringify(currentSettings?.pitcher_stat_categories);
+      if (!unchanged) {
+        const catError = statCategoriesError(newB, newP);
+        if (catError) return NextResponse.json({ error: catError }, { status: 400 });
+      }
+    }
+
+    // 網路選秀的時間：只能整點／半點，同一時段最多 2 個聯盟（排除自己）。
+    // 時間沒有改動就不重新檢查，這樣舊資料（例如舊規則排的 10:15）改其他設定時不會被卡住。
+    if (settings?.general?.['Draft Type'] === 'Live Draft') {
+      const newIso = toTaiwanIso(settings.general['Live Draft Time']);
+      const unchanged = newIso && currentSettings?.live_draft_time && new Date(currentSettings.live_draft_time).getTime() === new Date(newIso).getTime();
+      if (!unchanged) {
+        const check = await validateDraftTime(supabase, newIso, league_id);
+        if (!check.ok) return NextResponse.json({ error: check.error, conflicts: check.conflicts }, { status: check.status });
+      }
+    }
 
     const oldScoringType = currentSettings?.scoring_type;
     const newScoringType = settings.general['Scoring Type'];
@@ -512,6 +576,9 @@ export async function PUT(request) {
 
     if (error) {
       console.error('Supabase error:', error);
+      // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
+      const slotError = draftSlotDbError(error);
+      if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
       return NextResponse.json(
         { error: '更新失敗', details: error.message },
         { status: 500 }
@@ -607,14 +674,14 @@ export async function PUT(request) {
 
     return NextResponse.json({
       success: true,
-      message: 'League updated successfully!',
+      message: '聯盟設定已更新！',
       league_id,
       data,
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: 'Server error', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
       { status: 500 }
     );
   }
@@ -674,7 +741,7 @@ export async function GET(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: 'Server error', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
       { status: 500 }
     );
   }
