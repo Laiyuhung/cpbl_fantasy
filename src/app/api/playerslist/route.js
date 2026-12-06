@@ -45,7 +45,7 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     pagedQuery(() => supabase.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
     pagedQuery(() => supabase.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
     pagedQuery(() => supabase.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
-    supabase.from('cpbl_schedule_2026').select('*').eq('date', scheduleDateStr).eq('major_game', true),
+    supabase.from('cpbl_schedule').select('*').eq('date', scheduleDateStr).eq('major_game', true),
     // 計算球員持有率（排除 test_league，且排除 pre-draft / drafting now）
     pagedQuery(() => supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team').order('id', { ascending: true })),
     supabase.from('league_settings').select('league_id'),

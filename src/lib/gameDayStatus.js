@@ -1,6 +1,6 @@
 // 單日數據的「未上場」判斷。
 // 規則：球員那天所屬的球隊「已經登錄」當天的比賽數據，但球員自己沒有數據 → 未上場。
-//   · 已登錄：cpbl_schedule_2026 當天的一軍比賽（沒延賽），每一場在 stats_entry_log_2026 都有該隊的紀錄。
+//   · 已登錄：cpbl_schedule 當天的一軍比賽（沒延賽），每一場在 stats_entry_log（唯讀視圖，從數據推算）都有該隊的紀錄。
 //     （雙重賽要兩場都登錄完才算，否則可能是還沒登錄到他上場的那一場。）
 //   · 球員那天所屬的球隊：player_team_history（轉隊紀錄，見 src/lib/playerTeams.js）。沒有紀錄時退回 player_list.team。
 //   · 球員「那一天」的軍別看升降紀錄（見 src/lib/realLifeStatusHistory.js）：
@@ -22,7 +22,7 @@ const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))
 
 async function registeredTeamsOn(date) {
   const { data: games } = await supabaseAdmin
-    .from('cpbl_schedule_2026')
+    .from('cpbl_schedule')
     .select('uuid, away, home, is_postponed, major_game')
     .eq('date', date)
     .eq('major_game', true)
@@ -30,7 +30,7 @@ async function registeredTeamsOn(date) {
   if (live.length === 0) return new Set()
 
   const { data: logs } = await supabaseAdmin
-    .from('stats_entry_log_2026')
+    .from('stats_entry_log')
     .select('game_uuid, team')
     .in('game_uuid', live.map((g) => g.uuid))
   const logged = new Set((logs || []).map((l) => `${l.game_uuid}|${l.team}`))
@@ -64,10 +64,10 @@ async function compute(date) {
   const [{ data: majors }, { data: players }, { data: bat }, { data: pit }, { data: recentBat }, { data: recentPit }, history, statusRows] = await Promise.all([
     supabaseAdmin.from('real_life_player_status').select('player_id').eq('status', 'MAJOR'),
     supabaseAdmin.from('player_list').select('player_id, team'),
-    supabaseAdmin.from('batting_stats_2026').select('player_id').eq('game_date', date).eq('is_major', true),
-    supabaseAdmin.from('pitching_stats_2026').select('player_id').eq('game_date', date).eq('is_major', true),
-    supabaseAdmin.from('batting_stats_2026').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
-    supabaseAdmin.from('pitching_stats_2026').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
+    supabaseAdmin.from('batting_stats').select('player_id').eq('game_date', date).eq('is_major', true),
+    supabaseAdmin.from('pitching_stats').select('player_id').eq('game_date', date).eq('is_major', true),
+    supabaseAdmin.from('batting_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
+    supabaseAdmin.from('pitching_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
     getTeamHistory(),
     getAllStatusRows([yearOf(date)]).catch(() => new Map()), // 升降紀錄：算出球員「那一天」在一軍還是二軍
   ])

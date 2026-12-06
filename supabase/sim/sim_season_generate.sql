@@ -4,13 +4,13 @@
 -- 清掉：執行 supabase/sim/sim_season_cleanup.sql（一鍵清除，連測試聯盟一起刪）。
 --
 -- 做了什麼（日期用 2026-12～2027-01；真實賽季是 2027-03-27 開打，2026 賽季已結束，不會衝突）：
---   1. cpbl_schedule_2026：2026-12-05～2027-01-03 每天 3 場假比賽，game_no 9001 起、remark='SIM_SEASON'
+--   1. cpbl_schedule：2026-12-05～2027-01-03 每天 3 場假比賽，game_no 9001 起、remark='SIM_SEASON'
 --   2. schedule_week：測試賽季（season = 2099、label = 'SIM'）10 個對戰週＋10 個異動週，每週 3 天（12/5–7、8–10 … 1/1–3）
 --      → 建立聯盟頁的「開始計分日」是取自 schedule_week 對戰週前 4 週：測試賽季還沒結束時會看到測試日期（12/5、12/8、12/11、12/14），
 --        季後賽開始日可選 12/29、12/26、12/23；清除之後自動回到真正的賽季（2027.3.27 起）
 --   3. schedule_date／add_date：同樣的 10 週（week_id 9001 起）。還沒搬到 schedule_week 的功能（異動、陣容、對戰…）仍讀這兩張舊表
 --   4. 模擬聯盟 SIM＋月日（例如 SIM1205）：6 隊，你是 Commissioner、4 位假玩家、剩 1 個位子給你的另一個帳號（網址在最後的查詢結果：/league/<ID>/join）
---   5. 函式 sim_season_advance()：把「已過的」模擬比賽補上比分，並替雙方球員產生假的 batting_stats_2026／pitching_stats_2026
+--   5. 函式 sim_season_advance()：把「已過的」模擬比賽補上比分，並替雙方球員產生假的 batting_stats／pitching_stats
 --      → 想讓資料「隨真實時間一天天長出來」就每天跑一次（下方有可選的 pg_cron，預設不啟用）；想快轉就帶日期參數
 --
 -- 用法：
@@ -24,9 +24,9 @@
 -- ============================================================================
 
 -- 先清掉舊的模擬資料（讓這支可重複執行）
-delete from public.batting_stats_2026  where game_date between '2026-12-01' and '2027-01-31';
-delete from public.pitching_stats_2026 where game_date between '2026-12-01' and '2027-01-31';
-delete from public.cpbl_schedule_2026  where game_no >= 9001 or remark = 'SIM_SEASON';
+delete from public.batting_stats  where game_date between '2026-12-01' and '2027-01-31';
+delete from public.pitching_stats where game_date between '2026-12-01' and '2027-01-31';
+delete from public.cpbl_schedule  where game_no >= 9001 or remark = 'SIM_SEASON';
 delete from public.schedule_date       where week_id >= 9001;
 delete from public.add_date            where week_id >= 9001;
 delete from public.schedule_week       where season = 2099 and label = 'SIM';
@@ -44,7 +44,7 @@ begin
       h := (g + 3 + i) % 6;
       if i % 2 = 1 then t := a; a := h; h := t; end if;
       n := n + 1;
-      insert into public.cpbl_schedule_2026 (date, game_no, time, away, home, stadium, is_postponed, remark, major_game, stage)
+      insert into public.cpbl_schedule (date, game_no, time, away, home, stadium, is_postponed, remark, major_game, stage)
       values (d, n, ((d + time '18:35') at time zone 'Asia/Taipei'), teams[a+1], teams[h+1], stadiums[h+1], false, 'SIM_SEASON', true, 'regular_season');
     end loop;
     i := i + 1;
@@ -81,7 +81,7 @@ declare
   as_ int;
 begin
   for gm in
-    select * from public.cpbl_schedule_2026
+    select * from public.cpbl_schedule
     where game_no >= 9001 and remark = 'SIM_SEASON' and home_team_score is null
       and (date < today or (p_today is null and date = today and tw_now::time >= time '22:30'))
     order by date, game_no
@@ -89,13 +89,13 @@ begin
     hs := floor(random()*9)::int;
     as_ := floor(random()*9)::int;
     if hs = as_ then hs := hs + 1; end if;
-    update public.cpbl_schedule_2026 set home_team_score = hs, away_team_score = as_ where uuid = gm.uuid;
+    update public.cpbl_schedule set home_team_score = hs, away_team_score = as_ where uuid = gm.uuid;
 
     foreach side in array array['away','home'] loop
       team_name := case side when 'away' then gm.away else gm.home end;
 
       -- 打者：該隊隨機 9 人
-      insert into public.batting_stats_2026 (name, position, at_bats, runs, hits, rbis, doubles, triples, home_runs, double_plays,
+      insert into public.batting_stats (name, position, at_bats, runs, hits, rbis, doubles, triples, home_runs, double_plays,
         walks, ibb, hbp, strikeouts, sacrifice_bunts, sacrifice_flies, stolen_bases, caught_stealing, errors, avg, game_date, is_major, player_id)
       select p.name, 'DH', p.ab, floor(random()*1.6)::int, p.hh, floor(random()*1.8)::int, 0, 0,
              least(p.hh, floor(random()*1.3)::int), 0, floor(random()*1.5)::int, 0, 0, floor(random()*2.2)::int, 0, 0,
@@ -108,7 +108,7 @@ begin
       ) p;
 
       -- 投手：1 先發 + 2 中繼
-      insert into public.pitching_stats_2026 (name, innings_pitched, batters_faced, pitches_thrown, strikes_thrown, hits_allowed,
+      insert into public.pitching_stats (name, innings_pitched, batters_faced, pitches_thrown, strikes_thrown, hits_allowed,
         home_runs_allowed, walks, ibb, hbp, strikeouts, wild_pitches, balks, runs_allowed, earned_runs, errors, era, whip,
         game_date, is_major, record, position, player_id, complete_game)
       select p.name,
@@ -241,7 +241,7 @@ end $$;
 
 -- 結果摘要（應該是：假比賽 90 場、舊表週 10＋10、schedule_week 測試週 10＋10）
 select
-  (select count(*) from public.cpbl_schedule_2026 where remark = 'SIM_SEASON')            as sim_games,
+  (select count(*) from public.cpbl_schedule where remark = 'SIM_SEASON')            as sim_games,
   (select count(*) from public.schedule_date where week_id >= 9001)                       as legacy_schedule_date_weeks,
   (select count(*) from public.add_date where week_id >= 9001)                            as legacy_add_date_weeks,
   (select count(*) from public.schedule_week where season = 2099 and label = 'SIM' and kind = 'matchup') as schedule_week_matchup,

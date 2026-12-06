@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
-import { LEGACY_TABLE, CURRENT_TABLE, CPBL_TEAMS } from '@/lib/cpblScheduleTables';
+import { CURRENT_TABLE, CPBL_TEAMS } from '@/lib/cpblScheduleTables';
 
 // 後台中職賽程：批次修改／批次刪除（先全部檢查，沒問題才動資料；任何一場不合規就整批不動）。
 //   POST { action: 'update', uuids: [...], updates: { away, home, swap, time, stadium, clear_stadium } }
@@ -15,19 +15,17 @@ const label = (g) => `${g.date} #${g.game_no}（${g.away} @ ${g.home}）`
 
 async function loadGames(uuids) {
     const found = new Map();
-    for (const table of [CURRENT_TABLE, LEGACY_TABLE]) {
-        const { data, error } = await supabaseAdmin.from(table).select('*').in('uuid', uuids);
-        if (error) throw new Error(error.message);
-        (data || []).forEach((row) => found.set(row.uuid, { table, row }));
-    }
+    const { data, error } = await supabaseAdmin.from(CURRENT_TABLE).select('*').in('uuid', uuids);
+    if (error) throw new Error(error.message);
+    (data || []).forEach((row) => found.set(row.uuid, { table: CURRENT_TABLE, row }));
     return found;
 }
 
-// 2026（舊表）有登錄紀錄的賽事：不能改對戰、不能刪（登錄紀錄會連動刪除）
+// 有登錄紀錄的賽事：不能改對戰、不能刪（登錄紀錄會連動刪除）
 async function loggedUuids(found) {
-    const legacy = [...found.values()].filter((f) => f.table === LEGACY_TABLE).map((f) => f.row.uuid);
-    if (legacy.length === 0) return new Set();
-    const { data } = await supabaseAdmin.from('stats_entry_log_2026').select('game_uuid').in('game_uuid', legacy);
+    const all = [...found.values()].map((f) => f.row.uuid);
+    if (all.length === 0) return new Set();
+    const { data } = await supabaseAdmin.from('stats_entry_log').select('game_uuid').in('game_uuid', all);
     return new Set((data || []).map((r) => r.game_uuid));
 }
 
@@ -57,7 +55,7 @@ export async function POST(request) {
                 else if (logged.has(row.uuid)) blocked.push(`${label(row)}：已經登錄過數據`);
             }
             if (blocked.length > 0) return fail(`有 ${blocked.length} 場不能刪除，整批都沒有刪除。請取消選取這些賽事再試一次`, 409, { blocked });
-            const byTable = { [CURRENT_TABLE]: [], [LEGACY_TABLE]: [] };
+            const byTable = { [CURRENT_TABLE]: [] };
             for (const { table, row } of found.values()) byTable[table].push(row.uuid);
             for (const [table, list] of Object.entries(byTable)) {
                 if (list.length === 0) continue;
@@ -111,7 +109,7 @@ export async function POST(request) {
                 finalKeys.set(k, row.uuid);
             }
             const batch = new Set(ids);
-            for (const table of [CURRENT_TABLE, LEGACY_TABLE]) {
+            for (const table of [CURRENT_TABLE]) {
                 const dates = [...new Set(changed.filter((p) => p.table === table).map((p) => p.row.date))];
                 if (dates.length === 0) continue;
                 const { data: existing } = await supabaseAdmin.from(table).select('uuid, date, game_no, home, away, major_game, stage, is_postponed').in('date', dates);

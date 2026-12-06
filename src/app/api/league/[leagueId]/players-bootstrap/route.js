@@ -22,7 +22,7 @@ export async function GET(request, { params }) {
 
     const origin = new URL(request.url).origin;
     const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
-    const defaultTimeWindow = '2026 Season';
+    const defaultTimeWindow = '2027 Season';
     // 交易、觀察名單、陣容、Add 次數都會驗證登入身分，所以要把 cookie 轉送過去
     const authHeaders = await forwardAuthHeaders();
 

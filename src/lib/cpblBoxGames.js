@@ -1,4 +1,4 @@
-// 把 cpbl_schedule_2026（2026）與 cpbl_schedule（2027 起）的比賽合在一起，並算出每場在官網 box 頁的網址與「能不能看」。
+// 讀 cpbl_schedule（所有賽季）的比賽，並算出每場在官網 box 頁的網址與「能不能看」。
 //   官網 box 頁：https://www.cpbl.com.tw/box?year={賽季}&kindCode={A|G|D}&gameSno={場次編號}
 //   · kindCode：A＝一軍例行賽、G＝熱身賽（春訓）、D＝二軍（本專案：stage=spring_training→G、major_game=false→D、其餘→A）
 //   · gameSno＝我們的 game_no（延賽的原場與補賽共用同一個編號，數據在補賽那場）
@@ -10,7 +10,7 @@
 //     not_stored 官網應該有這場，但還沒抓進我們的資料庫（cpbl_game_boxscores）：進行中的比賽由排程每 5 分鐘抓，歷史比賽要補抓
 //   available 的意思是「資料庫裡有這場的數據」，玩家與後台都只讀資料庫，不會直接打官網。
 import supabaseAdmin from '@/lib/supabaseAdmin'
-import { LEGACY_TABLE, CURRENT_TABLE, kindCodeOf } from '@/lib/cpblScheduleTables'
+import { CURRENT_TABLE, kindCodeOf } from '@/lib/cpblScheduleTables'
 
 export const KIND_LABEL = { A: '一軍', G: '熱身賽（春訓）', D: '二軍' }
 export const STATUS_LABEL = { available: '可查看', upcoming: '尚未開打', postponed: '延賽', not_created: '官網尚未建立', not_stored: '尚未抓取' }
@@ -31,10 +31,10 @@ async function fetchAll(table) {
   }
 }
 
-/** 兩張表的全部比賽（各自標上來自哪張表）。 */
+/** 全部賽季的比賽。 */
 export async function loadAllGames() {
-  const [legacy, current] = await Promise.all([fetchAll(LEGACY_TABLE), fetchAll(CURRENT_TABLE)])
-  return [...legacy.map((g) => ({ ...g, source_table: LEGACY_TABLE })), ...current.map((g) => ({ ...g, source_table: CURRENT_TABLE }))]
+  const rows = await fetchAll(CURRENT_TABLE)
+  return rows.map((g) => ({ ...g, source_table: CURRENT_TABLE }))
 }
 
 /** 資料庫裡已經抓進來的比賽：Map<'season-kind-game_no', { finished, fetched_at }>（只算真的抓成功、有 fetched_at 的）。 */

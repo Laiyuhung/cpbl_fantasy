@@ -133,7 +133,7 @@ export async function GET(request, { params }) {
                 .eq('manager_id', managerId)
                 .eq('game_date', gameDateStr),
             supabase
-                .from('cpbl_schedule_2026')
+                .from('cpbl_schedule')
                 .select('*')
                 .eq('date', gameDateStr)
                 .eq('major_game', true),

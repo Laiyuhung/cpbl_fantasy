@@ -229,13 +229,15 @@ html {
   font-family: 'Google Sans', sans-serif;
 }
 
-/* 捲軸：青色系，淺色／深色各一組（跟全站主色一致） */
+/* 捲軸：淺色是米色軌道＋駝色滑塊，深色是青色系（color-scheme 讓瀏覽器內建的下拉選單、表單控制項也跟著換色） */
 :root {
+  color-scheme: light;
   --sb-track: rgba(227, 212, 179, 0.7);   /* 米色 beige-300（淺色模式） */
-  --sb-thumb: rgba(6, 182, 212, 0.45);    /* cyan-500 */
-  --sb-thumb-hover: rgba(8, 145, 178, 0.75); /* cyan-600 */
+  --sb-thumb: rgba(166, 134, 84, 0.55);   /* 駝色 */
+  --sb-thumb-hover: rgba(139, 105, 56, 0.8);
 }
 .dark {
+  color-scheme: dark;
   --sb-track: rgba(15, 23, 42, 0.5);      /* slate-900 */
   --sb-thumb: rgba(34, 211, 238, 0.28);   /* cyan-400 */
   --sb-thumb-hover: rgba(34, 211, 238, 0.55);
@@ -291,11 +293,11 @@ html {
 .strip-scroll { -ms-overflow-style: none; scrollbar-width: none; }
 .strip-scroll::-webkit-scrollbar { display: none; }
 @media (hover: hover) and (pointer: fine) {
-  .strip-scroll { scrollbar-width: thin; scrollbar-color: rgba(148, 163, 184, 0.55) transparent; padding-bottom: 6px; }
+  .strip-scroll { scrollbar-width: thin; scrollbar-color: var(--sb-thumb) transparent; padding-bottom: 6px; }
   .strip-scroll::-webkit-scrollbar { display: block; height: 6px; }
   .strip-scroll::-webkit-scrollbar-track { background: transparent; }
-  .strip-scroll::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.55); border-radius: 999px; }
-  .strip-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.85); }
+  .strip-scroll::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 999px; }
+  .strip-scroll::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
 }
 
 /* ============================================================================

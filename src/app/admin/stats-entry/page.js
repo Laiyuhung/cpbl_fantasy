@@ -469,6 +469,10 @@ export default function StatsEntryPage() {
 
     const isMajor = getIsMajor()
     let results = []
+    let firstError = ''
+    // 「這場比賽這一隊登錄過」直接記在數據上（game_uuid、team），不再另外寫登錄紀錄；
+    // 偵測不到球隊時不帶這兩欄，這筆數據仍會被當成「那天那一隊」的舊式數據計算
+    const gameTag = (detectedTeam && selectedGameUuid) ? { game_uuid: selectedGameUuid, team: detectedTeam } : {}
 
     try {
       // Insert batting data first
@@ -500,14 +504,17 @@ export default function StatsEntryPage() {
               avg: p.avg,
               game_date: date,
               is_major: isMajor,
-              player_id: p.player_id
+              player_id: p.player_id,
+              ...gameTag
             })),
-            table: 'batting_stats_2026'
+            table: 'batting_stats'
           })
         })
         const battingData = await battingRes.json()
         if (battingData.success) {
           results.push(`打擊 ${battingPreview.length} 筆`)
+        } else {
+          firstError = battingData.error || '打擊數據寫入失敗'
         }
       }
 
@@ -544,14 +551,17 @@ export default function StatsEntryPage() {
               is_major: isMajor,
               record: p.record,
               complete_game: isCompleteGame,
-              player_id: p.player_id
+              player_id: p.player_id,
+              ...gameTag
             })),
-            table: 'pitching_stats_2026'
+            table: 'pitching_stats'
           })
         })
         const pitchingData = await pitchingRes.json()
         if (pitchingData.success) {
           results.push(`投手 ${pitchingPreview.length} 筆`)
+        } else if (!firstError) {
+          firstError = pitchingData.error || '投手數據寫入失敗'
         }
       }
 
@@ -573,19 +583,18 @@ export default function StatsEntryPage() {
       }
 
       if (results.length > 0) {
-        // Log the entry to track which team has been logged
-        if (detectedTeam && selectedGameUuid) {
-          await fetch('/api/admin/stats-entry-log', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              game_uuid: selectedGameUuid,
-              team: detectedTeam
-            })
-          })
-        }
-
-        setMessage({ type: 'success', text: `✅ 成功插入: ${results.join(', ')}` })
+        const okText = `✅ 成功插入: ${results.join(', ')}`
+        setMessage({ type: 'success', text: `${okText}（背景更新對戰與排名中…）` })
+        // 登錄完成後，在背景結算對戰比分並刷新排名（不等結果、不阻擋下一場登錄）；
+        // 換日那一次由資料庫排程 matchup-rollover 負責，每小時的對戰排程也會當保險補上
+        fetch('/api/admin/update-matchup-scores', { method: 'POST' })
+          .then((r) => r.json().catch(() => ({})))
+          .then((d) => setMessage((m) => (m.type === 'success' && m.text.startsWith(okText))
+            ? { type: 'success', text: d.success ? `${okText}（對戰與排名已更新）` : `${okText}（⚠️ 對戰與排名更新失敗：${d.error || '未知錯誤'}，每小時會自動補上）` }
+            : m))
+          .catch((e) => setMessage((m) => (m.type === 'success' && m.text.startsWith(okText))
+            ? { type: 'success', text: `${okText}（⚠️ 對戰與排名更新失敗：${e.message}，每小時會自動補上）` }
+            : m))
         setStatsText('')
         setPitchingPreview([])
         setBattingPreview([])
@@ -605,7 +614,7 @@ export default function StatsEntryPage() {
           setEntryLog(logData.data || [])
         }
       } else {
-        setMessage({ type: 'error', text: '❌ 未能插入任何數據' })
+        setMessage({ type: 'error', text: `❌ 未能插入任何數據${firstError ? `：${firstError}` : ''}` })
       }
     } catch (err) {
       setMessage({ type: 'error', text: `❌ 錯誤: ${err.message}` })
@@ -659,7 +668,7 @@ export default function StatsEntryPage() {
 
   // Manually trigger matchup score settlement
   const handleSettleMatchupScores = async () => {
-    const confirmed = window.confirm('確定要手動觸發 update_matchup_scores() 嗎？')
+    const confirmed = window.confirm('確定要手動更新對戰比分與排名嗎？（每場數據登錄成功後會自動執行，這是補救用）')
     if (!confirmed) return
 
     setSettlingScores(true)
@@ -674,7 +683,7 @@ export default function StatsEntryPage() {
         return
       }
 
-      setMessage({ type: 'success', text: '✅ 已手動觸發對戰結算 (update_matchup_scores)' })
+      setMessage({ type: 'success', text: data.standings_refreshed === false ? '✅ 已手動觸發對戰結算（排名需等資料庫執行 20261216 後才會一起刷新）' : '✅ 已手動更新對戰比分與排名' })
     } catch (err) {
       setMessage({ type: 'error', text: `❌ 手動結算失敗: ${err.message}` })
     } finally {
@@ -846,10 +855,10 @@ export default function StatsEntryPage() {
               disabled={settlingScores}
               className="px-4 py-2 bg-cyan-600 hover:bg-cyan-700 disabled:opacity-50 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
             >
-              {settlingScores ? '結算中...' : '手動觸發對戰結算'}
+              {settlingScores ? '更新中...' : '手動更新對戰與排名'}
             </button>
             <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-              呼叫 Supabase Function: update_matchup_scores()
+              呼叫 Supabase Function: run_matchup_refresh()（對戰結算 ＋ 排名刷新）。每場數據登錄成功後會自動在背景執行，這顆是補救用；換日時資料庫排程會自動跑一次。
             </div>
           </div>
 

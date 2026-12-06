@@ -9,7 +9,7 @@ import DraftResults from '@/components/draft/DraftResults';
 import TeamRankings from '@/components/draft/TeamRankings';
 import ScrollStrip from '@/components/ScrollStrip';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import supabase from '@/lib/supabase';
 import { useMaintenanceStatus } from '../../../../lib/useMaintenanceStatus';
@@ -646,7 +646,7 @@ export default function DraftPage() {
 
         const positions = positionList.split(',').map(p => p.trim());
         const validPositions = positions.filter(pos => rosterPositions[pos] && rosterPositions[pos] > 0);
-        return validPositions.length > 0 ? validPositions.join(', ') : 'NA';
+        return validPositions.filter((p) => p !== 'NA').join(', ') || '—'; // 守位字串裡不放「NA」（那是二軍格的名稱）；沒有任何可放的守位就顯示「—」
     };
 
     const getPlayerStat = (playerId, statKey) => {
@@ -655,6 +655,8 @@ export default function DraftPage() {
         let fieldName = statKey;
         const matches = statKey.match(/\(([^)]+)\)/g);
         if (matches) fieldName = matches[matches.length - 1].replace(/[()]/g, '');
+
+        if (isInfiniteRate(fieldName, stats)) return 'INF';
 
         const val = stats[fieldName.toLowerCase()];
         return (val !== undefined && val !== null) ? val : '-';
@@ -670,6 +672,7 @@ export default function DraftPage() {
 
     const getPlayerStatRaw = (playerId, statKey) => {
         const val = getPlayerStat(playerId, statKey);
+        if (val === 'INF') return 999999;
         return val === '-' ? -999 : Number(val) || 0;
     };
 
@@ -1141,7 +1144,6 @@ export default function DraftPage() {
         <div className="flex items-center gap-1.5">
             <select data-testid={testId} className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="陣容裡球員的數據依此區間計算">
                 <option value="2026 Season">2026 球季</option>
-                <option value="2026 Spring Training">2026 春訓</option>
                 <option value="2025 Season">2025 球季</option>
             </select>
             {statsLoading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
@@ -1509,7 +1511,6 @@ export default function DraftPage() {
                                     <span className="text-sm font-black text-slate-900 dark:text-white">球員</span>
                                     <select data-testid="stat-window" className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="球員數據與排名依此區間計算">
                                         <option value="2026 Season">2026 球季</option>
-                                        <option value="2026 Spring Training">2026 春訓</option>
                                         <option value="2025 Season">2025 球季</option>
                                     </select>
                                     {statsLoading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
@@ -1824,6 +1825,7 @@ export default function DraftPage() {
                     <DraftResults
                         picks={allPicks}
                         positions={allPositions}
+                        rosterPositions={rosterPositions}
                         members={members}
                         myManagerId={myManagerId}
                         currentPickNumber={draftState?.currentPick?.pick_number}
@@ -1878,8 +1880,8 @@ export default function DraftPage() {
             <style jsx global>{`
                 .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
                 .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
-                .custom-scrollbar::-webkit-scrollbar-thumb { background: rgba(6, 182, 212, 0.35); border-radius: 3px; }
-                .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: rgba(6, 182, 212, 0.6); }
+                .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--sb-thumb); border-radius: 3px; }
+                .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: var(--sb-thumb-hover); }
                 .scrollbar-hide::-webkit-scrollbar { display: none; }
                 .scrollbar-hide { -ms-overflow-style: none; scrollbar-width: none; }
             `}</style>

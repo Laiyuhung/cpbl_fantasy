@@ -30,7 +30,7 @@ export async function POST(req) {
     const { date, league_id: leagueId } = await req.json()
     const targetDate = date || getTaiwanToday()
     const { data: rawData, error } = await supabase
-      .from('pitching_stats_2026')
+      .from('pitching_stats')
       .select('*')
       .eq('is_major', true)
       .eq('game_date', targetDate)

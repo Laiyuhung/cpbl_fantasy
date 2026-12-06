@@ -27,11 +27,11 @@ async function loadSeason(season) {
 
 async function seasonRange(season) {
     const table = tableForYear(season);
-    const base = () => supabaseAdmin.from(table).select('date').gte('date', `${season}-01-01`).lte('date', `${season}-12-31`).neq('major_game', false).eq('stage', 'regular_season');
+    const base = () => supabaseAdmin.from(table).select('date').gte('date', `${season}-01-01`).lte('date', `${season}-12-31`).neq('major_game', false).eq('stage', 'regular_season').or('remark.is.null,remark.neq.SIM_SEASON');
     const [first, last, count] = await Promise.all([
         base().order('date', { ascending: true }).limit(1),
         base().order('date', { ascending: false }).limit(1),
-        supabaseAdmin.from(table).select('uuid', { count: 'exact', head: true }).gte('date', `${season}-01-01`).lte('date', `${season}-12-31`).neq('major_game', false).eq('stage', 'regular_season'),
+        supabaseAdmin.from(table).select('uuid', { count: 'exact', head: true }).gte('date', `${season}-01-01`).lte('date', `${season}-12-31`).neq('major_game', false).eq('stage', 'regular_season').or('remark.is.null,remark.neq.SIM_SEASON'),
     ]);
     return { first: first.data?.[0]?.date || null, last: last.data?.[0]?.date || null, games: count.count || 0 };
 }

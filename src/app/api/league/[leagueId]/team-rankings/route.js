@@ -4,7 +4,7 @@ import { getTeamRankings } from '@/lib/playerRanks';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 
 // 玩家（隊伍）排名：每位玩家已選球員的各項 Z 分數加總，與其他玩家比較。算法見 src/lib/playerRanks.js。
-const ALLOWED_WINDOWS = new Set(['2025 Season', '2026 Spring Training', '2026 Season']);
+const ALLOWED_WINDOWS = new Set(['2025 Season', '2026 Season', '2027 Spring Training', '2027 Season']);
 
 export async function GET(request, { params }) {
     try {

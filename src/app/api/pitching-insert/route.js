@@ -12,12 +12,27 @@ export async function POST(req) {
     // New format: pre-parsed records with table specification
     if (body.records && Array.isArray(body.records)) {
       const { records, table } = body
-      const targetTable = table || 'pitching_stats_2026'
+      const targetTable = table || 'pitching_stats'
 
       // Validate table name to prevent SQL injection
-      const allowedTables = ['pitching_stats', 'pitching_stats_2025', 'pitching_stats_2026']
+      const allowedTables = ['pitching_stats', 'pitching_stats_2025']
       if (!allowedTables.includes(targetTable)) {
         return NextResponse.json({ error: 'Invalid table name' }, { status: 400 })
+      }
+
+      // 這場比賽這一隊是否已經登錄過（登錄紀錄直接記在數據的 game_uuid／team 上；
+      // 資料庫另有 (game_uuid, player_id) 唯一索引當最後防線）
+      const tag = records.find((r) => r && r.game_uuid && r.team)
+      if (tag && targetTable === 'pitching_stats') {
+        const { data: existed } = await supabase
+          .from(targetTable)
+          .select('id')
+          .eq('game_uuid', tag.game_uuid)
+          .eq('team', tag.team)
+          .limit(1)
+        if (existed && existed.length > 0) {
+          return NextResponse.json({ error: '這場比賽這一隊的投球數據已經登錄過了' }, { status: 409 })
+        }
       }
 
       console.log(`🟡 Inserting ${records.length} records into ${targetTable}`)

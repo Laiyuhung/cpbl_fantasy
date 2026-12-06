@@ -28,7 +28,7 @@ export async function GET(request, { params }) {
         // 2. Fetch transactions and waiver claims (Mimicking Overview)
         const [transRes, waiverRes, membersRes, priorityRes, rosterRes, leagueRes, testLeagueRes, leagueStatusRes] = await Promise.all([
             pagedQuery(() => supabase
-                .from('transactions_2026')
+                .from('transactions')
                 .select('*')
                 .eq('league_id', leagueId)
                 .order('transaction_time', { ascending: false })

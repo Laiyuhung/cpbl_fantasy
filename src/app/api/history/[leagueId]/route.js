@@ -19,7 +19,7 @@ export async function GET(request, { params }) {
       supabaseAdmin.from('league_playoff_bracket').select('matchup_id, round_number, bracket_type, bracket_label, manager_a_seed, manager_b_seed').eq('league_id', leagueId).order('round_number', { ascending: true }),
       supabaseAdmin.from('league_playoff_eliminated').select('manager_id, eliminated').eq('league_id', leagueId),
       supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId),
-      supabaseAdmin.from('transactions_2026').select('transaction_id', { count: 'exact', head: true }).eq('league_id', leagueId),
+      supabaseAdmin.from('transactions').select('transaction_id', { count: 'exact', head: true }).eq('league_id', leagueId),
       supabaseAdmin.from('draft_picks').select('pick_id', { count: 'exact', head: true }).eq('league_id', leagueId),
     ])
     if (!settingsRes.data) return NextResponse.json({ success: false, error: '找不到這個聯盟的設定' }, { status: 404 })

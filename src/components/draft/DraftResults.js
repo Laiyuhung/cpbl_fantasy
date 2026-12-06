@@ -11,15 +11,20 @@ const VIEWS = [
     { key: 'manager-list', label: '球隊・列表' },
 ];
 
-export default function DraftResults({ picks, positions = {}, members, myManagerId, currentPickNumber, TeamChip, loading }) {
+export default function DraftResults({ picks, positions = {}, rosterPositions = {}, members, myManagerId, currentPickNumber, TeamChip, loading }) {
     const [view, setView] = useState('round-grid');
     const [managerId, setManagerId] = useState(null);
 
     const nick = (id) => members.find(m => m.manager_id === id)?.nickname || '未知';
-    // 守位完整列出（球員所有具備的守位，用「, 」分隔，空間不夠時換行，不截斷）
+    // 守位：只列出「這個聯盟有開格子」的守位（和選秀頁其他地方、球員頁一樣），一個都沒有就顯示「—」（不放「NA」，那是二軍格的名稱）；用「, 」分隔，空間不夠時換行，不截斷。
+    // 聯盟設定還沒載入時（沒有任何格位資料）先不過濾。
+    const hasLeagueSlots = Object.keys(rosterPositions || {}).length > 0;
     const posOf = (p) => {
         const raw = positions[p.player_id] || (p.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util');
-        return String(raw).split(',').map((x) => x.trim()).filter(Boolean).join(', ');
+        const all = String(raw).split(',').map((x) => x.trim()).filter(Boolean);
+        if (!hasLeagueSlots) return all.join(', ');
+        const open = all.filter((pos) => Number(rosterPositions[pos]) > 0);
+        return open.filter((p) => p !== 'NA').join(', ') || '—'; // 守位字串裡不放「NA」（那是二軍格的名稱）；沒有任何可放的守位就顯示「—」
     };
 
     const { rounds, columns, byManager } = useMemo(() => {

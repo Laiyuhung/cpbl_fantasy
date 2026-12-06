@@ -1,6 +1,6 @@
 'use client'
 
-// 官網比賽數據（後台）：cpbl_schedule_2026 ＋ cpbl_schedule 的全部比賽，一軍／二軍／熱身賽（春訓）。
+// 官網比賽數據（後台）：cpbl_schedule 的全部比賽，一軍／二軍／熱身賽（春訓）。
 //   · 「查看數據」直接在這裡看官網的逐局比分與打擊／投球成績（走 /api/cpbl/live）
 //   · 官網還沒建立的賽季（例如 2027）、延賽、還沒開打的比賽不會給官網連結，改成顯示原因，不讓人點進去只看到「不存在」
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -117,7 +117,7 @@ export default function CpblBoxPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
-      <FormHero eyebrow="CPBL" title="官網比賽數據" subtitle="cpbl_schedule_2026 與 cpbl_schedule 的全部比賽。點「查看數據」看官網的逐局比分與打擊／投球成績。" />
+      <FormHero eyebrow="CPBL" title="官網比賽數據" subtitle="cpbl_schedule 的全部比賽。點「查看數據」看官網的逐局比分與打擊／投球成績。" />
 
       <IngestPanel s={ingest} busy={ingestBusy} at={ingestAt} onRefresh={loadIngest} manual={manual} onManual={runManual} seasons={data?.seasons || [2026]} />
 

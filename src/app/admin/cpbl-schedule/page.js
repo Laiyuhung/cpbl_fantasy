@@ -2,7 +2,7 @@
 
 // 中職賽程（後台）：月曆版，週一在最左邊。
 //   · 點某一天右上角的「＋」新增賽事；點賽事可編輯、延賽、新增補賽、刪除。
-//   · 2026 賽季的資料在 cpbl_schedule_2026，2027 起在新的 cpbl_schedule（API 依日期年份自動選表）。
+//   · 所有賽季的賽程都在 cpbl_schedule（用 season 欄位區分，season 由日期自動算出）。
 //   · 「批次新增系列賽」可一次產生連續幾天的同一組對戰。
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
@@ -296,7 +296,7 @@ export default function CpblScheduleAdmin() {
                     </div>
                 </div>
             </div>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">紅色日期＝台灣休息日（週末、國定假日、補假）。#數字＝賽事編號、📍＝地點、延＝延賽、補＝補賽（在延賽的編輯視窗新增，或按「＋」新增時勾「這是補賽」）。點賽事可編輯；2027 年起的賽事存在新的 cpbl_schedule 表，2026 年的仍在 cpbl_schedule_2026。</p>
+            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">紅色日期＝台灣休息日（週末、國定假日、補假）。#數字＝賽事編號、📍＝地點、延＝延賽、補＝補賽（在延賽的編輯視窗新增，或按「＋」新增時勾「這是補賽」）。點賽事可編輯；所有年度的賽事都存在 cpbl_schedule 這張表。</p>
 
             {modal?.type === 'edit' && (
                 <EditModal key={modal.game.uuid} game={modal.game} onClose={() => setModal(null)} onSaved={(msg, tone) => { setModal(null); notify(msg, tone); load(); }} />

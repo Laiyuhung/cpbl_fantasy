@@ -8,7 +8,7 @@ const TRANSFER_TABLES = [
   'draft_roster_assignments',
   'league_player_ownership',
   'league_roster_positions',
-  'transactions_2026',
+  'transactions',
   'waiver_claims',
   'waiver_priority',
   'watched_players',
@@ -445,7 +445,7 @@ export async function POST(request, { params }) {
       'draft_picks',
       'league_player_ownership',
       'league_roster_positions',
-      'transactions_2026',
+      'transactions',
       'waiver_claims',
       'waiver_priority',
     ];

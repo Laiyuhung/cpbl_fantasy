@@ -1,10 +1,10 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
-import { LEGACY_TABLE, CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
+import { CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
 import { pagedQuery } from '@/lib/pagedQuery'
 
-// 後台中職賽程。2026 賽季的資料在 cpbl_schedule_2026，2027 起在 cpbl_schedule（用比賽日期的年份決定）。
+// 後台中職賽程（資料表 cpbl_schedule，所有賽季都在這張）。
 // 輸入的日期時間都是台灣時間，資料庫存 UTC timestamp。
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^\d{2}:\d{2}$/
@@ -15,11 +15,8 @@ const twHHmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-dig
 const fail = (error, status = 400, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status })
 
 async function findGame(uuid) {
-    for (const table of [CURRENT_TABLE, LEGACY_TABLE]) {
-        const { data } = await supabaseAdmin.from(table).select('*').eq('uuid', uuid).maybeSingle();
-        if (data) return { table, row: data };
-    }
-    return null;
+    const { data } = await supabaseAdmin.from(CURRENT_TABLE).select('*').eq('uuid', uuid).maybeSingle();
+    return data ? { table: CURRENT_TABLE, row: data } : null;
 }
 
 function validateGame(g, label = '') {
@@ -77,7 +74,7 @@ export async function POST(request) {
             const orig = await findGame(r.original_schedule_uuid);
             const at = `${r.date} #${r.game_no}（${r.away} @ ${r.home}）`;
             if (!orig) return fail(`${at}：找不到要補的那場延賽，請重新整理後再試`, 404);
-            if (orig.table !== tableForDate(r.date)) return fail(`${at}：補賽日期和原延賽不在同一個年度，不能連結`);
+            if (String(orig.row.date).slice(0, 4) !== String(r.date).slice(0, 4)) return fail(`${at}：補賽日期和原延賽不在同一個年度，不能連結`);
             if (!orig.row.is_postponed) return fail(`${at}：原賽事不是延賽狀態`);
             if (Number(orig.row.game_no) !== Number(r.game_no) || orig.row.home !== r.home || orig.row.away !== r.away
                 || (orig.row.major_game !== false) !== (r.major_game !== false) || (orig.row.stage === 'spring_training') !== (r.stage === 'spring_training')) {
@@ -208,7 +205,7 @@ export async function PUT(request) {
         // 日期／時間：HH:mm 要配上日期（沒給日期就用原本的）；只改日期時，時間跟著搬到新日期
         const newDate = patch.date || row.date;
         if (patch.date && !DATE_RE.test(patch.date)) return fail('日期格式不正確');
-        if (patch.date && tableForDate(patch.date) !== table) return fail('賽事不能改到不同年度；請在新年度重新新增，並刪除這一場');
+        if (patch.date && String(patch.date).slice(0, 4) !== String(row.date).slice(0, 4)) return fail('賽事不能改到不同年度；請在新年度重新新增，並刪除這一場');
         if (patch.time !== undefined) {
             if (TIME_RE.test(patch.time)) patch.time = toUtc(newDate, patch.time);
             else if (!/^\d{4}-\d{2}-\d{2}T/.test(patch.time)) return fail('時間格式不正確');
@@ -287,10 +284,10 @@ export async function DELETE(request) {
         if (!found) return fail('找不到這場賽事', 404);
         const { table, row } = found;
 
-        // 已登錄過數據或已有比分的賽事不能刪（stats_entry_log_2026 會跟著連動刪除，等於抹掉登錄紀錄）
+        // 已登錄過數據或已有比分的賽事不能刪（登錄狀態是從數據推算的；已有數據的比賽資料庫也不允許刪除）
         if (row.away_team_score !== null || row.home_team_score !== null) return fail('這場賽事已經有比分，不能刪除', 409);
-        if (table === LEGACY_TABLE) {
-            const { data: logs } = await supabaseAdmin.from('stats_entry_log_2026').select('id').eq('game_uuid', uuid).limit(1);
+        {
+            const { data: logs } = await supabaseAdmin.from('stats_entry_log').select('game_uuid').eq('game_uuid', uuid).limit(1);
             if (logs && logs.length > 0) return fail('這場賽事已經登錄過數據，不能刪除', 409);
         }
         const { error } = await supabaseAdmin.from(table).delete().eq('uuid', uuid);

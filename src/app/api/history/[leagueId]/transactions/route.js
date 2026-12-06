@@ -11,7 +11,7 @@ export async function GET(request, { params }) {
     if (access.errorResponse) return access.errorResponse
 
     const [rows, { data: members }] = await Promise.all([
-      fetchAll(() => supabaseAdmin.from('transactions_2026').select('transaction_id, player_id, manager_id, transaction_type, transaction_time, trade_group_id').eq('league_id', leagueId).order('transaction_time', { ascending: false }).order('transaction_id', { ascending: false })),
+      fetchAll(() => supabaseAdmin.from('transactions').select('transaction_id, player_id, manager_id, transaction_type, transaction_time, trade_group_id').eq('league_id', leagueId).order('transaction_time', { ascending: false }).order('transaction_id', { ascending: false })),
       supabaseAdmin.from('league_members').select('manager_id, nickname').eq('league_id', leagueId),
     ])
     const nick = new Map((members || []).map((m) => [m.manager_id, m.nickname]))

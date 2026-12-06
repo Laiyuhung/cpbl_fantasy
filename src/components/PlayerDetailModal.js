@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
@@ -11,9 +11,9 @@ const TIME_WINDOWS = [
     'Last 7 Days',
     'Last 14 Days',
     'Last 30 Days',
+    '2027 Season',
+    '2027 Spring Training',
     '2026 Season',
-    '2026 Spring Training',
-    '2025 Season'
 ];
 const WINDOW_LABELS = {
     'Today': '今天',
@@ -21,11 +21,11 @@ const WINDOW_LABELS = {
     'Last 7 Days': '近 7 天',
     'Last 14 Days': '近 14 天',
     'Last 30 Days': '近 30 天',
+    '2027 Season': '2027 球季',
+    '2027 Spring Training': '2027 春訓',
     '2026 Season': '2026 球季',
-    '2026 Spring Training': '2026 春訓',
-    '2025 Season': '2025 球季',
 };
-const SEASON_WINDOW = '2026 Season';
+const SEASON_WINDOW = '2027 Season';
 
 // ── 資料抓取：一支 API 回傳設定、數據、名次、近期比賽；結果在瀏覽器快取 45 秒 ──
 const DETAIL_TTL_MS = 45 * 1000;
@@ -195,7 +195,11 @@ export default function PlayerDetailModal({
     const seasonRank = splitRanks[SEASON_WINDOW];
     const seasonStats = dataByWindow[SEASON_WINDOW];
 
+    // 沒出賽的區間整排都顯示「-」（不會有的欄位是 -、有的欄位是 0 或 .000）
+    const hasPlayed = (stats) => ['gp', 'ab', 'pa', 'app', 'out', 'tbf'].some((k) => Number(stats?.[k]) > 0);
     const cellValue = (abbr, source) => {
+        if (source && !hasPlayed(source)) return '-';
+        if (source && abbr !== 'FP' && isInfiniteRate(abbr, source)) return 'INF';
         const raw = source ? (source[abbr.toLowerCase()] ?? source[abbr]) : null;
         return abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
     };
@@ -266,31 +270,8 @@ export default function PlayerDetailModal({
         </div>
     );
 
-    const renderSummary = () => {
-        if (!seasonStats) return null;
-        const tiles = abbreviations.filter((a) => a !== 'AB' && a !== 'IP').slice(0, 6);
-        if (tiles.length === 0) return null;
-        return (
-            <div className="mb-4">
-                <div className="mb-2 text-[11px] font-bold tracking-[0.15em] text-slate-500 dark:text-slate-400">2026 球季</div>
-                <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
-                    {tiles.map((abbr) => {
-                        const shown = cellValue(abbr, seasonStats);
-                        return (
-                            <div key={abbr} className="rounded-xl border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/5 px-3 py-2 text-center">
-                                <div className="text-[10px] font-black tracking-wider text-slate-500 dark:text-slate-400">{abbr}</div>
-                                <div className={`mt-0.5 font-mono text-lg font-black ${cellTone(abbr, shown)}`}>{shown}</div>
-                            </div>
-                        );
-                    })}
-                </div>
-            </div>
-        );
-    };
-
     const renderSplitTable = () => (
         <>
-            {renderSummary()}
             <div className="overflow-auto rounded-xl border border-slate-200 dark:border-white/10 max-h-[46vh]" style={{ WebkitOverflowScrolling: 'touch' }}>
                 <table className="w-full min-w-max border-collapse text-sm">
                     <thead>
@@ -348,7 +329,8 @@ export default function PlayerDetailModal({
                                     <td colSpan={abbreviations.length} data-testid={game.in_minor ? 'minor-cell' : 'dnp-cell'} className="whitespace-nowrap px-4 py-2.5 text-left text-sm font-bold sm:text-center text-slate-400 dark:text-slate-500">{game.in_minor ? '二軍' : '未上場'}</td>
                                 ) : abbreviations.map((abbr) => {
                                     const raw = game[abbr];
-                                    const shown = abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
+                                    const noStats = game.is_future || game.has_stats === false;
+                                    const shown = noStats ? '-' : abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr);
                                     return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
                                 })}
                             </tr>
@@ -444,7 +426,7 @@ export default function PlayerDetailModal({
                                 title="Already been eliminated"
                                 aria-disabled="true"
                             >
-                                <span className="text-base">⇌</span> Trade
+                                <span className="text-base">⇌</span> 交易
                             </button>
                             <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
                         </div>
@@ -514,9 +496,9 @@ export default function PlayerDetailModal({
                             type="button"
                             onClick={() => { onClose(); onTrade(player, currentLeagueOwnership.manager_id); }}
                             className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all flex items-center gap-1.5 shadow-lg"
-                            title="Propose Trade"
+                            title="提出交易"
                         >
-                            <span className="text-base">⇌</span> Trade
+                            <span className="text-base">⇌</span> 交易
                         </button>
                     );
                 }
@@ -613,9 +595,9 @@ export default function PlayerDetailModal({
                         type="button"
                         onClick={() => { onClose(); onTrade(player, currentLeagueOwnership.manager_id); }}
                         className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all flex items-center gap-1.5 shadow-lg"
-                        title="Propose Trade"
+                        title="提出交易"
                     >
-                        <span className="text-base">⇌</span> Trade
+                        <span className="text-base">⇌</span> 交易
                     </button>
                 );
             }
@@ -628,17 +610,17 @@ export default function PlayerDetailModal({
     const renderBadges = () => {
         const badges = [];
         if (player.identity && player.identity.toLowerCase() === 'foreigner') {
-            badges.push(<span key="f" title="Foreign Player" className="w-6 h-6 flex items-center justify-center rounded-full bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 text-xs font-bold">F</span>);
+            badges.push(<span key="f" title="Foreign Player" className="w-6 h-6 flex items-center justify-center rounded-full bg-cyan-100 text-cyan-800 border border-cyan-500/60 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/30 text-xs font-bold">F</span>);
         }
         const status = (player.real_life_status || '').toUpperCase();
         if (status.includes('MN') || status.includes('MINOR') || status === 'NA') {
-            badges.push(<span key="na" className="px-2 py-0.5 rounded text-xs font-bold bg-yellow-500/20 text-yellow-300 border border-yellow-500/30">NA</span>);
+            badges.push(<span key="na" className="px-2 py-0.5 rounded text-xs font-bold bg-yellow-100 text-yellow-900 border border-yellow-600/60 dark:bg-yellow-500/20 dark:text-yellow-300 dark:border-yellow-500/30">NA</span>);
         }
         if (status.includes('DEREGISTERED') || status === 'DR' || status === 'D') {
-            badges.push(<span key="dr" className="px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-300 border border-red-500/30">DR</span>);
+            badges.push(<span key="dr" className="px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800 border border-red-500/60 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/30">DR</span>);
         }
         if (status.includes('UNREGISTERED') || status === 'NR') {
-            badges.push(<span key="nr" className="px-2 py-0.5 rounded text-xs font-bold bg-red-500/20 text-red-300 border border-red-500/30">NR</span>);
+            badges.push(<span key="nr" className="px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800 border border-red-500/60 dark:bg-red-500/20 dark:text-red-300 dark:border-red-500/30">NR</span>);
         }
         return badges.length > 0 ? <div className="flex items-center gap-1.5 ml-2">{badges}</div> : null;
     };
@@ -673,34 +655,34 @@ export default function PlayerDetailModal({
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
             <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl">
-                {/* 標頭（永遠是深色，跟側邊欄一致） */}
-                <div className="relative shrink-0 bg-slate-950 px-4 py-4 sm:px-6 sm:py-5 text-white">
-                    <div className="pointer-events-none absolute -top-16 right-0 h-48 w-48 rounded-full bg-cyan-500/20 blur-3xl" />
+                {/* 標頭：淺色是米色、深色維持深色 */}
+                <div className="relative shrink-0 border-b border-beige-300 bg-beige-200 px-4 py-4 text-slate-900 dark:border-transparent dark:bg-slate-950 dark:text-white sm:px-6 sm:py-5">
+                    <div className="pointer-events-none absolute -top-16 right-0 h-48 w-48 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
                     <div className="relative flex items-start gap-3 sm:gap-4">
                         <PlayerAvatar player={player} size="h-14 w-14 sm:h-20 sm:w-20" textSize="text-2xl sm:text-3xl" className="!border-2 !border-cyan-400/40 shadow-lg" />
                         <div className="min-w-0 flex-1">
                             <div className="flex items-start justify-between gap-2">
                                 <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                                     <h2 className="truncate text-xl sm:text-3xl font-black tracking-tight">{player.name}</h2>
-                                    <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 text-sm font-black text-cyan-300" title="2026 球季名次">{loading ? '…' : formatRankValue(seasonRank)}</span>
+                                    <span className="rounded-md bg-cyan-500/15 px-2 py-0.5 text-sm font-black text-cyan-700 dark:text-cyan-300" title={`${WINDOW_LABELS[SEASON_WINDOW]}名次`}>{loading ? '…' : formatRankValue(seasonRank)}</span>
                                     {renderBadges()}
                                 </div>
-                                <button onClick={onClose} aria-label="關閉" className="-mr-1 shrink-0 rounded-full p-1.5 text-slate-400 transition-colors hover:bg-white/10 hover:text-white">
+                                <button onClick={onClose} aria-label="關閉" className="-mr-1 shrink-0 rounded-full p-1.5 text-slate-500 transition-colors hover:bg-black/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">
                                     <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
                                 </button>
                             </div>
 
                             <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-sm font-semibold">
                                 {renderStartingBadge()}
-                                <span className="rounded-md border border-white/10 bg-white/5 px-2 py-0.5 text-slate-100">
+                                <span className="rounded-md border border-beige-300 bg-beige-100 px-2 py-0.5 text-slate-800 dark:border-white/10 dark:bg-white/5 dark:text-slate-100">
                                     <span className={teamColor}>{teamAbbr}</span>
                                 </span>
-                                <span className="tracking-wide text-slate-300">{positionStr}</span>
+                                <span className="tracking-wide text-slate-600 dark:text-slate-300">{positionStr}</span>
                                 {renderGameInfo()}
                             </div>
 
                             <div className="mt-3 flex flex-wrap items-center gap-2">
-                                <span className="rounded-lg border border-cyan-400/20 bg-cyan-500/10 px-2.5 py-1 text-xs font-bold text-cyan-200">
+                                <span className="rounded-lg border border-cyan-500/30 bg-cyan-500/10 px-2.5 py-1 text-xs font-bold text-cyan-800 dark:border-cyan-400/20 dark:text-cyan-200">
                                     持有率 {player.roster_percentage ?? 0}%
                                 </span>
                                 {renderWatchButton()}

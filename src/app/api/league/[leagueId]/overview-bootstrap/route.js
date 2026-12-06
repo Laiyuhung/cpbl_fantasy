@@ -76,7 +76,7 @@ export async function GET(request, { params }) {
         .select('manager_id, rank')
         .eq('league_id', leagueId),
       pagedQuery(() => supabaseAdmin
-        .from('transactions_2026')
+        .from('transactions')
         .select('*')
         .eq('league_id', leagueId)
         .order('transaction_time', { ascending: false })
@@ -94,7 +94,7 @@ export async function GET(request, { params }) {
         .eq('league_id', leagueId)
         .eq('manager_id', userId),
       supabaseAdmin
-        .from('cpbl_schedule_2026')
+        .from('cpbl_schedule')
         .select('*')
         .eq('date', todayDate)
         .eq('major_game', true),

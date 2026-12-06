@@ -129,7 +129,7 @@
 - [ ] **待執行（2026 賽季封存，兩步，要依序）**：
   1. `supabase/migrations/20261201_archive_2026_season.sql`：把戰績、每週球隊數據（69 項）、每個對戰各類別的勝負與得分硬寫入固定資料表（`archived_*`），標記 62 個已結束聯盟（含 2 個測試聯盟）為 2026，檢視改成「已封存讀固定資料、進行中照舊計算」，排程不再重算已封存聯盟。**只新增、不刪任何資料**。已用交易＋回滾試跑 22 項、與封存前逐欄比對相同，60736 個類別勝負與已儲存的分數 3249/3249 相符，並與對戰頁原本在瀏覽器即時算的結果逐一比對 0 個差異
   2. 執行後先驗證（`node archive-baseline.mjs compare`，對戰頁／紀錄簿／戰績與封存前一致），再執行 `supabase/migrations/20261202_archive_2026_cleanup.sql`：每個已封存聯盟只留最後一天的陣容（約 125 萬筆 → 2348 筆，資料庫少約 297 MB）、清空持有紀錄與關注清單、**刪除聯盟 188**（選秀前、2 位成員）。**不可復原**；備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\2026-season-archive\`（每日陣容全部、持有紀錄、關注清單、聯盟 188 全部資料，含 sha256）。清理的 SQL 自己會先檢查封存資料齊全，不齊就整支停止
-  - 不動：`transactions_2026`、選秀結果、交易、Waiver 紀錄、最終排名、季後賽、球員數據。這些是否保留以後再決定
+  - 不動：`transactions`（原 transactions_2026）、選秀結果、交易、Waiver 紀錄、最終排名、季後賽、球員數據。這些是否保留以後再決定
   - 封存後的聯盟：對戰頁「球員數據」分頁與陣容頁會顯示「這是已結束的賽季，沒有每日陣容明細」
   - **下一季（2027）怎麼封存**：聯盟全部結束後，先 `select public.archive_season(2027);`（把新結束的聯盟寫成固定資料，要在刪陣容之前），驗證後再仿照 20261202 的做法清理。檢視不用再改
 - [ ] **待執行（修正刪除球員）**：`supabase/migrations/20261130_delete_player_with_status_history.sql`。**沒執行前，有升降紀錄／季初登錄／開季一軍的球員，後台刪除會失敗**（錯誤 `fk_rlps_player`）；重置新球季（20261129）後新匯入的球員也會碰到。已用「交易＋回滾」重現錯誤並驗證修正
@@ -253,7 +253,21 @@
   2. `supabase/migrations/20261206_scoring_views_all_z.sql`（計分視圖補上所有計分項目的 Z 分數；原本 SV+HLD、QS 等一半以上的項目在排名裡都是 0）。還原腳本：`C:Userslaiyucpbl_fantasy_notesackupsiewsollback_scoring_views.sql`
   3. `supabase/migrations/20261206_draft_autopick_2026.sql`（自動選秀的排名區間改 2026 球季，區間在函式開頭的 `v_window`）
   4. `supabase/migrations/20261206_draft_roster_layout.sql`（選秀結束後陣容照「我的陣容」排位寫入，不再全放板凳；狀態檢查排程改每 15 分鐘）
+  5. `supabase/migrations/20261206_stats_windows_2027.sql`（球員數據時間區間：新增「2027 Spring Training」「2027 Season」，「2026 Season」加上結束日 2026-11-30；12 月起的模擬資料歸在 2027 球季）。/players 的下拉選單改成 2026 球季、2027 春訓、2027 球季，預設 2027 球季——**沒執行這份之前 2027 區間沒有任何資料列**
 - [ ] 第 4 份執行前就已經被舊流程處理過的聯盟（陣容全是板凳），用 `select * from public.repair_draft_roster_positions('聯盟ID');` 補救（只改整季每天都還是 BN 的球員）。模擬聯盟 SIM1205 就是這種情況
+- [ ] **先**執行 `supabase/migrations/20261207_drop_2026_suffix.sql`（`batting_stats_2026`→`batting_stats`、`pitching_stats_2026`→`pitching_stats`、`stats_entry_log_2026`→`stats_entry_log`、`transactions_2026`→`transactions`；視圖自動跟著走、3 個函式內的舊表名一起改、舊名稱留相容視圖）。**一定要先跑這份再部署／重整新版程式**，新版程式只認新名稱。改名前的資料與定義備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\drop-2026-suffix\`；要還原跑 `rollback_drop_2026_suffix.sql`
+- [ ] 執行 `supabase/migrations/20261211_matchup_infinite_rates.sql`（對戰判定：0 局有失分的 ERA／WHIP／BB9／H9 是無限大＝最差，不再被當成 0.00 贏過別人；改 update_matchup_scores 與 archive_matchup_categories 兩個函式，點數制不套用）。程式端的 INF 顯示在 `src/lib/statDisplayFormat.js` 的 `isInfiniteRate`，要隨新版程式一起部署
+- [ ] 依序執行 `20261212_waiver_reset_per_claim_flags.sql`（修正 process_daily_waivers 的旗標跨聯盟污染）、`20261213_run_waiver_cycle.sql`（Waiver 處理合併成 run_waiver_cycle()：一次呼叫跑完所有輪次再清理，排程 5 個換成 1 個 waiver-cycle；還原用 rollback_run_waiver_cycle.sql）
+- [ ] 排程整合 `20261214_consolidate_cron_jobs.sql`（13 個排程變 10 個：排名刷新 2→1、選秀維護 2→1、交易 2→1；還原用 rollback_consolidate_cron_jobs.sql）
+- [ ] 選配 `20261215_drop_dead_functions.sql`（清掉 4 個沒人用的函式，定義備份在 rollback_drop_dead_functions.sql）；函式索引見 `supabase/FUNCTIONS.md`（新增／移除函式時請一併更新）
+- [x] 2026-12-06：四張表的舊名相容視圖（20261208）與舊賽程表名視圖（20261210）已刪除。**新版程式一定要在關掉維護模式之前部署**，不然舊版會讀不到表
+- [ ] 執行 `20261216_run_matchup_refresh.sql`（run_matchup_refresh()＝對戰結算＋排名刷新；新增每天台灣 00:02 的 matchup-rollover 排程負責換週定案；保留每小時的 update-matchup-scores-job 當保險）。後台「數據登錄」頁登錄成功後會在背景呼叫它（程式端有退路：資料庫還沒執行這份時只結算對戰）；還原用 rollback_run_matchup_refresh.sql
+- [ ] 執行 `20261217_stats_entry_log_from_stats.sql`（登錄紀錄表改成從數據推算：打者／投手數據新增 game_uuid、team 兩欄，stats_entry_log 變成唯讀視圖、舊表改名 stats_entry_log_archive；同一場同一位球員的唯一索引防重複登錄）。**要在部署新版後台登錄頁「之前」執行**（新版會寫入這兩個欄位，沒有欄位會寫入失敗）；還原用 rollback_stats_entry_log_from_stats.sql。回填時發現舊紀錄有 9 組把一支沒參加那場比賽的球隊記在那場（二軍居多），新視圖會自動修正
+- [ ] 新版程式部署、確認沒問題後，執行 `20261208_drop_2026_compat_views.sql` 刪掉相容視圖
+- 沒改名的：`cpbl_schedule_2026`（2026 賽程在舊表、2027 起在 `cpbl_schedule`，合併要先決定模擬賽程的 season／game_no）；`real_life_*_2026`、`season_start_*_2026` 是舊球季封存，程式沒在用
+- [ ] 執行 `supabase/migrations/20261207_position_eligibility_2026_2027.sql`（守位資格改成 2026＋2027 例行賽聯集、一二軍都算、不含春訓、不再用 2025；重建 v_batter_positions／v_pitcher_positions，建好就等於重算完成，之後每天 16:30 排程會再刷新）。打者約 59 人、投手 34 人守位會變。春訓日期改了要把這份的兩個日期一起改再重跑
+- [ ] 2027 春訓的日期暫定 2027-02-15～2027-03-25（寫在 `20261206_stats_windows_2027.sql` 的兩個日期），真正的春訓日期確定後要改；2027 球季 ＝ 2026-12-01 起扣掉春訓那段。`Today`、近 7／14／30 天這幾個區間沒有結束日，12 月的模擬資料會算進去（原本就是這樣）
+- [ ] /players 以外的地方（球員詳細視窗、陣容頁、交易視窗）的區間選單是「新增 2027 兩項、保留舊的」，預設改成 2027 球季；選秀頁的數據區間維持 2026 球季／2026 春訓／2025 球季（選秀前還沒有 2027 數據）
 - [ ] 自動選秀的排名區間有兩處要一起改：網頁 `src/lib/draftConfig.js` 的 `DRAFT_STAT_WINDOW` 與資料庫函式的 `v_window`
 - [ ] 選秀結束後要等「最後一手後 15 分鐘」且排程跑到才會鎖定選秀室、寫入陣容、產生對戰組合；排程每 15 分鐘一次，所以最晚約 30 分鐘
 - [x] 選秀室：玩家排名分頁（各項 Z 總和與相對排名、可切數據區間）、願望清單（原「隊列」）、各表格標頭固定、輪到自己時倒數卡片變黃橘色、「還有 N 位輪到你」、Realtime 為主的更新（備援輪詢 60 秒、背景分頁不輪詢）、鎖定畫面依狀態顯示「尚未開放」或「已關閉」、鎖住後停止輪詢與 Realtime

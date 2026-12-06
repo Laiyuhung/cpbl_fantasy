@@ -14,9 +14,9 @@ const TIME_WINDOWS = [
   'Last 7 Days',
   'Last 14 Days',
   'Last 30 Days',
+  '2027 Season',
+  '2027 Spring Training',
   '2026 Season',
-  '2026 Spring Training',
-  '2025 Season'
 ];
 
 export async function GET(request, { params }) {

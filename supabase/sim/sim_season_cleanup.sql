@@ -52,9 +52,9 @@ end $$;
 -- 模擬聯盟的假玩家（sim_season_generate.sql 建立的 sim_bot*@sim.invalid）
 delete from public.managers where email_address like '%@sim.invalid';
 
-delete from public.batting_stats_2026  where game_date between '2026-12-01' and '2027-01-31';
-delete from public.pitching_stats_2026 where game_date between '2026-12-01' and '2027-01-31';
-delete from public.cpbl_schedule_2026  where game_no >= 9001 or remark = 'SIM_SEASON';
+delete from public.batting_stats  where game_date between '2026-12-01' and '2027-01-31';
+delete from public.pitching_stats where game_date between '2026-12-01' and '2027-01-31';
+delete from public.cpbl_schedule  where game_no >= 9001 or remark = 'SIM_SEASON';
 delete from public.schedule_date       where week_id >= 9001;
 delete from public.add_date            where week_id >= 9001;
 delete from public.schedule_week       where season = 2099 and label = 'SIM';
@@ -64,9 +64,9 @@ drop function if exists public.sim_season_advance(date);
 select
   (select count(*) from public.league_settings where league_name ~ '^SIM[0-9]+$')                                  as sim_leagues,
   (select count(distinct league_id) from public.league_schedule where week_start between '2026-12-01' and '2027-01-31') as leagues_on_sim_weeks,
-  (select count(*) from public.cpbl_schedule_2026 where remark = 'SIM_SEASON' or game_no >= 9001)                    as sim_games,
-  (select count(*) from public.batting_stats_2026 where game_date between '2026-12-01' and '2027-01-31')            as sim_batting_rows,
-  (select count(*) from public.pitching_stats_2026 where game_date between '2026-12-01' and '2027-01-31')           as sim_pitching_rows,
+  (select count(*) from public.cpbl_schedule where remark = 'SIM_SEASON' or game_no >= 9001)                    as sim_games,
+  (select count(*) from public.batting_stats where game_date between '2026-12-01' and '2027-01-31')            as sim_batting_rows,
+  (select count(*) from public.pitching_stats where game_date between '2026-12-01' and '2027-01-31')           as sim_pitching_rows,
   (select count(*) from public.schedule_date where week_id >= 9001)                                                  as legacy_weeks,
   (select count(*) from public.add_date where week_id >= 9001)                                                       as legacy_add_weeks,
   (select count(*) from public.schedule_week where season = 2099 and label = 'SIM')                                  as schedule_week_sim;

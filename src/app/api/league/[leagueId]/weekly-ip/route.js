@@ -44,7 +44,7 @@ export async function GET(request, { params }) {
         const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
 
         const { count: addCount } = await supabase
-            .from('transactions_2026')
+            .from('transactions')
             .select('*', { count: 'exact', head: true })
             .eq('league_id', leagueId)
             .eq('manager_id', managerId)

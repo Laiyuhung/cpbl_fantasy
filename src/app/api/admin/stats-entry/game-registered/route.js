@@ -23,12 +23,12 @@ export async function GET(request) {
 
     const [battingRes, pitchingRes] = await Promise.all([
       supabase
-        .from('batting_stats_2026')
+        .from('batting_stats')
         .select('*')
         .eq('game_date', date)
         .eq('is_major', isMajor),
       supabase
-        .from('pitching_stats_2026')
+        .from('pitching_stats')
         .select('*')
         .eq('game_date', date)
         .eq('is_major', isMajor),

@@ -73,7 +73,7 @@ export async function GET(request) {
     const manager_id = searchParams.get('manager_id');
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
-    const time_window = searchParams.get('time_window') || '2026 Season';
+    const time_window = searchParams.get('time_window') || '2027 Season';
 
     if (!league_id || !manager_id) {
       return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });

@@ -89,7 +89,7 @@ export async function POST(req, { params }) {
           const currentAllotedLimit = maxAcquisitions * multiplier;
 
           const { count, error: countError } = await supabase
-            .from('transactions_2026')
+            .from('transactions')
             .select('*', { count: 'exact', head: true })
             .eq('league_id', leagueId)
             .eq('manager_id', manager_id)
@@ -307,9 +307,9 @@ export async function POST(req, { params }) {
       );
     }
 
-    // 記錄 ADD 交易到 transactions_2026
+    // 記錄 ADD 交易到 transactions
     const { error: transError } = await supabase
-      .from('transactions_2026')
+      .from('transactions')
       .insert({
         league_id: leagueId,
         player_id: player_id,
@@ -595,7 +595,7 @@ export async function DELETE(req, { params }) {
         // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
         const dropTeamToday = teamOn(await getTeamHistory(), player_id, checkDateStr, dropPlayerInfo.team);
         const { data: teamGame } = await supabase
-          .from('cpbl_schedule_2026')
+          .from('cpbl_schedule')
           .select('time, is_postponed')
           .eq('date', checkDateStr)
           .eq('major_game', true)
@@ -701,9 +701,9 @@ export async function DELETE(req, { params }) {
         );
       }
 
-      // 記錄 DROP 交易到 transactions_2026
+      // 記錄 DROP 交易到 transactions
       const { error: transError } = await supabase
-        .from('transactions_2026')
+        .from('transactions')
         .insert({
           league_id: leagueId,
           player_id: player_id,
@@ -739,7 +739,7 @@ export async function DELETE(req, { params }) {
 
       // Record DROP transaction
       const { error: transError } = await supabase
-        .from('transactions_2026')
+        .from('transactions')
         .insert({
           league_id: leagueId,
           player_id: player_id,
@@ -782,9 +782,9 @@ export async function DELETE(req, { params }) {
         );
       }
 
-      // 記錄 DROP 交易到 transactions_2026
+      // 記錄 DROP 交易到 transactions
       const { error: transError } = await supabase
-        .from('transactions_2026')
+        .from('transactions')
         .insert({
           league_id: leagueId,
           player_id: player_id,

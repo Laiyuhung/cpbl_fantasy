@@ -943,7 +943,7 @@ export default function LeagueSettingsPage() {
       <div className="flex flex-wrap gap-2 sm:gap-3">
         {isAdminRole && (
           <>
-            <button onClick={handleManagePermissions} className={`${actionBtn} bg-slate-900 text-white hover:bg-slate-700 dark:bg-white/10 dark:hover:bg-white/20`}>
+            <button onClick={handleManagePermissions} className={`${actionBtn} bg-cyan-600 text-white hover:bg-cyan-500 dark:bg-white/10 dark:hover:bg-white/20`}>
               管理權限
             </button>
             {leagueStatus === 'pre-draft' && !hasDraftOrder && (

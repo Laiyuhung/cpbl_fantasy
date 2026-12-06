@@ -11,7 +11,7 @@ export async function POST(req) {
   }
 
   const { data, error } = await supabase
-    .from('cpbl_schedule_2026')
+    .from('cpbl_schedule')
     .select('*')
     .eq('date', date)
     .or(`home.eq.${team},away.eq.${team}`)

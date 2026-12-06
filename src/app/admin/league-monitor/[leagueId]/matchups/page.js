@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 
 export default function AdminMatchupsPage() {
     const params = useParams();
@@ -114,6 +114,8 @@ export default function AdminMatchupsPage() {
 
     // Display Helper - 直接顯示後端的值
     const formatStat = (val, cat, stats = null) => {
+        // 1/0：K/BB 的 BB=0、0 局有失分的 ERA／WHIP／BB9／H9 都顯示 INF
+        if (stats && isInfiniteRate(cat, stats)) return 'INF';
         // K/BB: BB=0 且 K>0 時顯示 INF
         if (cat === 'p_k/bb') {
             const k = Number(stats?.p_k);
@@ -268,9 +270,13 @@ export default function AdminMatchupsPage() {
         const isINF1 = val1 === 'INF';
         const isINF2 = val2 === 'INF';
         
-        if (isINF1 && !isINF2) return 1;
-        if (isINF2 && !isINF1) return 2;
+        // INF 對「越高越好」（K/BB）是最好，對「越低越好」（ERA、WHIP…）是最差
         if (isINF1 && isINF2) return null; // Tie
+        if (isINF1 || isINF2) {
+            const infWins = isHigherBetter(col);
+            if (isINF1) return infWins ? 1 : 2;
+            return infWins ? 2 : 1;
+        }
         
         const num1 = Number(val1) || 0;
         const num2 = Number(val2) || 0;

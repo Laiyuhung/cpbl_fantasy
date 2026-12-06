@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
 import { getLeagueOverview } from '@/lib/leagueOverviewClient';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PlayerAvatar from '@/components/PlayerAvatar';
@@ -546,6 +546,7 @@ export default function LeagueDailyRoster({
         if (!row) return '-';
         const key = parseStatKey(statKey).toLowerCase();
         const val = row[key];
+        if (isInfiniteRate(parseStatKey(statKey), row)) return 'INF';
         if (val === undefined || val === null) return '-';
         const formatted = formatStatDisplayValue(val, parseStatKey(statKey));
         if (formatted !== val) return formatted;
@@ -803,7 +804,7 @@ export default function LeagueDailyRoster({
 
         const positions = positionList.split(',').map(p => p.trim());
         const validPositions = positions.filter(pos => leagueSettings.roster_positions && leagueSettings.roster_positions[pos] > 0);
-        return validPositions.length > 0 ? validPositions.join(', ') : 'NA';
+        return validPositions.filter((p) => p !== 'NA').join(', ') || '—'; // 守位字串裡不放「NA」（那是二軍格的名稱）；沒有任何可放的守位就顯示「—」
     };
 
     // Trade Validation - matches players page logic
@@ -933,6 +934,7 @@ export default function LeagueDailyRoster({
 
         return (
           <TradeProposalDialog
+            leagueId={leagueId}
             isOpen
             onClose={() => setShowTradeModal(false)}
             loadingRosters={isFetchingTradeData}

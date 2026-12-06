@@ -7,7 +7,6 @@ import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 // 每一格：上面是這一項的總和，下面小字是這一項在所有玩家中的名次；最左邊是依總分的總排名。
 const WINDOWS = [
     { value: '2026 Season', label: '2026 球季' },
-    { value: '2026 Spring Training', label: '2026 春訓' },
     { value: '2025 Season', label: '2025 球季' },
 ];
 

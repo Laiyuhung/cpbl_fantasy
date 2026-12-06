@@ -10,17 +10,17 @@ export const GHOST_BUTTON = 'bg-white border border-slate-300 text-slate-700 hov
 
 // ── 聯盟狀態 ─────────────────────────────────────────────
 export const LEAGUE_STATUS_META = {
-  'pre-draft': { label: '選秀前', dot: 'bg-amber-400', chip: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  'drafting now': { label: '選秀進行中', dot: 'bg-amber-400 animate-pulse', chip: 'bg-amber-500/15 text-amber-300 border-amber-500/30' },
-  'post-draft & pre-season': { label: '選秀完成・季前', dot: 'bg-sky-400', chip: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  'pre-season': { label: '季前', dot: 'bg-sky-400', chip: 'bg-sky-500/15 text-sky-300 border-sky-500/30' },
-  'in season': { label: '賽季進行中', dot: 'bg-emerald-400 animate-pulse', chip: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
-  'playoffs': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', chip: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
-  'post-season': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', chip: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/30' },
-  'finished': { label: '已結束', dot: 'bg-slate-400', chip: 'bg-slate-500/20 text-slate-300 border-slate-500/30' },
+  'pre-draft': { label: '選秀前', dot: 'bg-amber-400', chip: 'bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-300 dark:border-amber-500/30' },
+  'drafting now': { label: '選秀進行中', dot: 'bg-amber-400 animate-pulse', chip: 'bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-300 dark:border-amber-500/30' },
+  'post-draft & pre-season': { label: '選秀完成・季前', dot: 'bg-sky-400', chip: 'bg-sky-500/15 text-sky-800 border-sky-500/40 dark:text-sky-300 dark:border-sky-500/30' },
+  'pre-season': { label: '季前', dot: 'bg-sky-400', chip: 'bg-sky-500/15 text-sky-800 border-sky-500/40 dark:text-sky-300 dark:border-sky-500/30' },
+  'in season': { label: '賽季進行中', dot: 'bg-emerald-400 animate-pulse', chip: 'bg-emerald-500/15 text-emerald-800 border-emerald-500/40 dark:text-emerald-300 dark:border-emerald-500/30' },
+  'playoffs': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', chip: 'bg-cyan-500/15 text-cyan-800 border-cyan-500/40 dark:text-cyan-300 dark:border-cyan-500/30' },
+  'post-season': { label: '季後賽', dot: 'bg-cyan-400 animate-pulse', chip: 'bg-cyan-500/15 text-cyan-800 border-cyan-500/40 dark:text-cyan-300 dark:border-cyan-500/30' },
+  'finished': { label: '已結束', dot: 'bg-slate-400', chip: 'bg-slate-500/20 text-slate-700 border-slate-500/40 dark:text-slate-300 dark:border-slate-500/30' },
 }
 export const getStatusMeta = (status) =>
-  LEAGUE_STATUS_META[status] || { label: status || '未知', dot: 'bg-slate-400', chip: 'bg-slate-500/20 text-slate-300 border-slate-500/30' }
+  LEAGUE_STATUS_META[status] || { label: status || '未知', dot: 'bg-slate-400', chip: 'bg-slate-500/20 text-slate-700 border-slate-500/40 dark:text-slate-300 dark:border-slate-500/30' }
 
 // ── 週次類型 ─────────────────────────────────────────────
 export const WEEK_TYPE_META = {

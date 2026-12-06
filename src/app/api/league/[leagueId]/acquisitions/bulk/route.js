@@ -138,7 +138,7 @@ export async function POST(request, { params }) {
     const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
 
     const { data: transactionRows, error: txError } = await supabase
-      .from('transactions_2026')
+      .from('transactions')
       .select('manager_id')
       .eq('league_id', leagueId)
       .in('manager_id', managerIds)

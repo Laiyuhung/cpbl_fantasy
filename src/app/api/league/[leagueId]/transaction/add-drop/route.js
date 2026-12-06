@@ -106,7 +106,7 @@ export async function POST(request, { params }) {
                     const currentAllotedLimit = maxAcquisitions * multiplier;
 
                     const { count, error: countError } = await supabase
-                        .from('transactions_2026')
+                        .from('transactions')
                         .select('*', { count: 'exact', head: true })
                         .eq('league_id', leagueId)
                         .eq('manager_id', managerId)
@@ -158,7 +158,7 @@ export async function POST(request, { params }) {
                 // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
                 const dropTeamToday = teamOn(await getTeamHistory(), dropPlayerId, taiwanDateStr, dropPlayerInfo.team);
                 const { data: teamGame } = await supabase
-                    .from('cpbl_schedule_2026')
+                    .from('cpbl_schedule')
                     .select('time, is_postponed')
                     .eq('date', taiwanDateStr)
                     .eq('major_game', true)
@@ -515,7 +515,7 @@ export async function POST(request, { params }) {
         }
 
         // Log transactions only after both writes succeed.
-        const { error: addTransError } = await supabase.from('transactions_2026').insert({
+        const { error: addTransError } = await supabase.from('transactions').insert({
             league_id: leagueId,
             player_id: addPlayerId,
             manager_id: managerId,
@@ -528,7 +528,7 @@ export async function POST(request, { params }) {
         }
 
         if (plannedDrop) {
-            const { error: dropTransError } = await supabase.from('transactions_2026').insert({
+            const { error: dropTransError } = await supabase.from('transactions').insert({
                 league_id: leagueId,
                 player_id: dropPlayerId,
                 manager_id: managerId,

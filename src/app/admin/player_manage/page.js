@@ -42,11 +42,11 @@ const compareValues = (a, b) => (typeof a === 'number' && typeof b === 'number' 
 // 刪除球員時，會一起刪掉的資料（資料表 → 白話名稱）；沒列到的就直接顯示資料表名稱
 const DELETE_IMPACT_LABEL = {
   batting_stats_2025: '2025 打擊數據', pitching_stats_2025: '2025 投球數據',
-  batting_stats_2026: '2026 打擊數據', pitching_stats_2026: '2026 投球數據',
+  batting_stats: '2026 起打擊數據', pitching_stats: '2026 起投球數據',
   draft_picks: '聯盟選秀紀錄', draft_queues: '選秀排隊清單', draft_roster_assignments: '選秀陣容配置',
   league_player_ownership: '聯盟球員持有紀錄', league_roster_positions: '聯盟每日陣容紀錄',
   starting_lineup: '先發打序', starting_pitcher: '先發投手', stats_verify_log: '數據核對紀錄',
-  transactions_2026: '交易紀錄', waiver_claims: 'Waiver 申請', player_team_history: '轉隊紀錄',
+  transactions: '交易紀錄', waiver_claims: 'Waiver 申請', player_team_history: '轉隊紀錄',
   real_life_player_status: '真實球員狀態', real_life_transactions: '中職升降登錄紀錄',
   season_start_major: '開季一軍名單', season_start_registration: '季初登錄名單', watched_players: '關注清單',
 }

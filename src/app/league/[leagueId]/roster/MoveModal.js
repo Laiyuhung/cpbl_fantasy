@@ -2,6 +2,7 @@ import React from 'react';
 import { getNaLimit } from '@/lib/rosterSlots';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import { extractStatAbbr, formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 
 export default function MoveModal({
     isOpen,
@@ -14,6 +15,8 @@ export default function MoveModal({
     pitcherStatCategories, // Array of stat category names
     rosterPositionsConfig,
     foreignerActiveLimit,
+    gameDayLabel = '今天', // 球員的比賽資訊是哪一天（陣容頁選的日期）
+    statsLabel = '', // 數據是哪個區間
     onMove
 }) {
     if (!isOpen || !player) return null;
@@ -229,6 +232,72 @@ export default function MoveModal({
         }).join(' / ');
     };
 
+    const hasPlayed = (s) => ['gp', 'ab', 'pa', 'app', 'out', 'tbf'].some((k) => Number(s?.[k]) > 0);
+
+    // 這位球員在目前數據區間的各項數據：[{ abbr, text }]；沒出賽 → null
+    const statChips = (p) => {
+        const isBatter = p.batter_or_pitcher === 'batter';
+        const stats = (isBatter ? batterStats : pitcherStats)?.[p.player_id];
+        const cats = (isBatter ? batterStatCategories : pitcherStatCategories) || [];
+        if (!stats || !hasPlayed(stats) || cats.length === 0) return null;
+        return cats.slice(0, 8).map((c) => {
+            const abbr = extractStatAbbr(c);
+            return { abbr, text: isInfiniteRate(abbr, stats) ? 'INF' : formatStatDisplayValue(stats[abbr.toLowerCase()], c) };
+        });
+    };
+
+    // 比賽狀況：{ text, tone }（只顯示簡短的「時間 vs／@ 對手」；沒比賽、延賽、已結束另有簡短說明）
+    const gameStatus = (p) => {
+        const g = p.game_info;
+        if (!g) return { text: '無賽事', tone: 'text-slate-400 dark:text-slate-500' };
+        if (g.is_postponed) return { text: '延賽（PPD）', tone: 'text-red-600 dark:text-red-400' };
+        const side = g.is_home ? 'vs' : '@';
+        if (g.away_team_score != null && g.home_team_score != null) {
+            const mine = g.is_home ? g.home_team_score : g.away_team_score;
+            const theirs = g.is_home ? g.away_team_score : g.home_team_score;
+            const result = mine > theirs ? '勝' : mine < theirs ? '敗' : '和';
+            return { text: `${mine}:${theirs} ${result} ${side} ${g.opponent}`, tone: result === '勝' ? 'text-emerald-600 dark:text-emerald-400' : result === '敗' ? 'text-red-600 dark:text-red-400' : 'text-cyan-700 dark:text-cyan-400' };
+        }
+        const time = g.time ? new Date(g.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
+        return { text: `${time} ${side} ${g.opponent}`, tone: 'text-sky-700 dark:text-sky-300' };
+    };
+
+    // 狀態徽章（跟球員頁一樣）：NA／DR／NR、洋將 F
+    const Badges = ({ p }) => {
+        const status = String(p.real_life_status || '').toUpperCase();
+        const tag = (status.includes('MN') || status.includes('MINOR') || status === 'NA')
+            ? ['NA', 'border-yellow-500/30 bg-yellow-500/15 text-yellow-700 dark:text-yellow-300']
+            : (status.includes('DEREGISTERED') || status === 'DR' || status === 'D')
+                ? ['DR', 'border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-300']
+                : (status.includes('UNREGISTERED') || status === 'NR')
+                    ? ['NR', 'border-red-500/30 bg-red-500/15 text-red-700 dark:text-red-300'] : null;
+        const foreign = isForeigner(p.identity);
+        if (!tag && !foreign) return null;
+        return (
+            <>
+                {tag && <span className={`rounded border px-1.5 py-0 text-[10px] font-bold ${tag[1]}`}>{tag[0]}</span>}
+                {foreign && <span className="flex h-4 w-4 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/15 text-[10px] font-bold text-cyan-700 dark:text-cyan-300" title="洋將">F</span>}
+            </>
+        );
+    };
+
+    const StatLine = ({ p, className = '' }) => {
+        const chips = statChips(p);
+        const game = gameStatus(p);
+        return (
+            <div className={`space-y-1 ${className}`}>
+                <div className={`text-[11px] font-bold ${game.tone}`}>{game.text}</div>
+                {chips ? (
+                    <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-slate-700 dark:text-slate-200">
+                        {chips.map((c) => (
+                            <span key={c.abbr}><span className="font-sans font-bold text-slate-500 dark:text-slate-400">{c.abbr}</span> {c.text}</span>
+                        ))}
+                    </div>
+                ) : null}
+            </div>
+        );
+    };
+
     return (
         <ModalShell
             isOpen={isOpen}
@@ -237,12 +306,27 @@ export default function MoveModal({
             subtitle={
                 <span className="inline-flex items-center gap-2">
                     <PlayerAvatar player={player} size="h-6 w-6" textSize="text-[10px]" />
-                    <span><span className="font-bold text-white">{player.name}</span>（目前在 {player.position}），要移到哪裡？</span>
+                    <span><span className="font-bold text-slate-900 dark:text-white">{player.name}</span>（目前在 {player.position}），要移到哪裡？</span>
                 </span>
             }
             maxWidth="max-w-lg"
             zIndex="z-[100000]"
         >
+            <div className="mb-3 rounded-xl border border-beige-300 bg-beige-100 p-3 dark:border-white/10 dark:bg-white/5">
+                <div className="flex items-start gap-3">
+                    <PlayerAvatar player={player} size="h-11 w-11" textSize="text-sm" />
+                    <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                            <span className="text-sm font-black text-slate-900 dark:text-white">{player.name}</span>
+                            {player.team && <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{player.team}</span>}
+                            <span className="text-xs text-slate-500 dark:text-slate-400">{player.position_list || player.position}</span>
+                            <Badges p={player} />
+                        </div>
+                        <StatLine p={player} className="mt-1.5" />
+                        {statsLabel && statChips(player) && <div className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">數據區間：{statsLabel}</div>}
+                    </div>
+                </div>
+            </div>
             <div className="space-y-2.5">
                 {options.map(pos => {
                     // 不能移到原本的位置
@@ -300,7 +384,11 @@ export default function MoveModal({
                                             </div>
                                             <PlayerAvatar player={occ} size="h-9 w-9" textSize="text-xs" />
                                             <div className="min-w-0 flex-1">
-                                                <div className="truncate text-sm font-bold text-slate-900 dark:text-white">與 {occ.name} 交換</div>
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="truncate text-sm font-bold text-slate-900 dark:text-white">與 {occ.name} 交換</span>
+                                                    <Badges p={occ} />
+                                                </div>
+                                                <StatLine p={occ} className="mt-1" />
                                                 {!validation.isValid && (
                                                     <div className="mt-0.5 text-xs font-bold text-red-600 dark:text-red-300">⚠️ {validation.message}</div>
                                                 )}

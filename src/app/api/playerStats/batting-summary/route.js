@@ -6,7 +6,7 @@ import { getSummaryRows, getLeagueScoring } from '@/lib/statsSummary';
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const timeWindow = searchParams.get('time_window') || '2026 Season';
+    const timeWindow = searchParams.get('time_window') || '2027 Season';
     const leagueId = searchParams.get('league_id');
 
     let stats = await getSummaryRows('v_batting_summary', timeWindow);

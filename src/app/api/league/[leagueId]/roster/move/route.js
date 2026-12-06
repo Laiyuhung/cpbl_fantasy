@@ -73,7 +73,7 @@ export async function POST(request, { params }) {
         const playerTeam = teamOn(await getTeamHistory(), playerId, todayStr, playerRes.data?.team);
         if (playerTeam && gameDate === todayStr) {
             const { data: gameData } = await supabase
-                .from('cpbl_schedule_2026')
+                .from('cpbl_schedule')
                 .select('*')
                 .eq('major_game', true)
                 .or(`home.eq.${playerTeam},away.eq.${playerTeam}`)

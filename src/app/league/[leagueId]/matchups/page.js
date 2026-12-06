@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
 
 const WEEK_TYPE_LABELS = {
@@ -148,6 +148,8 @@ export default function MatchupsPage() {
 
     // Display Helper：K/BB 的 INF 判斷保留，其餘一律用全站統一格式（lib/statDisplayFormat）
     const formatStat = (val, cat, stats = null) => {
+        // 1/0：K/BB 的 BB=0、0 局有失分的 ERA／WHIP／BB9／H9 都顯示 INF
+        if (stats && isInfiniteRate(cat, stats)) return 'INF';
         // K/BB: BB=0 且 K>0 時顯示 INF
         if (cat === 'p_k/bb') {
             const k = Number(stats?.p_k);
@@ -212,6 +214,7 @@ export default function MatchupsPage() {
     // Get stat value from player data（統一格式）
     const getStatValue = (stat, abbr) => {
         const key = abbr.toLowerCase();
+        if (key !== 'fp' && key !== 'ip' && isInfiniteRate(abbr, stat)) return 'INF';
         if (key === 'fp') return formatStatDisplayValue(stat.fp, 'FP');
         if (key === 'ip') return formatStatDisplayValue(stat.ip_display ?? stat.ip ?? 0, 'IP');
         const val = key === 'out' ? (stat.outs ?? stat.out) : stat[key];
@@ -342,6 +345,7 @@ export default function MatchupsPage() {
     // Helper to determine category winner (handles INF values)
     const isInfValue = (val, dbCol, stats = null) => {
         if (val === 'INF') return true;
+        if (stats && isInfiniteRate(dbCol, stats)) return true;
 
         // K/BB can be represented as INF even when backend value is null.
         if (dbCol?.toLowerCase() === 'p_k/bb') {
@@ -365,9 +369,13 @@ export default function MatchupsPage() {
         const isINF1 = isInfValue(val1, dbCol, stats1);
         const isINF2 = isInfValue(val2, dbCol, stats2);
         
-        if (isINF1 && !isINF2) return 1;
-        if (isINF2 && !isINF1) return 2;
+        // INF 對「越高越好」（K/BB）是最好，對「越低越好」（ERA、WHIP…）是最差
         if (isINF1 && isINF2) return null; // Tie
+        if (isINF1 || isINF2) {
+            const infWins = isHigherBetter(col);
+            if (isINF1) return infWins ? 1 : 2;
+            return infWins ? 2 : 1;
+        }
         
         const parsed1 = Number(val1);
         const parsed2 = Number(val2);
@@ -559,30 +567,30 @@ export default function MatchupsPage() {
                 </div>
             ) : !loading && activeMatchup && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70">
-                    {/* 比分板（永遠是深色） */}
-                    <div className="relative overflow-hidden bg-slate-950 px-3 py-5 text-white sm:px-6 sm:py-7">
-                        <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-cyan-500/20 blur-3xl" />
+                    {/* 比分板：淺色米色、深色維持深底 */}
+                    <div className="relative overflow-hidden bg-beige-100 px-3 py-5 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:py-7">
+                        <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
                         <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 md:px-6">
                             <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                                     <span className="break-words text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager1.nickname}</span>
-                                    <span className="rounded border border-cyan-500/20 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager1.record}</span>
+                                    <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:border-cyan-500/20 dark:text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager1.record}</span>
                                 </div>
-                                <div className="break-words text-[11px] leading-tight text-slate-400 sm:text-sm">{activeMatchup.manager1.team_name}</div>
+                                <div className="break-words text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager1.team_name}</div>
                             </div>
 
                             <div className="flex shrink-0 items-center gap-2 px-1 sm:gap-4">
-                                <span className={`font-mono text-3xl font-black sm:text-5xl ${leadSide === 1 ? 'text-cyan-300' : 'text-white'}`}>{activeMatchup.score_a || 0}</span>
-                                <span className="text-sm font-bold text-slate-500 sm:text-lg">VS</span>
-                                <span className={`font-mono text-3xl font-black sm:text-5xl ${leadSide === 2 ? 'text-cyan-300' : 'text-white'}`}>{activeMatchup.score_b || 0}</span>
+                                <span className={`font-mono text-3xl font-black sm:text-5xl ${leadSide === 1 ? 'text-cyan-600 dark:text-cyan-300' : 'text-slate-900 dark:text-white'}`}>{activeMatchup.score_a || 0}</span>
+                                <span className="text-sm font-bold text-slate-400 dark:text-slate-500 sm:text-lg">VS</span>
+                                <span className={`font-mono text-3xl font-black sm:text-5xl ${leadSide === 2 ? 'text-cyan-600 dark:text-cyan-300' : 'text-slate-900 dark:text-white'}`}>{activeMatchup.score_b || 0}</span>
                             </div>
 
                             <div className="flex min-w-0 flex-col items-end text-right">
                                 <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                                    <span className="rounded border border-cyan-500/20 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager2.record}</span>
+                                    <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:border-cyan-500/20 dark:text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager2.record}</span>
                                     <span className="break-words text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager2.nickname}</span>
                                 </div>
-                                <div className="break-words text-[11px] leading-tight text-slate-400 sm:text-sm">{activeMatchup.manager2.team_name}</div>
+                                <div className="break-words text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager2.team_name}</div>
                             </div>
                         </div>
                     </div>

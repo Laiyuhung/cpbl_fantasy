@@ -19,12 +19,12 @@ const CARD = 'rounded-2xl border border-slate-200 dark:border-white/10 bg-white 
 // 頁首
 export function FormHero({ eyebrow, title, subtitle, children }) {
   return (
-    <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-5 sm:p-8 text-white shadow-xl">
-      <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-cyan-500/20 blur-3xl" />
+    <div className="relative overflow-hidden rounded-3xl border border-beige-300 bg-beige-100 p-5 sm:p-8 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:shadow-xl">
+      <div className="pointer-events-none absolute -top-24 -right-16 h-64 w-64 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
       <div className="relative">
-        {eyebrow && <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-300">{eyebrow}</div>}
+        {eyebrow && <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300">{eyebrow}</div>}
         <h1 className="mt-1 text-2xl sm:text-4xl font-black tracking-tight">{title}</h1>
-        {subtitle && <p className="mt-2 max-w-2xl text-sm sm:text-base text-slate-300">{subtitle}</p>}
+        {subtitle && <p className="mt-2 max-w-2xl text-sm sm:text-base text-slate-600 dark:text-slate-300">{subtitle}</p>}
         {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
       </div>
     </div>
@@ -33,9 +33,9 @@ export function FormHero({ eyebrow, title, subtitle, children }) {
 
 export function Chip({ children, tone = 'slate' }) {
   const tones = {
-    slate: 'bg-white/10 text-slate-200 border-white/15',
-    cyan: 'bg-cyan-500/15 text-cyan-200 border-cyan-400/30',
-    amber: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
+    slate: 'bg-beige-200 text-slate-800 border-beige-300 dark:bg-white/10 dark:text-slate-200 dark:border-white/15',
+    cyan: 'bg-cyan-500/15 text-cyan-800 border-cyan-500/40 dark:text-cyan-200 dark:border-cyan-400/30',
+    amber: 'bg-amber-500/15 text-amber-800 border-amber-500/40 dark:text-amber-200 dark:border-amber-400/30',
   }
   return <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-bold ${tones[tone]}`}>{children}</span>
 }

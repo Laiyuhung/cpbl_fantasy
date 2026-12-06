@@ -2,6 +2,8 @@
 // 交易提案視窗（只負責畫面；選取、驗證、送出都由呼叫端處理）。
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
 import PlayerAvatar from '@/components/PlayerAvatar'
+import TradeStatsCompare from '@/components/TradeStatsCompare'
+import { useEffect, useState } from 'react'
 
 function PlayerColumn({ title, nick, tone, players, selectedIds, onToggle }) {
   const accent = tone === 'mine'
@@ -46,29 +48,51 @@ function PlayerColumn({ title, nick, tone, players, selectedIds, onToggle }) {
   )
 }
 
+function Steps({ step }) {
+  const item = (n, label) => (
+    <span className={`flex items-center gap-1.5 text-xs font-bold ${step === n ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-500'}`}>
+      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${step === n ? 'bg-cyan-500 text-white' : 'bg-slate-200 dark:bg-white/10'}`}>{n}</span>{label}
+    </span>
+  )
+  return <div className="flex items-center gap-3">{item(1, '選擇球員')}<span className="h-px w-6 bg-slate-300 dark:bg-white/20" />{item(2, '比較數據並送出')}</div>
+}
+
 export default function TradeProposalDialog({
-  isOpen, onClose, loadingRosters, myNick, theirNick, myPlayers, theirPlayers,
+  leagueId, isOpen, onClose, loadingRosters, myNick, theirNick, myPlayers, theirPlayers,
   selectedMyIds, selectedTheirIds, onToggleMy, onToggleTheir,
   myViolations = [], theirViolations = [], isValid, submitting, onSubmit,
 }) {
   const hasViolations = myViolations.length > 0 || theirViolations.length > 0
+  const [step, setStep] = useState(1)
+  useEffect(() => { if (!isOpen) setStep(1) }, [isOpen])
+  const pickedMy = myPlayers.filter((p) => selectedMyIds.includes(p.player_id))
+  const pickedTheir = theirPlayers.filter((p) => selectedTheirIds.includes(p.player_id))
   return (
     <ModalShell
       isOpen={isOpen}
       onClose={onClose}
       title="交易提案"
       subtitle={`${myNick} ⇌ ${theirNick}`}
-      maxWidth="max-w-3xl"
+      maxWidth={step === 2 ? 'max-w-5xl' : 'max-w-3xl'}
       zIndex="z-[1001]"
       footer={
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs text-slate-500 dark:text-slate-400">* 收到的球員會先放在 Active（BN）格。</p>
           <div className="flex justify-end gap-2">
-            <button type="button" className={MODAL_GHOST_BTN} onClick={onClose} disabled={submitting}>取消</button>
-            <button type="button" className={MODAL_PRIMARY_BTN} onClick={onSubmit} disabled={submitting || !isValid}>
-              {submitting && <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent" />}
-              {submitting ? '送出中…' : '送出交易'}
-            </button>
+            {step === 1 ? (
+              <>
+                <button type="button" className={MODAL_GHOST_BTN} onClick={onClose} disabled={submitting}>取消</button>
+                <button type="button" data-testid="trade-next" className={MODAL_PRIMARY_BTN} onClick={() => setStep(2)} disabled={!isValid}>下一步：比較數據</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className={MODAL_GHOST_BTN} onClick={() => setStep(1)} disabled={submitting}>上一步</button>
+                <button type="button" className={MODAL_PRIMARY_BTN} onClick={onSubmit} disabled={submitting || !isValid}>
+                  {submitting && <span className="h-4 w-4 animate-spin rounded-full border-2 border-slate-950 border-t-transparent" />}
+                  {submitting ? '送出中…' : '送出交易'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       }
@@ -80,11 +104,15 @@ export default function TradeProposalDialog({
         </div>
       ) : (
         <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <Steps step={step} />
+          {step === 2 && (
+            <TradeStatsCompare leagueId={leagueId} myNick={myNick} theirNick={theirNick} myPlayers={pickedMy} theirPlayers={pickedTheir} />
+          )}
+          <div className={`grid grid-cols-1 gap-4 sm:grid-cols-2 ${step === 2 ? 'hidden' : ''}`}>
             <PlayerColumn title="我方球員" nick={myNick} tone="mine" players={myPlayers} selectedIds={selectedMyIds} onToggle={onToggleMy} />
             <PlayerColumn title="對方球員" nick={theirNick} tone="theirs" players={theirPlayers} selectedIds={selectedTheirIds} onToggle={onToggleTheir} />
           </div>
-          {hasViolations && (
+          {step === 1 && hasViolations && (
             <div className="rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-500/30 dark:bg-red-500/10">
               <h4 className="mb-1 text-sm font-bold text-red-700 dark:text-red-300">⚠ 陣容不符合規則</h4>
               <ul className="list-inside list-disc space-y-0.5 text-xs text-red-700 dark:text-red-200">

@@ -8,7 +8,7 @@ import MyTradesModal from '../../../../components/MyTradesModal';
 import WaiverModal from '../../../../components/WaiverModal';
 import PlayerDetailModal from '../../../../components/PlayerDetailModal';
 import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
@@ -34,9 +34,9 @@ const WINDOW_LABELS = {
     'Last 7 Days': '近 7 天',
     'Last 14 Days': '近 14 天',
     'Last 30 Days': '近 30 天',
+    '2027 Season': '2027 球季',
+    '2027 Spring Training': '2027 春訓',
     '2026 Season': '2026 球季',
-    '2026 Spring Training': '2026 春訓',
-    '2025 Season': '2025 球季',
 };
 
 function getTodayTW() {
@@ -140,7 +140,9 @@ export default function RosterPage() {
     const skipInitialRosterFetchRef = useRef(false);
     const skipInitialStartingStatusFetchRef = useRef(false);
     const skipInitialWeeklyIpFetchRef = useRef(false);
-    const skipInitialStatsFetchRef = useRef(false);
+    // bootstrap 帶回來的數據是「今天」那個區間、當時選的日期；只有吻合才略過第一次抓取，其餘一律重抓
+    const statsSeedRef = useRef(null);
+    const statsReqRef = useRef(0);
     const skipInitialDailyTotalsFetchRef = useRef(false);
     const skipInitialRosterPercentageFetchRef = useRef(false);
     const skipInitialActiveTradesFetchRef = useRef(false);
@@ -436,7 +438,7 @@ export default function RosterPage() {
                 if (payload.playerStats) {
                     setBatterStats(payload.playerStats.batter || {});
                     setPitcherStats(payload.playerStats.pitcher || {});
-                    skipInitialStatsFetchRef.current = true;
+                    statsSeedRef.current = { window: 'Today', date: payload.initialSelectedDate || null };
                 }
 
                 if (payload.dailyStatsForTotals || payload.playerStats) {
@@ -614,11 +616,11 @@ export default function RosterPage() {
     useEffect(() => {
         if (!bootstrapReady) return;
 
-        if (skipInitialStatsFetchRef.current) {
-            skipInitialStatsFetchRef.current = false;
-            return;
-        }
+        const seed = statsSeedRef.current;
+        statsSeedRef.current = null;
+        if (seed && seed.window === timeWindow && (!seed.date || seed.date === selectedDate)) return;
 
+        const reqId = ++statsReqRef.current; // 只採用最後一次請求的結果
         const fetchStats = async () => {
             if (!timeWindow) return;
             try {
@@ -636,8 +638,8 @@ export default function RosterPage() {
                     const batterUrl = `/api/playerStats/batting-summary?time_window=${encodeURIComponent(timeWindow)}&league_id=${encodeURIComponent(leagueId)}`;
                     const pitcherUrl = `/api/playerStats/pitching-summary?time_window=${encodeURIComponent(timeWindow)}&league_id=${encodeURIComponent(leagueId)}`;
                     const [batterRes, pitcherRes] = await Promise.all([
-                        fetch(batterUrl),
-                        fetch(pitcherUrl)
+                        fetch(batterUrl, { cache: 'no-store' }),
+                        fetch(pitcherUrl, { cache: 'no-store' })
                     ]);
                     const batterData = await batterRes.json();
                     const pitcherData = await pitcherRes.json();
@@ -645,9 +647,13 @@ export default function RosterPage() {
                     if (pitcherData.success && pitcherData.stats) pitcherData.stats.forEach(s => newPitcherStats[s.player_id] = s);
                 }
 
+                if (reqId !== statsReqRef.current) return;
                 setBatterStats(newBatterStats);
                 setPitcherStats(newPitcherStats);
-            } catch (err) { console.error('Failed to fetch stats:', err); }
+            } catch (err) {
+                console.error('Failed to fetch stats:', err);
+                if (reqId === statsReqRef.current) { setBatterStats({}); setPitcherStats({}); }
+            }
         };
         fetchStats();
     }, [timeWindow, selectedDate, leagueId, bootstrapReady]);
@@ -796,6 +802,7 @@ export default function RosterPage() {
         const value = stats[fieldKey];
         
         // === 改成下方這樣：先經過 formatStat 格式化再回傳 ===
+        if (isInfiniteRate(fieldName, stats)) return 'INF';
         return formatStat(value, fieldName); 
     };
 
@@ -1763,7 +1770,7 @@ export default function RosterPage() {
     // 比賽資訊（時間／比分／PPD）
     const renderGameInfo = (player) => {
         const g = player.game_info;
-        if (!g) return <span className="text-slate-400 dark:text-slate-500">無賽事</span>;
+        if (!g) return <span className="text-slate-500 dark:text-slate-500">無賽事</span>;
         if (g.is_postponed) return <span className="font-bold text-red-500">PPD</span>;
         const side = g.is_home ? 'vs' : '@';
         if (g.away_team_score != null && g.home_team_score != null) {
@@ -1774,17 +1781,25 @@ export default function RosterPage() {
             return (<><span className={`font-bold ${tone}`}>{mine}:{theirs} {result}</span> {side} {g.opponent}</>);
         }
         const time = new Date(g.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
-        return (<>{time} {side} {g.opponent}</>);
+        return (<span className="font-bold text-sky-700 dark:text-sky-300">{time} {side} {g.opponent}</span>);
     };
 
     // 一位球員（或空格）一列。桌面：左側守位＋球員資訊固定、右側各項數據對齊表頭；手機：數據在資訊下方可左右捲動。
     const renderPlayerRow = (player, cats, categoryList, statType) => {
         const moveAllowed = isMoveAllowed(player);
+        // NA 格（二軍／未註冊球員專用）用紅色底，一眼就能和先發、板凳分開；空的 NA 格也是淡紅色
+        const isNaSlot = ['NA', 'MINOR'].includes(String(player.position || '').toUpperCase());
         const slotTone = player.isEmpty
-            ? 'cursor-default border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500'
+            ? (isNaSlot
+                ? 'cursor-default border-dashed border-red-400/60 bg-red-500/10 text-red-600 dark:text-red-300'
+                : 'cursor-default border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500')
+            : isNaSlot
+                ? (moveAllowed
+                    ? 'cursor-pointer border-red-500/50 bg-red-500/20 text-red-700 dark:text-red-300 hover:bg-red-500/30'
+                    : 'cursor-not-allowed border-red-400/40 bg-red-500/10 text-red-600 dark:text-red-300 opacity-60')
             : !moveAllowed
                 ? 'cursor-not-allowed border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-white/5 text-slate-400 dark:text-slate-500 opacity-60'
-                : ['BN', 'IL', 'NA'].includes(player.position)
+                : ['BN', 'IL'].includes(player.position)
                     ? 'cursor-pointer border-slate-300 dark:border-slate-600 bg-slate-200 dark:bg-slate-700/60 text-slate-700 dark:text-slate-200 hover:bg-slate-300 dark:hover:bg-slate-600'
                     : 'cursor-pointer border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300 hover:bg-cyan-500/25';
 
@@ -1822,7 +1837,7 @@ export default function RosterPage() {
                                     {renderStartingBadge(player)}
                                     {renderPlayerBadges(player)}
                                 </div>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                                <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs font-medium text-slate-700 dark:text-slate-400">
                                     <span>{getDisplayPositionList(player)}</span>
                                     {player.original_name && player.original_name !== player.name && (
                                         <span className="border-l border-slate-300 pl-2 dark:border-slate-600">{player.original_name}</span>
@@ -1842,7 +1857,7 @@ export default function RosterPage() {
                                 const isFp = abbr === 'FP';
                                 const isForced = !categoryList.includes(stat);
                                 return (
-                                    <div key={stat} className="flex w-14 shrink-0 flex-col items-center justify-center py-0.5 sm:w-16">
+                                    <div key={stat} className="flex w-14 shrink-0 flex-col items-center justify-center py-0.5 sm:w-16 sm:min-w-[2.25rem] sm:shrink">
                                         <span className={`text-[10px] font-bold sm:hidden ${isFp ? 'text-amber-500' : 'text-slate-400 dark:text-slate-500'}`}>{abbr}</span>
                                         <span className={`font-mono text-sm font-bold ${isFp ? 'text-amber-500 dark:text-amber-300' : isForced ? 'text-slate-400 dark:text-slate-500' : 'text-cyan-700 dark:text-cyan-300'}`}>
                                             {formatStat(getPlayerStat(player.player_id, stat, statType), abbr)}
@@ -1866,22 +1881,22 @@ export default function RosterPage() {
                     {rows.filter((p) => !p.isEmpty).length} 人
                 </span>
             </h2>
-            <div className={`relative overflow-hidden ${CARD} shadow-sm`}>
+            <div className={`relative overflow-clip ${CARD} shadow-sm`}>
                 {loading && (
                     <div className="absolute inset-0 z-20 flex items-center justify-center bg-white/70 backdrop-blur-sm dark:bg-slate-900/70">
                         <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent"></div>
                     </div>
                 )}
-                <div className="sm:overflow-x-auto">
-                    <div className="sm:w-max sm:min-w-full">
-                        {/* 表頭（桌面） */}
-                        <div className="hidden border-b border-slate-200 bg-slate-50 px-3 py-2 text-[11px] font-black tracking-wider text-slate-500 dark:border-white/10 dark:bg-slate-800 dark:text-slate-400 sm:flex">
-                            <div className="sticky left-0 z-[1] w-[23rem] shrink-0 bg-slate-50 pr-3 dark:bg-slate-800">守位 ／ 球員</div>
+                <div data-testid="roster-scroll">
+                    <div className="sm:w-full">
+                        {/* 表頭（桌面）：表格在卡片內捲動，表頭固定在頂端，跟選秀頁一樣 */}
+                        <div data-testid="roster-sticky-header" className="hidden border-b border-beige-300 bg-beige-200 px-3 py-2 text-[11px] font-black tracking-wider text-slate-600 dark:border-white/10 dark:bg-slate-800 dark:text-slate-400 sm:sticky sm:top-14 sm:z-[3] sm:flex lg:top-0">
+                            <div className="sticky left-0 z-[1] w-[23rem] shrink-0 bg-beige-200 pr-3 dark:bg-slate-800">守位 ／ 球員</div>
                             {cats.map((stat) => {
                                 const isFp = parseStatName(stat) === 'FP';
                                 const isForced = !categoryList.includes(stat);
                                 return (
-                                    <div key={stat} className={`w-16 shrink-0 text-center ${isFp ? 'text-amber-500' : isForced ? 'opacity-60' : ''}`}>
+                                    <div key={stat} className={`w-16 min-w-[2.25rem] shrink text-center ${isFp ? 'text-amber-500' : isForced ? 'opacity-60' : ''}`}>
                                         {parseStatName(stat)}
                                     </div>
                                 );
@@ -1960,29 +1975,29 @@ export default function RosterPage() {
                         <b>這是已結束的賽季。</b>只保留最後一天的陣容，其他日期沒有每日陣容明細（戰績、對戰分數、異動都完整保留）。
                     </div>
                 )}
-                {/* 頁首（永遠是深色，跟側邊欄一致） */}
-                <div className="relative overflow-hidden rounded-3xl border border-slate-800 bg-slate-950 p-5 text-white shadow-xl sm:p-7">
-                    <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-cyan-500/20 blur-3xl" />
+                {/* 頁首：淺色米色、深色維持深底 */}
+                <div className="relative overflow-hidden rounded-3xl border border-beige-300 bg-beige-100 p-5 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:shadow-xl sm:p-7">
+                    <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
                     <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
                         <div>
-                            <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-300">ROSTER</div>
+                            <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300">ROSTER</div>
                             <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-4xl">我的陣容</h1>
                             <div className="mt-3 flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-white/15 bg-white/10 px-3 py-1 font-mono text-xs font-bold">{selectedDate || date}</span>
-                                {isTodaySelected && <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-300">今天</span>}
+                                <span className="rounded-full border border-beige-300 bg-beige-200 px-3 py-1 font-mono text-xs font-bold dark:border-white/15 dark:bg-white/10">{selectedDate || date}</span>
+                                {isTodaySelected && <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300">今天</span>}
                                 {leagueStatus && leagueStatus !== 'unknown' && (
-                                    <span className="rounded-full border border-cyan-400/30 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-200">{STATUS_LABELS[leagueStatus] || leagueStatus}</span>
+                                    <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200">{STATUS_LABELS[leagueStatus] || leagueStatus}</span>
                                 )}
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                             {minIPRequired !== null && weeklyIP !== null && (
-                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyIP < minIPRequired ? 'bg-red-600 text-white' : 'border border-white/15 bg-white/10 text-slate-100'}`} title="本週投球局數 / 最低要求">
+                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyIP < minIPRequired ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="本週投球局數 / 最低要求">
                                     IP <span className="ml-1 font-mono text-sm">{weeklyIP}/{minIPRequired}</span>
                                 </span>
                             )}
                             {maxAcquisitions !== null && (
-                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyAddCount >= maxAcquisitions ? 'bg-red-600 text-white' : 'border border-white/15 bg-white/10 text-slate-100'}`} title="本週 Add 次數 / 上限">
+                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyAddCount >= maxAcquisitions ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="本週 Add 次數 / 上限">
                                     ADD <span className="ml-1 font-mono text-sm">{weeklyAddCount}/{maxAcquisitions}</span>
                                 </span>
                             )}
@@ -2218,7 +2233,8 @@ export default function RosterPage() {
                                 </div>
                                 <div className="rounded-xl border border-cyan-200 bg-cyan-50 p-4 dark:border-cyan-500/20 dark:bg-cyan-500/10">
                                     <h4 className="mb-2 flex items-center gap-2 font-black text-slate-900 dark:text-white"><span className="h-2 w-2 rounded-full bg-cyan-400"></span>資料範圍</h4>
-                                    <p>守位資格依 <b>2025 或 2026</b> 球季的數據計算（兩個球季取聯集）。</p>
+                                    <p>守位資格依 <b>2026 與 2027</b> 球季的<b>例行賽</b>數據計算（兩個球季取聯集，不含春訓）。</p>
+                                    <p className="mt-1"><b>一軍、二軍</b>的例行賽出賽都會計入。</p>
                                 </div>
                             </div>
 
@@ -2264,6 +2280,8 @@ export default function RosterPage() {
                     pitcherStatCategories={pitcherStatCategories}
                     rosterPositionsConfig={rosterPositionsConfig}
                     foreignerActiveLimit={foreignerActiveLimit}
+                    gameDayLabel={isTodaySelected ? '今天' : (selectedDate || '當天')}
+                    statsLabel={WINDOW_LABELS[timeWindow] || timeWindow}
                     onMove={handleMovePlayer}
                 />
 

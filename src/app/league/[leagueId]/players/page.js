@@ -6,9 +6,10 @@ import { useParams } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
 import PlayerDetailModal, { prefetchPlayerDetail } from '../../../../components/PlayerDetailModal';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
-import { formatStatDisplayValue, extractStatAbbr } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { getNaLimit } from '@/lib/rosterSlots';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
@@ -74,6 +75,8 @@ export default function PlayersPage() {
   const [playerRankings, setPlayerRankings] = useState({}); // Z-score rankings
   const [fetchingRankings, setFetchingRankings] = useState(false); // 排名讀取中
   const [showTradeModal, setShowTradeModal] = useState(false);
+  const [tradeStep, setTradeStep] = useState(1); // 1 選球員、2 比較數據並送出
+  useEffect(() => { if (!showTradeModal) setTradeStep(1); }, [showTradeModal]);
   const [tradeTargetManagerId, setTradeTargetManagerId] = useState(null);
   const [selectedMyPlayers, setSelectedMyPlayers] = useState([]);
   const [selectedTheirPlayers, setSelectedTheirPlayers] = useState([]);
@@ -168,12 +171,26 @@ export default function PlayersPage() {
   const [allowNaToNaSlot, setAllowNaToNaSlot] = useState(false); // Store setting for NA slot allowed
   const [bootstrapReady, setBootstrapReady] = useState(false);
   const skipInitialStartingStatusFetchRef = useRef(false);
+  // 篩選列貼在頁面最上方，球員表的標頭要貼在它下面，所以量它的高度
+  const filterBarRef = useRef(null);
+  const [filterBarH, setFilterBarH] = useState(0);
+  useEffect(() => {
+    const el = filterBarRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(() => setFilterBarH(Math.round(el.getBoundingClientRect().height)));
+    ro.observe(el);
+    return () => ro.disconnect();
+  });
   const skipInitialAcquisitionsFetchRef = useRef(false);
   const skipInitialActiveTradesFetchRef = useRef(false);
   const skipInitialWatchedFetchRef = useRef(false);
   const skipInitialRosterLockFetchRef = useRef(false);
-  const skipInitialStatsFetchRef = useRef(false);
-  const skipInitialRankingsFetchRef = useRef(false);
+  // bootstrap 一起帶回來的球員數據／排名屬於哪個區間（數據只有打者）；只有區間與類型完全吻合才略過第一次抓取，
+  // 其他情況（例如區間被改過、改成投手、備援載入沒帶區間）一律重抓，不會把別的區間的數據當成目前區間。
+  const statsSeedRef = useRef(null);
+  const rankingsSeedRef = useRef(null);
+  const statsReqRef = useRef(0);
+  const rankingsReqRef = useRef(0);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -256,12 +273,12 @@ export default function PlayersPage() {
 
         if (payload.playerStats) {
           setPlayerStats(payload.playerStats);
-          skipInitialStatsFetchRef.current = true;
+          statsSeedRef.current = payload.timeWindow ? { window: payload.timeWindow, type: 'batter' } : null;
         }
 
         if (payload.playerRankings) {
           setPlayerRankings(payload.playerRankings);
-          skipInitialRankingsFetchRef.current = true;
+          rankingsSeedRef.current = payload.timeWindow ? { window: payload.timeWindow } : null;
         }
 
         if (payload.timeWindow) {
@@ -326,11 +343,11 @@ export default function PlayersPage() {
     // Get first week start date
     const firstWeekStart = getDateInTaiwan(scheduleData[0].week_start);
 
-    // If before first week, use "2025 Season", otherwise "2026 Season"
+    // 預設看 2027 球季（2027 賽季開打前，模擬資料與之後的真實數據都歸在這個區間）
     if (taiwanTime < firstWeekStart) {
-      setTimeWindow('2026 Season');
+      setTimeWindow('2027 Season');
     } else {
-      setTimeWindow('2026 Season');
+      setTimeWindow('2027 Season');
     }
   }, [scheduleData, timeWindow]);
 
@@ -523,11 +540,11 @@ export default function PlayersPage() {
   // 取得球員統計數據
   useEffect(() => {
     if (!bootstrapReady || !timeWindow) return;
-    if (skipInitialStatsFetchRef.current) {
-      skipInitialStatsFetchRef.current = false;
-      return;
-    }
+    const seed = statsSeedRef.current;
+    statsSeedRef.current = null;
+    if (seed && seed.window === timeWindow && seed.type === filterType) return;
 
+    const reqId = ++statsReqRef.current; // 只採用最後一次請求的結果，避免先送出的舊區間較晚回來蓋掉新區間
     const fetchPlayerStats = async () => {
       if (!timeWindow) return;
       setFetchingStats(true);
@@ -538,11 +555,9 @@ export default function PlayersPage() {
           ? `/api/playerStats/batting-summary?time_window=${encodeURIComponent(timeWindow)}&league_id=${encodeURIComponent(leagueId)}`
           : `/api/playerStats/pitching-summary?time_window=${encodeURIComponent(timeWindow)}&league_id=${encodeURIComponent(leagueId)}`;
 
-        const res = await fetch(endpoint);
+        const res = await fetch(endpoint, { cache: 'no-store' });
         const data = await res.json();
-
-        // console.log('Fetched player stats:', data);
-        // console.log('Endpoint:', endpoint);
+        if (reqId !== statsReqRef.current) return;
 
         if (data.success && data.stats) {
           // 轉換為 player_id => stats 的對照表
@@ -553,11 +568,14 @@ export default function PlayersPage() {
           });
           // console.log('Stats map:', statsMap);
           setPlayerStats(statsMap);
+        } else {
+          setPlayerStats({}); // 抓失敗就清掉，不要拿別的區間的舊數據冒充
         }
       } catch (err) {
         console.error('Failed to fetch player stats:', err);
+        if (reqId === statsReqRef.current) setPlayerStats({});
       } finally {
-        setFetchingStats(false);
+        if (reqId === statsReqRef.current) setFetchingStats(false);
       }
     };
 
@@ -567,27 +585,31 @@ export default function PlayersPage() {
   // Fetch Rankings
   useEffect(() => {
     if (!bootstrapReady || !timeWindow) return; // Wait for bootstrap and timeWindow to be set
-    if (skipInitialRankingsFetchRef.current) {
-      skipInitialRankingsFetchRef.current = false;
-      return;
-    }
+    const seed = rankingsSeedRef.current;
+    rankingsSeedRef.current = null;
+    if (seed && seed.window === timeWindow) return;
 
+    const reqId = ++rankingsReqRef.current;
     const fetchRankings = async () => {
       setFetchingRankings(true);
       try {
-        const res = await fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`);
+        const res = await fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`, { cache: 'no-store' });
         const data = await res.json();
+        if (reqId !== rankingsReqRef.current) return;
         if (data.success) {
           const rankMap = {};
           data.rankings.forEach(p => {
             rankMap[p.player_id] = p.rank;
           });
           setPlayerRankings(rankMap);
+        } else {
+          setPlayerRankings({});
         }
       } catch (e) {
         console.error('Failed to fetch rankings', e);
+        if (reqId === rankingsReqRef.current) setPlayerRankings({});
       } finally {
-        setFetchingRankings(false);
+        if (reqId === rankingsReqRef.current) setFetchingRankings(false);
       }
     };
     fetchRankings();
@@ -635,11 +657,14 @@ export default function PlayersPage() {
   };
   const isDnpPlayer = (player) => dayLabel(player) !== null;
 
+  // 這個區間有沒有出賽：打者看出賽／打數、投手看登板／出局數。
+  // 沒有資料列、或有列但沒出賽（整排都是 0、.000、0.00）一律顯示「-」，不要有的格子「-」、有的格子「0」。
+  const hasPlayed = (stats) => ['gp', 'ab', 'pa', 'app', 'out', 'tbf'].some((k) => Number(stats?.[k]) > 0);
+
   // 取得球員的統計數據
   const getPlayerStat = (playerId, statKey) => {
     const stats = playerStats[playerId];
-    if (!stats) {
-
+    if (!stats || !hasPlayed(stats)) {
       return '-';
     }
 
@@ -649,6 +674,9 @@ export default function PlayersPage() {
     if (matches) {
       fieldName = matches[matches.length - 1].replace(/[()]/g, ''); // 使用最後一個括號內的內容
     }
+
+    // 1/0（BB=0 的 K/BB、0 局有失分的 ERA／WHIP…）顯示 INF
+    if (isInfiniteRate(fieldName, stats)) return 'INF';
 
     const value = stats[fieldName.toLowerCase()];
 
@@ -694,7 +722,7 @@ export default function PlayersPage() {
     });
 
     // 若過濾後為空，返回 NA
-    return validPositions.length > 0 ? validPositions.join(', ') : 'NA';
+    return validPositions.filter((p) => p !== 'NA').join(', ') || '—'; // 守位字串裡不放「NA」（那是二軍格的名稱）；沒有任何可放的守位就顯示「—」
   };
 
   const handleSort = (key) => {
@@ -1806,29 +1834,52 @@ export default function PlayersPage() {
 
     return (
       <div className="fixed inset-0 z-[100005] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setShowTradeModal(false)}>
-        <div className="relative flex max-h-[92vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl" onClick={(e) => e.stopPropagation()}>
-          <div className="flex shrink-0 items-center justify-between bg-slate-950 px-4 py-4 text-white sm:px-6">
+        <div className={`relative flex max-h-[92vh] w-full ${tradeStep === 2 ? 'max-w-5xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl`} onClick={(e) => e.stopPropagation()}>
+          <div className="flex shrink-0 items-center justify-between border-b border-beige-300 bg-beige-200 px-4 py-4 text-slate-900 dark:border-transparent dark:bg-slate-950 dark:text-white sm:px-6">
             <h2 className="flex items-center gap-2 text-lg font-black sm:text-xl">
-              <span className="text-2xl text-cyan-300">⇌</span> 交易提案
+              <span className="text-2xl text-cyan-600 dark:text-cyan-300">⇌</span> 交易提案
             </h2>
-            <button className="rounded-full p-1 text-2xl leading-none text-slate-400 hover:text-white" onClick={() => setShowTradeModal(false)} aria-label="關閉">×</button>
+            <button className="rounded-full p-1 text-2xl leading-none text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white" onClick={() => setShowTradeModal(false)} aria-label="關閉">×</button>
           </div>
 
           {isFetchingTradeData ? (
             <PageLoader text="載入雙方名單中…" />
           ) : (
             <>
-              <div className="flex shrink-0 justify-between px-4 pb-2 pt-4 text-sm font-bold sm:px-6">
+              <div className="flex shrink-0 items-center gap-3 px-4 pt-3 sm:px-6">
+                {[[1, '選擇球員'], [2, '比較數據並送出']].map(([n, label], i) => (
+                  <React.Fragment key={n}>
+                    {i > 0 && <span className="h-px w-6 bg-slate-300 dark:bg-white/20" />}
+                    <span className={`flex items-center gap-1.5 text-xs font-bold ${tradeStep === n ? 'text-cyan-700 dark:text-cyan-300' : 'text-slate-400 dark:text-slate-500'}`}>
+                      <span className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] ${tradeStep === n ? 'bg-cyan-500 text-white' : 'bg-slate-200 dark:bg-white/10'}`}>{n}</span>{label}
+                    </span>
+                  </React.Fragment>
+                ))}
+              </div>
+
+              {tradeStep === 2 && (
+                <div className="min-h-0 flex-1 overflow-y-auto px-4 pb-2 pt-3 sm:px-6">
+                  <TradeStatsCompare
+                    leagueId={leagueId}
+                    myNick={myNick}
+                    theirNick={theirNick}
+                    myPlayers={myPlayers.filter((o) => selectedMyPlayers.includes(o.player_id)).map((o) => players.find((p) => p.player_id === o.player_id)).filter(Boolean)}
+                    theirPlayers={theirPlayers.filter((o) => selectedTheirPlayers.includes(o.player_id)).map((o) => players.find((p) => p.player_id === o.player_id)).filter(Boolean)}
+                  />
+                </div>
+              )}
+
+              <div className={`flex shrink-0 justify-between px-4 pb-2 pt-4 text-sm font-bold sm:px-6 ${tradeStep === 2 ? 'hidden' : ''}`}>
                 <div className="text-cyan-600 dark:text-cyan-300">{myNick}</div>
                 <div className="text-sky-600 dark:text-sky-300">{theirNick}</div>
               </div>
 
-              <div className="grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden px-4 pb-2 sm:grid-cols-2 sm:gap-6 sm:px-6">
+              <div className={`grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden px-4 pb-2 sm:grid-cols-2 sm:gap-6 sm:px-6 ${tradeStep === 2 ? 'hidden' : ''}`}>
                 {renderTradeSide({ title: '我的球員', tone: 'mine', owners: myPlayers, selected: selectedMyPlayers, setSelected: setSelectedMyPlayers, roster: tradeMyRoster })}
                 {renderTradeSide({ title: '對方的球員', tone: 'their', owners: theirPlayers, selected: selectedTheirPlayers, setSelected: setSelectedTheirPlayers, roster: tradeTheirRoster })}
               </div>
 
-              {(myViolations.length > 0 || theirViolations.length > 0) && (
+              {tradeStep === 1 && (myViolations.length > 0 || theirViolations.length > 0) && (
                 <div className="px-4 pb-2 sm:px-6">
                   <div className="rounded-xl border border-red-200 bg-red-50 p-3 dark:border-red-500/30 dark:bg-red-500/10">
                     <h4 className="mb-1 text-sm font-bold text-red-700 dark:text-red-300">⚠ 陣容不符合規定</h4>
@@ -1845,9 +1896,20 @@ export default function PlayersPage() {
                 <div className="flex w-full justify-end gap-2 sm:w-auto sm:gap-3">
                   <button
                     className="rounded-xl border border-slate-300 bg-white px-5 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10"
-                    onClick={() => setShowTradeModal(false)}
+                    onClick={() => (tradeStep === 2 ? setTradeStep(1) : setShowTradeModal(false))}
                     disabled={tradeLoading}
-                  >取消</button>
+                  >{tradeStep === 2 ? '上一步' : '取消'}</button>
+                  {tradeStep === 1 ? (
+                    <button
+                      data-testid="trade-next"
+                      className={`rounded-xl px-5 py-2 text-sm font-bold shadow ${isValid && selectedMyPlayers.length > 0 && selectedTheirPlayers.length > 0
+                        ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
+                        : 'cursor-not-allowed bg-slate-300 text-slate-500 dark:bg-slate-700'
+                        }`}
+                      onClick={() => setTradeStep(2)}
+                      disabled={!isValid || selectedMyPlayers.length === 0 || selectedTheirPlayers.length === 0}
+                    >下一步：比較數據</button>
+                  ) : (
                   <button
                     className={`flex items-center gap-2 rounded-xl px-5 py-2 text-sm font-bold shadow ${isValid && !tradeLoading
                       ? 'bg-cyan-500 text-slate-950 hover:bg-cyan-400'
@@ -1861,6 +1923,7 @@ export default function PlayersPage() {
                     )}
                     {tradeLoading ? '送出中…' : '送出交易'}
                   </button>
+                  )}
                 </div>
               </div>
             </>
@@ -2108,12 +2171,12 @@ export default function PlayersPage() {
     return (
       <>
         {isDesktop ? (
-          <div className="relative max-h-[70vh] min-h-[320px] overflow-auto">
+          <div className="relative min-h-[320px]">
             <table className="w-full border-collapse">
-              <thead className="sticky top-0 z-30 bg-slate-100 text-xs font-bold text-slate-500 shadow-sm dark:bg-slate-800 dark:text-slate-400">
+              <thead className="sticky top-[calc(3.5rem+var(--fh,0px))] z-30 bg-slate-100 text-xs font-bold text-slate-500 shadow-sm dark:bg-slate-800 dark:text-slate-400 lg:top-[calc(0.5rem+var(--fh,0px))]">
                 <tr>
-                  <th className="sticky left-0 z-40 w-14 bg-slate-100 px-2 py-3 dark:bg-slate-800"></th>
-                  <th className="sticky left-14 z-40 bg-slate-100 px-3 py-3 text-left dark:bg-slate-800">球員</th>
+                  <th className="sticky left-0 z-[39] w-14 bg-slate-100 px-2 py-3 dark:bg-slate-800"></th>
+                  <th className="sticky left-14 z-[39] bg-slate-100 px-3 py-3 text-left dark:bg-slate-800">球員</th>
                   {[{ key: 'rank', label: '排名' }, { key: 'roster_percentage', label: '持有率' }].map((col) => (
                     <th key={col.key} className="cursor-pointer select-none px-3 py-3 text-center transition-colors hover:text-slate-900 dark:hover:text-white" onClick={() => handleSort(col.key)}>
                       <span className="inline-flex items-center gap-1">
@@ -2202,16 +2265,19 @@ export default function PlayersPage() {
             ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300'
             : 'border-emerald-300 bg-emerald-50 text-emerald-700 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-300'
             }`}>
-            {acquisitionData.week.includes('Pre-season') || acquisitionData.week.includes('Off-season')
-              ? `Add 上限 ${acquisitionData.limit}（${acquisitionData.week}）`
-              : `Add ${acquisitionData.usage} / ${acquisitionData.limit}（${acquisitionData.week}）`
-            }
+            {(() => {
+              const limitLabel = acquisitionData.limit === 'No Maximum' ? '無上限' : acquisitionData.limit;
+              const weekLabel = acquisitionData.week === 'Pre-season' ? '季前' : acquisitionData.week === 'Off-season' ? '休賽期' : acquisitionData.week;
+              return acquisitionData.week === 'Pre-season' || acquisitionData.week === 'Off-season'
+                ? `Add 上限：${limitLabel}（${weekLabel}）`
+                : `本週 Add ${acquisitionData.usage} / ${limitLabel}（${weekLabel}）`;
+            })()}
           </div>
         )}
       </div>
 
       {/* 篩選列（桌面貼在最上方；手機貼在頂部列下方） */}
-      <div className="sticky top-14 z-40 -mx-3 border-b border-slate-200 bg-slate-50/90 px-3 py-2 backdrop-blur dark:border-white/10 dark:bg-slate-950/90 sm:mx-0 sm:rounded-2xl sm:border sm:px-3 lg:top-2">
+      <div ref={filterBarRef} className="sticky top-14 z-40 -mx-3 border-b border-slate-200 bg-slate-50/90 px-3 py-2 backdrop-blur dark:border-white/10 dark:bg-slate-950/90 sm:mx-0 sm:rounded-2xl sm:border sm:px-3 lg:top-2">
         <div className="space-y-2">
           <div className="flex items-center gap-2">
             <input
@@ -2228,7 +2294,7 @@ export default function PlayersPage() {
                 onChange={(e) => setFilterStartOnly(e.target.checked)}
                 className="h-4 w-4 accent-cyan-500"
               />
-              只看先發
+              今日先發球員
             </label>
           </div>
 
@@ -2300,8 +2366,8 @@ export default function PlayersPage() {
               <option value="Last 14 Days">近 14 天</option>
               <option value="Last 30 Days">近 30 天</option>
               <option value="2026 Season">2026 球季</option>
-              <option value="2026 Spring Training">2026 春訓</option>
-              <option value="2025 Season">2025 球季</option>
+              <option value="2027 Spring Training">2027 春訓</option>
+              <option value="2027 Season">2027 球季</option>
             </select>
 
             {/* 手機沒有可點的表頭，用這個選單排序 */}
@@ -2322,7 +2388,7 @@ export default function PlayersPage() {
       </div>
 
       {/* 球員清單 */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/70">
+      <div style={{ '--fh': `${filterBarH}px` }} className="overflow-clip rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/70">
         <div className="relative z-[35] flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3 dark:border-white/10">
           <h2 className="flex items-center gap-2.5 text-lg font-black tracking-wide text-slate-900 dark:text-white">
             <span className="h-5 w-1.5 rounded-full bg-cyan-500"></span>
@@ -2380,6 +2446,7 @@ export default function PlayersPage() {
             {waiverMode ? (
               <div className="mb-5 text-sm text-slate-600 dark:text-slate-300">
                 要對這位球員送出 Waiver 申請嗎？
+                <div className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">⚠ 執行 Waiver 時，若完成異動後你的陣容不符合規定（例如名單人數、Active 人數或洋將名額超過上限），這筆申請會自動略過並取消，不會中斷其他申請。</div>
                 <div className="mt-3 text-xs text-slate-500 dark:text-slate-400">（選填）申請成功時，要放棄哪位球員：</div>
                 <select
                   className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-white/10 dark:bg-slate-800 dark:text-white"
@@ -2538,7 +2605,8 @@ export default function PlayersPage() {
               </div>
               <div className="rounded-2xl border border-sky-200 bg-sky-50 p-4 dark:border-sky-500/20 dark:bg-sky-500/10">
                 <h4 className="mb-2 font-bold text-sky-700 dark:text-sky-300">資料範圍</h4>
-                <p className="leading-relaxed">守位資格以 <span className="font-bold">2025 或 2026</span> 球季的數據計算（兩季取聯集）。</p>
+                <p className="leading-relaxed">守位資格以 <span className="font-bold">2026 與 2027</span> 球季的<span className="font-bold">例行賽</span>數據計算（兩季取聯集，不含春訓）。</p>
+                <p className="mt-1 leading-relaxed"><span className="font-bold">一軍、二軍</span>的例行賽出賽都會計入。</p>
               </div>
             </div>
             <div className="flex shrink-0 justify-end border-t border-slate-200 p-4 dark:border-white/10">

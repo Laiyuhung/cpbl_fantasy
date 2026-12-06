@@ -196,7 +196,7 @@ export async function GET(request) {
         const teamOfGame = (date) => teamOn(teamHistory, playerId, date, team);
         const playerGames = async ({ select, lte, gt, dates, ascending = false, limit = 50, notPostponed = false }) => {
             const parts = await Promise.all(segments.map(async (seg) => {
-                let q = supabaseAdmin.from('cpbl_schedule_2026').select(select)
+                let q = supabaseAdmin.from('cpbl_schedule').select(select)
                     .or(`home.eq.${seg.team},away.eq.${seg.team}`)
                     .eq('major_game', true);
                 if (seg.from) q = q.gte('date', seg.from);
@@ -212,13 +212,13 @@ export async function GET(request) {
             return parts.flat().sort((a, b) => (ascending ? (a.date < b.date ? -1 : 1) : (a.date < b.date ? 1 : -1))).slice(0, limit);
         };
 
-        // If pitcher: get last 8 games from pitching_stats_2026
+        // If pitcher: get last 8 games from pitching_stats
         if (type === 'pitcher') {
             const TARGET_GAMES = 8;
 
             // First get pitcher's recent games
             const { data: pitchingGames, error: pitchingError } = await supabaseAdmin
-                .from('pitching_stats_2026')
+                .from('pitching_stats')
                 .select('game_date, innings_pitched, batters_faced, pitches_thrown, hits_allowed, home_runs_allowed, walks, ibb, hbp, strikeouts, wild_pitches, balks, runs_allowed, earned_runs, errors, era, whip, record, position, complete_game, is_major')
                 .eq('player_id', playerId)
                 .eq('is_major', true)
@@ -352,7 +352,7 @@ export async function GET(request) {
         let battingMap = {};
         if (allGameDates.length > 0) {
             const { data: battingGames, error: battingError } = await supabaseAdmin
-                .from('batting_stats_2026')
+                .from('batting_stats')
                 .select('game_date, at_bats, hits, rbis, runs, home_runs, stolen_bases, walks, strikeouts, double_plays, sacrifice_flies, hbp, is_major, caught_stealing, doubles, triples, avg, errors, sacrifice_bunts, ibb')
                 .eq('player_id', playerId)
                 .eq('is_major', true)

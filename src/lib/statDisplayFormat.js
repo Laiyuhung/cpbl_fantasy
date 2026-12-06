@@ -41,13 +41,55 @@ export const formatInningsPitched = (value) => {
   return `${Math.floor(outs / 3)}.${outs % 3}`;
 };
 
-export const formatStatDisplayValue = (value, statKey) => {
+// 資料庫用 999999 代表「無限大」（K/BB 的 BB=0、0 局有失分的 ERA／WHIP…），顯示時一律換成 INF
+export const INF_SENTINEL = 999999;
+
+const pick = (row, names) => {
+  for (const n of names) {
+    const v = row?.[n];
+    if (v !== null && v !== undefined && v !== '' && Number.isFinite(Number(v))) return Number(v);
+  }
+  return null;
+};
+
+/**
+ * 這個比率是不是「無限大」？依原始數字判斷（row 是那一列的計次數據，欄位名稱 k／bb／h／er／out／ip 或 p_ 開頭都可以）：
+ *   K/BB   ：BB 是 0 而且 K 大於 0
+ *   ERA    ：0 局而且有失責分     WHIP、BB/9、H/9、K/9：0 局而且分子大於 0
+ * 0 局什麼都沒發生（0／0）不是無限大，維持各處原本的顯示。
+ */
+export const isInfiniteRate = (statKey, row) => {
+  if (!row) return false;
+  const abbr = extractStatAbbr(statKey);
+  const k = pick(row, ['k', 'p_k', 'strikeouts']);
+  const bb = pick(row, ['bb', 'p_bb', 'walks']);
+  if (abbr === 'K/BB') return bb === 0 && k !== null && k > 0;
+  if (!['ERA', 'WHIP', 'BB/9', 'H/9', 'K/9'].includes(abbr)) return false;
+  let outs = pick(row, ['out', 'outs', 'p_outs', 'total_outs']);
+  if (outs === null) {
+    const ip = pick(row, ['ip', 'p_ip', 'innings_pitched', 'ip_display']);
+    if (ip === null) return false;
+    outs = Math.round(Math.floor(ip + 1e-9) * 3 + (ip - Math.floor(ip + 1e-9)) * 10);
+  }
+  if (outs !== 0) return false;
+  const h = pick(row, ['h', 'p_h', 'hits_allowed']);
+  const er = pick(row, ['er', 'p_er', 'earned_runs']);
+  if (abbr === 'ERA') return er !== null && er > 0;
+  if (abbr === 'WHIP') return (bb ?? 0) + (h ?? 0) > 0;
+  if (abbr === 'BB/9') return bb !== null && bb > 0;
+  if (abbr === 'H/9') return h !== null && h > 0;
+  return k !== null && k > 0; // K/9
+};
+
+export const formatStatDisplayValue = (value, statKey, row = null) => {
+  if (row && isInfiniteRate(statKey, row)) return 'INF';
   if (value === null || value === undefined || value === '' || value === '-') return '-';
 
   if (typeof value === 'string' && value.trim().toUpperCase() === 'INF') return 'INF';
 
   const num = Number(value);
   if (!Number.isFinite(num)) return value;
+  if (num >= INF_SENTINEL) return 'INF';
 
   const abbr = extractStatAbbr(statKey);
 

@@ -1089,6 +1089,7 @@ export default function LeaguePage() {
 
     return (
       <TradeProposalDialog
+        leagueId={leagueId}
         isOpen
         onClose={() => setShowTradeModal(false)}
         loadingRosters={isFetchingTradeData}
@@ -1255,12 +1256,11 @@ export default function LeaguePage() {
   }
 
   const canShowInviteLink = () => {
-    if (isAdmin) return true;
-
-    // 联盟未满 且 状态是 pre-draft 且 未 finalized
+    // 已鎖定隊伍、聯盟已滿、或已經不在選秀前：沒有人能再加入，連管理員都不顯示邀請連結
     if (members.length >= maxTeams || leagueStatus !== 'pre-draft' || leagueSettings?.is_finalized) {
       return false;
     }
+    if (isAdmin) return true;
 
     // commissioner only: 只有 Commissioner 或 Co-Commissioner 可以看到
     if (invitePermissions?.toLowerCase() === 'commissioner only') {
@@ -1333,7 +1333,7 @@ export default function LeaguePage() {
   const showInvite = canShowInviteLink();
   // 主視覺是深色面板，邀請鈕用半透明白；成員區在淺色頁面上，用一般的外框按鈕
   const heroInviteButton = showInvite ? (
-    <button onClick={copyInviteLink} className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-white/10 hover:bg-white/15 text-white border border-white/15 transition-all">
+    <button onClick={copyInviteLink} className="flex items-center gap-2 px-4 py-2 rounded-xl text-sm font-bold bg-beige-200 hover:bg-beige-300 text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15 transition-all">
       {inviteIcon}
       {showCopied ? '已複製連結！' : '複製邀請連結'}
     </button>

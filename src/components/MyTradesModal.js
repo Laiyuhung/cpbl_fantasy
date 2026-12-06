@@ -7,7 +7,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
     const [trades, setTrades] = useState([]);
     const [loading, setLoading] = useState(false);
     const [processingAction, setProcessingAction] = useState(null); // 'tradeId-action'
-    const [timeWindow, setTimeWindow] = useState('2026 Season');
+    const [timeWindow, setTimeWindow] = useState('2027 Season');
     const [settings, setSettings] = useState({ roster_positions: {}, batter_stat_categories: [], pitcher_stat_categories: [] });
     const [viewerRole, setViewerRole] = useState('member');
     const [tradeReviewSetting, setTradeReviewSetting] = useState('League votes');
@@ -256,7 +256,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
             return settings.roster_positions && settings.roster_positions[pos] > 0;
         });
 
-        return validPositions.length > 0 ? validPositions.join(', ') : 'NA';
+        return validPositions.filter((p) => p !== 'NA').join(', ') || '—'; // 守位字串裡不放「NA」（那是二軍格的名稱）；沒有任何可放的守位就顯示「—」
     };
 
     const renderStats = (player) => {
@@ -306,7 +306,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
     const TIME_WINDOW_OPTIONS = [
         ['today', '今天'], ['yesterday', '昨天'], ['last_7', '近 7 天'], ['last_14', '近 14 天'], ['last_30', '近 30 天'],
-        ['2026 Season', '2026 球季'], ['2026 Spring Training', '2026 春訓'], ['2025 Season', '2025 球季'],
+        ['2027 Season', '2027 球季'], ['2027 Spring Training', '2027 春訓'], ['2026 Season', '2026 球季']
     ];
 
     const statusChip = (status) => {

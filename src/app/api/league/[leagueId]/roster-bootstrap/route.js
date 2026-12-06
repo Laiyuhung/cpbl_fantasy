@@ -137,7 +137,7 @@ async function getRosterForManager(leagueId, managerId, gameDate) {
     rosterPlayerIds.length ? supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds) : emptyRows,
-    supabaseAdmin.from('cpbl_schedule_2026').select('*').eq('date', gameDate).eq('major_game', true),
+    supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true),
   ]);
 
   const positionMap = {};
@@ -273,7 +273,7 @@ async function getWeeklyIp(leagueId, managerId, date) {
       .eq('week_number', weekData.week_number)
       .single(),
     supabaseAdmin
-      .from('transactions_2026')
+      .from('transactions')
       .select('*', { count: 'exact', head: true })
       .eq('league_id', leagueId)
       .eq('manager_id', managerId)
@@ -306,8 +306,8 @@ async function getWeeklyIp(leagueId, managerId, date) {
 
 async function getPlayerRosterAndStats(leagueId, gameDate) {
   const [batterStatsRes, pitcherStatsRes, leagueSettingsRes] = await Promise.all([
-    supabaseAdmin.from('batting_stats_2026').select('*').eq('is_major', true).eq('game_date', gameDate),
-    supabaseAdmin.from('pitching_stats_2026').select('*').eq('is_major', true).eq('game_date', gameDate),
+    supabaseAdmin.from('batting_stats').select('*').eq('is_major', true).eq('game_date', gameDate),
+    supabaseAdmin.from('pitching_stats').select('*').eq('is_major', true).eq('game_date', gameDate),
     supabaseAdmin.from('league_settings').select('scoring_type, batter_stat_categories, pitcher_stat_categories').eq('league_id', leagueId).single(),
   ]);
 
@@ -482,7 +482,7 @@ async function getPlayersBootstrap() {
 async function getTransactionsBootstrap(leagueId, managerId) {
   const [transRes, waiverRes, membersRes, watchedRes] = await Promise.all([
     pagedQuery(() => supabaseAdmin
-      .from('transactions_2026')
+      .from('transactions')
       .select('*')
       .eq('league_id', leagueId)
       .order('transaction_time', { ascending: false })

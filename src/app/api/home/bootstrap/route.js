@@ -40,7 +40,7 @@ export async function GET() {
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
       supabaseAdmin
-        .from('cpbl_schedule_2026')
+        .from('cpbl_schedule')
         .select('*')
         .eq('major_game', true)
         .eq('date', taiwanToday)
