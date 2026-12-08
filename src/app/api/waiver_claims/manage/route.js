@@ -33,7 +33,62 @@ export async function GET(request) {
             return NextResponse.json({ success: false, error: error.message }, { status: 500 });
         }
 
-        return NextResponse.json({ success: true, claims: data });
+        // 處理日期就是「今天」（台灣時間）的已處理申請（成功／失敗）也一併回傳；取消的不顯示
+        const todayTW = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const { data: doneData, error: doneError } = await supabase
+            .from('waiver_claims')
+            .select(`
+        *,
+        player:player_list!fk_waiver_player_add (name, team, identity),
+        drop_player:player_list!fk_waiver_player_drop (name, team, identity)
+      `)
+            .eq('league_id', league_id)
+            .eq('manager_id', manager_id)
+            .eq('off_waiver', todayTW)
+            .neq('status', 'pending')
+            .order('personal_priority', { ascending: true });
+
+        if (doneError) {
+            return NextResponse.json({ success: false, error: doneError.message }, { status: 500 });
+        }
+        const done = (doneData || []).filter(c => !/^cancel/i.test(c.status || ''));
+
+        // 同一位球員今天在這個聯盟的其他玩家的結果（只給已處理的，不洩漏還在排隊的申請；不含對方要 Drop 誰）
+        const playerIds = [...new Set(done.map(c => c.player_id))];
+        const othersByPlayer = {};
+        if (playerIds.length > 0) {
+            const { data: othersData } = await supabase
+                .from('waiver_claims')
+                .select('player_id, manager_id, status, waiver_rank, personal_priority')
+                .eq('league_id', league_id)
+                .eq('off_waiver', todayTW)
+                .in('player_id', playerIds)
+                .neq('manager_id', manager_id)
+                .neq('status', 'pending');
+            const finished = (othersData || []).filter(o => !/^cancel/i.test(o.status || ''));
+            const mgrIds = [...new Set(finished.map(o => o.manager_id))];
+            const nicknames = {};
+            if (mgrIds.length > 0) {
+                const { data: members } = await supabase
+                    .from('league_members')
+                    .select('manager_id, nickname')
+                    .eq('league_id', league_id)
+                    .in('manager_id', mgrIds);
+                (members || []).forEach(m => { nicknames[m.manager_id] = m.nickname; });
+            }
+            finished.forEach(o => {
+                (othersByPlayer[o.player_id] ||= []).push({
+                    nickname: nicknames[o.manager_id] || '其他玩家',
+                    status: o.status,
+                    waiver_rank: o.waiver_rank ?? null,
+                });
+            });
+            Object.values(othersByPlayer).forEach(list =>
+                list.sort((a, b) => (a.waiver_rank ?? 999) - (b.waiver_rank ?? 999)));
+        }
+        const doneWithOthers = done.map(c => ({ ...c, others: othersByPlayer[c.player_id] || [] }));
+
+        return NextResponse.json({ success: true, claims: [...(data || []), ...doneWithOthers] });
     } catch (err) {
         return NextResponse.json({ success: false, error: err.message }, { status: 500 });
     }

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import { waiverStatusText } from '@/lib/waiverStatus';
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
@@ -14,8 +15,9 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         }
     }, [isOpen, leagueId, managerId]);
 
-    const fetchClaims = async () => {
-        setLoading(true);
+    // silent=true：背景更新，不顯示整頁載入中（移動順序、取消後用），畫面維持原樣
+    const fetchClaims = async (silent = false) => {
+        if (!silent) setLoading(true);
         setError('');
         try {
             const res = await fetch(`/api/waiver_claims/manage?league_id=${leagueId}&manager_id=${managerId}`);
@@ -28,7 +30,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         } catch (err) {
             setError(err.message);
         } finally {
-            setLoading(false);
+            if (!silent) setLoading(false);
         }
     };
 
@@ -44,7 +46,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             });
             const data = await res.json();
             if (data.success) {
-                fetchClaims(); // Reload to update list and priorities
+                fetchClaims(true); // 背景重新載入（不關閉視窗、不顯示載入中）
             } else {
                 alert(data.error || '取消失敗');
             }
@@ -58,7 +60,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const handleMovePriority = async (claim, direction) => {
         // direction: -1 (up/promote), 1 (down/demote)
         // Find claims with SAME off_waiver date
-        const sameDateClaims = claims.filter(c => c.off_waiver === claim.off_waiver).sort((a, b) => a.personal_priority - b.personal_priority);
+        const sameDateClaims = claims.filter(c => c.status === 'pending' && c.off_waiver === claim.off_waiver).sort((a, b) => a.personal_priority - b.personal_priority);
 
         const currentIndex = sameDateClaims.findIndex(c => c.id === claim.id);
         if (currentIndex === -1) return;
@@ -77,6 +79,14 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         newOrder[currentIndex].priority = newOrder[targetIndex].priority;
         newOrder[targetIndex].priority = temp;
 
+        // 先在畫面上互換順序（樂觀更新），不用等伺服器回應
+        const prevClaims = claims;
+        setClaims(prev => prev.map(c => {
+            if (c.id === claim.id) return { ...c, personal_priority: targetClaim.personal_priority };
+            if (c.id === targetClaim.id) return { ...c, personal_priority: claim.personal_priority };
+            return c;
+        }));
+
         setProcessing(true);
         try {
             const res = await fetch(`/api/waiver_claims/manage`, {
@@ -89,13 +99,16 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             });
             const data = await res.json();
             if (data.success) {
-                fetchClaims();
+                fetchClaims(true); // 背景同步一次，確認與伺服器一致
             } else {
                 console.error(data.error);
+                setClaims(prevClaims); // 失敗就還原畫面
                 alert('調整順序失敗');
             }
         } catch (err) {
             console.error(err);
+            setClaims(prevClaims);
+            alert('調整順序失敗，請稍後再試');
         } finally {
             setProcessing(false);
         }
@@ -110,6 +123,14 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         acc[date].push(claim);
         return acc;
     }, {});
+
+    const statusInfo = (status) => ({
+        text: waiverStatusText(status),
+        cls: status === 'Success' ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300' : 'bg-red-500/15 text-red-700 dark:text-red-300',
+    });
+
+    const rankText = (r) => (r == null ? '-' : `#${r}`);
+    const shortStatus = (status) => (status === 'Success' ? '成功' : statusInfo(status).text.replace('失敗：', '失敗・'));
 
     const arrowBtn = 'flex h-6 w-6 items-center justify-center rounded-md bg-slate-200 text-[10px] text-slate-700 transition-colors hover:bg-cyan-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-white/10 dark:text-slate-200';
 
@@ -144,23 +165,34 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                             </div>
                             <div className="divide-y divide-slate-100 dark:divide-white/5">
                                 {dateClaims.sort((a, b) => a.personal_priority - b.personal_priority).map((claim, index) => {
-                                    const isFirst = index === 0;
-                                    const isLast = index === dateClaims.length - 1;
+                                    const isPending = claim.status === 'pending';
+                                    const pendingList = dateClaims.filter(c => c.status === 'pending');
+                                    const isFirst = pendingList[0]?.id === claim.id;
+                                    const isLast = pendingList[pendingList.length - 1]?.id === claim.id;
+                                    // 同一位球員我送了好幾筆（例如不同的 Drop 對象），其中一筆成功後，其餘會被系統標成「順位低」，
+                                    // 但其實不是輸給別人，而是同一球員只會成功一筆 → 另外說明，避免誤會
+                                    const dupWon = claim.status === 'Fail (Low Priority)' && dateClaims.some(c => c.id !== claim.id && c.player_id === claim.player_id && c.status === 'Success');
+                                    const st = isPending ? null : (dupWon
+                                        ? { text: '失敗：已由你的另一筆申請取得此球員（同一球員只會成功一筆）', cls: 'bg-slate-500/15 text-slate-600 dark:text-slate-300' }
+                                        : statusInfo(claim.status));
+                                    const firstOfPlayer = dateClaims.find(c => c.status !== 'pending' && c.player_id === claim.player_id)?.id === claim.id;
                                     return (
-                                        <div key={claim.id} className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] sm:gap-4 sm:px-4">
+                                        <div key={claim.id}>
+                                        <div className="flex items-center gap-3 px-3 py-3 transition-colors hover:bg-slate-50 dark:hover:bg-white/[0.03] sm:gap-4 sm:px-4">
                                             <div className="flex flex-col items-center gap-1">
                                                 <div className="w-7 text-center text-xl font-black text-cyan-600/60 dark:text-cyan-400/60" title="優先順序">{claim.personal_priority}</div>
-                                                <div className="flex gap-1">
+                                                {isPending && <div className="flex gap-1">
                                                     <button onClick={() => handleMovePriority(claim, -1)} disabled={isFirst || processing} className={arrowBtn} title="提高優先順序">▲</button>
                                                     <button onClick={() => handleMovePriority(claim, 1)} disabled={isLast || processing} className={arrowBtn} title="降低優先順序">▼</button>
-                                                </div>
+                                                </div>}
                                             </div>
 
-                                            <div className="grid min-w-0 flex-1 grid-cols-1 gap-2 sm:grid-cols-2">
+                                            <div className="min-w-0 flex-1">
+                                            <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                                                 <div className="flex items-center gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50 p-2 dark:border-emerald-500/20 dark:bg-emerald-500/10">
                                                     {claim.player ? <PlayerAvatar player={claim.player} size="h-9 w-9" /> : <span className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-500/20 font-bold text-emerald-600">+</span>}
                                                     <div className="min-w-0">
-                                                        <div className="truncate text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-emerald-600 dark:text-emerald-400">Add</span>{claim.player ? claim.player.name : '未知球員'}</div>
+                                                        <div className="break-words text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-emerald-600 dark:text-emerald-400">Add</span>{claim.player ? claim.player.name : '未知球員'}</div>
                                                         <div className="text-xs text-slate-500 dark:text-slate-400">{claim.player ? claim.player.team : ''}</div>
                                                     </div>
                                                 </div>
@@ -169,24 +201,50 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                                                     <div className="flex items-center gap-2.5 rounded-xl border border-red-200 bg-red-50 p-2 dark:border-red-500/20 dark:bg-red-500/10">
                                                         <PlayerAvatar player={claim.drop_player} size="h-9 w-9" />
                                                         <div className="min-w-0">
-                                                            <div className="truncate text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-red-600 dark:text-red-400">Drop</span>{claim.drop_player.name}</div>
+                                                            <div className="break-words text-sm font-bold text-slate-900 dark:text-white"><span className="mr-1 text-red-600 dark:text-red-400">Drop</span>{claim.drop_player.name}</div>
                                                             <div className="text-xs text-slate-500 dark:text-slate-400">{claim.drop_player.team}</div>
                                                         </div>
                                                     </div>
                                                 ) : (
-                                                    <div className="flex items-center rounded-xl border border-dashed border-slate-200 p-2 text-xs italic text-slate-400 dark:border-white/10">不需要 Drop 球員</div>
+                                                    <div className="flex items-center rounded-xl border border-dashed border-slate-200 p-2 text-xs italic text-slate-400 dark:border-white/10">不 Drop 球員</div>
                                                 )}
                                             </div>
+                                            {!isPending && (
+                                                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
+                                                    <span className={`rounded-lg px-2.5 py-1 text-xs font-bold ${st.cls}`}>{st.text}</span>
+                                                    <span className="text-xs text-slate-500 dark:text-slate-400" title="處理當下你的 Waiver 順位">Waiver 順位 <b className="text-slate-700 dark:text-slate-200">{rankText(claim.waiver_rank)}</b></span>
+                                                </div>
+                                            )}
+                                            </div>
 
-                                            <button
+                                            {isPending ? <button
                                                 onClick={() => handleCancelClaim(claim.id)}
                                                 disabled={processing}
                                                 className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-500 transition-colors hover:border-red-400 hover:bg-red-500 hover:text-white disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
                                             >
                                                 <span>✕</span>
                                                 <span className="hidden sm:inline">取消</span>
-                                            </button>
+                                            </button> : null}
                                         </div>
+                                        {!isPending && firstOfPlayer && !dupWon && (
+                                            <details key={`${claim.id}-others`} className="bg-slate-50/60 px-4 py-2 text-xs dark:bg-white/[0.02]">
+                                                <summary className="cursor-pointer select-none font-bold text-slate-600 dark:text-slate-300">
+                                                    這位球員今天的其他申請（{claim.others?.length || 0} 位玩家）・我的 Waiver 順位 {rankText(claim.waiver_rank)}
+                                                </summary>
+                                                {claim.others && claim.others.length > 0 ? (
+                                                    <ul className="mt-2 space-y-1">
+                                                        {claim.others.map((o, i) => (
+                                                            <li key={i} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-1.5 dark:bg-white/5">
+                                                                <span className="truncate text-slate-700 dark:text-slate-200">{o.nickname}<span className="ml-2 text-slate-400">Waiver 順位 {rankText(o.waiver_rank)}</span></span>
+                                                                <span className={`whitespace-nowrap font-bold ${o.status === 'Success' ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}>{shortStatus(o.status)}</span>
+                                                            </li>
+                                                        ))}
+                                                    </ul>
+                                                ) : <p className="mt-2 text-slate-500 dark:text-slate-400">沒有其他玩家申請這位球員。</p>}
+                                                <p className="mt-2 text-slate-400">順位小的先處理；有人成功後，該玩家的順位會排到最後。{claim.waiver_rank == null && '較早的申請沒有記錄當時順位。'}</p>
+                                            </details>
+                                        )}
+                                    </div>
                                     );
                                 })}
                             </div>

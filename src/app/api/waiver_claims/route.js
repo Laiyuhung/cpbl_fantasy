@@ -2,6 +2,7 @@ import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
 
 // POST /api/waiver_claims
 export async function POST(request) {
@@ -18,6 +19,17 @@ export async function POST(request) {
     const { isEliminated, reason } = await checkEliminatedStatus(league_id, manager_id);
     if (isEliminated) {
       return NextResponse.json({ success: false, error: reason || 'Already been eliminated' }, { status: 403 });
+    }
+
+    // 解凍日已經是台灣時間今天（或更早）就不能再申請：以資料庫裡球員目前的解凍日為準，不信任前端傳來的值
+    const { data: ownRow } = await supabase
+      .from('league_player_ownership')
+      .select('status, off_waiver')
+      .eq('league_id', league_id)
+      .eq('player_id', player_id)
+      .maybeSingle();
+    if (isWaiverClosed(ownRow?.off_waiver) || isWaiverClosed(off_waiver)) {
+      return NextResponse.json({ success: false, error: WAIVER_CLOSED_TEXT }, { status: 400 });
     }
 
     let offWaiverDate = null;
@@ -72,10 +84,10 @@ export async function POST(request) {
 
     if (error) {
       if (error.message.includes('uniq_manager_claim_active')) {
-        return NextResponse.json({ success: false, error: 'You have already submitted a claim for this player.' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '你已經對這位球員送出過 Waiver 申請了。' }, { status: 400 });
       }
       if (error.message.includes('idx_waiver_claims_pending_unique')) {
-        return NextResponse.json({ success: false, error: 'You have already submitted an identical waiver claim for this player. Please change the player to drop or cancel your existing pending waiver(s).' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '你已經對這位球員送出過完全相同的 Waiver 申請。請更換要 Drop 的球員，或先取消現有的待處理 Waiver 申請。' }, { status: 400 });
       }
       return NextResponse.json({ success: false, error: error.message }, { status: 500 });
     }

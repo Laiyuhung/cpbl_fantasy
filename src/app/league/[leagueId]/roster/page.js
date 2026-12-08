@@ -238,28 +238,16 @@ export default function RosterPage() {
                 // Construct Success Message
                 const updates = data.updates || [];
                 let msg = '陣容已更新';
-                let details = [];
+                // 每位被移動的球員：名字、原本位置 → 新位置（刷新陣容之前，從目前的陣容找原本的位置）
+                const moves = updates.map(u => {
+                    const p = roster.find(rp => rp.player_id === u.player_id);
+                    return { name: p ? p.name : '球員', from: p ? p.position : null, to: u.new_position };
+                });
+                if (moves.length === 1) msg = '已移動球員';
+                else if (moves.length > 1) msg = '已交換球員';
 
-                if (updates.length > 0) {
-                    // Map updates to readable strings
-                    details = updates.map(u => {
-                        // Find player name from current roster state (before refresh)
-                        // Note: If player was in roster, we find them.
-                        const p = roster.find(rp => rp.player_id === u.player_id);
-                        const pName = p ? p.name : 'Player';
-                        return `${pName} ➔ ${u.new_position}`;
-                    });
-
-                    if (updates.length === 1) {
-                        msg = details[0];
-                        details = []; // Simple message
-                    } else {
-                        msg = '交換完成';
-                    }
-                }
-
-                setNotification({ type: 'success', message: msg, details: details });
-                setTimeout(() => setNotification(null), 3000);
+                setNotification({ type: 'success', message: msg, moves });
+                setTimeout(() => setNotification(null), 4500);
 
                 await refreshRoster(); // Wait for refresh
             } else {
@@ -1334,7 +1322,7 @@ export default function RosterPage() {
 
         const datesToRun = resolveStartActiveDates(mode);
         if (datesToRun.length === 0) {
-            setNotification({ type: 'error', message: 'Start Active 失敗', details: ['找不到有效的賽程日期。'] });
+            setNotification({ type: 'error', message: '排出最佳陣容失敗', details: ['找不到有效的賽程日期。'] });
             setTimeout(() => setNotification(null), 3000);
             return;
         }
@@ -1374,7 +1362,7 @@ export default function RosterPage() {
             } else {
                 setNotification({
                     type: 'success',
-                    message: 'Start Active 完成',
+                    message: '排出最佳陣容完成',
                     details: todayMoveDetails
                 });
                 setTimeout(() => setNotification(null), 3500);
@@ -1384,7 +1372,7 @@ export default function RosterPage() {
             await refreshRoster();
             setNotification({
                 type: 'error',
-                message: 'Start Active 失敗',
+                message: '排出最佳陣容失敗',
                 details: [err.message || '無法調整先發陣容。']
             });
             setTimeout(() => setNotification(null), 4000);
@@ -1954,6 +1942,23 @@ export default function RosterPage() {
                                 </div>
                                 <span className="text-lg font-bold tracking-wide sm:text-xl">{notification.message}</span>
                             </div>
+                            {notification.moves && notification.moves.length > 0 && (
+                                <div className="mt-1 w-full space-y-2 border-t border-white/20 pt-3">
+                                    {notification.moves.map((m, idx) => {
+                                        const chip = (pos) => `inline-flex min-w-[2.5rem] items-center justify-center rounded-md px-2 py-0.5 text-xs font-black ${pos === 'BN' ? 'bg-slate-300 text-slate-800' : pos === 'NA' ? 'bg-amber-400 text-slate-900' : 'bg-cyan-400 text-slate-950'}`;
+                                        return (
+                                            <div key={idx} className="flex items-center justify-between gap-4 rounded-xl bg-white/10 px-3 py-2">
+                                                <span className="min-w-0 break-words text-sm font-bold sm:text-base">{m.name}</span>
+                                                <span className="flex shrink-0 items-center gap-1.5">
+                                                    {m.from && <span className={`${chip(m.from)} opacity-70`}>{m.from}</span>}
+                                                    <span className="text-white/70">→</span>
+                                                    <span className={chip(m.to)}>{m.to}</span>
+                                                </span>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
                             {notification.details && notification.details.length > 0 && (
                                 <div className="mt-1 w-full space-y-1.5 border-t border-white/20 pt-2.5">
                                     {notification.details.map((line, idx) => (
@@ -2165,7 +2170,7 @@ export default function RosterPage() {
                                 disabled={eliminatedNow}
                                 className={`${pillBase} ${eliminatedNow ? 'border-rose-500/10 bg-rose-500/5 text-rose-500/50' : 'border-rose-500/40 bg-rose-500/10 text-rose-700 hover:bg-rose-500/20 dark:text-rose-300'}`}
                             >
-                                Trades
+                                交易
                                 {pendingTradeCount > 0 && (
                                     <span className="flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-bold text-white">{pendingTradeCount}</span>
                                 )}
@@ -2183,7 +2188,7 @@ export default function RosterPage() {
                             disabled={startDisabled}
                             className={`${pillBase} ${startDisabled ? 'border-slate-300 bg-slate-100 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'}`}
                         >
-                            {isAutoStarting ? '設定中…' : 'Start Active'}
+                            {isAutoStarting ? '設定中…' : '排出今日最佳陣容'}
                         </button>
                         <button
                             onClick={() => setShowLegendModal(true)}
@@ -2249,7 +2254,7 @@ export default function RosterPage() {
                     <div className="fixed inset-0 z-[100050] flex items-center justify-center p-4">
                         <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowStartActiveModal(false)} />
                         <div className={`${modalShell} max-w-sm p-6`}>
-                            <h3 className="mb-1 text-lg font-black text-slate-900 dark:text-white">Start Active</h3>
+                            <h3 className="mb-1 text-lg font-black text-slate-900 dark:text-white">排出最佳陣容</h3>
                             <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">自動把可出賽的球員排進最適合的先發格。選擇要套用的範圍：</p>
                             <div className="grid grid-cols-1 gap-3">
                                 <button

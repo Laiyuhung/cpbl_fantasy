@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import { waiverStatusText } from '@/lib/waiverStatus'
 import { SURFACE, SectionHeading, LoadingBlock, formatDateTime, formatMonthDay } from './shared'
 
 const COLLAPSED_COUNT = 5
@@ -20,7 +21,7 @@ function typeMeta(type) {
 function waiverStatusMeta(status) {
   const ok = String(status || '').toLowerCase().includes('success')
   return {
-    label: ok ? '成功' : (status || '失敗'),
+    label: waiverStatusText(status),
     cls: ok
       ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300'
       : 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300',

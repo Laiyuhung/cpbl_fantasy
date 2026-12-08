@@ -11,6 +11,7 @@ import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
 import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { getNaLimit } from '@/lib/rosterSlots';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 function getTodayTW() {
@@ -1195,6 +1196,14 @@ export default function PlayersPage() {
     }
 
     if (isWaiver) {
+      // 解凍日已是台灣時間今天：不能再申請，點了就說明原因
+      const waiverOwnership = ownerships.find(o => o.player_id === player.player_id);
+      if (isWaiverClosed(waiverOwnership?.off_waiver)) {
+        setErrorMessage(WAIVER_CLOSED_TEXT);
+        setShowError(true);
+        setTimeout(() => setShowError(false), 6000);
+        return;
+      }
       // 🚨 MAJOR-on-NA Block: fetch roster and check before opening waiver modal
       setCheckingWaiver(true);
       try {
@@ -1366,7 +1375,7 @@ export default function PlayersPage() {
           setIsAdding(false);
           setWaiverErrorMsg(data.error || 'Waiver 申請失敗');
           setShowWaiverError(true);
-          setTimeout(() => setShowWaiverError(false), 4000);
+          setTimeout(() => setShowWaiverError(false), 15000);
         }
       } else {
         // FA 直接加入
@@ -1597,12 +1606,13 @@ export default function PlayersPage() {
 
     // 如果是 waiver 狀態，顯示黃色 + 按鈕
     if (ownership.status?.toLowerCase() === 'waiver') {
+      const waiverClosed = isWaiverClosed(ownership.off_waiver);
       return (
         <button
           onClick={() => !isCurrentUserEliminated() && handleAddPlayer(player, true)}
           disabled={isCurrentUserEliminated()}
-          className={`h-8 w-8 rounded-full flex items-center justify-center text-lg font-bold transition-colors ${isCurrentUserEliminated() ? 'bg-amber-400/30 text-white/60 cursor-not-allowed' : 'bg-amber-400 text-white hover:bg-amber-500'}`}
-          title="Waiver 申請"
+          className={`h-8 w-8 rounded-full flex items-center justify-center text-lg font-bold transition-colors ${waiverClosed ? 'bg-amber-700/60 text-white/80' : isCurrentUserEliminated() ? 'bg-amber-400/30 text-white/60 cursor-not-allowed' : 'bg-amber-400 text-white hover:bg-amber-500'}`}
+          title={waiverClosed ? WAIVER_CLOSED_TEXT : "Waiver 申請"}
         >
           +
         </button>
@@ -2454,7 +2464,7 @@ export default function PlayersPage() {
                   onChange={e => setWaiverDropPlayerId(e.target.value)}
                   disabled={isAdding}
                 >
-                  <option value="">不放棄任何人（只加入）</option>
+                  <option value="">不Drop任何球員（只 Add 此球員）</option>
                   {ownerships.filter(o => o.manager_id === myManagerId && o.status?.toLowerCase() === 'on team').map(o => (
                     <option key={o.player_id} value={o.player_id}>
                       {players.find(p => p.player_id === o.player_id)?.name || o.player_id}

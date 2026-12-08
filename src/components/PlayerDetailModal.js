@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // 時間區間（資料庫的值）與顯示名稱
@@ -541,12 +542,13 @@ export default function PlayerDetailModal({
         // Waiver status = yellow + button
         if (status === 'waiver') {
             if (!onAdd) return null;
+            const waiverClosed = isWaiverClosed(currentLeagueOwnership.off_waiver);
             return (
                 <button
                     type="button"
                     onClick={() => { onClose(); onAdd(player, true); }}
-                    className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-yellow-500 hover:bg-yellow-400 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg"
-                    title="Claim via Waiver"
+                    className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${waiverClosed ? 'bg-amber-700/60 opacity-90' : 'bg-yellow-500 hover:bg-yellow-400'}`}
+                    title={waiverClosed ? WAIVER_CLOSED_TEXT : 'Claim via Waiver'}
                 >
                     <span className="text-base">+</span>
                     <span className="hidden sm:inline">Waiver</span>
