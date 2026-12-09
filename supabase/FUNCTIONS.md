@@ -51,13 +51,12 @@
 | `trg_archived_leagues_series` | 觸發器：封存聯盟時串起歷史賽季系列 | 觸發器 archived_leagues |
 | `link_league_series` | 【手動工具】把多個聯盟連成同一個歷史系列 | 手動 |
 | `import_season_rankings` | 【手動工具】匯入歷史賽季排名 | 手動 |
-| `run_playoff_cycle` | 掃賽季中／季後賽中的聯盟，逐一呼叫 playoff_cycle_league（排程 playoff-cycle，每 2 小時的 :05） | 排程 playoff-cycle |
+| `run_playoff_cycle` | 掃賽季中／季後賽中的聯盟：有季後賽的呼叫 playoff_cycle_league，「無季後賽」的呼叫 playoff_finish_no_playoffs（排程 playoff-cycle，每 2 小時的 :05） | 排程 playoff-cycle |
+| `playoff_finish_no_playoffs` | 「無季後賽」聯盟收尾：例行賽定案後以例行賽排名寫最終排名、全員記淘汰、狀態改 finished（不排任何排名賽） | 函式 run_playoff_cycle |
 | `playoff_cycle_league` | 單一聯盟：例行賽定案後定種子 → 排下一輪（季後賽＋排名賽）→ 寫平手勝者 → 寫淘汰名單 → 全部確定後寫最終排名 | 函式 run_playoff_cycle |
 | `playoff_engine` | 季後賽＋排名賽的賽制引擎：給種子與對戰結果，推算整張對戰圖（含尚未打的場次）與已確定的名次 | 函式 playoff_plan、playoff_cycle_league |
 | `playoff_plan` | 對戰圖資料（沒有種子時用即時排名預測）；網站經 /api/league/[id]/playoff-plan 呼叫 | 程式；函式 playoff_cycle_league |
 | `playoff_std_order` | 標準對戰順序（1v8、4v5、2v7、3v6 …） | 函式 playoff_engine |
-| `setup_league_playoffs` | 【舊·壞掉】舊版手動建立季後賽，引用已不存在的欄位，已被 playoff_cycle_league 取代，可 drop | 手動 |
-| `process_playoff_round_advancement` | 【舊·壞掉】舊版手動晉級，引用已不存在的欄位，已被 playoff_engine 取代，可 drop | 手動 |
 | `update_league_final_standings_updated_at` | 觸發器：最終排名更新時間 | 觸發器 league_final_standings |
 | `refresh_standings_and_eligibility` | 每天 00:30（台灣）刷新守位視圖與聯盟排名 | 排程 daily-standings-and-eligibility-refresh |
 | `refresh_league_standings` | 合併：刷新排名與即時排名兩個物化視圖（排程 refresh-league-standings，每 15 分鐘） | 排程 refresh-league-standings |
