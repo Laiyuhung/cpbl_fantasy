@@ -424,5 +424,5 @@ begin
   if exists (select 1 from cron.job where jobname = 'playoff-cycle') then
     perform cron.unschedule('playoff-cycle');
   end if;
-  perform cron.schedule('playoff-cycle', '5,35 * * * *', 'select public.run_playoff_cycle();');
+  perform cron.schedule('playoff-cycle', '5 */2 * * *', 'select public.run_playoff_cycle();');
 end $$;

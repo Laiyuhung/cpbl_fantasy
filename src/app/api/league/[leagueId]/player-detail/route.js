@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getPlayerRanks } from '@/lib/playerRanks';
 import { GET as getPlayerStats } from '@/app/api/playerStats/player/[playerId]/route';
+import { getOwnershipPeriods } from '@/lib/ownershipPeriods';
 import { GET as getRecentGames } from '@/app/api/playerStats/recent-games/route';
 
 // 球員詳細視窗要的資料，一次回傳（原本要打 4 支 API，其中名次要抓 8 次完整排行榜）：
@@ -35,9 +36,10 @@ export async function GET(request, { params }) {
       getPlayerStats(new Request(`${origin}/api/playerStats/player/${playerId}?${statsQuery}`), { params: Promise.resolve({ playerId }) }).then((r) => r.json()),
       getRecentGames(new Request(`${origin}/api/playerStats/recent-games?${gamesQuery}`)).then((r) => r.json()),
       getPlayerRanks(leagueId, playerId),
+      getOwnershipPeriods(leagueId, playerId, type === 'pitcher'),
     ]);
 
-    const [settingsRes, statsRes, gamesRes, ranksRes] = settled;
+    const [settingsRes, statsRes, gamesRes, ranksRes, ownershipRes] = settled;
     const settings = settingsRes.status === 'fulfilled' ? settingsRes.value.data : null;
     const stats = statsRes.status === 'fulfilled' ? statsRes.value : null;
     const games = gamesRes.status === 'fulfilled' ? gamesRes.value : null;
@@ -59,6 +61,7 @@ export async function GET(request, { params }) {
       minor: stats?.minor || {}, // 二軍期間（球隊已登錄、球員沒有數據）→ 分段數據顯示「二軍」
       ranks: ranksRes.status === 'fulfilled' ? ranksRes.value : {},
       recentGames: games?.success ? (games.games || []) : [],
+      ownershipPeriods: ownershipRes.status === 'fulfilled' ? ownershipRes.value : null, // 持有區間分頁；SQL 還沒跑時為 null
     };
 
     return NextResponse.json(body, { headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' } });

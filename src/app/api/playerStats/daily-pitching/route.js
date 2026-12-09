@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { loadBoxscoreRows } from '@/lib/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints'
 
 const getTaiwanToday = () => {
@@ -27,15 +28,22 @@ function ratioOrInf(numerator, denominator, decimals = 2) {
 
 export async function POST(req) {
   try {
-    const { date, league_id: leagueId } = await req.json()
+    const { date, league_id: leagueId, source } = await req.json()
     const targetDate = date || getTaiwanToday()
-    const { data: rawData, error } = await supabase
-      .from('pitching_stats')
-      .select('*')
-      .eq('is_major', true)
-      .eq('game_date', targetDate)
-    if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+    // source = 'boxscore'：改用爬官網的逐局資料（cpbl_game_boxscores）；其餘用登錄好的 pitching_stats
+    let rawData = null
+    if (source === 'boxscore') {
+      rawData = (await loadBoxscoreRows(targetDate)).pitching
+    } else {
+      const { data, error } = await supabase
+        .from('pitching_stats')
+        .select('*')
+        .eq('is_major', true)
+        .eq('game_date', targetDate)
+      if (error) {
+        return NextResponse.json({ error: error.message }, { status: 500 })
+      }
+      rawData = data
     }
     const playerMap = new Map()
     for (const row of (rawData || [])) {

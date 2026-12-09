@@ -1,6 +1,38 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
+import { loadBoxscoreRows } from '@/lib/boxscoreRows';
+
+// source = 'boxscore'：本週 IP 改用爬官網的逐局資料（cpbl_game_boxscores）算：
+// 本週每一天、該經理人「先發位置（非 BN／IL／NA／SUSP）上的投手」在官網資料的局數加總（規則和 v_weekly_league_pitching_stats 一致）
+async function weeklyIpFromBoxscores(leagueId, managerId, weekStart, weekEnd) {
+    const { data: roster, error } = await supabase
+        .from('league_roster_positions')
+        .select('player_id, game_date, position')
+        .eq('league_id', leagueId)
+        .eq('manager_id', managerId)
+        .gte('game_date', weekStart)
+        .lte('game_date', weekEnd)
+        .not('position', 'in', '(BN,IL,NA,SUSP)');
+    if (error) throw new Error(error.message);
+    const activeByDate = new Map();
+    for (const r of roster || []) {
+        const d = String(r.game_date).slice(0, 10);
+        if (!activeByDate.has(d)) activeByDate.set(d, new Set());
+        activeByDate.get(d).add(String(r.player_id));
+    }
+    const dates = [...activeByDate.keys()];
+    const perDay = await Promise.all(dates.map((d) => loadBoxscoreRows(d).then((r) => ({ d, rows: r.pitching }))));
+    let outs = 0;
+    for (const { d, rows } of perDay) {
+        for (const row of rows) {
+            if (!activeByDate.get(d).has(String(row.player_id))) continue;
+            const ip = Number(row.innings_pitched) || 0;
+            outs += Math.floor(ip) * 3 + Math.round((ip - Math.floor(ip)) * 10);
+        }
+    }
+    return Math.floor(outs / 3) + (outs % 3) / 10;
+}
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;
@@ -9,6 +41,7 @@ export async function GET(request, { params }) {
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('manager_id');
     const dateParam = searchParams.get('date');
+    const source = searchParams.get('source');
 
     if (!managerId) {
         return NextResponse.json({ success: false, error: 'Missing manager_id' }, { status: 400 });
@@ -30,7 +63,10 @@ export async function GET(request, { params }) {
             return NextResponse.json({ success: true, ip: 0, weekNumber: null, addCount: 0 });
         }
 
-        // Fetch weekly IP from v_weekly_manager_stats
+        // Fetch weekly IP from v_weekly_manager_stats（官網數據模式：改由 cpbl_game_boxscores 算）
+        const boxscoreIp = source === 'boxscore'
+            ? await weeklyIpFromBoxscores(leagueId, managerId, weekData.week_start, weekData.week_end)
+            : null;
         const { data: statsData } = await supabase
             .from('v_weekly_manager_stats')
             .select('p_ip')
@@ -54,7 +90,7 @@ export async function GET(request, { params }) {
 
         return NextResponse.json({
             success: true,
-            ip: statsData?.p_ip ?? 0,
+            ip: boxscoreIp ?? statsData?.p_ip ?? 0,
             weekNumber: weekData.week_number,
             addCount: addCount || 0
         });

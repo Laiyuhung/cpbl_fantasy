@@ -341,6 +341,54 @@ export default function PlayerDetailModal({
         </div>
     );
 
+    // 持有區間（例行賽）：每一段是誰持有、哪幾天，以及那段期間的數據；沒人持有 = 市場
+    const renderOwnershipTable = () => {
+        const periods = detail?.ownershipPeriods?.periods || [];
+        const fmt = (iso) => {
+            const [, m, d] = String(iso).split('-');
+            return `${Number(m)}/${Number(d)}`;
+        };
+        const myId = myManagerId ? String(myManagerId) : null;
+        return (
+            <div className="overflow-auto rounded-xl border border-slate-200 dark:border-white/10 max-h-[52vh]" style={{ WebkitOverflowScrolling: 'touch' }}>
+                <table className="w-full min-w-max border-collapse text-sm">
+                    <thead>
+                        <tr>
+                            <th className={`${thBase} !left-0 !z-20 !text-left text-slate-500 dark:text-slate-400`}>持有者</th>
+                            <th className={`${thBase} text-slate-500 dark:text-slate-400`}>區間</th>
+                            <th className={`${thBase} text-slate-500 dark:text-slate-400`}>天數</th>
+                            {abbreviations.map((abbr) => (
+                                <th key={abbr} className={`${thBase} ${abbr === 'FP' ? 'text-amber-500 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}>{abbr}</th>
+                            ))}
+                        </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-white/5">
+                        {periods.map((p, idx) => {
+                            const days = Math.round((new Date(p.end) - new Date(p.start)) / 86400000) + 1;
+                            const mine = myId && p.manager_id && String(p.manager_id) === myId;
+                            return (
+                                <tr key={idx} className={`hover:bg-slate-50 dark:hover:bg-white/5 ${p.owned ? '' : 'bg-slate-50/60 dark:bg-white/[0.02]'}`}>
+                                    <td className={stickyCell}>
+                                        {p.owned
+                                            ? <span className={`inline-block max-w-[9rem] truncate align-bottom ${mine ? 'text-cyan-600 dark:text-cyan-300 font-black' : ''}`} title={p.nickname || ''}>{p.nickname || '未知'}{mine ? '（我）' : ''}</span>
+                                            : <span className="text-slate-400 dark:text-slate-500">市場</span>}
+                                    </td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-xs text-slate-500 dark:text-slate-400">{fmt(p.start)}–{fmt(p.end)}</td>
+                                    <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-xs text-slate-500 dark:text-slate-400">{days}</td>
+                                    {abbreviations.map((abbr) => {
+                                        const raw = p.games > 0 ? p.stats?.[abbr] : null;
+                                        const shown = p.games > 0 ? (abbr === 'FP' ? formatFpValue(raw) : formatStatDisplayValue(raw, abbr)) : '-';
+                                        return <td key={abbr} className={`whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm ${cellTone(abbr, shown)}`}>{shown}</td>;
+                                    })}
+                                </tr>
+                            );
+                        })}
+                    </tbody>
+                </table>
+            </div>
+        );
+    };
+
     // Watch button handler
     const handleWatchClick = async () => {
         if (!onToggleWatch || watchLoading) return;
@@ -629,6 +677,7 @@ export default function PlayerDetailModal({
                         {[
                             { key: 'split', label: '分段數據' },
                             { key: 'recent', label: `近期比賽（${isPitcher ? 8 : 10}）` },
+                            { key: 'ownership', label: '持有區間' },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
@@ -647,7 +696,16 @@ export default function PlayerDetailModal({
                         <div className="flex h-40 items-center justify-center">
                             <div className="rounded-xl border border-red-200 dark:border-red-500/20 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-300">{error}</div>
                         </div>
-                    ) : activeTab === 'split' ? renderSplitTable() : (
+                    ) : activeTab === 'split' ? renderSplitTable() : activeTab === 'ownership' ? (
+                        (detail?.ownershipPeriods?.periods || []).length === 0
+                            ? <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">例行賽還沒開始，或這個聯盟尚無賽程，沒有持有區間</div>
+                            : (
+                                <>
+                                    {renderOwnershipTable()}
+                                    <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">僅計例行賽；異動當天起算，沒人持有的期間顯示為「市場」。</p>
+                                </>
+                            )
+                    ) : (
                         recentGames.length === 0
                             ? <div className="py-10 text-center text-sm text-slate-500 dark:text-slate-400">目前沒有近期比賽資料</div>
                             : renderRecentTable()

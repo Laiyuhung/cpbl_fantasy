@@ -13,11 +13,14 @@ export default function PlayoffTab({ data }) {
   if (!bracket.length && !(playoffs.seeds || []).length) return <Empty title="這個聯盟沒有季後賽" text={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} />
 
   const rounds = [...new Set(bracket.map((b) => b.round_number))].sort((a, b) => a - b)
-  const side = (seed, managerId, score, isWinner) => {
+  // 平手的場次：winner_manager_id 會是空的，勝者記在 tiebreak_winner_id（依聯盟設定的平手判定）
+  const winnerOf = (m) => (m ? m.winner_manager_id || m.tiebreak_winner_id || null : null)
+  const side = (seed, managerId, score, isWinner, tieNote) => {
     const mid = managerId || seedToManager[seed]
     return (
       <div className={`flex items-center justify-between gap-3 px-3 py-2 ${isWinner ? 'bg-cyan-500/10' : ''}`}>
         <div className="flex min-w-0 items-center gap-2">
+          {tieNote && <span title="雙方比分相同，依聯盟設定的平手判定決勝" className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-black text-amber-700 dark:bg-amber-500/20 dark:text-amber-300">平手判定</span>}
           {seed ? <span className="shrink-0 rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-black text-slate-600 dark:bg-slate-700 dark:text-slate-200">#{seed}</span> : null}
           <span className={`truncate text-sm ${isWinner ? 'font-black text-cyan-700 dark:text-cyan-300' : 'font-bold text-slate-800 dark:text-slate-100'}`}>{mid ? managerLabel(memberBy[mid]) : '—'}</span>
         </div>
@@ -40,9 +43,9 @@ export default function PlayoffTab({ data }) {
                   const aId = m?.manager_id_a, bId = m?.manager_id_b
                   return (
                     <div key={b.matchup_id || `${r}-${b.manager_a_seed}`} data-testid="bracket-match" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-800/60">
-                      {side(b.manager_a_seed, aId, m?.score_a, m && m.winner_manager_id && m.winner_manager_id === aId)}
+                      {side(b.manager_a_seed, aId, m?.score_a, !!aId && winnerOf(m) === aId, !!aId && !m?.winner_manager_id && winnerOf(m) === aId)}
                       <div className="border-t border-slate-100 dark:border-white/5" />
-                      {bye ? <div className="px-3 py-2 text-xs font-bold text-slate-400">輪空（直接晉級）</div> : side(b.manager_b_seed, bId, m?.score_b, m && m.winner_manager_id && m.winner_manager_id === bId)}
+                      {bye ? <div className="px-3 py-2 text-xs font-bold text-slate-400">輪空（直接晉級）</div> : side(b.manager_b_seed, bId, m?.score_b, !!bId && winnerOf(m) === bId, !!bId && !m?.winner_manager_id && winnerOf(m) === bId)}
                     </div>
                   )
                 })}

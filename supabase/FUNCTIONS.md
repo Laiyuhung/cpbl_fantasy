@@ -15,7 +15,7 @@
 | update-league-status-every-15-mins | `*/15 * * * *` | `select update_league_lifecycle();` |
 | waiver-cycle | `*/10 * * * *` | `select public.run_waiver_cycle();` |
 | refresh-league-standings | `10,25,40,55 * * * *` | `select public.refresh_league_standings();` |
-| playoff-cycle | `5,35 * * * *` | `select public.run_playoff_cycle();` |
+| playoff-cycle | `5 */2 * * *` | `select public.run_playoff_cycle();` |
 | draft-maintenance | `*/30 * * * *` | `select public.run_draft_maintenance();` |
 | trade-cycle | `*/5 * * * *` | `select public.run_trade_cycle();` |
 
@@ -51,7 +51,7 @@
 | `trg_archived_leagues_series` | 觸發器：封存聯盟時串起歷史賽季系列 | 觸發器 archived_leagues |
 | `link_league_series` | 【手動工具】把多個聯盟連成同一個歷史系列 | 手動 |
 | `import_season_rankings` | 【手動工具】匯入歷史賽季排名 | 手動 |
-| `run_playoff_cycle` | 掃賽季中／季後賽中的聯盟，逐一呼叫 playoff_cycle_league（排程 playoff-cycle，每小時 :05、:35） | 排程 playoff-cycle |
+| `run_playoff_cycle` | 掃賽季中／季後賽中的聯盟，逐一呼叫 playoff_cycle_league（排程 playoff-cycle，每 2 小時的 :05） | 排程 playoff-cycle |
 | `playoff_cycle_league` | 單一聯盟：例行賽定案後定種子 → 排下一輪（季後賽＋排名賽）→ 寫平手勝者 → 寫淘汰名單 → 全部確定後寫最終排名 | 函式 run_playoff_cycle |
 | `playoff_engine` | 季後賽＋排名賽的賽制引擎：給種子與對戰結果，推算整張對戰圖（含尚未打的場次）與已確定的名次 | 函式 playoff_plan、playoff_cycle_league |
 | `playoff_plan` | 對戰圖資料（沒有種子時用即時排名預測）；網站經 /api/league/[id]/playoff-plan 呼叫 | 程式；函式 playoff_cycle_league |

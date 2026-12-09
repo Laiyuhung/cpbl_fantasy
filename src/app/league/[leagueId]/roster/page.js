@@ -16,16 +16,19 @@ import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import useBoxRealtime from '@/lib/useBoxRealtime';
+import BoxModeBar from '@/components/BoxModeBar';
+import { applyBoxToMatchups, buildTodayDelta } from '@/lib/matchupBoxDelta';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。
 const dailyStatsInflight = new Map();
-function fetchDailyStatsArrays(leagueId, date) {
-    const key = `${leagueId}|${date}`;
+function fetchDailyStatsArrays(leagueId, date, source) {
+    const key = `${leagueId}|${date}|${source || ''}`;
     if (dailyStatsInflight.has(key)) return dailyStatsInflight.get(key);
-    const body = JSON.stringify({ date, league_id: leagueId });
+    const body = JSON.stringify({ date, league_id: leagueId, source: source || undefined });
     const post = (url) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body }).then((r) => r.json());
     const promise = Promise.all([post('/api/playerStats/daily-batting'), post('/api/playerStats/daily-pitching')])
         .finally(() => dailyStatsInflight.delete(key));
@@ -80,6 +83,10 @@ export default function RosterPage() {
     // Stats State
     const [timeWindow, setTimeWindow] = useState('Today');
     const [totalsLoading, setTotalsLoading] = useState(false); // 下方「打者／投手合計」讀取中：先顯示載入佔位，不要先閃 0
+    const [useBoxscore, setUseBoxscore] = useState(false); // 即時數據模式：今天的數據、合計、本週 IP 改用爬官網的 cpbl_game_boxscores 計算
+    const { tick: boxTick, status: boxRtStatus, lastAt: boxLastAt } = useBoxRealtime(useBoxscore); // 即時數據模式：資料庫有新爬取資料時才重抓
+    const [weekMatchup, setWeekMatchup] = useState(undefined); // 頁首「本週對戰」：undefined 讀取中、null 無比賽、物件＝{ matchup, settings, week }
+    const [weekTodayBox, setWeekTodayBox] = useState(null); // 即時數據模式：今天的先發／官網資料／已登錄成績（和對戰頁同一支 API）
     const [statsLoading, setStatsLoading] = useState(false); // 數據（換日期／區間後重新抓）讀取中：數據格先顯示載入佔位，不要先閃一排「-」
     const [dnpIds, setDnpIds] = useState(() => new Set()); // 球隊已登錄當天數據、但沒有上場的球員（只有「Today」時使用）
     const [minorIds, setMinorIds] = useState(() => new Set()); // 球隊已登錄當天數據、球員在二軍期間
@@ -563,7 +570,7 @@ export default function RosterPage() {
 
         const fetchWeeklyIP = async () => {
             try {
-                const res = await fetch(`/api/league/${leagueId}/weekly-ip?manager_id=${myManagerId}&date=${selectedDate}`);
+                const res = await fetch(`/api/league/${leagueId}/weekly-ip?manager_id=${myManagerId}&date=${selectedDate}${useBoxscore ? '&source=boxscore' : ''}`);
                 const data = await res.json();
                 if (data.success) {
                     setWeeklyIP(data.ip);
@@ -575,7 +582,29 @@ export default function RosterPage() {
             } catch (e) { console.error('Failed to fetch weekly IP:', e); }
         };
         fetchWeeklyIP();
-    }, [leagueId, myManagerId, selectedDate, bootstrapReady]);
+    }, [leagueId, myManagerId, selectedDate, bootstrapReady, useBoxscore, boxTick]);
+
+    // 頁首「本週對戰」：選到的日期所屬那一週、自己那一場（輕量 API，只回自己的對戰）
+    useEffect(() => {
+        if (!leagueId || !selectedDate || !bootstrapReady) return;
+        let cancelled = false;
+        fetch(`/api/league/${leagueId}/matchups/mine?date=${selectedDate}`, { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((json) => { if (!cancelled) setWeekMatchup(json?.success && json.matchup ? { matchup: json.matchup, settings: json.settings, week: json.week } : null); })
+            .catch(() => { if (!cancelled) setWeekMatchup(null); });
+        return () => { cancelled = true; };
+    }, [leagueId, selectedDate, bootstrapReady, boxTick]);
+
+    // 即時數據模式、而且看的是「今天」：再抓今天的原料，在前端把差額併進本週對戰、重算比分
+    useEffect(() => {
+        if (!useBoxscore || !leagueId || !bootstrapReady || selectedDate !== getTodayTW()) { setWeekTodayBox(null); return; }
+        let cancelled = false;
+        fetch(`/api/league/${leagueId}/matchups/today-box`, { cache: 'no-store' })
+            .then((r) => r.json())
+            .then((json) => { if (!cancelled) setWeekTodayBox(json?.success ? json : null); })
+            .catch(() => { if (!cancelled) setWeekTodayBox(null); });
+        return () => { cancelled = true; };
+    }, [useBoxscore, leagueId, selectedDate, bootstrapReady, boxTick]);
 
     // Fetch Roster Percentage
     useEffect(() => {
@@ -653,7 +682,7 @@ export default function RosterPage() {
 
                 if (timeWindow === 'Today') {
                     // Use daily APIs (POST, flat array response) — 與下面「合計」共用同一個請求
-                    const [batterData, pitcherData] = await fetchDailyStatsArrays(leagueId, selectedDate);
+                    const [batterData, pitcherData] = await fetchDailyStatsArrays(leagueId, selectedDate, useBoxscore ? 'boxscore' : null);
                     // Daily APIs return flat arrays (no {success, stats} wrapper)
                     if (Array.isArray(batterData)) batterData.forEach(s => { if (s.player_id) newBatterStats[s.player_id] = s; });
                     if (Array.isArray(pitcherData)) pitcherData.forEach(s => { if (s.player_id) newPitcherStats[s.player_id] = s; });
@@ -682,7 +711,7 @@ export default function RosterPage() {
             }
         };
         fetchStats();
-    }, [timeWindow, selectedDate, leagueId, bootstrapReady]);
+    }, [timeWindow, selectedDate, leagueId, bootstrapReady, useBoxscore, boxTick]);
 
     // 選到的日期（Today）：球隊已登錄當天比賽數據、球員卻沒有數據 → 顯示「未上場」；二軍期間 → 顯示「二軍」
     useEffect(() => {
@@ -716,7 +745,7 @@ export default function RosterPage() {
                 const totalsMap = {};
                 const batterTotalsMap = {};
                 const pitcherTotalsMap = {};
-                const [batterData, pitcherData] = await fetchDailyStatsArrays(leagueId, selectedDate);
+                const [batterData, pitcherData] = await fetchDailyStatsArrays(leagueId, selectedDate, useBoxscore ? 'boxscore' : null);
                 if (Array.isArray(batterData)) batterData.forEach((s) => { if (s.player_id) batterTotalsMap[s.player_id] = s; });
                 if (Array.isArray(pitcherData)) pitcherData.forEach((s) => { if (s.player_id) pitcherTotalsMap[s.player_id] = s; });
 
@@ -731,7 +760,7 @@ export default function RosterPage() {
         };
 
         fetchDailyStatsForTotals();
-    }, [selectedDate, leagueId, bootstrapReady]);
+    }, [selectedDate, leagueId, bootstrapReady, useBoxscore, boxTick]);
 
     // Fetch Pending Trades Count
     useEffect(() => {
@@ -1812,6 +1841,19 @@ export default function RosterPage() {
     const startDisabled = isAutoStarting || loading || actionLoading || !selectedDate || Object.keys(rosterPositionsConfig).length === 0;
     const dateIndex = availableDates.indexOf(selectedDate);
     const isTodaySelected = selectedDate === getTodayTW();
+    const shownWeekMatchup = (() => {
+        if (!weekMatchup) return null;
+        const m = !useBoxscore || !weekTodayBox
+            ? weekMatchup.matchup
+            : applyBoxToMatchups([weekMatchup.matchup], buildTodayDelta(weekTodayBox), weekMatchup.settings)[0];
+        // 自己放左邊
+        const iAmB = String(m.manager2_id) === String(myManagerId);
+        return {
+            meName: (iAmB ? m.manager2 : m.manager1).nickname, oppName: (iAmB ? m.manager1 : m.manager2).nickname,
+            meScore: (iAmB ? m.score_b : m.score_a) || 0, oppScore: (iAmB ? m.score_a : m.score_b) || 0,
+            box_adjusted: !!m.box_adjusted,
+        };
+    })();
 
     // 比賽資訊（時間／比分／PPD）
     const renderGameInfo = (player) => {
@@ -2032,6 +2074,19 @@ export default function RosterPage() {
                             </div>
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
+                            {weekMatchup !== undefined && (
+                                <span data-testid="roster-matchup" title={shownWeekMatchup ? `第 ${weekMatchup.week.week_number} 週對戰${shownWeekMatchup.box_adjusted ? '（已加入今天的即時數據）' : '（資料庫比分，每小時更新）'}` : '本週沒有你的對戰'} className="flex max-w-full items-center gap-2 rounded-xl border border-beige-300 bg-beige-200 px-3 py-2 text-xs font-bold text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100">
+                                    {shownWeekMatchup ? (
+                                        <span className="flex min-w-0 flex-col gap-0.5">
+                                            <span className="flex min-w-0 items-center gap-1.5">
+                                                <span className="shrink-0 text-slate-500 dark:text-slate-400">本週對戰 vs</span>
+                                                <span className="max-w-[9rem] truncate" title={shownWeekMatchup.oppName}>{shownWeekMatchup.oppName}</span>
+                                            </span>
+                                            <span className="font-mono text-base leading-tight" data-testid="roster-matchup-score">{shownWeekMatchup.meScore} - {shownWeekMatchup.oppScore}</span>
+                                        </span>
+) : <span className="text-slate-500 dark:text-slate-400">本週無比賽</span>}
+                                </span>
+                            )}
                             {minIPRequired !== null && weeklyIP !== null && (
                                 <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyIP < minIPRequired ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="本週投球局數 / 最低要求">
                                     IP <span className="ml-1 font-mono text-sm">{weeklyIP}/{minIPRequired}</span>
@@ -2045,6 +2100,9 @@ export default function RosterPage() {
                         </div>
                     </div>
                 </div>
+
+                {/* 即時數據：開關、Realtime 連線狀態、上次更新時間 */}
+                <BoxModeBar active={useBoxscore} onToggle={() => setUseBoxscore((v) => !v)} status={boxRtStatus} lastAt={boxLastAt} loading={statsLoading || totalsLoading} />
 
                 {/* 工具列：日期、數據區間、功能按鈕 */}
                 <div className={`${CARD} flex flex-col gap-3 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-center lg:justify-between`}>

@@ -35,7 +35,7 @@ export async function GET(request, { params }) {
     let playoffMatchups = []
     if (bracket.length) {
       const ids = bracket.map((b) => b.matchup_id).filter(Boolean)
-      const rows = await fetchAll(() => supabaseAdmin.from('league_matchups').select('id, week_number, manager_id_a, manager_id_b, score_a, score_b, winner_manager_id, is_tie').in('id', ids).order('id'))
+      const rows = await fetchAll(() => supabaseAdmin.from('league_matchups').select('id, week_number, manager_id_a, manager_id_b, score_a, score_b, winner_manager_id, is_tie, tiebreak_winner_id').in('id', ids).order('id'))
       playoffMatchups = rows
     }
 
