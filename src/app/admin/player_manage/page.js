@@ -9,6 +9,7 @@ import EditableCell from './EditableCell'
 import useDialogs from './useDialogs'
 import TransferModal from './TransferModal'
 import { getUsernameInfo } from '@/lib/usernameClient'
+import { errMsg } from '@/lib/clientError'
 
 const TEAM_OPTIONS = ['', '統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹'].map((t) => ({ value: t, label: t || '（無球隊）' }))
 const TYPE_OPTIONS = [{ value: 'batter', label: '打者' }, { value: 'pitcher', label: '投手' }]
@@ -324,7 +325,7 @@ export default function PlayerManagePage() {
 
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Create failed')
+          throw new Error(data.error || '新增失敗')
         }
 
         showToast('新增成功')
@@ -334,7 +335,7 @@ export default function PlayerManagePage() {
       handleCloseModal()
       fetchAllPlayers()
     } catch (err) {
-      showNotice(err.message, { title: editingPlayer ? '更新失敗' : '新增失敗' })
+      showNotice(errMsg(err), { title: editingPlayer ? '更新失敗' : '新增失敗' })
     }
   }
 
@@ -362,13 +363,13 @@ export default function PlayerManagePage() {
 
       if (!res.ok) {
         const data = await res.json()
-        throw new Error(data.error || 'Delete failed')
+        throw new Error(data.error || '刪除失敗')
       }
 
       showToast('刪除成功')
       fetchAllPlayers()
     } catch (err) {
-      showNotice(err.message, { title: '刪除失敗' })
+      showNotice(errMsg(err), { title: '刪除失敗' })
     }
   }
 
@@ -411,7 +412,7 @@ export default function PlayerManagePage() {
       showToast('已更改初始球隊')
       fetchAllPlayers()
     } catch (err) {
-      showNotice(err.message, { title: '更改初始球隊失敗' })
+      showNotice(errMsg(err), { title: '更改初始球隊失敗' })
     }
   }
 
@@ -435,7 +436,7 @@ export default function PlayerManagePage() {
 
       fetchAllPlayers()
     } catch (err) {
-      showNotice(err.message, { title: '更新狀態失敗' })
+      showNotice(errMsg(err), { title: '更新狀態失敗' })
     }
   }
 
@@ -450,7 +451,7 @@ export default function PlayerManagePage() {
           })
           if (!majorRes.ok) {
             const data = await majorRes.json()
-            throw new Error(data.error || 'Failed to remove major status')
+            throw new Error(data.error || '取消一軍身分失敗')
           }
         }
         // DELETE registration
@@ -459,7 +460,7 @@ export default function PlayerManagePage() {
         })
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Failed to unregister')
+          throw new Error(data.error || '取消登錄失敗')
         }
       } else {
         // POST
@@ -470,14 +471,14 @@ export default function PlayerManagePage() {
         })
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Failed to register')
+          throw new Error(data.error || '登錄失敗')
         }
       }
       // Refresh both states
       fetchRegistrations()
       fetchMajors()
     } catch (err) {
-      showNotice(err.message, { title: '更新季初登錄失敗' })
+      showNotice(errMsg(err), { title: '更新季初登錄失敗' })
     }
   }
 
@@ -495,7 +496,7 @@ export default function PlayerManagePage() {
         })
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Failed to remove major')
+          throw new Error(data.error || '移除一軍失敗')
         }
       } else {
         const res = await fetch('/api/admin/season-major', {
@@ -505,12 +506,12 @@ export default function PlayerManagePage() {
         })
         if (!res.ok) {
           const data = await res.json()
-          throw new Error(data.error || 'Failed to set major')
+          throw new Error(data.error || '設定一軍失敗')
         }
       }
       fetchMajors()
     } catch (err) {
-      showNotice(err.message, { title: '更新開季一軍失敗' })
+      showNotice(errMsg(err), { title: '更新開季一軍失敗' })
     }
   }
 

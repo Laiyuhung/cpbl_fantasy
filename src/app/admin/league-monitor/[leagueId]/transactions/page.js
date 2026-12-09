@@ -107,7 +107,7 @@ export default function AdminTransactionsPage() {
         // Group pending by off_waiver date, then by player_id
         const pendingGrouped = {};
         pending.forEach(w => {
-            const offWaiverDate = w.off_waiver || 'No Date';
+            const offWaiverDate = w.off_waiver || '無日期';
             if (!pendingGrouped[offWaiverDate]) {
                 pendingGrouped[offWaiverDate] = {};
             }
@@ -120,8 +120,8 @@ export default function AdminTransactionsPage() {
         // Convert to array format with sorted dates
         const pendingArray = Object.entries(pendingGrouped)
             .sort(([dateA], [dateB]) => {
-                if (dateA === 'No Date') return -1;
-                if (dateB === 'No Date') return 1;
+                if (dateA === '無日期') return -1;
+                if (dateB === '無日期') return 1;
                 return new Date(dateB) - new Date(dateA);
             })
             .map(([date, playerGroups]) => ({
@@ -129,7 +129,7 @@ export default function AdminTransactionsPage() {
                 playerGroups: Object.entries(playerGroups).map(([playerId, claims]) => ({
                     playerId,
                     claims,
-                    playerName: claims[0]?.player?.name || 'Unknown'
+                    playerName: claims[0]?.player?.name || '未知'
                 }))
             }));
 
@@ -151,7 +151,7 @@ export default function AdminTransactionsPage() {
             .map(([playerId, claims]) => ({
                 playerId,
                 claims,
-                playerName: claims[0]?.player?.name || 'Unknown'
+                playerName: claims[0]?.player?.name || '未知'
             }));
 
         return {

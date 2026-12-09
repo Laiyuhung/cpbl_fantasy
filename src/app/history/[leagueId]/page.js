@@ -14,6 +14,7 @@ import DraftTab from '@/components/history/DraftTab'
 import SettingsTab from '@/components/history/SettingsTab'
 import SeasonSwitcher from '@/components/history/SeasonSwitcher'
 import SeriesRankings from '@/components/history/SeriesRankings'
+import { errMsg } from '@/lib/clientError'
 
 const TABS = [
   { key: 'standings', label: '戰績' },
@@ -45,7 +46,7 @@ export default function HistoryLeaguePage() {
     fetch(`/api/history/${leagueId}`).then((r) => r.json().then((j) => ({ status: r.status, j }))).then(({ status, j }) => {
       if (cancelled) return
       setState(j.success ? { loading: false, error: '', status, data: j } : { loading: false, error: j.error || '讀取失敗', status, data: null })
-    }).catch((e) => !cancelled && setState({ loading: false, error: e.message, status: 0, data: null }))
+    }).catch((e) => !cancelled && setState({ loading: false, error: errMsg(e), status: 0, data: null }))
     fetch(`/api/history/${leagueId}/series`).then((r) => r.json()).then((j) => !cancelled && setSeries(j.success ? j : null)).catch(() => {})
     return () => { cancelled = true }
   }, [leagueId])

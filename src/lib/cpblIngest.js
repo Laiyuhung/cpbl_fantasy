@@ -12,6 +12,7 @@
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
 import { fetchCpblBox, fetchCpblBoxes, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
 import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from './cpblScheduleTables.js'
+import { friendlyError } from './apiError.js'
 
 export const DEFAULTS = {
   delayMs: 5000,       // 場與場之間的間隔
@@ -157,7 +158,7 @@ export async function ingestGames(supabase, games, opts = {}) {
         return result
       }
       for (const g of todo) await saveError(supabase, g, e.message, o.now)
-      result.errors.push(...keys.map((game) => ({ game, error: e.message, notFound: false })))
+      result.errors.push(...keys.map((game) => ({ game, error: friendlyError(e, '抓取失敗', true), notFound: false })))
       o.log(`✗ 整批失敗：${e.message}`)
       return result
     }
@@ -190,7 +191,7 @@ export async function ingestGames(supabase, games, opts = {}) {
         break
       }
       await saveError(supabase, g, e.message, o.now)
-      result.errors.push({ game: key, error: e.message, notFound: isNotFound(e) })
+      result.errors.push({ game: key, error: friendlyError(e, '抓取失敗', true), notFound: isNotFound(e) })
       o.log(`✗ ${key} ${e.message}`)
     }
   }

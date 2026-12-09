@@ -3,6 +3,7 @@ import supabase from '@/lib/supabaseServer'
 import { getTeamHistory, teamOn } from '@/lib/playerTeams'
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
   const { errorResponse: adminError } = await requireSiteAdmin()
@@ -15,7 +16,7 @@ export async function GET(request) {
     const isMajorParam = searchParams.get('is_major')
 
     if (!date || !away || !home || isMajorParam === null) {
-      return NextResponse.json({ success: false, error: 'Missing required parameters' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少必要參數' }, { status: 400 })
     }
 
     const isMajor = isMajorParam === 'true'
@@ -35,10 +36,10 @@ export async function GET(request) {
     ])
 
     if (battingRes.error) {
-      return NextResponse.json({ success: false, error: battingRes.error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(battingRes.error, undefined, true) }, { status: 500 })
     }
     if (pitchingRes.error) {
-      return NextResponse.json({ success: false, error: pitchingRes.error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(pitchingRes.error, undefined, true) }, { status: 500 })
     }
 
     const battingRows = battingRes.data || []
@@ -59,7 +60,7 @@ export async function GET(request) {
         .in('player_id', playerIds)
 
       if (playersError) {
-        return NextResponse.json({ success: false, error: playersError.message }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(playersError, undefined, true) }, { status: 500 })
       }
 
       // 球員「比賽那天」所屬的球隊（轉隊後，之前的比賽仍算原球隊）
@@ -95,6 +96,6 @@ export async function GET(request) {
       pitching_by_team: pitchingByTeam,
     })
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message || 'Server error' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '伺服器發生錯誤', true) }, { status: 500 })
   }
 }

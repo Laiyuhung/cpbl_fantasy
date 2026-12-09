@@ -8,7 +8,7 @@ export async function GET(request, { params }) {
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
+      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
 
     // Fetch live standings from v_live_league_standings materialized view
@@ -22,7 +22,7 @@ export async function GET(request, { params }) {
       console.error('Error fetching live standings:', standingsError);
       return NextResponse.json({ 
         success: false, 
-        error: 'Failed to fetch live standings',
+        error: '讀取即時排名失敗',
         details: standingsError.message 
       }, { status: 500 });
     }

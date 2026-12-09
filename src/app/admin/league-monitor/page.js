@@ -450,7 +450,7 @@ export default function LeagueMonitorPage() {
                                                     <div className="flex items-center justify-center gap-2">
                                                         <a href={`/admin/league-monitor/${league.league_id}`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 hover:underline">概覽</a>
                                                         <span className="text-slate-300 dark:text-slate-600">|</span>
-                                                        <a href={`/admin/league-monitor/${league.league_id}/matchups`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 hover:underline">賽程</a>
+                                                        <a href={`/admin/league-monitor/${league.league_id}/matchups`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 hover:underline">對戰</a>
                                                         <span className="text-slate-300 dark:text-slate-600">|</span>
                                                         <a href={`/admin/league-monitor/${league.league_id}/rosters`} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 hover:underline">陣容</a>
                                                         <span className="text-slate-300 dark:text-slate-600">|</span>

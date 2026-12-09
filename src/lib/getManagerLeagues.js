@@ -17,7 +17,7 @@ export async function getManagerLeagues(supabase, userId) {
     .eq('manager_id', userId);
 
   if (membersError) {
-    throw new Error(`Failed to fetch leagues: ${membersError.message}`);
+    throw new Error(`讀取聯盟列表失敗：${membersError.message}`);
   }
 
   const enrichedLeagues = await Promise.all((leagueMembers || []).map(async (member) => {
@@ -154,7 +154,7 @@ export async function getManagerLeagues(supabase, userId) {
 
     return {
       league_id: member.league_id,
-      league_name: member.league_settings?.league_name || 'Unnamed League',
+      league_name: member.league_settings?.league_name || '未命名聯盟',
       nickname: member.nickname,
       role: member.role,
       status,

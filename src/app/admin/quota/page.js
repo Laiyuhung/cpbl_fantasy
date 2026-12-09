@@ -5,6 +5,7 @@ import Link from 'next/link'
 import PageLoader from '@/components/PageLoader'
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { FormHero, Chip, INPUT } from '@/components/leagueForm/ui'
+import { errMsg } from '@/lib/clientError'
 
 const fmtTime = (iso) => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const GRID = 'grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1.6fr)_72px_64px_64px_72px_auto] sm:items-center'
@@ -31,7 +32,7 @@ export default function AdminQuotaPage() {
       if (!res.ok || !j?.success) return setState((s) => ({ ...s, loading: false, status: res.status, error: j?.error || '讀取失敗' }))
       setState({ loading: false, error: '', status: 200, rows: j.managers, maxAdjust: j.max_adjust || 50 })
     } catch (e) {
-      if (mine === seq.current) setState((s) => ({ ...s, loading: false, error: e.message || '讀取失敗' }))
+      if (mine === seq.current) setState((s) => ({ ...s, loading: false, error: errMsg(e, '讀取失敗') }))
     }
   }, [])
 
@@ -59,7 +60,7 @@ export default function AdminQuotaPage() {
       setAdjust(null)
       load(q.trim())
     } catch (e) {
-      setAdjust((a) => ({ ...a, saving: false, error: e.message || '調整失敗' }))
+      setAdjust((a) => ({ ...a, saving: false, error: errMsg(e, '調整失敗') }))
     }
   }
 
@@ -70,7 +71,7 @@ export default function AdminQuotaPage() {
       const j = await res.json().catch(() => null)
       setHistory({ row, loading: false, items: j?.history || [], error: res.ok && j?.success ? '' : j?.error || '讀取失敗' })
     } catch (e) {
-      setHistory({ row, loading: false, items: [], error: e.message || '讀取失敗' })
+      setHistory({ row, loading: false, items: [], error: errMsg(e, '讀取失敗') })
     }
   }
 
@@ -187,7 +188,7 @@ export default function AdminQuotaPage() {
                 <div className="min-w-0">
                   <div className="font-bold text-slate-900 dark:text-white">{h.reason_label}</div>
                   {h.note && <div className="break-words text-xs text-slate-500 dark:text-slate-400">{h.note}</div>}
-                  <div className="text-[11px] text-slate-400">{fmtTime(h.created_at)}</div>
+                  <div className="text-[11px] text-slate-400">{fmtTime(h.created_at)}{h.created_by_name ? `・操作者：${h.created_by_name}` : ''}</div>
                 </div>
                 <span className={`shrink-0 font-black tabular-nums ${h.delta > 0 ? 'text-emerald-600 dark:text-emerald-300' : 'text-red-600 dark:text-red-300'}`}>{h.delta > 0 ? `+${h.delta}` : h.delta}</span>
               </div>

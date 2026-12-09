@@ -86,7 +86,7 @@ export const generateLeagueSchedule = (startScoringOn, playoffsStart, playoffsTy
       if (weekNumber >= reservedWeek) {
         return {
           schedule: [],
-          error: `❌ Playoff configuration has too many weeks! Playoffs would exceed week ${reservedWeek - 1}. Please reduce playoff weeks or shorten regular season weeks. Current configuration: Regular Season ${regularSeasonWeeks} weeks + Makeup Week 1 week + Playoffs ${playoffWeeks} weeks = ${regularSeasonWeeks + 1 + playoffWeeks} weeks (maximum ${maxRegularAndPlayoff} weeks)`
+          error: `❌ 季後賽設定的週數太多！季後賽會超過第 ${reservedWeek - 1} 週。請減少季後賽週數或縮短例行賽週數。目前設定：例行賽 ${regularSeasonWeeks} 週 + 補賽週 1 週 + 季後賽 ${playoffWeeks} 週 = ${regularSeasonWeeks + 1 + playoffWeeks} 週（上限 ${maxRegularAndPlayoff} 週）`
         };
       }
 
@@ -112,7 +112,7 @@ export const generateLeagueSchedule = (startScoringOn, playoffsStart, playoffsTy
   if (totalWeeks > maxRegularAndPlayoff) {
     return {
       schedule: [],
-      error: `❌ Schedule configuration exceeds limit! Total weeks is ${totalWeeks}, maximum allowed is ${maxRegularAndPlayoff} weeks (week ${reservedWeek} must be reserved as makeup week). Please adjust regular season or playoff settings.`
+      error: `❌ 賽程設定超過上限！總週數為 ${totalWeeks} 週，上限為 ${maxRegularAndPlayoff} 週（第 ${reservedWeek} 週必須保留作為補賽週）。請調整例行賽或季後賽的設定。`
     };
   }
 

@@ -2,6 +2,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { Empty, Loading, Panel, fmtTime } from './ui'
+import { errMsg } from '@/lib/clientError'
 
 const TYPES = {
   ADD: { label: '新增', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
@@ -34,7 +35,7 @@ export default function TransactionsTab({ leagueId, data }) {
     fetch(`/api/history/${leagueId}/transactions`).then((r) => r.json()).then((j) => {
       if (cancelled) return
       setState(j.success ? { loading: false, error: '', rows: j.transactions, counts: j.counts } : { loading: false, error: j.error || '讀取失敗', rows: [], counts: {} })
-    }).catch((e) => !cancelled && setState({ loading: false, error: e.message, rows: [], counts: {} }))
+    }).catch((e) => !cancelled && setState({ loading: false, error: errMsg(e), rows: [], counts: {} }))
     return () => { cancelled = true }
   }, [leagueId])
 

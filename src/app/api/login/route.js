@@ -1,25 +1,47 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import bcrypt from 'bcrypt'
-import { signUserId, USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
+import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
+import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/loginRateLimit'
+import { sendLoginUnlockEmail } from '@/lib/email'
 
 export async function POST(request) {
   const { email, password } = await request.json()
+  const ip = clientIp(request)
+
+  // 失敗次數太多：先擋下（連密碼都不驗，也不查帳號是否存在）
+  const lockedUntil = await loginLockedUntil(email, ip)
+  if (lockedUntil && lockedUntil > new Date()) {
+    const retryAfter = Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 1000))
+    return NextResponse.json({ error: LOGIN_LOCKED_MESSAGE, code: 'LOGIN_LOCKED' }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
+  }
 
   // First get the user by email
   const { data, error } = await supabase
     .from('managers')
-    .select('manager_id, password, must_change_password, email_verified')
+    .select('manager_id, name, email_address, password, must_change_password, email_verified')
     .eq('email_address', email)
     .single()
 
   if (error || !data) {
+    await recordLoginFailure(email, ip)
     return NextResponse.json({ error: '帳號或密碼錯誤' }, { status: 401 })
   }
 
   // 先驗證密碼：密碼不對一律回「帳號或密碼錯誤」，避免有人不用密碼就能探測某個信箱有沒有註冊
   const passwordMatch = await bcrypt.compare(password, data.password)
   if (!passwordMatch) {
+    const { emailLockedNow } = await recordLoginFailure(email, ip)
+    // 這次輸錯剛好把信箱鎖住 → 寄解鎖信給帳號本人（每個帳號每小時最多一封；寄信失敗不影響回應）
+    if (emailLockedNow) {
+      try {
+        const token = await issueUnlockToken(email)
+        if (token) {
+          const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
+          await sendLoginUnlockEmail(data.email_address, data.name, `${baseUrl}/unlock-login?token=${token}`)
+        }
+      } catch (e) { console.error('Login unlock email failed:', e) }
+    }
     return NextResponse.json({ error: '帳號或密碼錯誤' }, { status: 401 })
   }
 
@@ -28,6 +50,9 @@ export async function POST(request) {
     return NextResponse.json({ error: '請先完成信箱驗證再登入', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 })
   }
 
+  await clearLoginFailures(email)
+  const sessionVer = await passwordVersion(data.password)
+  rememberSessionVersion(String(data.manager_id), sessionVer)
   const response = NextResponse.json({
     id: data.manager_id,
     duration: 123,
@@ -42,7 +67,7 @@ export async function POST(request) {
   // user_id：前端有頁面用 document.cookie 讀取，所以不能設 httpOnly
   response.cookies.set(USER_COOKIE, String(data.manager_id), { ...cookieOptions, httpOnly: false })
   // session：user_id 的伺服器簽章，前端讀不到也偽造不了；middleware 會驗證兩者相符
-  response.cookies.set(SESSION_COOKIE, await signUserId(String(data.manager_id)), { ...cookieOptions, httpOnly: true })
+  response.cookies.set(SESSION_COOKIE, await signUserId(String(data.manager_id), sessionVer), { ...cookieOptions, httpOnly: true })
 
   return response
 }

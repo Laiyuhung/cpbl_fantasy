@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId, forwardAuthHeaders } from '@/lib/auth'
 import { createClient } from '@supabase/supabase-js';
+import { friendlyError } from '@/lib/apiError'
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -11,13 +12,13 @@ export async function GET(request, { params }) {
   try {
     const { leagueId } = await params;
     if (!leagueId) {
-      return NextResponse.json({ success: false, error: 'League ID is required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
     }
 
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 });
+      return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
     }
 
     const origin = new URL(request.url).origin;
@@ -67,19 +68,19 @@ export async function GET(request, { params }) {
     ]);
 
     if (!playersRes.ok || !playersData?.success) {
-      return NextResponse.json({ success: false, error: playersData?.error || 'Failed to load players' }, { status: playersRes.status || 500 });
+      return NextResponse.json({ success: false, error: playersData?.error || '讀取球員失敗' }, { status: playersRes.status || 500 });
     }
 
     if (!ownershipsRes.ok || !ownershipsData?.success) {
-      return NextResponse.json({ success: false, error: ownershipsData?.error || 'Failed to load ownerships' }, { status: ownershipsRes.status || 500 });
+      return NextResponse.json({ success: false, error: ownershipsData?.error || '讀取持有資料失敗' }, { status: ownershipsRes.status || 500 });
     }
 
     if (!leagueRes.ok || !leagueData?.success) {
-      return NextResponse.json({ success: false, error: leagueData?.error || 'Failed to load league data' }, { status: leagueRes.status || 500 });
+      return NextResponse.json({ success: false, error: leagueData?.error || '讀取聯盟資料失敗' }, { status: leagueRes.status || 500 });
     }
 
     if (!settingsRes.ok || !settingsData?.success) {
-      return NextResponse.json({ success: false, error: settingsData?.error || 'Failed to load league settings' }, { status: settingsRes.status || 500 });
+      return NextResponse.json({ success: false, error: settingsData?.error || '讀取聯盟設定失敗' }, { status: settingsRes.status || 500 });
     }
 
     const initialRosterLockMap = {};
@@ -138,6 +139,6 @@ export async function GET(request, { params }) {
             eliminated: eliminatedData?.data || [],
     });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
 }

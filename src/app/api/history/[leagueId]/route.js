@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { fetchAll, requireHistoryLeague } from '@/lib/history'
+import { friendlyError } from '@/lib/apiError'
 
 // 單一歷史聯盟的概況：設定、成員、最終戰績、賽程、季後賽。（每週對戰、異動、選秀各有自己的 API）
 export async function GET(request, { params }) {
@@ -53,6 +54,6 @@ export async function GET(request, { params }) {
     })
   } catch (err) {
     console.error('[history] 聯盟概況失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取聯盟失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取聯盟失敗') }, { status: 500 })
   }
 }

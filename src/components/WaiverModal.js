@@ -4,6 +4,7 @@ import PlayerAvatar from '@/components/PlayerAvatar';
 import { waiverStatusText } from '@/lib/waiverStatus';
 import { notify } from '@/lib/notice';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import { errMsg } from '@/lib/clientError'
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
@@ -31,7 +32,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                 setError(data.error || '載入失敗');
             }
         } catch (err) {
-            setError(err.message);
+            setError(errMsg(err));
         } finally {
             if (!silent) setLoading(false);
         }
@@ -60,7 +61,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                 notify({ type: 'error', title: '取消失敗', message: data.error });
             }
         } catch (err) {
-            notify({ type: 'error', title: '取消失敗', message: err.message });
+            notify({ type: 'error', title: '取消失敗', message: errMsg(err) });
         } finally {
             setProcessing(false);
             setCancelTarget(null);

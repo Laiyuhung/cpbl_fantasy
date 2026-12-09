@@ -2,7 +2,7 @@ import { normalizeRosterPositions } from './rosterSlots';
 
 export async function getLeagueOverviewData(supabase, leagueId) {
   if (!leagueId) {
-    throw new Error('League ID is required');
+    throw new Error('缺少聯盟編號');
   }
 
   const { data: leagueSettings, error: settingsError } = await supabase
@@ -12,7 +12,7 @@ export async function getLeagueOverviewData(supabase, leagueId) {
     .single();
 
   if (settingsError) {
-    const error = new Error(settingsError.message || 'League not found');
+    const error = new Error(settingsError.message || '找不到這個聯盟');
     error.statusCode = 404;
     throw error;
   }
@@ -73,7 +73,7 @@ export async function getLeagueOverviewData(supabase, leagueId) {
 
   const { data: members, error: membersError } = membersRes;
   if (membersError) {
-    const error = new Error(membersError.message || 'Failed to fetch members');
+    const error = new Error(membersError.message || '讀取成員失敗');
     error.statusCode = 500;
     throw error;
   }

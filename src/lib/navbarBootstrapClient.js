@@ -16,7 +16,7 @@ export async function getNavbarBootstrap({ forceRefresh = false } = {}) {
     .then((res) => res.json())
     .then((data) => {
       if (!data?.success) {
-        throw new Error(data?.error || 'Failed to fetch navbar bootstrap');
+        throw new Error(data?.error || '讀取導覽列資料失敗');
       }
       navbarBootstrapCache.data = data;
       return data;

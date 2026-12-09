@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabase from '../../../../../../lib/supabaseServer';
 import { getSessionUserId } from '@/lib/auth';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request, { params }) {
     try {
@@ -16,7 +17,7 @@ export async function GET(request, { params }) {
         const loggedInManagerId = await getSessionUserId();
 
         if (!loggedInManagerId) {
-            return NextResponse.json({ success: false, error: 'Unauthorized: No user cookie' }, { status: 401 });
+            return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
         }
 
         // Query the 'admin' table specifically
@@ -27,7 +28,7 @@ export async function GET(request, { params }) {
             .single();
 
         if (adminError || !adminData) {
-            return NextResponse.json({ success: false, error: 'Unauthorized: Admin access required.' }, { status: 403 });
+            return NextResponse.json({ success: false, error: '需要網站管理員權限' }, { status: 403 });
         }
 
         // 2. Fetch Members (to attach manager metadata if getting all rosters)
@@ -179,6 +180,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Error fetching admin rosters:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 });
     }
 }

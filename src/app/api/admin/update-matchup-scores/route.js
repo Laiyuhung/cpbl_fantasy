@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 
 // 對戰比分結算 ＋ 排名刷新（資料庫函式 run_matchup_refresh，見 supabase/migrations/20261216_run_matchup_refresh.sql）。
 // 呼叫端：後台「數據登錄」頁（每場登錄成功後、以及手動按鈕）。換日那一次由資料庫排程 matchup-rollover 負責。
@@ -22,7 +23,7 @@ export async function POST() {
 
     if (error) {
       console.error('[Update Matchup Scores API] RPC Error:', error)
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     // run_matchup_refresh 每一步各自獨立：有一步失敗仍會回傳 ok:false 與錯誤內容
@@ -33,13 +34,13 @@ export async function POST() {
 
     return NextResponse.json({
       success: true,
-      message: standingsRefreshed ? 'Matchup scores and standings updated successfully' : 'Matchup scores updated successfully',
+      message: standingsRefreshed ? '對戰比分與排名已更新' : '對戰比分已更新',
       standings_refreshed: standingsRefreshed,
       seconds: data?.seconds ?? null,
       updated_at: new Date().toISOString(),
     })
   } catch (error) {
     console.error('[Update Matchup Scores API] Server Error:', error)
-    return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 })
   }
 }

@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
 import { LEGACY_YEARS, tableForYear } from '@/lib/cpblScheduleTables';
 import { WEEK_KINDS, validateWeeks } from '@/lib/scheduleWeeks';
+import { friendlyError } from '@/lib/apiError'
 
 // 後台週次管理（資料表 schedule_week，2027 起）。2026 賽季還在舊的 schedule_date / add_date，不從這裡改。
 //   GET ?season=2027            → { matchup: [...], add: [...] }（依開始日排序）
@@ -48,7 +49,7 @@ export async function GET(request) {
         return NextResponse.json({ success: true, season, ...data, range });
     } catch (e) {
         console.error('[Schedule Weeks API] GET error:', e);
-        return fail(`讀取失敗：${e.message}（資料表 schedule_week 建好了嗎？）`, 500);
+        return fail(`讀取失敗：${friendlyError(e, undefined, true)}（資料表 schedule_week 建好了嗎？）`, 500);
     }
 }
 
@@ -84,15 +85,15 @@ export async function PUT(request) {
         // 先寫入（新增／更新），再刪掉不在清單裡的；這樣中途失敗最多是多留舊資料，不會變空
         const now = new Date().toISOString();
         const { error: upsertError } = await supabaseAdmin.from(TABLE).upsert(weeks.map((w) => ({ season, kind, ...w, updated_at: now })), { onConflict: 'season,kind,week_id' });
-        if (upsertError) return fail(`儲存失敗：${upsertError.message}`, 500);
+        if (upsertError) return fail(`儲存失敗：${friendlyError(upsertError, undefined, true)}`, 500);
         const keepIds = weeks.map((w) => w.week_id);
         const { error: delError } = await supabaseAdmin.from(TABLE).delete().eq('season', season).eq('kind', kind).not('week_id', 'in', `(${keepIds.join(',')})`);
-        if (delError) return fail(`新的週次已儲存，但刪除多餘的週次失敗：${delError.message}`, 500);
+        if (delError) return fail(`新的週次已儲存，但刪除多餘的週次失敗：${friendlyError(delError, undefined, true)}`, 500);
 
         const data = await loadSeason(season);
         return NextResponse.json({ success: true, season, ...data, warnings: check.warnings });
     } catch (e) {
         console.error('[Schedule Weeks API] PUT error:', e);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }

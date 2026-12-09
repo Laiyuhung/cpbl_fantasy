@@ -3,6 +3,7 @@ import { requireSiteAdmin } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { loadAllGames, decorateGames, loadIngestSummary } from '@/lib/cpblBoxGames'
 import { manualIngest } from '@/lib/cpblIngest'
+import { friendlyError } from '@/lib/apiError'
 
 // 後台：官網比賽數據「寫入資料庫」的狀況（已寫入幾場／還剩幾場、進行中、最近寫入、失敗清單、官網斷路器）。
 //   頁面每 30 秒呼叫一次；只讀資料庫，不會打官網。
@@ -14,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ success: true, ...summary })
   } catch (err) {
     console.error('[cpbl-box-ingest] 失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取寫入狀況失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取寫入狀況失敗', true) }, { status: 500 })
   }
 }
 
@@ -33,6 +34,6 @@ export async function POST(request) {
     return NextResponse.json({ success: result.outcome === 'ok' || result.outcome === 'nothing', ...result }, { status })
   } catch (err) {
     console.error('[cpbl-box-manual] 失敗：', err)
-    return NextResponse.json({ success: false, outcome: 'error', message: err?.message || '手動抓取失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, outcome: 'error', message: friendlyError(err, '手動抓取失敗', true) }, { status: 500 })
   }
 }

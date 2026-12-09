@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -39,7 +40,7 @@ export async function POST(req) {
       .gte('game_date', '2025-03-27')
       .lte('game_date', '2025-11-30')
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+    if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
 
     // 初始化每個區段的統計欄位
     const init = type === 'batter'
@@ -122,6 +123,6 @@ export async function POST(req) {
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ summary 錯誤:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

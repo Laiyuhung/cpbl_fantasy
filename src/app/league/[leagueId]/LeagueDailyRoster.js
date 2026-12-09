@@ -929,7 +929,7 @@ export default function LeagueDailyRoster({
         const myPlayers = tradeMyRoster.filter(p => !['IL', 'NA', 'MN'].includes(p.position));
         const theirPlayers = tradeTheirRoster.filter(p => !['IL', 'NA', 'MN'].includes(p.position));
         const myNick = members.find(m => m.manager_id === myManagerId)?.nickname || 'You';
-        const theirNick = members.find(m => m.manager_id === tradeTargetManagerId)?.nickname || 'Opponent';
+        const theirNick = members.find(m => m.manager_id === tradeTargetManagerId)?.nickname || '對手';
         // Validate before submit - pass gaining roster for player info lookup
         const myViolations = validateTradeRoster(tradeMyRoster, selectedMyPlayers, selectedTheirPlayers, leagueSettings, tradeTheirRoster);
         const theirViolations = validateTradeRoster(tradeTheirRoster, selectedTheirPlayers, selectedMyPlayers, leagueSettings, tradeMyRoster);

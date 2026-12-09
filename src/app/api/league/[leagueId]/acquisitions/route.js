@@ -10,7 +10,7 @@ export async function GET(request, { params }) {
     const managerId = searchParams.get('manager_id');
 
     if (!managerId) {
-        return NextResponse.json({ success: false, error: 'Missing manager_id' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
     }
 
     try {
@@ -125,10 +125,10 @@ export async function GET(request, { params }) {
             limit: displayLimit,
             remaining: displayLimit === 'No Maximum' ? 'Unlimited' : Math.max(0, displayLimit - usage),
             week: dateRange // Using 'week' field to carry the formatted label
-        });
+        }, { headers: { 'Cache-Control': 'no-store' } });
 
     } catch (error) {
         console.error('Error fetching acquisitions:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

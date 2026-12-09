@@ -5,7 +5,7 @@ async function fetchLegacyOverview(leagueId) {
   const res = await fetch(`/api/league/${leagueId}`);
   const data = await res.json();
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'Failed to fetch league overview');
+    throw new Error(data?.error || '讀取聯盟總覽失敗');
   }
 
   return {
@@ -16,7 +16,7 @@ async function fetchLegacyOverview(leagueId) {
 
 export async function getLeagueOverview(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
-    throw new Error('leagueId is required');
+    throw new Error('缺少 leagueId');
   }
 
   if (!forceRefresh && overviewCache.has(leagueId)) {

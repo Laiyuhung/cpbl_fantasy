@@ -4,7 +4,8 @@ import supabase from '@/lib/supabaseServer';
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { parseWaiverDays } from '@/lib/waiverDays'
 
 // POST - 新增球員到隊伍（寫入 league_player_ownership）
 export async function POST(req, { params }) {
@@ -18,7 +19,7 @@ export async function POST(req, { params }) {
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {
       return NextResponse.json(
-        { success: false, error: 'League ID, Player ID, and Manager ID are required' },
+        { success: false, error: '缺少聯盟編號、球員編號或玩家編號' },
         { status: 400 }
       );
     }
@@ -100,7 +101,7 @@ export async function POST(req, { params }) {
           if (!countError && count >= currentAllotedLimit) {
             return NextResponse.json({
               success: false,
-              error: `Weekly acquisition limit reached (${count}/${currentAllotedLimit})`
+              error: `本週異動次數已達上限（${count}/${currentAllotedLimit}）`
             }, { status: 400 });
           }
         }
@@ -173,7 +174,7 @@ export async function POST(req, { params }) {
     const rosterConfig = settings?.roster_positions || {};
     let totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + parseInt(count || 0), 0);
     if (projectedRoster.length > totalLimit) {
-      return NextResponse.json({ success: false, error: `Total Roster Size Exceeded (${projectedRoster.length}/${totalLimit}). Please drop a player first.` }, { status: 400 });
+      return NextResponse.json({ success: false, error: `球員總數已超過上限（${projectedRoster.length}/${totalLimit}），請先釋出一位球員` }, { status: 400 });
     }
 
     // B. Active Roster Limit
@@ -183,7 +184,7 @@ export async function POST(req, { params }) {
     
     const activeCount = projectedRoster.filter(p => !isInactiveOrNA(p.position)).length;
     if (activeCount > activeLimit) {
-      return NextResponse.json({ success: false, error: `Active Roster Limit Exceeded (${activeCount}/${activeLimit}). Please drop an active player first.` }, { status: 400 });
+      return NextResponse.json({ success: false, error: `先發人數已超過上限（${activeCount}/${activeLimit}），請先釋出一位先發球員` }, { status: 400 });
     }
 
     // C. Foreigner Limits check
@@ -194,14 +195,14 @@ export async function POST(req, { params }) {
 
     if (settings?.foreigner_on_team_limit && settings.foreigner_on_team_limit !== 'No limit') {
       if (foreignerCount > foreignerOnTeamLimit) {
-        return NextResponse.json({ success: false, error: `Foreigner On-Team limit exceeded (${foreignerCount}/${foreignerOnTeamLimit}).` }, { status: 400 });
+        return NextResponse.json({ success: false, error: `外籍球員名單人數已超過上限（${foreignerCount}/${foreignerOnTeamLimit}）` }, { status: 400 });
       }
     }
 
     if (settings?.foreigner_active_limit && settings.foreigner_active_limit !== 'No limit') {
       const activeForeignerCount = foreigners.filter(p => !isInactiveOrNA(p.position)).length;
       if (activeForeignerCount > foreignerActiveLimit) {
-        return NextResponse.json({ success: false, error: `Foreigner Active limit exceeded (${activeForeignerCount}/${foreignerActiveLimit}).` }, { status: 400 });
+        return NextResponse.json({ success: false, error: `外籍球員先發人數已超過上限（${activeForeignerCount}/${foreignerActiveLimit}）` }, { status: 400 });
       }
     }
     // -----------------------------------------------------------------
@@ -217,7 +218,7 @@ export async function POST(req, { params }) {
     if (checkError) {
       console.error('Check ownership error:', checkError);
       return NextResponse.json(
-        { success: false, error: 'Failed to verify player status', details: checkError.message },
+        { success: false, error: '確認球員狀態失敗', details: checkError.message },
         { status: 500 }
       );
     }
@@ -248,7 +249,7 @@ export async function POST(req, { params }) {
     if (latestCheckError) {
       console.error('Latest ownership check error:', latestCheckError);
       return NextResponse.json(
-        { success: false, error: 'Failed to verify player status', details: latestCheckError.message },
+        { success: false, error: '確認球員狀態失敗', details: latestCheckError.message },
         { status: 500 }
       );
     }
@@ -295,7 +296,7 @@ export async function POST(req, { params }) {
         );
       }
       return NextResponse.json(
-        { success: false, error: 'Failed to add player', details: insertError.message },
+        { success: false, error: '新增球員失敗', details: insertError.message },
         { status: 500 }
       );
     }
@@ -464,13 +465,13 @@ export async function POST(req, { params }) {
 
     return NextResponse.json({
       success: true,
-      message: 'Player added successfully',
+      message: '球員已加入',
       ownership: newOwnership
     });
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: err.message },
+      { success: false, error: '伺服器發生錯誤', details: err.message },
       { status: 500 }
     );
   }
@@ -483,7 +484,7 @@ export async function GET(req, { params }) {
 
     if (!leagueId) {
       return NextResponse.json(
-        { success: false, error: 'League ID is required' },
+        { success: false, error: '缺少聯盟編號' },
         { status: 400 }
       );
     }
@@ -497,7 +498,7 @@ export async function GET(req, { params }) {
     if (error) {
       console.error('Supabase error:', error);
       return NextResponse.json(
-        { success: false, error: 'Failed to fetch ownership data', details: error.message },
+        { success: false, error: '讀取持有資料失敗', details: error.message },
         { status: 500 }
       );
     }
@@ -509,7 +510,7 @@ export async function GET(req, { params }) {
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: err.message },
+      { success: false, error: '伺服器發生錯誤', details: err.message },
       { status: 500 }
     );
   }
@@ -527,7 +528,7 @@ export async function DELETE(req, { params }) {
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {
       return NextResponse.json(
-        { success: false, error: 'League ID, Player ID, and Manager ID are required' },
+        { success: false, error: '缺少聯盟編號、球員編號或玩家編號' },
         { status: 400 }
       );
     }
@@ -543,21 +544,21 @@ export async function DELETE(req, { params }) {
     if (checkError) {
       console.error('Check ownership error:', checkError);
       return NextResponse.json(
-        { success: false, error: 'Failed to verify player ownership', details: checkError.message },
+        { success: false, error: '確認球員持有狀態失敗', details: checkError.message },
         { status: 500 }
       );
     }
 
     if (!ownership) {
       return NextResponse.json(
-        { success: false, error: 'Player not found in this league' },
+        { success: false, error: '這個聯盟裡沒有這位球員' },
         { status: 404 }
       );
     }
 
     if (ownership.manager_id !== manager_id) {
       return NextResponse.json(
-        { success: false, error: 'You do not own this player' },
+        { success: false, error: '這位球員不是你的' },
         { status: 403 }
       );
     }
@@ -605,7 +606,7 @@ export async function DELETE(req, { params }) {
           if (isGameStarted) {
             return NextResponse.json({
               success: false,
-              error: `Cannot drop ${dropPlayerInfo.name} - Game has started and player is in active lineup (${rosterPos.position}).`
+              error: `無法釋出 ${dropPlayerInfo.name}：比賽已開打，且他在先發陣容中（${rosterPos.position}）`
             }, { status: 400 });
           }
         }
@@ -623,22 +624,13 @@ export async function DELETE(req, { params }) {
     if (settingsError || !leagueSettings) {
       console.error('Failed to fetch league settings:', settingsError);
       return NextResponse.json(
-        { success: false, error: 'Failed to fetch league settings', details: settingsError?.message },
+        { success: false, error: '讀取聯盟設定失敗', details: settingsError?.message },
         { status: 500 }
       );
     }
 
     // 解析 waiver_players_unfreeze_time，可能是 "2 day(s)" 或數字
-    let waiverDays = 2; // 預設 2 天
-    const rawValue = leagueSettings.waiver_players_unfreeze_time;
-    if (rawValue) {
-      if (typeof rawValue === 'number') {
-        waiverDays = rawValue;
-      } else if (typeof rawValue === 'string') {
-        const match = rawValue.match(/(\d+)/);
-        waiverDays = match ? parseInt(match[1], 10) : 2;
-      }
-    }
+    const waiverDays = parseWaiverDays(leagueSettings.waiver_players_unfreeze_time);
 
     // 取得台灣當前時間
     const now = new Date();
@@ -689,7 +681,7 @@ export async function DELETE(req, { params }) {
       if (deleteError) {
         console.error('Delete ownership error:', deleteError);
         return NextResponse.json(
-          { success: false, error: 'Failed to drop player', details: deleteError.message },
+          { success: false, error: '釋出球員失敗', details: deleteError.message },
           { status: 500 }
         );
       }
@@ -711,7 +703,7 @@ export async function DELETE(req, { params }) {
 
       return NextResponse.json({
         success: true,
-        message: 'Player dropped (same day add & drop)',
+        message: '球員已釋出（同日加入又釋出）',
         action: 'deleted'
       });
     } else if (waiverDays === 0) {
@@ -725,7 +717,7 @@ export async function DELETE(req, { params }) {
       if (deleteError) {
         console.error('Delete ownership error (Instant Drop):', deleteError);
         return NextResponse.json(
-          { success: false, error: 'Failed to drop player', details: deleteError.message },
+          { success: false, error: '釋出球員失敗', details: deleteError.message },
           { status: 500 }
         );
       }
@@ -747,7 +739,7 @@ export async function DELETE(req, { params }) {
 
       return NextResponse.json({
         success: true,
-        message: 'Player dropped (Instant Drop)',
+        message: '球員已釋出（立即釋出）',
         action: 'deleted'
       });
     } else {
@@ -770,7 +762,7 @@ export async function DELETE(req, { params }) {
       if (updateError) {
         console.error('Update ownership error:', updateError);
         return NextResponse.json(
-          { success: false, error: 'Failed to drop player', details: updateError.message },
+          { success: false, error: '釋出球員失敗', details: updateError.message },
           { status: 500 }
         );
       }
@@ -792,7 +784,7 @@ export async function DELETE(req, { params }) {
 
       return NextResponse.json({
         success: true,
-        message: 'Player moved to waiver',
+        message: '球員已移到 Waiver',
         action: 'waiver',
         off_waiver: offWaiverDate
       });
@@ -800,7 +792,7 @@ export async function DELETE(req, { params }) {
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: err.message },
+      { success: false, error: '伺服器發生錯誤', details: err.message },
       { status: 500 }
     );
   }

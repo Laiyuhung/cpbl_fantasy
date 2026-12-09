@@ -13,7 +13,7 @@ export async function GET(request, { params }) {
     const gameDate = searchParams.get('game_date'); // Get game_date from query params
 
     if (!leagueId || !managerId) {
-        return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
 
     try {
@@ -45,7 +45,7 @@ export async function GET(request, { params }) {
 
             if (settingsError) {
                 console.error('Error fetching league settings:', settingsError);
-                return NextResponse.json({ success: false, error: 'Settings Error' }, { status: 500 });
+                return NextResponse.json({ success: false, error: '設定錯誤' }, { status: 500 });
             }
 
             const { data: scheduleInfo } = await supabase
@@ -142,7 +142,7 @@ export async function GET(request, { params }) {
 
         if (rosterError) {
             console.error('Supabase error:', rosterError);
-            return NextResponse.json({ success: false, error: 'Database Error', details: rosterError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: '資料庫錯誤', details: rosterError.message }, { status: 500 });
         }
 
         // 第二階段：守位與真實狀態只查這份陣容裡的球員，不整張表抓回來
@@ -282,6 +282,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Error fetching roster:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

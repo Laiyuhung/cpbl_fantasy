@@ -20,7 +20,7 @@ export async function GET(request) {
     try {
       schedule = await loadDraftSchedule(supabase);
     } catch (e) {
-      return NextResponse.json({ error: 'Failed to fetch draft schedule', details: e.message }, { status: 500 });
+      return NextResponse.json({ error: '讀取選秀時程失敗', details: e.message }, { status: 500 });
     }
 
     // 這個時段已經有 2 個（其他）聯盟 → 衝突；時間不是整點／半點也算不合規
@@ -77,6 +77,6 @@ export async function GET(request) {
     });
   } catch (error) {
     console.error('Draft timeline GET error:', error);
-    return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
+    return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
   }
 }

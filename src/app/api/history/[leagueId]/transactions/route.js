@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { fetchAll, requireHistoryLeague } from '@/lib/history'
 import { loadPlayers } from '@/lib/historyPlayers'
+import { friendlyError } from '@/lib/apiError'
 
 // 歷史聯盟的異動紀錄（新增／釋出／Waiver／交易），由新到舊。同一筆交易（trade_group_id 相同）合併成一則，列出雙方各拿到哪些球員。
 export async function GET(request, { params }) {
@@ -36,6 +37,6 @@ export async function GET(request, { params }) {
     return NextResponse.json({ success: true, counts, transactions })
   } catch (err) {
     console.error('[history] 異動失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取異動失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取異動失敗') }, { status: 500 })
   }
 }

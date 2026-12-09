@@ -3,6 +3,7 @@ import supabase from '@/lib/supabaseServer'
 import { requireSiteAdmin } from '@/lib/auth'
 import { getTaiwanDateString, addTaiwanDays } from '@/lib/taiwanDate'
 import { invalidateTeamHistory } from '@/lib/playerTeams'
+import { friendlyError } from '@/lib/apiError'
 
 // 球員轉隊（可指定生效日：過去、今天、未來都可以）。
 //   GET    ?player_id=…                         這位球員的轉隊紀錄（由舊到新）
@@ -18,7 +19,7 @@ function friendly(error) {
   if (error?.code === 'P0002' || /player not found/.test(msg)) return { status: 404, message: '找不到這位球員' }
   if (/function .* does not exist|Could not find the function/i.test(msg)) return { status: 500, message: '資料庫還沒有轉隊功能，請先執行 supabase/migrations/20261128_player_transfer_scheduling.sql' }
   // 資料庫自己丟的中文錯誤（生效日太早、已經是這隊、沒有可撤銷的…）直接給管理員看
-  return { status: 400, message: msg }
+  return { status: 400, message: friendlyError(error, '轉隊失敗', true) }
 }
 
 export async function GET(request) {
@@ -31,7 +32,7 @@ export async function GET(request) {
     .select('id, team, start_date, end_date, note')
     .eq('player_id', playerId)
     .order('start_date', { ascending: true })
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
   const today = getTaiwanDateString(new Date())
   const rows = data || []
   const latest = rows.length ? rows[rows.length - 1] : null
@@ -61,11 +62,11 @@ export async function POST(request) {
   // 未來生效的轉隊需要 20261128 的新版函式（舊版會立刻換球隊）。還沒執行就先擋下，避免誤用。
   if (effective > today) {
     const { error: probe } = await supabase.rpc('apply_due_player_transfers')
-    if (probe) { const f = friendly(probe); return NextResponse.json({ success: false, error: f.message }, { status: f.status }) }
+    if (probe) { const f = friendly(probe); return NextResponse.json({ success: false, error: friendlyError(f, undefined, true) }, { status: f.status }) }
   }
 
   const { error } = await supabase.rpc('record_player_transfer', { p_player_id: playerId, p_new_team: newTeam, p_effective: effective, p_note: cleanNote })
-  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: f.message }, { status: f.status }) }
+  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: friendlyError(f, undefined, true) }, { status: f.status }) }
   invalidateTeamHistory()
   return NextResponse.json({ success: true, effective_date: effective, immediate: effective <= today })
 }
@@ -80,7 +81,7 @@ export async function PUT(request) {
   if (!playerId) return NextResponse.json({ success: false, error: '缺少 player_id' }, { status: 400 })
   if (!TEAMS.includes(team)) return NextResponse.json({ success: false, error: '請選擇球隊' }, { status: 400 })
   const { data, error } = await supabase.rpc('set_player_initial_team', { p_player_id: playerId, p_team: team })
-  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: f.message }, { status: f.status }) }
+  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: friendlyError(f, undefined, true) }, { status: f.status }) }
   invalidateTeamHistory()
   return NextResponse.json({ success: true, team: data })
 }
@@ -91,7 +92,7 @@ export async function DELETE(request) {
   const playerId = new URL(request.url).searchParams.get('player_id')
   if (!playerId) return NextResponse.json({ success: false, error: '缺少 player_id' }, { status: 400 })
   const { data, error } = await supabase.rpc('cancel_player_transfer', { p_player_id: playerId })
-  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: f.message }, { status: f.status }) }
+  if (error) { const f = friendly(error); return NextResponse.json({ success: false, error: friendlyError(f, undefined, true) }, { status: f.status }) }
   invalidateTeamHistory()
   return NextResponse.json({ success: true, team: data })
 }

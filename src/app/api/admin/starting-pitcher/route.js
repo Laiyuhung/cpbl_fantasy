@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 // GET: Fetch starting pitchers for a date
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
@@ -11,7 +12,7 @@ export async function GET(request) {
     const date = searchParams.get('date');
 
     if (!date) {
-        return NextResponse.json({ success: false, error: 'Missing date' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少日期' }, { status: 400 });
     }
 
     try {
@@ -26,7 +27,7 @@ export async function GET(request) {
         return NextResponse.json({ success: true, data: data || [] });
     } catch (err) {
         console.error('Starting Pitcher GET Error:', err);
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
     }
 }
 
@@ -41,7 +42,7 @@ export async function POST(request) {
         // pitchers = [{ team: '...', player_id: '...' }, ...]
 
         if (!date || !pitchers || !Array.isArray(pitchers)) {
-            return NextResponse.json({ success: false, error: 'Missing date or pitchers' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少日期或投手資料' }, { status: 400 });
         }
 
         // Filter out empty player IDs
@@ -78,7 +79,7 @@ export async function POST(request) {
         return NextResponse.json({ success: true, inserted: validPitchers.length });
     } catch (err) {
         console.error('Starting Pitcher POST Error:', err);
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
     }
 }
 
@@ -92,7 +93,7 @@ export async function DELETE(request) {
         const { date, team } = body;
 
         if (!date || !team) {
-            return NextResponse.json({ success: false, error: 'Missing date or team' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少日期或球隊' }, { status: 400 });
         }
 
         const { error } = await supabase
@@ -106,6 +107,6 @@ export async function DELETE(request) {
         return NextResponse.json({ success: true });
     } catch (err) {
         console.error('Starting Pitcher DELETE Error:', err);
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
     }
 }

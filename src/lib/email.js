@@ -176,3 +176,31 @@ export async function sendPasswordResetLinkEmail(to, userName, resetLink) {
   })
   return info
 }
+
+
+/** 登入鎖定解鎖信的完整 HTML：同一個信箱連續輸錯密碼被暫時鎖住時寄給帳號本人 */
+export function renderLoginUnlockEmailHtml(userName, unlockLink) {
+  const bodyHtml = `
+    <p style="margin:0 0 8px;">${userName ? `${userName} 你好，` : '你好，'}</p>
+    <p style="margin:0;">你的帳號剛剛連續輸入錯誤的密碼，為了保護帳號，已暫時鎖住登入 15 分鐘。如果是你本人，可以點下方按鈕立刻解除鎖定：</p>
+    ${renderButton(unlockLink, '解除登入鎖定')}
+    <p style="margin:0;font-size:13px;color:#64748b;">按鈕無法點擊時，請複製以下連結到瀏覽器：</p>
+    <p style="margin:6px 0 0;word-break:break-all;font-size:12px;color:#0e7490;">${unlockLink}</p>
+    ${renderWarning('<strong>&#128274; 安全提醒：</strong>這個連結 1 小時內有效，而且只能使用一次。<strong>如果不是你本人輸入的，請不要點，也建議到登入頁用「忘記密碼」重設密碼</strong>；你的密碼不會因為這封信而改變，15 分鐘後鎖定也會自動解除。')}
+    <p style="margin:16px 0 0;">CPBL Fantasy 團隊 敬上</p>`
+
+  return renderEmailLayout({ heading: '登入已暫時鎖定', bodyHtml })
+}
+
+/** 登入鎖定解鎖信 */
+export async function sendLoginUnlockEmail(to, userName, unlockLink) {
+  const { user, transporter } = getTransporter()
+
+  const info = await transporter.sendMail({
+    from: user,
+    to,
+    subject: 'CPBL Fantasy - 登入已暫時鎖定（可立即解除）',
+    html: renderLoginUnlockEmailHtml(userName, unlockLink),
+  })
+  return info
+}

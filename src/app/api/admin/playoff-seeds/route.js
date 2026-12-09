@@ -6,7 +6,7 @@ async function requireAdmin() {
   const userId = await getSessionUserId()
 
   if (!userId) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) }
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) }
   }
 
   const { data: adminRecord, error: adminError } = await supabaseAdmin
@@ -16,7 +16,7 @@ async function requireAdmin() {
     .single()
 
   if (adminError || !adminRecord) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }) }
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) }
   }
 
   return { ok: true }
@@ -31,7 +31,7 @@ export async function GET(request) {
     const leagueId = searchParams.get('leagueId')?.trim()
 
     if (!leagueId) {
-      return NextResponse.json({ success: false, error: 'leagueId is required' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少 leagueId' }, { status: 400 })
     }
 
     const { data: playoffSeeds, error } = await supabaseAdmin
@@ -41,13 +41,13 @@ export async function GET(request) {
       .order('seed', { ascending: true })
 
     if (error) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch playoff seeds', details: error.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '讀取季後賽種子失敗', details: error.message }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, playoffSeeds: playoffSeeds || [] })
   } catch (error) {
     console.error('[admin/playoff-seeds] GET error:', error)
-    return NextResponse.json({ success: false, error: 'Server error', details: error.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 })
   }
 }
 
@@ -60,7 +60,7 @@ export async function POST(request) {
     const { leagueId, seeds } = body
 
     if (!leagueId || !Array.isArray(seeds)) {
-      return NextResponse.json({ success: false, error: 'leagueId and seeds array are required' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少 leagueId 或種子陣列' }, { status: 400 })
     }
 
     // 刪除該聯盟的所有舊 seed 記錄
@@ -70,7 +70,7 @@ export async function POST(request) {
       .eq('league_id', leagueId)
 
     if (deleteError) {
-      return NextResponse.json({ success: false, error: 'Failed to delete old seeds', details: deleteError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '刪除舊的種子排名失敗', details: deleteError.message }, { status: 500 })
     }
 
     // 插入新的 seed 記錄
@@ -86,12 +86,12 @@ export async function POST(request) {
       .select('*')
 
     if (insertError) {
-      return NextResponse.json({ success: false, error: 'Failed to insert seeds', details: insertError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '寫入種子排名失敗', details: insertError.message }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, playoffSeeds: insertedSeeds || [] })
   } catch (error) {
     console.error('[admin/playoff-seeds] POST error:', error)
-    return NextResponse.json({ success: false, error: 'Server error', details: error.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 })
   }
 }

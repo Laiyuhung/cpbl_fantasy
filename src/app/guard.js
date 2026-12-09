@@ -36,6 +36,7 @@ export default function GuardLayout({ children }) {
       '/forgot-password',
       '/verify-email',
       '/reset-password',
+      '/unlock-login',
       '/maintenance',
     ]
 

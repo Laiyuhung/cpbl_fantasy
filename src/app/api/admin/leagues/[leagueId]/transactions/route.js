@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabase from '../../../../../../lib/supabaseServer';
 import { getSessionUserId } from '@/lib/auth';
-import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import { pagedQuery } from '@/lib/pagedQuery'
 
 export async function GET(request, { params }) {
@@ -12,7 +12,7 @@ export async function GET(request, { params }) {
         const loggedInManagerId = await getSessionUserId();
 
         if (!loggedInManagerId) {
-            return NextResponse.json({ success: false, error: 'Unauthorized: No user cookie' }, { status: 401 });
+            return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
         }
 
         const { data: adminRecord, error: adminError } = await supabase
@@ -22,11 +22,11 @@ export async function GET(request, { params }) {
             .single();
 
         if (adminError || !adminRecord) {
-            return NextResponse.json({ success: false, error: 'Unauthorized: Admin access required.' }, { status: 403 });
+            return NextResponse.json({ success: false, error: '需要網站管理員權限' }, { status: 403 });
         }
 
         // 2. Fetch transactions and waiver claims (Mimicking Overview)
-        const [transRes, waiverRes, membersRes, priorityRes, rosterRes, leagueRes, testLeagueRes, leagueStatusRes] = await Promise.all([
+        const [transRes, waiverRes, membersRes, priorityRes, rosterPercentageMap] = await Promise.all([
             pagedQuery(() => supabase
                 .from('transactions')
                 .select('*')
@@ -47,31 +47,13 @@ export async function GET(request, { params }) {
                 .from('waiver_priority')
                 .select('manager_id, rank')
                 .eq('league_id', leagueId),
-            pagedQuery(() => supabase
-                .from('league_player_ownership')
-                .select('player_id, league_id')
-                .order('id', { ascending: true })),
-            supabase
-                .from('league_settings')
-                .select('league_id'),
-            supabase
-                .from('test_league')
-                .select('league_id'),
-            supabase
-                .from('league_statuses')
-                .select('league_id, status')
+            // 持有率：共用的 60 秒快取
+            getRosterPercentageMap(supabase).catch(() => ({}))
         ]);
 
         if (transRes.error) throw transRes.error;
         if (waiverRes.error) throw waiverRes.error;
         if (membersRes.error) throw membersRes.error;
-
-        const rosterPercentageMap = buildRosterPercentageMap({
-            rosterRows: rosterRes.data || [],
-            leagueRows: leagueRes.data || [],
-            statusRows: leagueStatusRes.data || [],
-            testLeagueRows: testLeagueRes.data || [],
-        });
 
         // 4. Fetch all relevant player names
         const playerIds = new Set();
@@ -155,6 +137,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Admin transactions error:', error);
-        return NextResponse.json({ success: false, error: 'Server error', details: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 });
     }
 }

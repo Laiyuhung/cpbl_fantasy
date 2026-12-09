@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { loadStartScoringOptions } from '@/lib/startScoringOptions'
+import { friendlyError } from '@/lib/apiError'
 
 // 建立／編輯聯盟時，「開始計分日」可以選哪些日期（目標賽季對戰週的前 4 週，取自 schedule_week）。公開資料。
 //   isTest：目前用的是測試賽季（supabase/sim 產生的資料，清除後會自動回到真正的賽季）。
@@ -11,6 +12,6 @@ export async function GET() {
     return NextResponse.json({ success: true, ...info })
   } catch (err) {
     console.error('[league-settings/start-dates]', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取開始計分日失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取開始計分日失敗') }, { status: 500 })
   }
 }

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { fetchAll, requireHistoryLeague } from '@/lib/history'
 import { loadPlayers } from '@/lib/historyPlayers'
+import { friendlyError } from '@/lib/apiError'
 
 // 歷史聯盟的選秀結果：每一順位選了誰（含自動選秀標記）。
 export async function GET(request, { params }) {
@@ -28,6 +29,6 @@ export async function GET(request, { params }) {
     })
   } catch (err) {
     console.error('[history] 選秀失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取選秀結果失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取選秀結果失敗') }, { status: 500 })
   }
 }

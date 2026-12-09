@@ -174,6 +174,6 @@ export async function POST(request, { params }) {
     return NextResponse.json({ success: true, acquisitionsByManager });
   } catch (error) {
     console.error('Error fetching bulk acquisitions:', error);
-    return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }

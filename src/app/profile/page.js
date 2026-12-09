@@ -307,7 +307,7 @@ export default function ProfilePage() {
                             <button type="submit" disabled={passwordSaving} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50">
                                 {passwordSaving ? <><Spinner />更新中…</> : '變更密碼'}
                             </button>
-                            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置會登出，請用新密碼重新登入（其他裝置已登入的狀態不會自動失效）。</p>
+                            <p className="mt-2 text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置會登出，請用新密碼重新登入（其他裝置已登入的狀態也會一併登出）。</p>
                         </div>
                     </form>
                 </Card>

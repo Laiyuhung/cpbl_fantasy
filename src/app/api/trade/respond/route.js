@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/tradeDeadline';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -16,7 +17,7 @@ export async function POST(request) {
         if (authError) return authError;
 
         if (!trade_id || !action || !manager_id) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
         }
 
         // 1. Fetch trade details
@@ -27,23 +28,23 @@ export async function POST(request) {
             .single();
 
         if (fetchError || !trade) {
-            return NextResponse.json({ success: false, error: 'Trade not found' }, { status: 404 });
+            return NextResponse.json({ success: false, error: '找不到這筆交易' }, { status: 404 });
         }
 
         if (trade.status !== 'pending') {
-            return NextResponse.json({ success: false, error: 'Trade is already resolved' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '這筆交易已經處理完畢' }, { status: 400 });
         }
 
         // Check if either party is eliminated
         if (trade.league_id) {
             const initiatorCheck = await checkEliminatedStatus(trade.league_id, trade.initiator_manager_id);
             if (initiatorCheck.isEliminated) {
-                return NextResponse.json({ success: false, error: 'The trade initiator has been eliminated' }, { status: 403 });
+                return NextResponse.json({ success: false, error: '交易發起人的隊伍已被淘汰' }, { status: 403 });
             }
 
             const recipientCheck = await checkEliminatedStatus(trade.league_id, trade.recipient_manager_id);
             if (recipientCheck.isEliminated) {
-                return NextResponse.json({ success: false, error: 'The trade recipient has been eliminated' }, { status: 403 });
+                return NextResponse.json({ success: false, error: '交易對象的隊伍已被淘汰' }, { status: 403 });
             }
         }
 
@@ -52,7 +53,7 @@ export async function POST(request) {
         const isRecipient = trade.recipient_manager_id === manager_id;
 
         if (action === 'cancel') {
-            if (!isInitiator) return NextResponse.json({ success: false, error: 'Only initiator can cancel' }, { status: 403 });
+            if (!isInitiator) return NextResponse.json({ success: false, error: '只有發起人可以取消' }, { status: 403 });
 
             const { error: updateError } = await supabase
                 .from('pending_trade')
@@ -64,7 +65,7 @@ export async function POST(request) {
         }
 
         if (action === 'reject') {
-            if (!isRecipient) return NextResponse.json({ success: false, error: 'Only recipient can reject' }, { status: 403 });
+            if (!isRecipient) return NextResponse.json({ success: false, error: '只有收到提案的人可以拒絕' }, { status: 403 });
 
             const { error: updateError } = await supabase
                 .from('pending_trade')
@@ -76,7 +77,7 @@ export async function POST(request) {
         }
 
         if (action === 'accept') {
-            if (!isRecipient) return NextResponse.json({ success: false, error: 'Only recipient can accept' }, { status: 403 });
+            if (!isRecipient) return NextResponse.json({ success: false, error: '只有收到提案的人可以接受' }, { status: 403 });
 
             // Fetch league settings to determine review process
             const { data: leagueSettings, error: settingsError } = await supabase
@@ -87,7 +88,7 @@ export async function POST(request) {
 
             if (settingsError || !leagueSettings) {
                 console.error('Settings error:', settingsError);
-                return NextResponse.json({ success: false, error: 'League settings not found' }, { status: 404 });
+                return NextResponse.json({ success: false, error: '找不到聯盟設定' }, { status: 404 });
             }
 
             // 交易截止日過了（台灣日期）就不能再接受；這筆交易也不會履行，直接標成「超過交易大限自動取消」（和資料庫的 auto_cancel_expired_trades 同一個狀態）
@@ -134,13 +135,13 @@ export async function POST(request) {
                 throw updateError;
             }
 
-            return NextResponse.json({ success: true, status: 'accepted', message: 'Trade accepted and is pending review' });
+            return NextResponse.json({ success: true, status: 'accepted', message: '交易已接受，等待審核' });
         }
 
-        return NextResponse.json({ success: false, error: 'Invalid action' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '無效的動作' }, { status: 400 });
 
     } catch (error) {
         console.error('Error responding to trade:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

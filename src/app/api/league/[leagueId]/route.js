@@ -27,13 +27,13 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { error: 'League not found', details: error.message },
+        { error: '找不到這個聯盟', details: error.message },
         { status: 404 }
       );
     }
 
     return NextResponse.json(
-      { error: 'Server error', details: error.message },
+      { error: '伺服器發生錯誤', details: error.message },
       { status: statusCode }
     );
   }
@@ -46,7 +46,7 @@ export async function DELETE(request, { params }) {
 
     if (!leagueId) {
       return NextResponse.json(
-        { success: false, error: 'League ID is required' },
+        { success: false, error: '缺少聯盟編號' },
         { status: 400 }
       );
     }
@@ -64,7 +64,7 @@ export async function DELETE(request, { params }) {
 
     if (!finalizedError && finalizedStatus) {
       return NextResponse.json(
-        { success: false, error: 'Cannot delete finalized league. Please unlock teams first.' },
+        { success: false, error: '聯盟已鎖定隊伍名單，無法刪除，請先解除鎖定' },
         { status: 403 }
       );
     }
@@ -78,7 +78,7 @@ export async function DELETE(request, { params }) {
     if (testLeagueDeleteError) {
       console.error('Error deleting test_league row:', testLeagueDeleteError);
       return NextResponse.json(
-        { success: false, error: 'Failed to delete test_league relation', details: testLeagueDeleteError.message },
+        { success: false, error: '刪除測試聯盟關聯失敗', details: testLeagueDeleteError.message },
         { status: 500 }
       );
     }
@@ -92,19 +92,19 @@ export async function DELETE(request, { params }) {
     if (deleteError) {
       console.error('Error deleting league:', deleteError);
       return NextResponse.json(
-        { success: false, error: 'Failed to delete league', details: deleteError.message },
+        { success: false, error: '刪除聯盟失敗', details: deleteError.message },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: 'League deleted successfully'
+      message: '聯盟已刪除'
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: error.message },
+      { success: false, error: '伺服器發生錯誤', details: error.message },
       { status: 500 }
     );
   }

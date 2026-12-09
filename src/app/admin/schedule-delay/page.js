@@ -17,7 +17,7 @@ export default function ScheduleDelayPage() {
 
     const weekNum = Number(affectedWeek);
     if (!Number.isInteger(weekNum) || weekNum < 1) {
-      setError('Fantasy week must be an integer >= 1');
+      setError('週次必須是大於等於 1 的整數');
       return;
     }
 
@@ -32,13 +32,13 @@ export default function ScheduleDelayPage() {
       const data = await res.json();
 
       if (res.status === 401 || res.status === 403) {
-        alert('You do not have admin privileges');
+        alert('你沒有網站管理員權限');
         router.push('/home');
         return;
       }
 
       if (!data.success) {
-        setError(data.error || 'Failed to delay schedule');
+        setError(data.error || '順延賽程失敗');
         return;
       }
 

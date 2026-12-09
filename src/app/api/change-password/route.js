@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabase from '@/lib/supabaseServer'
 import bcrypt from 'bcrypt'
+import { signUserId, passwordVersion, rememberSessionVersion, SESSION_COOKIE } from '@/lib/session'
 
 export async function POST(request) {
   try {
@@ -47,7 +48,14 @@ export async function POST(request) {
       return NextResponse.json({ error: '更新密碼失敗，請稍後再試' }, { status: 500 })
     }
 
-    return NextResponse.json({ ok: true })
+    // 密碼版本變了，所有裝置上舊的登入都失效；這個裝置換發新的 session，不用重新登入
+    const ver = await passwordVersion(hashedPassword)
+    rememberSessionVersion(user_id, ver)
+    const response = NextResponse.json({ ok: true })
+    response.cookies.set(SESSION_COOKIE, await signUserId(user_id, ver), {
+      path: '/', maxAge: 60 * 60 * 24 * 365, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', httpOnly: true,
+    })
+    return response
   } catch (e) {
     console.error('Change password error:', e)
     return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })

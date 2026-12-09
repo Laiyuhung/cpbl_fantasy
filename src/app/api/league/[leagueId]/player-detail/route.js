@@ -17,7 +17,7 @@ export async function GET(request, { params }) {
     const team = searchParams.get('team');
 
     if (!leagueId || !playerId || playerId === 'undefined' || playerId === 'null') {
-      return NextResponse.json({ success: false, error: 'league and player are required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少聯盟或球員' }, { status: 400 });
     }
 
     const origin = new URL(request.url).origin;
@@ -46,7 +46,7 @@ export async function GET(request, { params }) {
 
     const body = {
       success: Boolean(stats?.success),
-      error: stats?.success ? undefined : (stats?.error || 'Failed to load stats'),
+      error: stats?.success ? undefined : (stats?.error || '讀取數據失敗'),
       settings: settings
         ? {
             scoring_type: settings.scoring_type || '',
@@ -67,6 +67,6 @@ export async function GET(request, { params }) {
     return NextResponse.json(body, { headers: { 'Cache-Control': 'private, max-age=30, stale-while-revalidate=60' } });
   } catch (err) {
     console.error('player-detail error:', err);
-    return NextResponse.json({ success: false, error: 'Unexpected error' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
   }
 }

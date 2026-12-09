@@ -11,7 +11,7 @@ async function fetchLeagueSettings(leagueId) {
   const data = await res.json();
 
   if (!res.ok || !data?.success) {
-    throw new Error(data?.error || 'Failed to fetch league settings');
+    throw new Error(data?.error || '讀取聯盟設定失敗');
   }
 
   return data;
@@ -26,7 +26,7 @@ function getRequestedDate() {
 
 export async function getRosterBootstrap(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
-    throw new Error('leagueId is required');
+    throw new Error('缺少 leagueId');
   }
 
   const date = getRequestedDate();

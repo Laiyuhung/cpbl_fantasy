@@ -4,6 +4,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getTeamHistory, teamOn, teamSegments } from '@/lib/playerTeams';
 import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/realLifeStatusHistory';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { friendlyError } from '@/lib/apiError'
 
 // Helper: parse W/L/SV/HLD from record string
 function parseRecord(record) {
@@ -145,7 +146,7 @@ export async function GET(request) {
     const leagueId = searchParams.get('league_id');
 
     if (!playerId) {
-        return NextResponse.json({ success: false, error: 'player_id is required' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 });
     }
 
     try {
@@ -227,7 +228,7 @@ export async function GET(request) {
 
             if (pitchingError) {
                 console.error('[Recent Games API] Pitching Error:', pitchingError);
-                return NextResponse.json({ success: false, error: pitchingError.message }, { status: 500 });
+                return NextResponse.json({ success: false, error: friendlyError(pitchingError) }, { status: 500 });
             }
 
             let enrichedPitchingGames = [];
@@ -303,7 +304,7 @@ export async function GET(request) {
 
         // If batter: need to get team's last 10 game dates, then fetch batting stats for those dates
         if (segments.length === 0) {
-            return NextResponse.json({ success: false, error: 'team is required for batters' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '打者必須指定球隊' }, { status: 400 });
         }
 
         const TARGET_GAMES = 10;
@@ -314,7 +315,7 @@ export async function GET(request) {
             pastGames = await playerGames({ select: 'date, home, away, is_postponed', lte: today, notPostponed: true, limit: TARGET_GAMES });
         } catch (pastError) {
             console.error('[Recent Games API] Schedule Error:', pastError);
-            return NextResponse.json({ success: false, error: pastError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(pastError) }, { status: 500 });
         }
 
         let allScheduleGames = pastGames || [];
@@ -361,7 +362,7 @@ export async function GET(request) {
 
             if (battingError) {
                 console.error('[Recent Games API] Batting Error:', battingError);
-                return NextResponse.json({ success: false, error: battingError.message }, { status: 500 });
+                return NextResponse.json({ success: false, error: friendlyError(battingError) }, { status: 500 });
             }
 
             (battingGames || []).forEach(g => {
@@ -504,6 +505,6 @@ export async function GET(request) {
 
     } catch (error) {
         console.error('[Recent Games API] Server Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

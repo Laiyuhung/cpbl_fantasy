@@ -270,6 +270,7 @@ export async function POST(request) {
       // League
       make_league_publicly_viewable: settings.league['Make League Publicly Viewable'],
       invite_permissions: settings.league['Invite Permissions'],
+      public_join_requires_approval: settings.league['Public Join Approval'] === 'Yes' ? 'Yes' : 'No',
     };
 
     // 插入到資料庫
@@ -565,6 +566,7 @@ export async function PUT(request) {
 
       make_league_publicly_viewable: settings.league['Make League Publicly Viewable'],
       invite_permissions: settings.league['Invite Permissions'],
+      public_join_requires_approval: settings.league['Public Join Approval'] === 'Yes' ? 'Yes' : 'No',
     };
 
     const { data, error } = await supabase

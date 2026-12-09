@@ -20,7 +20,7 @@ async function requireAdmin() {
     const userId = await getSessionUserId()
 
     if (!userId) {
-        return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+        return { ok: false, response: NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 }) };
     }
 
     const { data: adminRecord, error: adminError } = await supabase
@@ -30,7 +30,7 @@ async function requireAdmin() {
         .single();
 
     if (adminError || !adminRecord) {
-        return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
+        return { ok: false, response: NextResponse.json({ error: '沒有權限' }, { status: 403 }) };
     }
 
     return { ok: true, userId };
@@ -49,7 +49,7 @@ export async function GET(request) {
             .order('created_at', { ascending: false });
 
         if (leaguesError) {
-            return NextResponse.json({ error: 'Failed to fetch leagues', details: leaguesError.message }, { status: 500 });
+            return NextResponse.json({ error: '讀取聯盟列表失敗', details: leaguesError.message }, { status: 500 });
         }
 
         if (!leagues || leagues.length === 0) {
@@ -155,7 +155,7 @@ export async function GET(request) {
         return NextResponse.json({ success: true, leagues: enrichedLeagues });
     } catch (error) {
         console.error('Admin leagues error:', error);
-        return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
     }
 }
 
@@ -169,11 +169,11 @@ export async function PATCH(request) {
         const status = String(body?.status || '').trim();
 
         if (!leagueId || !status) {
-            return NextResponse.json({ error: 'leagueId and status are required' }, { status: 400 });
+            return NextResponse.json({ error: '缺少 leagueId 或狀態' }, { status: 400 });
         }
 
         if (!ALLOWED_STATUSES.includes(status)) {
-            return NextResponse.json({ error: 'Invalid status value' }, { status: 400 });
+            return NextResponse.json({ error: '無效的狀態值' }, { status: 400 });
         }
 
         const { data: existingLeague, error: leagueErr } = await supabase
@@ -183,7 +183,7 @@ export async function PATCH(request) {
             .single();
 
         if (leagueErr || !existingLeague) {
-            return NextResponse.json({ error: 'League not found' }, { status: 404 });
+            return NextResponse.json({ error: '找不到這個聯盟' }, { status: 404 });
         }
 
         const { error: upsertErr } = await supabase
@@ -191,12 +191,12 @@ export async function PATCH(request) {
             .upsert({ league_id: leagueId, status }, { onConflict: 'league_id' });
 
         if (upsertErr) {
-            return NextResponse.json({ error: 'Failed to update status', details: upsertErr.message }, { status: 500 });
+            return NextResponse.json({ error: '更新狀態失敗', details: upsertErr.message }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, league_id: leagueId, status });
     } catch (error) {
         console.error('Admin league status patch error:', error);
-        return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
     }
 }

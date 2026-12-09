@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
+import { errMsg } from '@/lib/clientError'
 
 const TEAM_VARIANTS = {
     '統一獅': ['統一7-ELEVEn獅', '統一7-eleven獅', '統一7-11獅'],
@@ -97,7 +98,7 @@ export default function CpblTransactionsPage() {
             setDailyTransactions(data.records || [])
         } catch (err) {
             setDailyTransactions([])
-            setDailyTransactionsError(err.message || '讀取當日異動失敗')
+            setDailyTransactionsError(errMsg(err, '讀取當日異動失敗'))
         } finally {
             setLoadingDailyTransactions(false)
         }
@@ -219,7 +220,7 @@ export default function CpblTransactionsPage() {
                 })
             }
         } catch (err) {
-            setMessage({ type: 'error', text: `❌ 例外錯誤：${err.message}` })
+            setMessage({ type: 'error', text: `❌ 例外錯誤：${errMsg(err)}` })
         } finally {
             setLoading(false)
         }

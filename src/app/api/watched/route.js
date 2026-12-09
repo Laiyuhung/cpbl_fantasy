@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -17,7 +18,7 @@ export async function GET(request) {
         if (authError) return authError;
 
         if (!leagueId || !managerId) {
-            return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
         }
 
         const { data, error } = await supabase
@@ -29,7 +30,7 @@ export async function GET(request) {
 
         if (error) {
             console.error('Error fetching watched players:', error);
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({ 
@@ -39,7 +40,7 @@ export async function GET(request) {
         });
     } catch (err) {
         console.error('Error in GET /api/watched:', err);
-        return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
 
@@ -52,7 +53,7 @@ export async function POST(request) {
         if (authError) return authError;
 
         if (!league_id || !manager_id || !player_id) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
         }
 
         const { data, error } = await supabase
@@ -68,16 +69,16 @@ export async function POST(request) {
         if (error) {
             // Check if it's a unique constraint violation (already watched)
             if (error.code === '23505') {
-                return NextResponse.json({ success: false, error: 'Player already in watchlist' }, { status: 409 });
+                return NextResponse.json({ success: false, error: '這位球員已經在關注名單裡' }, { status: 409 });
             }
             console.error('Error adding to watchlist:', error);
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, watched: data });
     } catch (err) {
         console.error('Error in POST /api/watched:', err);
-        return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
 
@@ -90,7 +91,7 @@ export async function DELETE(request) {
         if (authError2) return authError2;
 
         if (!league_id || !manager_id || !player_id) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
         }
 
         const { error } = await supabase
@@ -102,12 +103,12 @@ export async function DELETE(request) {
 
         if (error) {
             console.error('Error removing from watchlist:', error);
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({ success: true });
     } catch (err) {
         console.error('Error in DELETE /api/watched:', err);
-        return NextResponse.json({ success: false, error: 'Internal server error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

@@ -44,7 +44,7 @@ export default function ManagersMonitorPage() {
 
       const data = await res.json();
       if (!data.success) {
-        setError(data.error || 'Failed to load managers table status');
+        setError(data.error || '讀取玩家資料表狀態失敗');
         return;
       }
 

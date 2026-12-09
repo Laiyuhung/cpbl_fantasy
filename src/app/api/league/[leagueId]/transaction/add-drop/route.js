@@ -6,6 +6,8 @@ import { checkEliminatedStatus } from '@/lib/checkEliminated';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { friendlyError } from '@/lib/apiError'
+import { parseWaiverDays } from '@/lib/waiverDays'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -21,13 +23,13 @@ export async function POST(request, { params }) {
         console.log('[AddDrop API] Requested Slot:', requestedSlot);
 
         if (!managerId || !addPlayerId) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
         }
 
         // Check if manager is eliminated
         const { isEliminated, reason } = await checkEliminatedStatus(leagueId, managerId);
         if (isEliminated) {
-            return NextResponse.json({ success: false, error: reason || 'Already been eliminated' }, { status: 403 });
+            return NextResponse.json({ success: false, error: reason || '這支隊伍已被淘汰' }, { status: 403 });
         }
 
         // 1. Fetch Settings
@@ -41,13 +43,7 @@ export async function POST(request, { params }) {
         const naLimit = getNaLimit(rosterConfig);
         const allowInjuredToInjurySlot = (settings?.allow_injured_to_injury_slot || '').toLowerCase() === 'yes';
 
-        let waiverDays = 2; // Default
-        if (settings?.waiver_players_unfreeze_time) {
-            const daysPart = parseInt(settings.waiver_players_unfreeze_time);
-            if (!isNaN(daysPart)) {
-                waiverDays = daysPart;
-            }
-        }
+        const waiverDays = parseWaiverDays(settings?.waiver_players_unfreeze_time);
 
         const limitSetting = settings?.max_acquisitions_per_week;
         let maxAcquisitions = Infinity;
@@ -117,7 +113,7 @@ export async function POST(request, { params }) {
                     if (!countError && count >= currentAllotedLimit) {
                         return NextResponse.json({
                             success: false,
-                            error: `Weekly acquisition limit reached (${count}/${currentAllotedLimit})`
+                            error: `本週異動次數已達上限（${count}/${currentAllotedLimit}）`
                         }, { status: 400 });
                     }
                 }
@@ -172,7 +168,7 @@ export async function POST(request, { params }) {
                     if (nowUTC >= gameTimeUTC) {
                         return NextResponse.json({
                             success: false,
-                            error: `Cannot drop ${dropPlayerInfo.name} - Game has started and player is in active lineup (${rosterPos.position}).`
+                            error: `無法釋出 ${dropPlayerInfo.name}：比賽已開打，且他在先發陣容中（${rosterPos.position}）`
                         }, { status: 400 });
                     }
                 }
@@ -187,7 +183,7 @@ export async function POST(request, { params }) {
                 .single();
 
             if (fetchDropError || !fetchedDropOwnership) {
-                throw new Error('Drop player not owned by manager.');
+                throw new Error('要釋出的球員不在你的名單裡');
             }
 
             dropOwnership = fetchedDropOwnership;
@@ -305,7 +301,7 @@ export async function POST(request, { params }) {
         // A. Total Limit check
         let totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + parseInt(count || 0), 0);
         if (projectedRoster.length > totalLimit) {
-            return NextResponse.json({ success: false, error: `Total Roster Size Exceeded (${projectedRoster.length}/${totalLimit}). Please drop a player first.` }, { status: 400 });
+            return NextResponse.json({ success: false, error: `球員總數已超過上限（${projectedRoster.length}/${totalLimit}），請先釋出一位球員` }, { status: 400 });
         }
 
         // B. Active Roster Limit check
@@ -315,7 +311,7 @@ export async function POST(request, { params }) {
         
         const activeCount = projectedRoster.filter(p => !isInactiveOrNA(p.position)).length;
         if (activeCount > activeLimit) {
-            return NextResponse.json({ success: false, error: `Active Roster Limit Exceeded (${activeCount}/${activeLimit}).` }, { status: 400 });
+            return NextResponse.json({ success: false, error: `先發人數已超過上限（${activeCount}/${activeLimit}）` }, { status: 400 });
         }
 
         // C. Foreigner Limits check
@@ -327,14 +323,14 @@ export async function POST(request, { params }) {
 
         if (settings?.foreigner_on_team_limit && settings.foreigner_on_team_limit !== 'No limit') {
             if (foreignerCount > foreignerOnTeamLimit) {
-                return NextResponse.json({ success: false, error: `Foreigner On-Team limit exceeded (${foreignerCount}/${foreignerOnTeamLimit}).` }, { status: 400 });
+                return NextResponse.json({ success: false, error: `外籍球員名單人數已超過上限（${foreignerCount}/${foreignerOnTeamLimit}）` }, { status: 400 });
             }
         }
 
         if (settings?.foreigner_active_limit && settings.foreigner_active_limit !== 'No limit') {
             const activeForeignerCount = foreigners.filter(p => !isInactiveOrNA(p.position)).length;
             if (activeForeignerCount > foreignerActiveLimit) {
-                return NextResponse.json({ success: false, error: `Foreigner Active limit exceeded (${activeForeignerCount}/${foreignerActiveLimit}).` }, { status: 400 });
+                return NextResponse.json({ success: false, error: `外籍球員先發人數已超過上限（${activeForeignerCount}/${foreignerActiveLimit}）` }, { status: 400 });
             }
         }
         // ---------------------------------------------------
@@ -543,6 +539,6 @@ export async function POST(request, { params }) {
 
     } catch (error) {
         console.error('Transaction Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

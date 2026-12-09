@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import { normalizeRosterPositions } from '@/lib/rosterSlots'
 import { loadPreviewWeeks } from '@/lib/startScoringOptions'
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -25,7 +26,7 @@ export async function GET(request, { params }) {
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ success: false, error: 'Not authenticated' }, { status: 401 });
+      return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
     }
 
     const [memberRes, settingsRes, statusRes, finalizedRes] = await Promise.all([
@@ -54,7 +55,7 @@ export async function GET(request, { params }) {
     ]);
 
     if (memberRes.error) {
-      return NextResponse.json({ success: false, error: memberRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(memberRes.error) }, { status: 500 });
     }
 
     if (!memberRes.data) {
@@ -69,12 +70,12 @@ export async function GET(request, { params }) {
         success: false,
         currentUserRole,
         isAuthorized: false,
-        error: 'Access denied. Only Commissioner or Co-Commissioner can edit league settings.',
+        error: '沒有權限：只有管理員或共同管理員可以編輯聯盟設定',
       }, { status: 403 });
     }
 
     if (settingsRes.error || !settingsRes.data) {
-      return NextResponse.json({ success: false, error: settingsRes.error?.message || 'Failed to load league settings' }, { status: 404 });
+      return NextResponse.json({ success: false, error: friendlyError(settingsRes.error, '讀取聯盟設定失敗') }, { status: 404 });
     }
 
     settingsRes.data.is_finalized = !finalizedRes.error && finalizedRes.data != null;
@@ -96,11 +97,11 @@ export async function GET(request, { params }) {
     ]);
 
     if (scheduleRes.error) {
-      return NextResponse.json({ success: false, error: scheduleRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(scheduleRes.error) }, { status: 500 });
     }
 
     if (draftPicksRes.error) {
-      return NextResponse.json({ success: false, error: draftPicksRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(draftPicksRes.error) }, { status: 500 });
     }
 
     let categoryWeights = { batter: {}, pitcher: {} };
@@ -113,7 +114,7 @@ export async function GET(request, { params }) {
         .order('category_name', { ascending: true });
 
       if (weightsRes.error) {
-        return NextResponse.json({ success: false, error: weightsRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(weightsRes.error) }, { status: 500 });
       }
 
       categoryWeights = toCategoryWeights(weightsRes.data || []);
@@ -134,7 +135,7 @@ export async function GET(request, { params }) {
         : { data: [], error: null };
 
       if (membersRes.error) {
-        return NextResponse.json({ success: false, error: membersRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(membersRes.error) }, { status: 500 });
       }
 
       const nicknameMap = {};
@@ -148,7 +149,7 @@ export async function GET(request, { params }) {
         seenManagers.add(pick.manager_id);
         draftOrder.push({
           manager_id: pick.manager_id,
-          nickname: nicknameMap[pick.manager_id] || 'Unknown Manager',
+          nickname: nicknameMap[pick.manager_id] || '未知玩家',
         });
       });
     }
@@ -166,6 +167,6 @@ export async function GET(request, { params }) {
       draftOrder,
     });
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
 }

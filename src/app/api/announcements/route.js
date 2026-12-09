@@ -1,6 +1,7 @@
 'use server';
 
 import { createClient } from '@supabase/supabase-js';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -18,7 +19,7 @@ export async function GET(req) {
 
     if (error) {
       console.error('Error fetching announcements:', error);
-      return Response.json({ success: false, error: error.message }, { status: 500 });
+      return Response.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 
     return Response.json({
@@ -27,6 +28,6 @@ export async function GET(req) {
     });
   } catch (e) {
     console.error('Announcements fetch error:', e);
-    return Response.json({ success: false, error: 'Internal server error' }, { status: 500 });
+    return Response.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }

@@ -173,7 +173,7 @@ export default function AdminPage() {
       })
       const data = await res.json()
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Failed to update setting')
+        throw new Error(data?.error || '更新設定失敗')
       }
       setForceDefaultPlayerPhoto(Boolean(data.forceDefaultPlayerPhoto))
     } catch (err) {
@@ -195,7 +195,7 @@ export default function AdminPage() {
       })
       const data = await res.json()
       if (!res.ok || !data?.success) {
-        throw new Error(data?.error || 'Failed to update setting')
+        throw new Error(data?.error || '更新設定失敗')
       }
       setCreateLeagueDisabled(Boolean(data.disabled))
     } catch (err) {

@@ -5,6 +5,7 @@ import { manualIngest } from '@/lib/cpblIngest'
 import { usingScrapeDo } from '@/lib/cpblLive'
 import { kindCodeOf } from '@/lib/cpblScheduleTables'
 import { buildTeamText } from '@/lib/cpblBoxText'
+import { friendlyError } from '@/lib/apiError'
 
 // 後台「數據登錄」一鍵帶入官網數據。
 //   POST { game_uuid, refresh? }   game_uuid＝賽程表（cpbl_schedule）那一場
@@ -55,7 +56,7 @@ export async function POST(request) {
     if (!stored?.data || refresh !== false) {
       const { status, ...result } = await manualIngest(supabaseAdmin, { season, kindCode, gameNo })
       if (result.outcome !== 'ok') {
-        return NextResponse.json({ success: false, error: result.message || '從官網取得數據失敗', outcome: result.outcome, blockedUntil: result.blockedUntil || null }, { status: status || 502 })
+        return NextResponse.json({ success: false, error: friendlyError(result, '從官網取得數據失敗', true), outcome: result.outcome, blockedUntil: result.blockedUntil || null }, { status: status || 502 })
       }
       fetchMeta = { via: result.via || null, elapsedMs: result.elapsedMs ?? null }
       stored = await readStored()
@@ -89,6 +90,6 @@ export async function POST(request) {
     })
   } catch (err) {
     console.error('[stats-entry cpbl-import] 失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '帶入官網數據失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '帶入官網數據失敗', true) }, { status: 500 })
   }
 }

@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/usernameClient'
+import { errMsg } from '@/lib/clientError'
 
 export default function StatsEntryPage() {
   const router = useRouter()
@@ -213,7 +214,7 @@ export default function StatsEntryPage() {
           pitchingByTeam: data.pitching_by_team || {},
         })
       } catch (err) {
-        setExistingStatsError(err.message || '讀取該場已登錄數據失敗')
+        setExistingStatsError(errMsg(err, '讀取該場已登錄數據失敗'))
         setExistingGameStats({ battingByTeam: {}, pitchingByTeam: {} })
       } finally {
         setLoadingExistingGameStats(false)
@@ -454,7 +455,7 @@ export default function StatsEntryPage() {
       const j = await res.json()
       setScrapeCredits(j.success ? j : { error: j.error || '查詢失敗' })
     } catch (err) {
-      setScrapeCredits({ error: err.message })
+      setScrapeCredits({ error: errMsg(err) })
     }
   }
   useEffect(() => { loadScrapeCredits() }, [])
@@ -493,7 +494,7 @@ export default function StatsEntryPage() {
           : `⚠️ 這場官網顯示「${data.statusText || '尚未結束'}」，目前的數據可能不完整，建議比賽結束後再帶入`,
       })
     } catch (err) {
-      setMessage({ type: 'error', text: `❌ 帶入官網數據失敗：${err.message}` })
+      setMessage({ type: 'error', text: `❌ 帶入官網數據失敗：${errMsg(err)}` })
     } finally {
       setCpblImporting(false)
       loadScrapeCredits()
@@ -658,7 +659,7 @@ export default function StatsEntryPage() {
             ? { type: 'success', text: d.success ? `${okText}（對戰與排名已更新）` : `${okText}（⚠️ 對戰與排名更新失敗：${d.error || '未知錯誤'}，每小時會自動補上）` }
             : m))
           .catch((e) => setMessage((m) => (m.type === 'success' && m.text.startsWith(okText))
-            ? { type: 'success', text: `${okText}（⚠️ 對戰與排名更新失敗：${e.message}，每小時會自動補上）` }
+            ? { type: 'success', text: `${okText}（⚠️ 對戰與排名更新失敗：${errMsg(e)}，每小時會自動補上）` }
             : m))
         setStatsText('')
         setPitchingPreview([])
@@ -682,7 +683,7 @@ export default function StatsEntryPage() {
         setMessage({ type: 'error', text: `❌ 未能插入任何數據${firstError ? `：${firstError}` : ''}` })
       }
     } catch (err) {
-      setMessage({ type: 'error', text: `❌ 錯誤: ${err.message}` })
+      setMessage({ type: 'error', text: `❌ 錯誤: ${errMsg(err)}` })
     } finally {
       setLoading(false)
     }
@@ -725,7 +726,7 @@ export default function StatsEntryPage() {
         setMessage({ type: 'error', text: `❌ 錯誤: ${scoreData.error}` })
       }
     } catch (err) {
-      setMessage({ type: 'error', text: `❌ 錯誤: ${err.message}` })
+      setMessage({ type: 'error', text: `❌ 錯誤: ${errMsg(err)}` })
     } finally {
       setScoreUpdating(false)
     }
@@ -750,7 +751,7 @@ export default function StatsEntryPage() {
 
       setMessage({ type: 'success', text: data.standings_refreshed === false ? '✅ 已手動觸發對戰結算（排名需等資料庫執行 20261216 後才會一起刷新）' : '✅ 已手動更新對戰比分與排名' })
     } catch (err) {
-      setMessage({ type: 'error', text: `❌ 手動結算失敗: ${err.message}` })
+      setMessage({ type: 'error', text: `❌ 手動結算失敗: ${errMsg(err)}` })
     } finally {
       setSettlingScores(false)
     }

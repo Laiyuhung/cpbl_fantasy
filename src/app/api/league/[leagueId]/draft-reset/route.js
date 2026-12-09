@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { requireLeagueRole } from '@/lib/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -29,7 +30,7 @@ export async function GET(request, { params }) {
 
         const { status, error: statusError } = await getLeagueStatus(leagueId);
         if (statusError) {
-            return NextResponse.json({ success: false, error: statusError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(statusError) }, { status: 500 });
         }
 
         if (status !== 'pre-season') {
@@ -48,7 +49,7 @@ export async function GET(request, { params }) {
             .limit(1);
 
         if (error) {
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({
@@ -57,7 +58,7 @@ export async function GET(request, { params }) {
             resetRecord: data?.[0] || null,
         });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }
 
@@ -73,29 +74,29 @@ export async function POST(request, { params }) {
 
         const { status, error: statusError } = await getLeagueStatus(leagueId);
         if (statusError) {
-            return NextResponse.json({ success: false, error: statusError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(statusError) }, { status: 500 });
         }
 
         if (status !== 'pre-season') {
             return NextResponse.json(
-                { success: false, error: 'Draft reset is only available when league status is pre-season' },
+                { success: false, error: '只有聯盟處於季前狀態時才能重設選秀' },
                 { status: 400 }
             );
         }
 
         if (!newDraftTime) {
-            return NextResponse.json({ success: false, error: 'newDraftTime is required' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '請提供新的選秀時間' }, { status: 400 });
         }
 
         // Convert datetime-local (Taiwan time) to ISO UTC
         const [datePart, timePart] = newDraftTime.split('T');
         if (!datePart || !timePart) {
-            return NextResponse.json({ success: false, error: 'Invalid datetime format' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '日期時間格式錯誤' }, { status: 400 });
         }
         const iso = `${datePart}T${timePart}:00+08:00`;
         const d = new Date(iso);
         if (isNaN(d.getTime())) {
-            return NextResponse.json({ success: false, error: 'Invalid datetime' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '日期時間格式錯誤' }, { status: 400 });
         }
 
         // 選秀時段規則：只能整點／半點，同一時段最多 2 個聯盟（排除自己）
@@ -114,7 +115,7 @@ export async function POST(request, { params }) {
             // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
             const slotError = draftSlotDbError(updateError);
             if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
-            return NextResponse.json({ success: false, error: updateError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(updateError) }, { status: 500 });
         }
 
         // Delete the reset record(s) for this league
@@ -139,10 +140,10 @@ export async function POST(request, { params }) {
 
         return NextResponse.json({
             success: true,
-            message: 'Draft time updated successfully',
+            message: '選秀時間已更新',
             newDraftTime: d.toISOString(),
         });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }

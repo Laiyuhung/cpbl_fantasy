@@ -9,7 +9,7 @@ export async function GET(request, { params }) {
     if (authError) return authError;
 
     if (!leagueId) {
-      return NextResponse.json({ success: false, error: 'League ID is required' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
     }
 
     const [settingsRes, scheduleRes, membersRes] = await Promise.all([
@@ -30,15 +30,15 @@ export async function GET(request, { params }) {
     ]);
 
     if (settingsRes.error) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch league settings', details: settingsRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟設定失敗', details: settingsRes.error.message }, { status: 500 });
     }
 
     if (scheduleRes.error) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch league schedule', details: scheduleRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟賽程失敗', details: scheduleRes.error.message }, { status: 500 });
     }
 
     if (membersRes.error) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch league members', details: membersRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟成員失敗', details: membersRes.error.message }, { status: 500 });
     }
 
     const schedule = (scheduleRes.data || []).filter((week) => week.week_type === 'regular_season');
@@ -65,11 +65,11 @@ export async function GET(request, { params }) {
       ]);
 
       if (matchupsRes.error) {
-        return NextResponse.json({ success: false, error: 'Failed to fetch league matchups', details: matchupsRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '讀取聯盟對戰失敗', details: matchupsRes.error.message }, { status: 500 });
       }
 
       if (weeklyStatsRes.error) {
-        return NextResponse.json({ success: false, error: 'Failed to fetch weekly stats', details: weeklyStatsRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '讀取每週數據失敗', details: weeklyStatsRes.error.message }, { status: 500 });
       }
 
       matchups = matchupsRes.data || [];

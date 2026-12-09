@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
 import { CURRENT_TABLE, CPBL_TEAMS } from '@/lib/cpblScheduleTables';
+import { friendlyError } from '@/lib/apiError'
 
 // 後台中職賽程：批次修改／批次刪除（先全部檢查，沒問題才動資料；任何一場不合規就整批不動）。
 //   POST { action: 'update', uuids: [...], updates: { away, home, swap, time, stadium, clear_stadium } }
@@ -60,7 +61,7 @@ export async function POST(request) {
             for (const [table, list] of Object.entries(byTable)) {
                 if (list.length === 0) continue;
                 const { error } = await supabaseAdmin.from(table).delete().in('uuid', list);
-                if (error) return fail(`刪除失敗：${error.message}`, 500);
+                if (error) return fail(`刪除失敗：${friendlyError(error, undefined, true)}`, 500);
             }
             return NextResponse.json({ success: true, count: ids.length });
         }
@@ -128,12 +129,12 @@ export async function POST(request) {
         let done = 0;
         for (const { table, row, patch } of plan) {
             const { error } = await supabaseAdmin.from(table).update(patch).eq('uuid', row.uuid);
-            if (error) return fail(`修改到一半失敗（已改 ${done} 場，停在 ${label(row)}）：${error.message}`, 500, { applied: done });
+            if (error) return fail(`修改到一半失敗（已改 ${done} 場，停在 ${label(row)}）：${friendlyError(error, undefined, true)}`, 500, { applied: done });
             done++;
         }
         return NextResponse.json({ success: true, count: done });
     } catch (error) {
         console.error('[CPBL Schedule Bulk API] error:', error);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }

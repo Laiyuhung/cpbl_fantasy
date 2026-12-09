@@ -19,7 +19,7 @@ export async function GET() {
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 });
     }
 
     const { data: adminRecord, error: adminError } = await supabase
@@ -29,7 +29,7 @@ export async function GET() {
       .single();
 
     if (adminError || !adminRecord) {
-      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+      return NextResponse.json({ error: '沒有權限' }, { status: 403 });
     }
 
     // PostgREST 單次最多回 1000 筆，managers 已超過，所以分頁讀完（排序加 manager_id 讓分頁穩定）
@@ -48,7 +48,7 @@ export async function GET() {
     }
 
     if (managersError) {
-      return NextResponse.json({ error: 'Failed to fetch managers', details: managersError.message }, { status: 500 });
+      return NextResponse.json({ error: '讀取玩家列表失敗', details: managersError.message }, { status: 500 });
     }
 
     const now = new Date();
@@ -89,6 +89,6 @@ export async function GET() {
     return NextResponse.json({ success: true, summary, managers: rows });
   } catch (error) {
     console.error('Admin managers error:', error);
-    return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
+    return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
   }
 }

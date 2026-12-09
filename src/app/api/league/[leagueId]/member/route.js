@@ -16,7 +16,7 @@ export async function DELETE(request, { params }) {
 
     if (!leagueId || !manager_id) {
       return NextResponse.json(
-        { success: false, error: 'League ID and Manager ID are required' },
+        { success: false, error: '缺少聯盟編號或玩家編號' },
         { status: 400 }
       );
     }
@@ -40,7 +40,7 @@ export async function DELETE(request, { params }) {
 
     if (!finalizedError && finalizedStatus) {
       return NextResponse.json(
-        { success: false, error: 'Cannot leave finalized league. Please contact Commissioner to unlock teams first.' },
+        { success: false, error: '聯盟已鎖定隊伍名單，無法退出，請先請管理員解除鎖定' },
         { status: 403 }
       );
     }
@@ -56,7 +56,7 @@ export async function DELETE(request, { params }) {
     if (memberError) {
       console.error('Error fetching member:', memberError);
       return NextResponse.json(
-        { success: false, error: 'Member not found' },
+        { success: false, error: '找不到這位成員' },
         { status: 404 }
       );
     }
@@ -64,7 +64,7 @@ export async function DELETE(request, { params }) {
     // Prevent Commissioner from leaving (they should delete the entire league instead)
     if (member.role === 'Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Commissioner cannot leave the league. Please delete the entire league instead.' },
+        { success: false, error: '管理員不能退出聯盟，如要結束請刪除整個聯盟' },
         { status: 403 }
       );
     }
@@ -79,19 +79,19 @@ export async function DELETE(request, { params }) {
     if (deleteError) {
       console.error('Error deleting member:', deleteError);
       return NextResponse.json(
-        { success: false, error: 'Failed to remove member from league', details: deleteError.message },
+        { success: false, error: '移除聯盟成員失敗', details: deleteError.message },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Successfully left the league'
+      message: '已退出聯盟'
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: error.message },
+      { success: false, error: '伺服器發生錯誤', details: error.message },
       { status: 500 }
     );
   }
@@ -108,21 +108,21 @@ export async function PATCH(request, { params }) {
 
     if (!leagueId || !manager_id) {
       return NextResponse.json(
-        { success: false, error: 'League ID and Manager ID are required' },
+        { success: false, error: '缺少聯盟編號或玩家編號' },
         { status: 400 }
       );
     }
 
     if (!nickname || nickname.trim() === '') {
       return NextResponse.json(
-        { success: false, error: 'Nickname cannot be empty' },
+        { success: false, error: '暱稱不能空白' },
         { status: 400 }
       );
     }
 
     if (nickname.length > 50) {
       return NextResponse.json(
-        { success: false, error: 'Nickname cannot exceed 50 characters' },
+        { success: false, error: '暱稱不能超過 50 個字' },
         { status: 400 }
       );
     }
@@ -138,7 +138,7 @@ export async function PATCH(request, { params }) {
     if (memberError || !member) {
       console.error('Error fetching member:', memberError);
       return NextResponse.json(
-        { success: false, error: 'Member not found in this league' },
+        { success: false, error: '這個聯盟裡沒有這位成員' },
         { status: 404 }
       );
     }
@@ -153,20 +153,20 @@ export async function PATCH(request, { params }) {
     if (updateError) {
       console.error('Error updating nickname:', updateError);
       return NextResponse.json(
-        { success: false, error: 'Failed to update nickname', details: updateError.message },
+        { success: false, error: '更新暱稱失敗', details: updateError.message },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Nickname updated successfully',
+      message: '暱稱已更新',
       nickname: nickname.trim()
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: error.message },
+      { success: false, error: '伺服器發生錯誤', details: error.message },
       { status: 500 }
     );
   }

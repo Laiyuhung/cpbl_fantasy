@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
+import { friendlyError } from '@/lib/apiError'
 
 // GET /api/waiver_claims/manage?league_id=...&manager_id=...
 // Fetch pending waiver claims for a manager
@@ -13,7 +14,7 @@ export async function GET(request) {
         if (authError) return authError;
 
         if (!league_id || !manager_id) {
-            return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
         }
 
         const { data, error } = await supabase
@@ -30,7 +31,7 @@ export async function GET(request) {
             .order('personal_priority', { ascending: true });
 
         if (error) {
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         // 處理日期就是「今天」（台灣時間）的已處理申請（成功／失敗）也一併回傳；取消的不顯示
@@ -49,7 +50,7 @@ export async function GET(request) {
             .order('personal_priority', { ascending: true });
 
         if (doneError) {
-            return NextResponse.json({ success: false, error: doneError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(doneError) }, { status: 500 });
         }
         const done = (doneData || []).filter(c => !/^cancel/i.test(c.status || ''));
 
@@ -90,7 +91,7 @@ export async function GET(request) {
 
         return NextResponse.json({ success: true, claims: [...(data || []), ...doneWithOthers] });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }
 
@@ -104,7 +105,7 @@ export async function DELETE(request) {
         if (authError) return authError;
 
         if (!claim_id || !manager_id) {
-            return NextResponse.json({ success: false, error: 'Missing claim_id or manager_id' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少 claim_id 或 manager_id' }, { status: 400 });
         }
 
         // Verify ownership of the claim
@@ -116,7 +117,7 @@ export async function DELETE(request) {
             .single();
 
         if (fetchError || !claim) {
-            return NextResponse.json({ success: false, error: 'Claim not found or access denied' }, { status: 404 });
+            return NextResponse.json({ success: false, error: '找不到這筆申請，或你沒有權限' }, { status: 404 });
         }
 
         // Delete the claim
@@ -126,7 +127,7 @@ export async function DELETE(request) {
             .eq('id', claim_id);
 
         if (deleteError) {
-            return NextResponse.json({ success: false, error: deleteError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(deleteError) }, { status: 500 });
         }
 
         // Reorder remaining claims for the same off_waiver date
@@ -169,7 +170,7 @@ export async function DELETE(request) {
 
         return NextResponse.json({ success: true });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }
 
@@ -184,7 +185,7 @@ export async function PUT(request) {
         // claims_order: [{ id: 'uuid', priority: 1 }, { id: 'uuid2', priority: 2 }]
 
         if (!claims_order || !Array.isArray(claims_order) || !manager_id) {
-            return NextResponse.json({ success: false, error: 'Invalid body' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '請求內容格式錯誤' }, { status: 400 });
         }
 
         // Validate all belong to manager
@@ -206,6 +207,6 @@ export async function PUT(request) {
 
         return NextResponse.json({ success: true });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }

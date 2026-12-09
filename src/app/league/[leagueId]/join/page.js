@@ -16,6 +16,7 @@ export default function JoinLeaguePage() {
   const params = useParams();
   const router = useRouter();
   const leagueId = params.leagueId;
+  const getInviteCode = () => new URLSearchParams(window.location.search).get('code') || '';
 
   const [loading, setLoading] = useState(true);
   const [leagueSettings, setLeagueSettings] = useState(null);
@@ -102,8 +103,9 @@ export default function JoinLeaguePage() {
   }, [leagueId]);
 
   const handleJoin = async () => {
+    const inviteCode = getInviteCode();
     if (!isLoggedIn) {
-      router.push(`/login?redirect=/league/${leagueId}/join`);
+      router.push(`/login?redirect=${encodeURIComponent(`/league/${leagueId}/join${inviteCode ? `?code=${inviteCode}` : ''}`)}`);
       return;
     }
 
@@ -117,12 +119,15 @@ export default function JoinLeaguePage() {
         headers: {
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ manager_id: managerId }),
+        body: JSON.stringify({ manager_id: managerId, code: inviteCode }),
       });
 
       const result = await response.json();
 
-      if (response.ok && result.success) {
+      if (response.ok && result.success && result.pending) {
+        setJoinStatus('pending');
+        setJoinMessage(result.message || '申請已送出，等管理員審核');
+      } else if (response.ok && result.success) {
         setJoinStatus('success');
         setJoinMessage('成功加入聯盟！');
 
@@ -156,6 +161,16 @@ export default function JoinLeaguePage() {
         actionLabel="回首頁"
         onAction={() => router.push('/home')}
       />
+    );
+  }
+
+  if (joinStatus === 'pending') {
+    return (
+      <div className="mx-auto max-w-md p-8 text-center">
+        <h2 className="mb-2 text-xl font-bold text-slate-900 dark:text-white">申請已送出</h2>
+        <p className="mb-6 text-sm text-slate-600 dark:text-slate-300">{joinMessage}</p>
+        <button onClick={() => router.push('/home')} className={PRIMARY_BTN}>回首頁</button>
+      </div>
     );
   }
 

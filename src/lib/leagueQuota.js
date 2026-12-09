@@ -1,11 +1,12 @@
 // 建立聯盟額度（帳本版）。資料表與函式見 supabase/migrations/20261117_league_quota_ledger.sql。
 // 只能在伺服器端使用：帳本表只開放 service role，前端金鑰讀寫不到。
 import supabaseAdmin from '@/lib/supabaseAdmin'
+import { friendlyError } from '@/lib/apiError'
 
 /** 目前剩餘額度。會先把尚未入帳的購買補進帳本。 */
 export async function getQuotaBalance(managerId) {
   const { error: syncError } = await supabaseAdmin.rpc('sync_league_quota', { p_manager_id: managerId })
-  if (syncError) return { error: syncError }
+  if (syncError) return { error: friendlyError(syncError), status: 500 }
 
   const { data, error } = await supabaseAdmin
     .from('league_quota_balance')
@@ -20,11 +21,29 @@ export async function getQuotaBalance(managerId) {
 export async function getQuotaHistory(managerId, limit = 20) {
   const { data, error } = await supabaseAdmin
     .from('league_quota_ledger')
-    .select('id, delta, reason, league_id, note, created_at')
+    .select('id, delta, reason, league_id, note, created_at, created_by')
     .eq('manager_id', managerId)
     .order('created_at', { ascending: false })
     .limit(limit)
-  return { history: data || [], error }
+  if (error && error.code === '42703') {
+    // created_by 欄位還沒建（尚未執行 20261230 SQL）：改用沒有操作者的查詢
+    const retry = await supabaseAdmin
+      .from('league_quota_ledger')
+      .select('id, delta, reason, league_id, note, created_at')
+      .eq('manager_id', managerId)
+      .order('created_at', { ascending: false })
+      .limit(limit)
+    return { history: retry.data || [], error: retry.error }
+  }
+  const rows = data || []
+  // 補上操作者名稱（只有管理員手動調整的紀錄有 created_by）
+  const ids = [...new Set(rows.map((r) => r.created_by).filter(Boolean))]
+  if (ids.length) {
+    const { data: ms } = await supabaseAdmin.from('managers').select('manager_id, name').in('manager_id', ids)
+    const nameBy = Object.fromEntries((ms || []).map((m) => [m.manager_id, m.name]))
+    for (const r of rows) r.created_by_name = r.created_by ? (nameBy[r.created_by] || null) : null
+  }
+  return { history: rows, error }
 }
 
 /** 扣一點額度。成功回傳 { ledgerId }；餘額不足 ledgerId 為 null。 */
@@ -69,22 +88,25 @@ export function parseAdjustment({ delta, note }) {
  * 扣回不能讓餘額變成負數。回傳 { balance }（調整後的餘額）或 { error, status }。
  * 備註會註明是哪位管理員調整的（帳本沒有「操作者」欄位，記在備註裡）。
  */
-export async function adjustQuota({ managerId, delta, note, adminName }) {
+export async function adjustQuota({ managerId, delta, note, adminName, adminId }) {
   const { data: mgr, error: mgrError } = await supabaseAdmin.from('managers').select('manager_id').eq('manager_id', managerId).maybeSingle()
-  if (mgrError) return { error: mgrError.message, status: 500 }
+  if (mgrError) return { error: friendlyError(mgrError), status: 500 }
   if (!mgr) return { error: '找不到這位玩家', status: 404 }
 
   const before = await getQuotaBalance(managerId)
-  if (before.error) return { error: before.error.message, status: 500 }
+  if (before.error) return { error: friendlyError(before.error), status: 500 }
   if (before.balance + delta < 0) return { error: `這位玩家目前只有 ${before.balance} 點額度，不能再扣 ${-delta} 點`, status: 400 }
 
-  const { error } = await supabaseAdmin.from('league_quota_ledger').insert({
+  const row = {
     manager_id: managerId,
     delta,
     reason: 'admin_adjust',
     note: `管理員 ${adminName || ''} ${delta > 0 ? '補發' : '扣回'}：${note || '（未填備註）'}`.replace(/\s+/g, ' '),
-  })
-  if (error) return { error: error.message, status: 500 }
+  }
+  // 記錄操作者（created_by 欄位要先執行 20261230 SQL；還沒建欄位時退回只寫備註）
+  let { error } = await supabaseAdmin.from('league_quota_ledger').insert(adminId ? { ...row, created_by: adminId } : row)
+  if (error && error.code === '42703') ({ error } = await supabaseAdmin.from('league_quota_ledger').insert(row))
+  if (error) return { error: friendlyError(error), status: 500 }
   return { balance: before.balance + delta }
 }
 

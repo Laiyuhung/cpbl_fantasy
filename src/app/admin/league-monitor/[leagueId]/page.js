@@ -58,7 +58,7 @@ export default function AdminLeagueOverviewPage() {
                         }
                     }
                 } else {
-                    setError(data.error || 'Failed to load league data');
+                    setError(data.error || '讀取聯盟資料失敗');
                 }
             } catch (err) {
                 console.error(err);

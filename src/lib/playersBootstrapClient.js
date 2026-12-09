@@ -17,7 +17,7 @@ async function fetchLegacyPlayersBootstrap(leagueId) {
   ]);
 
   if (!playersRes.ok || !playersData?.success) {
-    throw new Error(playersData?.error || 'Failed to load players');
+    throw new Error(playersData?.error || '讀取球員失敗');
   }
 
   return {
@@ -32,7 +32,7 @@ async function fetchLegacyPlayersBootstrap(leagueId) {
 
 export async function getPlayersBootstrap(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
-    throw new Error('leagueId is required');
+    throw new Error('缺少 leagueId');
   }
 
   if (!forceRefresh && playersBootstrapCache.has(leagueId)) {

@@ -3,6 +3,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/tradeDeadline';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -58,11 +59,11 @@ export async function POST(request) {
       }
     ]);
     if (error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
     return NextResponse.json({ success: true });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
   }
 }
 // GET: 取得 pending trades
@@ -76,7 +77,7 @@ export async function GET(request) {
     const time_window = searchParams.get('time_window') || '2027 Season';
 
     if (!league_id || !manager_id) {
-      return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
 
     // Fetch league settings for roster positions and stat categories
@@ -140,7 +141,7 @@ export async function GET(request) {
     const tradeRejectPercentage = tradeSettings?.trade_reject_percentage || '50%';
 
     if (tradesError) {
-      return NextResponse.json({ success: false, error: tradesError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(tradesError) }, { status: 500 });
     }
 
 
@@ -167,7 +168,7 @@ export async function GET(request) {
     });
 
     if (tradesError) {
-      return NextResponse.json({ success: false, error: tradesError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(tradesError) }, { status: 500 });
     }
 
     // Enrich with player details and stats
@@ -259,6 +260,6 @@ export async function GET(request) {
       total_member_count: members?.length || 0
     });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
   }
 }

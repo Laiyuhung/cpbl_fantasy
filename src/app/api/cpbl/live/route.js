@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin'
+import { friendlyError } from '@/lib/apiError'
 
 // 一場比賽的官網數據（比分、逐局、每位打者的每個打席、投手成績、目前局面）。
 //   GET /api/cpbl/live?year=2026&kindCode=A&gameSno=308
@@ -29,6 +30,6 @@ export async function GET(request) {
     return NextResponse.json({ success: true, ...row.data, stored: { finished: row.finished, fetchedAt: row.fetched_at } })
   } catch (err) {
     console.error('[cpbl-live] 失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取數據失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取數據失敗') }, { status: 500 })
   }
 }

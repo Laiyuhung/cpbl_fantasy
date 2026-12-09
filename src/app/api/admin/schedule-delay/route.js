@@ -13,7 +13,7 @@ async function ensureAdmin() {
   const userId = await getSessionUserId()
 
   if (!userId) {
-    return { ok: false, response: NextResponse.json({ error: 'Unauthorized' }, { status: 401 }) };
+    return { ok: false, response: NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 }) };
   }
 
   const { data: adminRecord, error: adminError } = await supabaseAdmin
@@ -23,7 +23,7 @@ async function ensureAdmin() {
     .single();
 
   if (adminError || !adminRecord) {
-    return { ok: false, response: NextResponse.json({ error: 'Forbidden' }, { status: 403 }) };
+    return { ok: false, response: NextResponse.json({ error: '沒有權限' }, { status: 403 }) };
   }
 
   return { ok: true };
@@ -38,7 +38,7 @@ export async function POST(request) {
     const affectedWeek = Number(body?.affectedWeek);
 
     if (!Number.isInteger(affectedWeek) || affectedWeek < 1) {
-      return NextResponse.json({ success: false, error: 'affectedWeek must be an integer >= 1' }, { status: 400 });
+      return NextResponse.json({ success: false, error: 'affectedWeek 必須是大於等於 1 的整數' }, { status: 400 });
     }
 
     let scheduleDateUpdated = 0;
@@ -53,7 +53,7 @@ export async function POST(request) {
       .order('week_id', { ascending: true });
 
     if (scheduleDateError) {
-      return NextResponse.json({ success: false, error: 'Failed to load schedule_date', details: scheduleDateError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取賽程日期失敗', details: scheduleDateError.message }, { status: 500 });
     }
 
     if (scheduleDateRows && scheduleDateRows.length > 0) {
@@ -68,7 +68,7 @@ export async function POST(request) {
         .upsert(updatedScheduleDate, { onConflict: 'week_id' });
 
       if (scheduleDateUpdateError) {
-        return NextResponse.json({ success: false, error: 'Failed to update schedule_date', details: scheduleDateUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新賽程日期失敗', details: scheduleDateUpdateError.message }, { status: 500 });
       }
 
       scheduleDateUpdated = updatedScheduleDate.length;
@@ -80,7 +80,7 @@ export async function POST(request) {
       .gt('week_number', affectedWeek);
 
     if (leagueScheduleError) {
-      return NextResponse.json({ success: false, error: 'Failed to load league_schedule', details: leagueScheduleError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟賽程資料失敗', details: leagueScheduleError.message }, { status: 500 });
     }
 
     if (leagueScheduleRows && leagueScheduleRows.length > 0) {
@@ -95,7 +95,7 @@ export async function POST(request) {
         .upsert(updatedLeagueSchedule, { onConflict: 'id' });
 
       if (leagueScheduleUpdateError) {
-        return NextResponse.json({ success: false, error: 'Failed to update league_schedule', details: leagueScheduleUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新聯盟賽程資料失敗', details: leagueScheduleUpdateError.message }, { status: 500 });
       }
 
       leagueScheduleUpdated = updatedLeagueSchedule.length;
@@ -124,7 +124,7 @@ export async function POST(request) {
     }
 
     if (matchupsError) {
-      return NextResponse.json({ success: false, error: 'Failed to load league_matchups', details: matchupsError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟對戰資料失敗', details: matchupsError.message }, { status: 500 });
     }
 
     if (matchupsRows && matchupsRows.length > 0) {
@@ -149,7 +149,7 @@ export async function POST(request) {
         .upsert(updatedLeagueMatchups, { onConflict: 'id' });
 
       if (leagueMatchupsUpdateError) {
-        return NextResponse.json({ success: false, error: 'Failed to update league_matchups', details: leagueMatchupsUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新聯盟對戰資料失敗', details: leagueMatchupsUpdateError.message }, { status: 500 });
       }
 
       leagueMatchupsUpdated = updatedLeagueMatchups.length;
@@ -157,7 +157,7 @@ export async function POST(request) {
 
     return NextResponse.json({
       success: true,
-      message: `Weeks after fantasy week ${affectedWeek} have been delayed by 1 week (+7 days).`,
+      message: `第 ${affectedWeek} 週之後的賽程已全部順延 1 週（+7 天）`,
       affectedWeek,
       updated: {
         schedule_date: scheduleDateUpdated,
@@ -168,6 +168,6 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('[Admin Schedule Delay API] Error:', error);
-    return NextResponse.json({ success: false, error: 'Internal Server Error', details: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 });
   }
 }

@@ -79,6 +79,7 @@ const buildInitialSettings = (startScoring, playoffsStart = '2026.8.24') => ({
   },
   league: {
     'Make League Publicly Viewable': 'No',
+    'Public Join Approval': 'No',
     'Invite Permissions': 'Commissioner Only',
   },
 });
@@ -109,6 +110,7 @@ const baseOptions = {
   'Playoff Reseeding': ['Yes', 'No'],
   'Lock Eliminated Teams': ['Yes', 'No'],
   'Make League Publicly Viewable': ['Yes', 'No'],
+  'Public Join Approval': ['Yes', 'No'],
   'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
 };
 
@@ -756,7 +758,7 @@ export default function CreateLeagueForm({
   const handleSave = async () => {
     // Check if total admin disable is active
     if (createLeagueDisabled) {
-      setSaveMessage('❌ Create League is currently disabled by admin');
+      setSaveMessage('❌ 管理員目前已關閉建立聯盟功能');
       return;
     }
 

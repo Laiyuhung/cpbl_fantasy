@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { pagedQuery } from '@/lib/pagedQuery'
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -99,6 +100,6 @@ export async function GET(request, { params }) {
         });
     } catch (err) {
         console.error('Error fetching transactions/waivers:', err);
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }

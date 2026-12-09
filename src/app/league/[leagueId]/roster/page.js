@@ -21,6 +21,7 @@ import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, buildTodayDelta } from '@/lib/matchupBoxDelta';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { errMsg } from '@/lib/clientError'
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。
@@ -1266,7 +1267,7 @@ export default function RosterPage() {
         const data = await response.json();
 
         if (!response.ok || !data.success) {
-            throw new Error(data.error || 'Failed to update roster');
+            throw new Error(data.error || '更新陣容失敗');
         }
 
         return data;
@@ -1460,7 +1461,7 @@ export default function RosterPage() {
             setNotification({
                 type: 'error',
                 message: '排出最佳陣容失敗',
-                details: [err.message || '無法調整先發陣容。']
+                details: [errMsg(err, '無法調整先發陣容。')]
             });
             setTimeout(() => setNotification(null), 4000);
         } finally {

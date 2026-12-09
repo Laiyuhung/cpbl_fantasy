@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/auth'
 import { CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
 import { pagedQuery } from '@/lib/pagedQuery'
+import { friendlyError } from '@/lib/apiError'
 
 // 後台中職賽程（資料表 cpbl_schedule，所有賽季都在這張）。
 // 輸入的日期時間都是台灣時間，資料庫存 UTC timestamp。
@@ -96,7 +97,7 @@ export async function POST(request) {
         for (const [table, list] of byTable) {
             const dates = [...new Set(list.map(r => r.date))];
             const { data: existing, error: exErr } = await supabaseAdmin.from(table).select('date, game_no, home, away, major_game, stage, is_postponed').in('date', dates);
-            if (exErr) return fail(exErr.message, 500);
+            if (exErr) return fail(friendlyError(exErr, undefined, true), 500);
             const have = new Set((existing || []).filter(e => !e.is_postponed).map(keyOf));
             const dup = list.find(r => have.has(keyOf(r)));
             if (dup) return fail(`${dup.date} 的 #${dup.game_no}（${dup.away} @ ${dup.home}）已經存在，沒有新增任何賽事`, 409);
@@ -105,13 +106,13 @@ export async function POST(request) {
         let count = 0;
         for (const [table, list] of byTable) {
             const { data, error } = await supabaseAdmin.from(table).insert(list).select('uuid');
-            if (error) return fail(error.message || 'Unknown DB Error', 500);
+            if (error) return fail(friendlyError(error, '資料庫發生未知錯誤', true), 500);
             count += data.length;
         }
         return NextResponse.json({ success: true, count });
     } catch (error) {
         console.error('[CPBL Schedule API] POST error:', error);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }
 
@@ -133,7 +134,7 @@ export async function GET(request) {
                 q = searchParams.get('stage') === 'spring_training' ? q.eq('stage', 'spring_training') : q.neq('stage', 'spring_training');
                 return q.order('uuid', { ascending: true });
             });
-            if (error) return fail(error.message, 500);
+            if (error) return fail(friendlyError(error, undefined, true), 500);
             const used = [...new Set((data || []).map((r) => Number(r.game_no)))].sort((a, b) => a - b);
             const usedSet = new Set(used);
             let next = 1;
@@ -147,7 +148,7 @@ export async function GET(request) {
             if (!Number.isInteger(year)) return fail('年度不正確');
             const { data, error } = await pagedQuery(() => supabaseAdmin.from(tableForYear(year)).select('uuid, date, game_no, home, away, stadium, major_game, stage, is_postponed')
                 .gte('date', `${year}-01-01`).lte('date', `${year}-12-31`).order('uuid', { ascending: true }));
-            if (error) return fail(error.message, 500);
+            if (error) return fail(friendlyError(error, undefined, true), 500);
             const keyOf = (g) => [g.game_no, g.home, g.away, g.major_game !== false, g.stage === 'spring_training'].join('|');
             const hasActive = new Set((data || []).filter((g) => !g.is_postponed).map(keyOf));
             const open = (data || []).filter((g) => g.is_postponed && !hasActive.has(keyOf(g))).sort((a, b) => a.date.localeCompare(b.date) || a.game_no - b.game_no);
@@ -175,13 +176,13 @@ export async function GET(request) {
         const out = [];
         for (const table of tablesForRange(from, to)) {
             const { data, error } = await supabaseAdmin.from(table).select('*').gte('date', from).lte('date', to).order('date', { ascending: true }).order('time', { ascending: true });
-            if (error) return fail(error.message, 500);
+            if (error) return fail(friendlyError(error, undefined, true), 500);
             out.push(...(data || []));
         }
         return NextResponse.json({ success: true, data: out });
     } catch (error) {
         console.error('[CPBL Schedule API] GET error:', error);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }
 
@@ -247,7 +248,7 @@ export async function PUT(request) {
             };
             patch.is_postponed = true;
             const { data: inserted, error: insErr } = await supabaseAdmin.from(makeupTable).insert([payload]).select().single();
-            if (insErr) return fail(`補賽新增失敗，原賽事沒有變動：${insErr.message}`, 500);
+            if (insErr) return fail(`補賽新增失敗，原賽事沒有變動：${friendlyError(insErr, undefined, true)}`, 500);
             makeup = inserted;
         }
 
@@ -256,7 +257,7 @@ export async function PUT(request) {
             const { data, error } = await supabaseAdmin.from(table).update(patch).eq('uuid', uuid).select().single();
             if (error) {
                 if (makeup) await supabaseAdmin.from(makeupTable).delete().eq('uuid', makeup.uuid); // 原賽事沒改成，補賽也拿掉
-                return fail(`更新失敗：${error.message}`, 500);
+                return fail(`更新失敗：${friendlyError(error, undefined, true)}`, 500);
             }
             updated = data;
         }
@@ -270,7 +271,7 @@ export async function PUT(request) {
         return NextResponse.json({ success: true, data: updated, newGame: makeup, warning });
     } catch (error) {
         console.error('[CPBL Schedule API] PUT error:', error);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }
 
@@ -291,10 +292,10 @@ export async function DELETE(request) {
             if (logs && logs.length > 0) return fail('這場賽事已經登錄過數據，不能刪除', 409);
         }
         const { error } = await supabaseAdmin.from(table).delete().eq('uuid', uuid);
-        if (error) return fail(error.message, 500);
+        if (error) return fail(friendlyError(error, undefined, true), 500);
         return NextResponse.json({ success: true });
     } catch (error) {
         console.error('[CPBL Schedule API] DELETE error:', error);
-        return fail('Internal Server Error', 500);
+        return fail('伺服器發生錯誤', 500);
     }
 }

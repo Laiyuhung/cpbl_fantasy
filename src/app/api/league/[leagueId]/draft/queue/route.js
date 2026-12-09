@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -15,7 +16,7 @@ export async function GET(request, { params }) {
     if (authError) return authError;
 
     if (!managerId) {
-        return NextResponse.json({ success: false, error: 'Manager ID required' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
     }
 
     try {
@@ -69,7 +70,7 @@ export async function GET(request, { params }) {
 
         return NextResponse.json({ success: true, queue });
     } catch (error) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }
 
@@ -105,7 +106,7 @@ export async function POST(request, { params }) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }
 
@@ -120,7 +121,7 @@ export async function PUT(request, { params }) {
         if (queueAuthError) return queueAuthError;
 
         if (!items || !Array.isArray(items)) {
-            return NextResponse.json({ success: false, error: 'Invalid items' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '項目內容格式錯誤' }, { status: 400 });
         }
 
         for (const item of items) {
@@ -134,7 +135,7 @@ export async function PUT(request, { params }) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }
 
@@ -159,6 +160,6 @@ export async function DELETE(request, { params }) {
 
         return NextResponse.json({ success: true });
     } catch (error) {
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

@@ -19,21 +19,21 @@ export async function PATCH(request, { params }) {
 
     if (!currentUserId) {
       return NextResponse.json(
-        { success: false, error: 'Unauthorized. Please log in.' },
+        { success: false, error: '尚未登入，請先登入' },
         { status: 401 }
       );
     }
 
     if (!leagueId || !manager_id) {
       return NextResponse.json(
-        { success: false, error: 'League ID and Manager ID are required' },
+        { success: false, error: '缺少聯盟編號或玩家編號' },
         { status: 400 }
       );
     }
 
     if (!role || !['member', 'Co-Commissioner', 'Commissioner'].includes(role)) {
       return NextResponse.json(
-        { success: false, error: 'Invalid role. Must be member, Co-Commissioner, or Commissioner' },
+        { success: false, error: '無效的角色，必須是 member、Co-Commissioner 或 Commissioner' },
         { status: 400 }
       );
     }
@@ -60,7 +60,7 @@ export async function PATCH(request, { params }) {
     // Only Commissioner and Co-Commissioner can update roles
     if (currentMember.role !== 'Commissioner' && currentMember.role !== 'Co-Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Only Commissioner and Co-Commissioner can manage permissions' },
+        { success: false, error: '只有管理員和共同管理員可以管理權限' },
         { status: 403 }
       );
     }
@@ -68,7 +68,7 @@ export async function PATCH(request, { params }) {
     // Prevent users from modifying their own role
     if (currentUserId === manager_id) {
       return NextResponse.json(
-        { success: false, error: 'You cannot modify your own role' },
+        { success: false, error: '不能修改自己的角色' },
         { status: 403 }
       );
     }
@@ -84,7 +84,7 @@ export async function PATCH(request, { params }) {
     if (targetMemberError || !targetMember) {
       console.error('Error fetching target member:', targetMemberError);
       return NextResponse.json(
-        { success: false, error: 'Target member not found in this league' },
+        { success: false, error: '這個聯盟裡沒有你要操作的成員' },
         { status: 404 }
       );
     }
@@ -92,7 +92,7 @@ export async function PATCH(request, { params }) {
     // Prevent changing the Commissioner's role
     if (targetMember.role === 'Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Cannot change the Commissioner\'s role' },
+        { success: false, error: '不能變更管理員的角色' },
         { status: 403 }
       );
     }
@@ -100,7 +100,7 @@ export async function PATCH(request, { params }) {
     // Prevent setting role to Commissioner (only one Commissioner per league)
     if (role === 'Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Cannot assign Commissioner role. Each league can only have one Commissioner.' },
+        { success: false, error: '無法指定為管理員：每個聯盟只能有一位管理員' },
         { status: 403 }
       );
     }
@@ -115,20 +115,20 @@ export async function PATCH(request, { params }) {
     if (updateError) {
       console.error('Error updating role:', updateError);
       return NextResponse.json(
-        { success: false, error: 'Failed to update role', details: updateError.message },
+        { success: false, error: '更新角色失敗', details: updateError.message },
         { status: 500 }
       );
     }
 
     return NextResponse.json({
       success: true,
-      message: 'Role updated successfully',
+      message: '角色已更新',
       role: role
     });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: error.message },
+      { success: false, error: '伺服器發生錯誤', details: error.message },
       { status: 500 }
     );
   }

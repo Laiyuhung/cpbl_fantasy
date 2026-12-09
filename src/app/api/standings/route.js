@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 export async function POST(req) {
   try {
@@ -24,7 +25,7 @@ export async function POST(req) {
 
     if (error) {
       console.error('❌ 讀取 schedule 錯誤:', error)
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
     }
 
     // 統計 manager_id => 總分
@@ -60,6 +61,6 @@ export async function POST(req) {
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ API 錯誤:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

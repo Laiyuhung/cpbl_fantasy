@@ -1,10 +1,11 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request) {
     const bootstrapAccess = request.headers.get('x-bootstrap-request');
     if (bootstrapAccess !== '1') {
-        return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
+        return NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -37,12 +38,12 @@ export async function GET(request) {
 
         if (error) {
             console.error('[CPBL Schedule API Public] Fetch Error:', error);
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, data });
     } catch (error) {
         console.error('[CPBL Schedule API Public] Server Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

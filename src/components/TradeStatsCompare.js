@@ -5,6 +5,7 @@ import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { extractStatAbbr, formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
+import { errMsg } from '@/lib/clientError'
 
 // 球員欄：跟球員頁外層一樣——頭像＋球員名＋球隊簡稱＋守位＋狀態徽章（NA／DR／NR、洋將 F）
 const TEAM_ABBR = { 統一獅: 'UL', 富邦悍將: 'FG', 樂天桃猿: 'RM', 中信兄弟: 'B', 味全龍: 'W', 台鋼雄鷹: 'TSG' }
@@ -130,7 +131,7 @@ export default function TradeStatsCompare({ leagueId, myNick, theirNick, myPlaye
       if (!b?.success || !p?.success) throw new Error(b?.error || p?.error || '讀取數據失敗')
       const toMap = (rows) => new Map((rows || []).map((r) => [String(r.player_id), r]))
       setData((d) => ({ ...d, [win]: { bat: toMap(b.stats), pit: toMap(p.stats) } }))
-    }).catch((e) => setErr(e.message || '讀取數據失敗'))
+    }).catch((e) => setErr(errMsg(e, '讀取數據失敗')))
       .finally(() => { inflight.current[win] = false; setLoading(false) })
   }, [win, data, leagueId])
 

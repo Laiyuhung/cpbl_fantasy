@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer'
-import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { pagedQuery } from '@/lib/pagedQuery'
+import { friendlyError } from '@/lib/apiError'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -35,10 +36,7 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     { data: pitcherPositions, error: pitcherError },
     { data: realLifeStatus, error: statusError },
     { data: scheduleData, error: scheduleError },
-    rosterRes,
-    leagueRes,
-    testLeagueRes,
-    leagueStatusRes,
+    rosterPercentageMap,
     teamHistory,
   ] = await Promise.all([
     pagedQuery(playersQuery),
@@ -46,17 +44,14 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     pagedQuery(() => supabase.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
     pagedQuery(() => supabase.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
     supabase.from('cpbl_schedule').select('*').eq('date', scheduleDateStr).eq('major_game', true),
-    // 計算球員持有率（排除 test_league，且排除 pre-draft / drafting now）
-    pagedQuery(() => supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team').order('id', { ascending: true })),
-    supabase.from('league_settings').select('league_id'),
-    supabase.from('test_league').select('league_id'),
-    supabase.from('league_statuses').select('league_id, status'),
+    // 球員持有率（排除 test_league，且排除 pre-draft / drafting now）：共用的 60 秒快取
+    getRosterPercentageMap(supabase).catch(() => ({})),
     getTeamHistory(), // 轉隊紀錄（也會先把已到生效日的轉隊換到 player_list.team）
   ]);
 
   if (error) {
     console.error('Supabase error:', error);
-    const failure = new Error('Failed to fetch players');
+    const failure = new Error('讀取球員失敗');
     failure.details = error.message;
     failure.isFetchFailure = true;
     throw failure;
@@ -86,13 +81,6 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     if (awayKey) {
       gameMap[awayKey] = { opponent: game.home, is_home: false, time: game.time, away_team_score: game.away_team_score, home_team_score: game.home_team_score, is_postponed: game.is_postponed };
     }
-  });
-
-  const rosterPercentageMap = buildRosterPercentageMap({
-    rosterRows: rosterRes.data || [],
-    leagueRows: leagueRes.data || [],
-    statusRows: leagueStatusRes.data || [],
-    testLeagueRows: testLeagueRes.data || [],
   });
 
   // 將位置資料、真實狀態和賽程資料加入球員資料
@@ -146,13 +134,13 @@ export async function GET(req) {
   } catch (err) {
     if (err?.isFetchFailure) {
       return NextResponse.json(
-        { success: false, error: 'Failed to fetch players', details: err.details },
+        { success: false, error: '讀取球員失敗', details: err.details },
         { status: 500 }
       );
     }
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: 'Server error', details: err.message },
+      { success: false, error: '伺服器發生錯誤', details: err.message },
       { status: 500 }
     );
   }
@@ -199,6 +187,6 @@ export async function POST(req) {
 
     return NextResponse.json({ success: true, Player_no: nextPlayerNo })
   } catch (err) {
-    return NextResponse.json({ error: err.message || String(err) }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }

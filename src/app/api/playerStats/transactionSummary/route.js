@@ -1,6 +1,7 @@
 // filepath: src/app/api/playerStats/transactionSummary/route.js
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -148,7 +149,7 @@ export async function POST(req) {
       .eq('is_major', true)
       .gte('game_date', intervals[0].from)
       .lte('game_date', intervals[intervals.length - 1].to)
-    if (statsError) return NextResponse.json({ error: statsError.message }, { status: 500 })
+    if (statsError) return NextResponse.json({ error: friendlyError(statsError) }, { status: 500 })
 
     // 5. 統計每區間
     const result = []
@@ -225,6 +226,6 @@ export async function POST(req) {
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ transactionSummary 錯誤:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

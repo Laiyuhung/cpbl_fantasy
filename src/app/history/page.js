@@ -5,6 +5,7 @@ import Link from 'next/link'
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui'
 import { RankBadge, SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Empty, Loading, fmtRecord, rankText } from '@/components/history/ui'
+import { errMsg } from '@/lib/clientError'
 
 const STAT_CARD = 'rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm dark:border-white/10 dark:bg-slate-900/70'
 
@@ -39,7 +40,7 @@ export default function HistoryPage() {
           return valid(cur) ? cur : valid(fromUrl) ? fromUrl : j.seasons[0]?.season ?? null
         })
       })
-      .catch((e) => !cancelled && setState({ loading: false, error: e.message || '讀取失敗', data: null }))
+      .catch((e) => !cancelled && setState({ loading: false, error: errMsg(e, '讀取失敗'), data: null }))
     return () => { cancelled = true }
   }, [includeTest])
 

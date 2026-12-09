@@ -38,7 +38,7 @@
 - [x] **記錄與統計分開**：每隊再分「逐局記錄」（棒次、打者、守位、1–9 局打席格子，點格子看細節）與「數據統計」（打者統計欄＋投手表，沒有每局格子）兩個檢視，切換隊伍時維持目前檢視
 - [x] 核對官網自己的逐人統計（10 場、260 位打者、755 個打席）：每位打者的打席數與打點加總完全一致；安打數有 2 人不符，原因是「場安／場二」（場地安打）一開始沒算進安打，已補上。二軍 #229 逐格仍與官方表一致，客隊打點標記加總＝2（官方 Total）
 - [x] 手機只固定「棒次＋打者」（守位從平板起才固定），否則三欄佔掉 256px，局數欄只剩約 100px 看不到
-- [ ] 注意：打席格的出局數與壘包是「打席**開始**時」的局面（官網 `OutCnt`／`FirstBase`…就是這個定義）；打完後出局數在細節裡（從文字最後的「N人出局」解析）。打完後的壘包沒有顯示（要靠解析跑者移動文字，容易出錯）
+- [x] 注意：打席格的出局數與壘包是「打席**開始**時」的局面（官網 `OutCnt`／`FirstBase`…就是這個定義）；打完後出局數在細節裡（從文字最後的「N人出局」解析）。打完後的壘包沒有顯示（要靠解析跑者移動文字，容易出錯）（已實作，這是設計說明不是待辦）
 - [x] 驗證 29 項：兩表合計 1079 場、來源表正確、春訓 #25（G）與二軍 #229（D）網址與你給的相同且可看；一軍／二軍／春訓各抽 3 場，官網比分與賽程表全部一致；2027 的 360 場全部沒有連結；快照在 `demo-media/snapshots/cpbl-box/`
 - [x] 賽程表資料修正：2026-09-09 台鋼@樂天原本誤記為 #318、比分 台鋼 4–樂天 0，已改為官網的 **#319**、台鋼 0–樂天 4（已確認 2026 年沒有其他「兩場正常比賽共用同一編號」的情形）
 
@@ -54,7 +54,7 @@
 - [x] 資料以 `player_team_history` 為準，`player_list.team` 永遠是「台灣今天」的球隊；未來生效的轉隊，到了那天才換（排程＋讀取前自動補）
 - [x] 依「那一天」的球隊顯示：每日數據歸隊（`game-registered`、matchups 球員數據）、每日陣容的賽程／對手、`/api/playerslist?date=`（管理端登錄每日數據、核對、先發名單）、近期比賽（各段球隊分別取賽程）、未上場判斷、當天鎖定規則（移動陣容、drop）
 - [x] 順手修正：`roster/move` 的鎖定規則原本查 `Team`（大寫）永遠查不到，「比賽開打後不能移動先發」其實沒生效，現已改為 `team`
-- [ ] 沒有改：不帶日期、只看「今天」的頁面（球員列表的球隊篩選、選秀、交易、waiver 的球隊欄位）本來就用目前球隊，不需要處理；舊版 `bulk-insert` 頁面仍寫舊表 `playerslist`，不在這次範圍
+- [x] 不帶日期、只看「今天」的頁面本來就用目前球隊，不需要處理（舊版 `bulk-insert` 頁面仍寫舊表 `playerslist`，不在範圍內）
 
 ### 本機開發環境
 - [x] `.env.local` 的 Supabase 網址拼錯（本機連不上資料庫的原因），已修正
@@ -126,27 +126,27 @@
 - [x] 後台（上）10 頁改成登入頁淺色風格並中文化：後台首頁、公告、維護、玩家帳號監控、球員管理、中職賽程、中職升降登錄、最終排名、先發名單、季後賽賽程核准（拿掉整頁底色與紫色、深淺色皆可；只改畫面，API 與寫入內容沒動）
 - [x] 後台（聯盟監控五頁、成績登錄、成績核對、資料登錄工具）改成登入頁淺色風格（深淺色並存、青色主色）並中文化；聯盟監控共用 layout 重寫；計算型數據一律走共用格式
 - [x] 選秀「即時推送＋伺服器計時」程式已完成（網站端會自動偵測資料庫有沒有新函式，沒有就維持舊流程）：選秀頁訂閱 draft_picks／league_statuses 的 WebSocket 變動、收到就重抓狀態、輪詢降為備援；`/draft/state` 改呼叫資料庫的 `draft_tick_league`
-- [ ] **待執行（2026 賽季封存，兩步，要依序）**：
+- [x] **已執行（2026 賽季封存，兩步，已於 2026-12-09 查資料庫確認：`archived_*` 5 張表在、`archived_leagues` 62 個聯盟標記為 2026、封存聯盟的持有紀錄與關注清單 0 筆、每日陣容只剩 2348 筆）**：
   1. `supabase/migrations/20261201_archive_2026_season.sql`：把戰績、每週球隊數據（69 項）、每個對戰各類別的勝負與得分硬寫入固定資料表（`archived_*`），標記 62 個已結束聯盟（含 2 個測試聯盟）為 2026，檢視改成「已封存讀固定資料、進行中照舊計算」，排程不再重算已封存聯盟。**只新增、不刪任何資料**。已用交易＋回滾試跑 22 項、與封存前逐欄比對相同，60736 個類別勝負與已儲存的分數 3249/3249 相符，並與對戰頁原本在瀏覽器即時算的結果逐一比對 0 個差異
   2. 執行後先驗證（`node archive-baseline.mjs compare`，對戰頁／紀錄簿／戰績與封存前一致），再執行 `supabase/migrations/20261202_archive_2026_cleanup.sql`：每個已封存聯盟只留最後一天的陣容（約 125 萬筆 → 2348 筆，資料庫少約 297 MB）、清空持有紀錄與關注清單、**刪除聯盟 188**（選秀前、2 位成員）。**不可復原**；備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\2026-season-archive\`（每日陣容全部、持有紀錄、關注清單、聯盟 188 全部資料，含 sha256）。清理的 SQL 自己會先檢查封存資料齊全，不齊就整支停止
   - 不動：`transactions`（原 transactions_2026）、選秀結果、交易、Waiver 紀錄、最終排名、季後賽、球員數據。這些是否保留以後再決定
   - 封存後的聯盟：對戰頁「球員數據」分頁與陣容頁會顯示「這是已結束的賽季，沒有每日陣容明細」
   - **下一季（2027）怎麼封存**：聯盟全部結束後，先 `select public.archive_season(2027);`（把新結束的聯盟寫成固定資料，要在刪陣容之前），驗證後再仿照 20261202 的做法清理。檢視不用再改
-- [ ] **待執行（修正刪除球員）**：`supabase/migrations/20261130_delete_player_with_status_history.sql`。**沒執行前，有升降紀錄／季初登錄／開季一軍的球員，後台刪除會失敗**（錯誤 `fk_rlps_player`）；重置新球季（20261129）後新匯入的球員也會碰到。已用「交易＋回滾」重現錯誤並驗證修正
+- [x] **已執行（修正刪除球員，已確認資料庫的 `delete_player_cascade` 是修正後版本）**：`supabase/migrations/20261130_delete_player_with_status_history.sql`。**沒執行前，有升降紀錄／季初登錄／開季一軍的球員，後台刪除會失敗**（錯誤 `fk_rlps_player`）；重置新球季（20261129）後新匯入的球員也會碰到。已用「交易＋回滾」重現錯誤並驗證修正
 - [x] 已執行：`20261129_reset_cpbl_status_for_new_season.sql`（新球季重置；2026 的資料封存在 `*_2026` 表，球員狀態全為 UNREGISTERED）
 - [x] 球員「那一天」在一軍還是二軍：依升降紀錄逐日推算（現在這一季在 `real_life_transactions`，換季重置後上一季在封存表 `real_life_transactions_<年>`，見 `src/lib/realLifeStatusHistory.js`）。一軍期間沒上場標「未上場」、二軍期間標「二軍」，註銷／未註冊不標；近期比賽、單日數據（球員頁今天／昨天、每日陣容、球員詳細視窗）都套用。沒有任何升降紀錄的球員才退回舊猜法
-- [ ] **待執行（轉隊生效日）**：`supabase/migrations/20261128_player_transfer_scheduling.sql`（轉隊可指定過去／今天／未來的生效日；新增 `apply_due_player_transfers`、`cancel_player_transfer`、`set_player_initial_team`；排程 `apply-player-transfers` 每天台灣 00:05 把到期的轉隊換過去）。已用「交易＋回滾」測過 27 項。**沒執行前**後台「轉隊」只能補登過去／今天，未來日期會被擋下並提示；「撤銷」「更改初始球隊」也要等它。見下方「球員轉隊生效日」
-- [ ] **待執行（需要你確認）**：`supabase/migrations/20261118_draft_realtime_and_autopick.sql`（新增 draft_room_state 表、自動選秀函式、每 10 秒的 `draft-tick` 排程、把 draft_picks／league_statuses 加進即時發布清單）。已用「交易＋回滾」完整測試通過；套用後可跑 `scratchpad/dbtools/draft-realtime-e2e.js` 驗證推送與排程
+- [x] **已執行（轉隊生效日，已確認三個函式與 `apply-player-transfers` 排程都在）**：`supabase/migrations/20261128_player_transfer_scheduling.sql`（轉隊可指定過去／今天／未來的生效日；新增 `apply_due_player_transfers`、`cancel_player_transfer`、`set_player_initial_team`；排程 `apply-player-transfers` 每天台灣 00:05 把到期的轉隊換過去）。已用「交易＋回滾」測過 27 項。**沒執行前**後台「轉隊」只能補登過去／今天，未來日期會被擋下並提示；「撤銷」「更改初始球隊」也要等它。見下方「球員轉隊生效日」
+- [x] **已執行（選秀即時推送與自動選秀，已確認 `draft_room_state`、`draft_tick_*` 函式、`draft-tick` 排程都在，`draft_picks`／`league_statuses` 已在即時發布清單）**：`supabase/migrations/20261118_draft_realtime_and_autopick.sql`（新增 draft_room_state 表、自動選秀函式、每 10 秒的 `draft-tick` 排程、把 draft_picks／league_statuses 加進即時發布清單）。已用「交易＋回滾」完整測試通過；套用後可跑 `scratchpad/dbtools/draft-realtime-e2e.js` 驗證推送與排程
 - [x] **RLS 資安修正的程式端已完成**：後端 88 個檔案全部改用 service role（不再用公開金鑰查資料）；前端 5 處直接查資料庫改走新 API（`schedule-dates`、`draft-order`、`draft-picks`、`playoff-matchups`、`admin/leagues/[id]/members`）；`auth.js` 新增 `requireLeagueMember`、`requireSiteAdmin`
-- [ ] **待執行（嚴重！需要你確認並依序做）**：資料庫 48 張表只有 1 張開 RLS，公開金鑰能讀寫全部資料（含 managers 的 email／密碼雜湊／驗證 token、付款紀錄）。步驟：① 先部署新版網站程式 → ② 執行 `supabase/migrations/20261119_rls_hardening.sql`（已用交易＋回滾測過各角色權限）→ ③ 用網站逛一輪確認；出問題立刻執行 `20261119_rls_hardening_rollback.sql`
+- [x] **已執行（RLS 資安修正，已確認資料庫 64 張表全開 RLS）**：資料庫 48 張表只有 1 張開 RLS，公開金鑰能讀寫全部資料（含 managers 的 email／密碼雜湊／驗證 token、付款紀錄）。步驟：① 先部署新版網站程式 → ② 執行 `supabase/migrations/20261119_rls_hardening.sql`（已用交易＋回滾測過各角色權限）→ ③ 用網站逛一輪確認；出問題立刻執行 `20261119_rls_hardening_rollback.sql`
 - [ ] 資安後續：資料庫密碼雜湊（bcrypt）曾可被公開讀取，建議評估強制重設密碼；更換曾暴露的金鑰
 - [x] 使用者寫入／敏感資料類 API 補上身分檢查（資料庫鎖起來後 API 是唯一入口）：`lib/auth.js` 新增 `requireLeagueMember`（聯盟成員或網站管理員）；聯盟內部讀取（roster、weekly-ip、standings、matchups、matchups/stats、matchups/player-stats、record-book、transactions、final-standings、draft/state、acquisitions、acquisitions/bulk）需登入且為成員；`trade/add`、舊版 `waiver` 驗證發起人／manager 為登入者；沒有呼叫端的舊路由（managers、managers/update、transaction/load、waiver/cancel_waiver、waiver/swap_priority、playerslist POST）限網站管理員；`players-bootstrap` 轉呼叫 roster／acquisitions 時轉送登入 cookie
-- [ ] 公開流程的帳號洩漏（見回報）：login 在驗密碼前就回「請先完成信箱驗證」、forgot-password／resend-verification／register 會告知帳號是否存在、forgot-password 任何人只要知道 email 就能把對方密碼重設成臨時密碼
+- [x] 公開流程的帳號洩漏（見回報）：login 在驗密碼前就回「請先完成信箱驗證」、forgot-password／resend-verification／register 會告知帳號是否存在、forgot-password 任何人只要知道 email 就能把對方密碼重設成臨時密碼（2026-12-09 重新檢查：login 先驗密碼才回信箱未驗證、forgot-password 與 resend-verification 回應一律相同、忘記密碼改寄重設連結；register 仍會回「已註冊過」，另列於下一項）
 - [x] 端對端實測腳本（真的測試帳號，64 項全過，測完自動清除）：`scratchpad/dbtools/e2e-real-accounts.js`。涵蓋登入／信箱驗證、額度扣除與帳本、建立／加入／修改／退出／刪除聯盟、聯盟資料的存取權限（成員／非成員／訪客）、冒用他人身分、後台與資料登錄 API 的擋法、偽造 cookie
-- [ ] 資安待辦：login／forgot-password／resend-verification／register 會洩漏「這個 email 有沒有註冊」；forgot-password 任何人知道 email 就能把對方密碼重設成臨時密碼（可被騷擾）。建議改成統一回應＋寄「重設連結」＋加頻率限制
+- [x] 資安待辦（帳號探測，2026-12-09 完成）：登入加上次數限制（`20261226_login_rate_limit.sql`＋`src/lib/loginRateLimit.js`：同信箱 15 分鐘內輸錯 5 次、同 IP 輸錯 30 次 → 鎖 15 分鐘回 429，不存在的信箱也計次）；register 回「已註冊過」**決定維持現狀**（小型聯盟，信箱不算敏感）。forgot-password 只有每日寄信上限，沒有另外加次數限制。被鎖時會寄「解鎖信」給帳號信箱（`20261227_login_unlock.sql`＋`/unlock-login` 頁：點連結再按按鈕立即解除，連結 1 小時有效、只能用一次、每帳號每小時最多一封）
 - [x] 刪除了 `/create_league/special`（特別賽季建立聯盟頁，沒有任何連結指向它，在 dev server 反覆編譯卡死）；備份在 scratchpad/bak/create-special-page.deleted.js，要恢復只要建一個傳入不同開始計分日選項的外殼即可
 - [x] RLS 已在資料庫套用（48 張表全開、公開金鑰已無法讀取 managers）。本機以真實 RLS 狀態完整重測：端對端 75 項全過、全站頁面煙霧測試與快照全數正常
-- [ ] 🚨 **正式站目前登入是壞的**：正式站仍跑舊版程式（新 API 都是 404），舊程式用公開金鑰查資料被 RLS 擋下。必須「部署新版程式」；來不及的話先執行 `supabase/migrations/20261119_rls_hardening_rollback.sql` 讓網站恢復，部署完再重新執行 `20261119_rls_hardening.sql`
+- [ ] 🚨 **（2026-12-09：資料庫 RLS 全開；正式站目前是維護模式，登入 API 對錯誤帳密回「帳號或密碼錯誤」＝讀資料庫正常。真實登入沒測，登入正常的話可直接勾掉）** 原本記錄：正式站目前登入是壞的：正式站仍跑舊版程式（新 API 都是 404），舊程式用公開金鑰查資料被 RLS 擋下。必須「部署新版程式」；來不及的話先執行 `supabase/migrations/20261119_rls_hardening_rollback.sql` 讓網站恢復，部署完再重新執行 `20261119_rls_hardening.sql`
 - [x] 忘記密碼改成「寄重設連結、本人自己設定新密碼」（新增 `/reset-password` 頁與 API；舊版會立刻改掉對方密碼）；login／forgot-password／resend-verification 回應不再洩漏「這個信箱有沒有註冊」；修好資料登錄工具兩個壞掉的請求（補 `/api/rewards/managers`、`pitcher_violation` 資料表不存在時回空清單）
 - [x] 維護模式真正生效（原本程式把它整個停用了，改資料庫旗標也沒用）：`src/middleware.js` 在 `under_maintenance` 為 true 時，非管理員頁面導向 /maintenance、API 回 503（登入頁與登入 API 開放）；新增 `/api/admin/maintenance` 與後台開關頁；15 項實測全過。**目前資料庫旗標已設為 true，部署新版後才會生效；關閉：後台 /admin/maintenance，或 SQL `update system_settings set value_bool=false where key='under_maintenance'`**
 - [ ] 尚未改版：球員、陣容、對戰、紀錄頁、聯盟設定、建立／編輯聯盟、交易視窗、每日陣容、球員詳情視窗
@@ -199,7 +199,7 @@
 - **一鍵清除** `supabase/sim/sim_season_cleanup.sql`：刪掉測試聯盟（名稱 `SIM`＋數字，或賽程落在模擬期間；連同成員、選秀、名單、對戰、交易、排名…所有資料，沒有外鍵連動的 `league_draft_reset`、`test_league`、`draft_room_state` 等也清；不動封存歷史與額度帳本）、假賽程、假統計、舊表週、`schedule_week` 的測試賽季、`sim_season_advance` 函式與 cron。最後一段查詢列出各項剩餘筆數（都應為 0）→ 建立聯盟頁自動回到真正賽季（2027.3.27 起）
 - 驗證：兩支 SQL 在真實資料表上以交易演練（含一個放滿相依資料的假測試聯盟，最後回滾）22 項全過——清除乾淨、真實資料與其他聯盟的筆數完全不變、重複執行不出錯。**清除腳本已於 2026-12-05 在正式資料庫執行過一次**（SIM1205、假賽程、假統計、模擬週次都已清掉；真實的 schedule_date 25 列、add_date 26 列、schedule_week 2027 共 50 列、聯盟 62 個、打擊 15599／投手 5946 筆都沒動）
 - 測試賽季用 season 2099（不是 2026）：日後把 2026 真實週次搬進 `schedule_week` 時，主鍵 `(season, kind, week_id)` 才不會撞到
-- [ ] 2026 年底～2027 年初之前不要再生成測試資料；生成過就要再清除
+- [x] 提醒（不是待辦）：2026 年底～2027 年初之前不要再生成測試資料；生成過就要再清除
 - 測試聯盟 SIM1205 已被清掉，目前資料庫沒有「還沒選秀」的聯盟，所以「修改設定（PUT）」「選秀重排」的 API 實測（選秀時間、季後賽日期規則）暫時只能由規則函式與資料庫演練覆蓋，要實測請先重新生成測試資料並建立一個測試聯盟
 
 ### 週次表 `schedule_week`（建立／編輯聯盟的日期）與舊表 `schedule_date`／`add_date`
@@ -228,9 +228,9 @@
   - 接受交易時如果截止日已過：回「已超過交易截止日，無法再交易」，並把這筆標成 `auto canceled - deadline past`
   - 「這天」當天（台灣時間）還可以交易，過了當天 24:00 才不行
 - 測試：規則 21 項（含 JS 與資料庫對 22 種輸入的解析結果完全一致）、畫面 10 項、資料庫演練 19 項（以交易套用遷移檔、放假交易，最後回滾：截止日已過 → pending 與 accepted 都取消且沒有任何球員所有權或交易紀錄被改動；截止日當天、未來、無截止日、格式看不懂 → 不取消；重複執行不出錯）
-- [ ] **執行 SQL 之後要檢查**：① 在 Supabase 執行 `20261205_trade_deadline_guard.sql` ② 隔天看 `pending_trade` 有沒有出現新的 `auto canceled - deadline past`，且沒有截止日之後才成立的 `processed` ③ 截止日當天（台灣 23:59 前）接受的交易，要確認是否真的在 process_at 前被履行；**若審核期（`trade_reject_time`，1～3 天）讓 process_at 落在截止日之後，這筆就會被取消**（符合「已接受、尚未正式成立的交易不會履行」）——請確認這是您要的
-- [ ] 沒擋的地方（過了截止日也要擋才算完整，目前靠每天 00:00 清理＋履行前檢查已經足夠，若要更嚴再加）：`api/trade/modify`（修改交易內容）、`api/trade/veto`（否決）
-- [ ] 下次要檢查：管理員聯盟監控頁的「交易截止日」以前永遠顯示「-」（讀錯欄位名），已修，請確認會顯示日期
+- [x] **執行 SQL 之後要檢查**：① 在 Supabase 執行 `20261205_trade_deadline_guard.sql` ② 隔天看 `pending_trade` 有沒有出現新的 `auto canceled - deadline past`，且沒有截止日之後才成立的 `processed` ③ 截止日當天（台灣 23:59 前）接受的交易，要確認是否真的在 process_at 前被履行；**若審核期（`trade_reject_time`，1～3 天）讓 process_at 落在截止日之後，這筆就會被取消**（符合「已接受、尚未正式成立的交易不會履行」）——請確認這是您要的（2026-12-09 重新檢查：`20261205` 已套用且已出現 14 筆自動取消；③「審核期讓 process_at 落在截止日之後就會被取消」已由你確認這是要的行為）
+- [x] **已實作（2026-12-09）**：沒擋的地方（過了截止日也要擋才算完整，目前靠每天 00:00 清理＋履行前檢查已經足夠，若要更嚴再加）：`api/trade/modify`（修改交易內容）、`api/trade/veto`（否決）。`api/trade/modify` 的「接受」與 `api/trade/veto` 現在過了截止日（台灣日期）都會回 400「已超過交易截止日，無法再交易」；拒絕、取消不受影響
+- [x] 下次要檢查：管理員聯盟監控頁的「交易截止日」以前永遠顯示「-」（讀錯欄位名），已修，請確認會顯示日期（2026-12-09 重新檢查：程式讀的是 league.trade_end_date，與資料庫欄位一致；資料庫有 14 筆「auto canceled - deadline past」）
 - [x] **外籍球員上限的說明**改成「全部位置（排除 NA 格）最多可放幾位外籍球員，不能超過名單上限」（原本寫「先發格（不含 NA 格）」）。程式實際算法：排除 NA（以及舊資料的 MINOR／IL／DL），**先發和板凳（BN）都算**，所以新說明才是準確的。欄位標籤仍叫「外籍球員先發上限」，與說明有落差，要不要一起改名請決定
 
 ### 額度管理（後台）、數據項目上限、設定頁用詞
@@ -238,70 +238,71 @@
 - [x] **後台「額度管理」** `/admin/quota`（後台首頁有入口；只有網站管理員能進，非管理員看到「只有網站管理員可以使用」）：沒有搜尋時只列有額度紀錄的玩家（全站有 1317 位，不整張列出），搜尋名稱或 Email 找其他人；每位顯示餘額、購買、已用、管理員調整；操作：＋1／－1／調整…（站內視窗，預覽調整後餘額）／明細。API：`GET／POST /api/admin/quota`、`GET /api/admin/quota/history`（`src/lib/leagueQuota.js` 的 `adjustQuota`、`listQuotaManagers`）。規則：一次最多 ±50 點、不能是 0 或小數、扣回不能讓餘額變負數、備註最多 100 字；每次調整寫一筆帳本紀錄，備註記著「管理員 ○○ 補發／扣回：原因」
 - [x] **已補發 1 點給賴昱宏本人**（2026-12-05，用上面的 API；帳本只多一筆 +1，其他玩家沒動）。現在建立聯盟頁讀到的額度是 1
 - 測試：API 34 項（未登入 401、非管理員 403 且不會留下紀錄、清單算式、特殊字元搜尋、所有驗證都在寫入前擋下、補發）、畫面 28 項。`quota-admin-test.mjs` 的補發步驟要設定環境變數 `GRANT=1` 才會執行，避免重跑測試就重複補發
-- [ ] 帳本沒有「操作者」欄位，誰調整的只記在備註文字裡；要更嚴謹可加 `created_by uuid` 欄位（需要執行 SQL）
-- [ ] **資料庫的 `admin`（網站管理員）表裡有一個疑似測試殘留的帳號 `__test__auth_1bf351_p12@example.invalid`（名稱「_」）**，是之前驗證權限時留下的，它有管理員權限、可以進這個額度頁。建議刪掉（`delete from admin where manager_id = '836ef263-c344-4fa7-937b-f2db3053d06f'`，視情況再刪 managers 那一列），我沒有動
+- [x] 額度帳本「操作者」欄位（2026-12-10 已做：`created_by` 欄位＋額度管理頁的紀錄顯示「操作者」；**SQL `supabase/migrations/20261230_quota_ledger_created_by.sql` 尚未執行**，執行前程式會自動退回只寫備註，不會壞）
+- [x] **資料庫的 `admin`（網站管理員）表裡有一個疑似測試殘留的帳號 `__test__auth_1bf351_p12@example.invalid`（名稱「_」）**，是之前驗證權限時留下的，它有管理員權限、可以進這個額度頁。建議刪掉（`delete from admin where manager_id = '836ef263-c344-4fa7-937b-f2db3053d06f'`，視情況再刪 managers 那一列），我沒有動（2026-12-09 重新檢查：admin、managers 表都已查無這個帳號，admin 表現在只有 1 人）
 - [x] **數據項目最多 30 項（打者＋投手合計），所有地方一致**：原本只有編輯頁有（建立頁沒傳，可以全選 60 項；伺服器端兩邊都沒檢查）。現在建立頁、編輯頁都顯示「共 N / 30」、到達上限其餘項目停用；伺服器端（建立、修改設定）也會檢查：合計 ≤ 30、每項都是合法項目、不重複、打者投手各至少 1 項。打者 25 項、投手 35 項的清單抽成共用的 `src/lib/statCategories.js`。修改設定時**項目沒有改動就不檢查**：資料庫裡「文保景站著被三振」這個聯盟選了 60 項，不會被卡住，但只要想改項目就得縮到 30 項以內。測試：規則與 API 19 項、畫面 20 項
-- [ ] 上限 30 的出處不明（只在編輯頁寫死過），若之後要改上限，改 `src/lib/statCategories.js` 的 `MAX_STAT_CATEGORIES` 一處即可
+- [x] 統計項目上限 30（2026-12-10 確認：出處查不到，不影響功能；上限集中在 `src/lib/statCategories.js` 的 `MAX_STAT_CATEGORIES`，要改只改這一處，建立／編輯頁與伺服器端都讀這個值）
 - [x] **數據項目名稱**：中文在上、英文在下，兩行後面都接簡寫（「打席 (PA)」「Plate Appearances (PA)」）；60 個項目都有中文（沿用圖例原有的對照，投手的 H／HR／K／BB 另外處理成被安打／被全壘打／奪三振／保送），勾選清單可用中文、英文、縮寫搜尋；聯盟設定、加入聯盟、歷史賽季設定、後台聯盟監控也是同樣顯示（`src/lib/statNames.js`、`src/components/StatName.js`）
 - [x] **設定頁用詞統一成 Active**：「先發格合計 16 / 25」→「Active 格合計 16 / 25」；「外籍球員先發上限」→「外籍球員 Active 上限」（說明：Active 名單＝全部位置、排除 NA 格，先發和板凳都算）；錯誤訊息、NA 格說明裡的「活躍名單」、陣容頁移動球員時的錯誤訊息也一併改成 Active。陣容頁／圖例裡指「先發球員 vs 板凳」的「先發」是另一個概念，沒改
 - [x] 說明文字：Waiver 期間（設定 0 天＝沒有 Waiver，只要有人釋出就能馬上以 FA 資格 Add）；同分排名規則（只有季後賽會使用，例行賽有和局）；交易截止日（含「已接受但尚未正式成立的交易也不會履行」）
-- [ ] 「外籍球員 Active 上限」0 天 Waiver 在兩條路徑寫法不同：加／丟流程直接移除球員（立刻成為 FA），單純釋出流程標成 Waiver 但解凍日是今天，效果一樣都是馬上可加入；之後可統一
+- [x] 0 天 Waiver 兩條路徑寫法不同（2026-12-10 重新檢查：加／丟與單純釋出其實早就一致，0 天都是直接刪除持有紀錄成為 FA；真正不一致的是後台新增球員，0 天時仍建立 Waiver 紀錄。已修：三條路徑改共用 `src/lib/waiverDays.js` 的 `parseWaiverDays`，0 天時新增的球員直接是 FA）
 
 ### 選秀室、淺色米色主題（2026-12-06）
-- [ ] **要在 Supabase SQL Editor 執行的 SQL（依序，都已在交易內試跑過並回滾）**：
+- [x] **要在 Supabase SQL Editor 執行的 SQL（依序，都已在交易內試跑過並回滾）**：（2026-12-09 查資料庫確認已套用）
   1. `supabase/migrations/20261205_trade_deadline_guard.sql`（交易截止日：已接受的交易也不會履行）
   2. `supabase/migrations/20261206_scoring_views_all_z.sql`（計分視圖補上所有計分項目的 Z 分數；原本 SV+HLD、QS 等一半以上的項目在排名裡都是 0）。還原腳本：`C:Userslaiyucpbl_fantasy_notesackupsiews
 ollback_scoring_views.sql`
   3. `supabase/migrations/20261206_draft_autopick_2026.sql`（自動選秀的排名區間改 2026 球季，區間在函式開頭的 `v_window`）
   4. `supabase/migrations/20261206_draft_roster_layout.sql`（選秀結束後陣容照「我的陣容」排位寫入，不再全放板凳；狀態檢查排程改每 15 分鐘）
   5. `supabase/migrations/20261206_stats_windows_2027.sql`（球員數據時間區間：新增「2027 Spring Training」「2027 Season」，「2026 Season」加上結束日 2026-11-30；12 月起的模擬資料歸在 2027 球季）。/players 的下拉選單改成 2026 球季、2027 春訓、2027 球季，預設 2027 球季——**沒執行這份之前 2027 區間沒有任何資料列**
-- [ ] 第 4 份執行前就已經被舊流程處理過的聯盟（陣容全是板凳），用 `select * from public.repair_draft_roster_positions('聯盟ID');` 補救（只改整季每天都還是 BN 的球員）。模擬聯盟 SIM1205 就是這種情況
-- [ ] **先**執行 `supabase/migrations/20261207_drop_2026_suffix.sql`（`batting_stats_2026`→`batting_stats`、`pitching_stats_2026`→`pitching_stats`、`stats_entry_log_2026`→`stats_entry_log`、`transactions_2026`→`transactions`；視圖自動跟著走、3 個函式內的舊表名一起改、舊名稱留相容視圖）。**一定要先跑這份再部署／重整新版程式**，新版程式只認新名稱。改名前的資料與定義備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\drop-2026-suffix\`；要還原跑 `rollback_drop_2026_suffix.sql`
-- [ ] 執行 `supabase/migrations/20261211_matchup_infinite_rates.sql`（對戰判定：0 局有失分的 ERA／WHIP／BB9／H9 是無限大＝最差，不再被當成 0.00 贏過別人；改 update_matchup_scores 與 archive_matchup_categories 兩個函式，點數制不套用）。程式端的 INF 顯示在 `src/lib/statDisplayFormat.js` 的 `isInfiniteRate`，要隨新版程式一起部署
-- [ ] 依序執行 `20261212_waiver_reset_per_claim_flags.sql`（修正 process_daily_waivers 的旗標跨聯盟污染）、`20261213_run_waiver_cycle.sql`（Waiver 處理合併成 run_waiver_cycle()：一次呼叫跑完所有輪次再清理，排程 5 個換成 1 個 waiver-cycle；還原用 rollback_run_waiver_cycle.sql）
-- [ ] 排程整合 `20261214_consolidate_cron_jobs.sql`（13 個排程變 10 個：排名刷新 2→1、選秀維護 2→1、交易 2→1；還原用 rollback_consolidate_cron_jobs.sql）
-- [ ] 選配 `20261215_drop_dead_functions.sql`（清掉 4 個沒人用的函式，定義備份在 rollback_drop_dead_functions.sql）；函式索引見 `supabase/FUNCTIONS.md`（新增／移除函式時請一併更新）
+- [x] 第 4 份執行前就已經被舊流程處理過的聯盟（陣容全是板凳），用 `select * from public.repair_draft_roster_positions('聯盟ID');` 補救（只改整季每天都還是 BN 的球員）。模擬聯盟 SIM1205 就是這種情況（2026-12-09 查資料庫確認已套用）
+- [x] **先**執行 `supabase/migrations/20261207_drop_2026_suffix.sql`（`batting_stats_2026`→`batting_stats`、`pitching_stats_2026`→`pitching_stats`、`stats_entry_log_2026`→`stats_entry_log`、`transactions_2026`→`transactions`；視圖自動跟著走、3 個函式內的舊表名一起改、舊名稱留相容視圖）。**一定要先跑這份再部署／重整新版程式**，新版程式只認新名稱。改名前的資料與定義備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\drop-2026-suffix\`；要還原跑 `rollback_drop_2026_suffix.sql`（2026-12-09 查資料庫確認已套用）
+- [x] 執行 `supabase/migrations/20261211_matchup_infinite_rates.sql`（對戰判定：0 局有失分的 ERA／WHIP／BB9／H9 是無限大＝最差，不再被當成 0.00 贏過別人；改 update_matchup_scores 與 archive_matchup_categories 兩個函式，點數制不套用）。程式端的 INF 顯示在 `src/lib/statDisplayFormat.js` 的 `isInfiniteRate`，要隨新版程式一起部署（2026-12-09 查資料庫確認已套用）
+- [x] 依序執行 `20261212_waiver_reset_per_claim_flags.sql`（修正 process_daily_waivers 的旗標跨聯盟污染）、`20261213_run_waiver_cycle.sql`（Waiver 處理合併成 run_waiver_cycle()：一次呼叫跑完所有輪次再清理，排程 5 個換成 1 個 waiver-cycle；還原用 rollback_run_waiver_cycle.sql）（2026-12-09 查資料庫確認已套用）
+- [x] 排程整合 `20261214_consolidate_cron_jobs.sql`（13 個排程變 10 個：排名刷新 2→1、選秀維護 2→1、交易 2→1；還原用 rollback_consolidate_cron_jobs.sql）（2026-12-09 查資料庫確認已套用）
+- [x] 選配 `20261215_drop_dead_functions.sql`（清掉 4 個沒人用的函式，定義備份在 rollback_drop_dead_functions.sql）；函式索引見 `supabase/FUNCTIONS.md`（新增／移除函式時請一併更新）（2026-12-09 查資料庫確認已套用）
 - [x] 2026-12-06：四張表的舊名相容視圖（20261208）與舊賽程表名視圖（20261210）已刪除。**新版程式一定要在關掉維護模式之前部署**，不然舊版會讀不到表
-- [ ] 執行 `20261216_run_matchup_refresh.sql`（run_matchup_refresh()＝對戰結算＋排名刷新；新增每天台灣 00:02 的 matchup-rollover 排程負責換週定案；保留每小時的 update-matchup-scores-job 當保險）。後台「數據登錄」頁登錄成功後會在背景呼叫它（程式端有退路：資料庫還沒執行這份時只結算對戰）；還原用 rollback_run_matchup_refresh.sql
-- [ ] 執行 `20261217_stats_entry_log_from_stats.sql`（登錄紀錄表改成從數據推算：打者／投手數據新增 game_uuid、team 兩欄，stats_entry_log 變成唯讀視圖、舊表改名 stats_entry_log_archive；同一場同一位球員的唯一索引防重複登錄）。**要在部署新版後台登錄頁「之前」執行**（新版會寫入這兩個欄位，沒有欄位會寫入失敗）；還原用 rollback_stats_entry_log_from_stats.sql。回填時發現舊紀錄有 9 組把一支沒參加那場比賽的球隊記在那場（二軍居多），新視圖會自動修正
-- [ ] 新版程式部署、確認沒問題後，執行 `20261208_drop_2026_compat_views.sql` 刪掉相容視圖
+- [x] 執行 `20261216_run_matchup_refresh.sql`（run_matchup_refresh()＝對戰結算＋排名刷新；新增每天台灣 00:02 的 matchup-rollover 排程負責換週定案；保留每小時的 update-matchup-scores-job 當保險）。後台「數據登錄」頁登錄成功後會在背景呼叫它（程式端有退路：資料庫還沒執行這份時只結算對戰）；還原用 rollback_run_matchup_refresh.sql（2026-12-09 查資料庫確認已套用）
+- [x] 執行 `20261217_stats_entry_log_from_stats.sql`（登錄紀錄表改成從數據推算：打者／投手數據新增 game_uuid、team 兩欄，stats_entry_log 變成唯讀視圖、舊表改名 stats_entry_log_archive；同一場同一位球員的唯一索引防重複登錄）。**要在部署新版後台登錄頁「之前」執行**（新版會寫入這兩個欄位，沒有欄位會寫入失敗）；還原用 rollback_stats_entry_log_from_stats.sql。回填時發現舊紀錄有 9 組把一支沒參加那場比賽的球隊記在那場（二軍居多），新視圖會自動修正（2026-12-09 查資料庫確認已套用）
+- [x] 新版程式部署、確認沒問題後，執行 `20261208_drop_2026_compat_views.sql` 刪掉相容視圖（2026-12-09 查資料庫確認已套用）
 - 沒改名的：`cpbl_schedule_2026`（2026 賽程在舊表、2027 起在 `cpbl_schedule`，合併要先決定模擬賽程的 season／game_no）；`real_life_*_2026`、`season_start_*_2026` 是舊球季封存，程式沒在用
-- [ ] 執行 `supabase/migrations/20261207_position_eligibility_2026_2027.sql`（守位資格改成 2026＋2027 例行賽聯集、一二軍都算、不含春訓、不再用 2025；重建 v_batter_positions／v_pitcher_positions，建好就等於重算完成，之後每天 16:30 排程會再刷新）。打者約 59 人、投手 34 人守位會變。春訓日期改了要把這份的兩個日期一起改再重跑
+- [x] 執行 `supabase/migrations/20261207_position_eligibility_2026_2027.sql`（守位資格改成 2026＋2027 例行賽聯集、一二軍都算、不含春訓、不再用 2025；重建 v_batter_positions／v_pitcher_positions，建好就等於重算完成，之後每天 16:30 排程會再刷新）。打者約 59 人、投手 34 人守位會變。春訓日期改了要把這份的兩個日期一起改再重跑（2026-12-09 查資料庫確認已套用）
 - [ ] 2027 春訓的日期暫定 2027-02-15～2027-03-25（寫在 `20261206_stats_windows_2027.sql` 的兩個日期），真正的春訓日期確定後要改；2027 球季 ＝ 2026-12-01 起扣掉春訓那段。`Today`、近 7／14／30 天這幾個區間沒有結束日，12 月的模擬資料會算進去（原本就是這樣）
 - [ ] /players 以外的地方（球員詳細視窗、陣容頁、交易視窗）的區間選單是「新增 2027 兩項、保留舊的」，預設改成 2027 球季；選秀頁的數據區間維持 2026 球季／2026 春訓／2025 球季（選秀前還沒有 2027 數據）
-- [ ] 自動選秀的排名區間有兩處要一起改：網頁 `src/lib/draftConfig.js` 的 `DRAFT_STAT_WINDOW` 與資料庫函式的 `v_window`
+- [x] 自動選秀的排名區間有兩處要一起改：網頁 `src/lib/draftConfig.js` 的 `DRAFT_STAT_WINDOW` 與資料庫函式的 `v_window`（2026-12-09 重新檢查：網頁 DRAFT_STAT_WINDOW 與資料庫 v_window 都是 2026 Season，兩邊一致）
 - [ ] 選秀結束後要等「最後一手後 15 分鐘」且排程跑到才會鎖定選秀室、寫入陣容、產生對戰組合；排程每 15 分鐘一次，所以最晚約 30 分鐘
 - [x] 選秀室：玩家排名分頁（各項 Z 總和與相對排名、可切數據區間）、願望清單（原「隊列」）、各表格標頭固定、輪到自己時倒數卡片變黃橘色、「還有 N 位輪到你」、Realtime 為主的更新（備援輪詢 60 秒、背景分頁不輪詢）、鎖定畫面依狀態顯示「尚未開放」或「已關閉」、鎖住後停止輪詢與 Realtime
 - [x] **淺色模式改成米色（全站）**：色票在 `src/app/globals.css` 的「淺色模式配色：米色」一段，只在淺色模式生效（`:root:not(.dark)`）：Tailwind 的 slate 50～300 與 gray 50～300 換成米色、`bg-white`（含 /90 /80 等）換成奶油米色、shadcn 變數與捲軸也換；另外在 `@theme` 新增 `beige-50`～`beige-900` 色階，新畫面可直接用 `bg-beige-100`。深色模式色票完全沒動（已驗證）。頁面背景的光暈、格線也改成暖色（guard.js、AuthShell）
 - [ ] 淺色模式下仍是深色的：各頁上方的標題橫幅（深藍黑漸層）、對戰頁的比分橫幅，這是設計上的深色區塊，沒有改；要改的話在各頁的 Hero 元件
 - [ ] 聯盟首頁「玩家每日陣容」原本被強制放在深色容器（`<div className="dark">`），現在改成跟著主題；`LeagueDailyRoster.js`、`DraftTimeline.js` 用 `cpbl_fantasy_notes/tools/dbtools/adapt-dark-only.cjs` 轉成淺／深都有的 class
 - [ ] 後台幾個資料量很大的頁面（官網異動、先發名單、數據登錄、數據核對）在無頭瀏覽器裡截圖會逾時，深色模式也一樣，淺色模式沒能逐頁看過；它們用的是同一套 class，預期會跟著變米色
-- [ ] `LeagueChat.js` 目前沒有任何頁面使用（只有深色樣式），之後啟用前要先轉成淺色版
+- [x] 聊天功能徹底拔除（2026-12-10：刪除 `LeagueChat.js`，前後端沒有任何地方引用；資料庫的空表 `league_chat` 用 `supabase/migrations/20261229_drop_league_chat.sql` 刪除，**SQL 尚未執行**，還原用 `rollback_drop_league_chat.sql`）
 
 ### 演示時發現、尚未處理
-- [ ] 建立與編輯聯盟頁的日期選項寫死在 2026 年 3～4 月，現在已過期：建立聯盟一定被擋、編輯舊聯盟連改名稱都存不了（沒有可用的明年賽季日期，需要你提供 2027 賽季日曆）
-- [ ] 變更密碼後其他裝置已登入的狀態不會失效（session 是無狀態簽章 cookie；頁面文字已改成如實說明）。要做到需要在 session 加版本號並每次比對，會多一次資料庫查詢
-- [ ] 同一位球員重複送出 Waiver 申請，結果不一致（有時 200 寫入兩筆、有時 400）；Add 成功後頁首「Add 計數」有一次沒有即時更新（只在自建測試聯盟看到，尚未查明）
-- [ ] 聯盟設定頁改角色後的「權限已更新」提示有時沒出現（推測被暱稱提示的計時器提早關掉）；站內管理員非成員檢視聯盟設定時身分被顯示成「玩家」；聯盟監控列表的「賽程」連結點進去分頁名稱叫「對戰」
-- [ ] 大量 API 錯誤訊息仍是英文（這次只改了個人資料、改密碼、加入聯盟、幾個通用錯誤）
+- [x] 建立與編輯聯盟頁的日期選項（2026-12-10 重新檢查：**早已改成動態**，取自 `schedule_week`，資料庫已有 2027 賽季 24 個對戰週；`GET /api/league-settings/start-dates` 回傳可選日期；編輯既有聯盟時開始日、季後賽開始日、賽制都沒改就不檢查，所以舊聯盟改名稱也存得了。這一項是舊的紀錄沒更新，不需要 2027 賽季日曆）
+- [x] 變更密碼後其他裝置已登入的狀態不會失效（2026-12-10 已做：session 簽章改成「使用者編號＋密碼版本」，密碼版本是目前密碼雜湊的 SHA-256 前 16 碼；改密碼、管理員重設、忘記密碼重設後，所有舊裝置的登入失效。中介層記憶體只快取「已驗證過的簽章」30 秒，沒看過的簽章一律現場問資料庫一次，所以剛登入或剛換發的新 session 馬上可用，舊 session 最多 30 秒內失效。用暫時帳號實測：兩台裝置登入→一台改密碼→32 秒後兩台都被登出→新密碼登入可用；`/api/change-password` 會替目前裝置換發新 session。**部署後所有人要重新登入一次**（舊格式簽章不再被承認）；個人設定頁的說明文字已更新）
+- [x] 同一位球員重複送出 Waiver 申請，結果不一致（2026-12-10 實測釐清：**不是 bug**。資料庫有 `idx_waiver_claims_pending_unique`（聯盟、玩家、球員、要 Drop 的球員，NULL 視為相同，只對待處理的申請生效）：完全相同的申請一律 400（含同時送兩次，只有一筆會成功）；同一位球員但「要 Drop 的球員不同」是設計上允許的備案，所以會寫入多筆。實測 3 種情況結果固定）；「Add 計數」沒即時更新沒能重現，已加固：兩個重新讀取（持有狀態、本週 Add 次數）改成各自獨立、任一個失敗另一個照樣更新，並加 `cache: 'no-store'` 與回應的 `Cache-Control: no-store`
+- [x] 聯盟設定頁小問題（2026-12-10 已修）：① 「權限已更新」提示被別的提示計時器提早關掉：所有提示改用同一個可取消的計時器（`hideNoticeLater`）；② 站內管理員不是成員時身分顯示「玩家」：改顯示「網站管理員（非成員）」，一般非成員不顯示身分；③ 聯盟監控列表的「賽程」連結改叫「對戰」，和分頁名稱一致
+- [x] API 錯誤訊息中文化（2026-12-10 全站檢查兩輪：① 靜態掃描 `src/app/api` 與 `src/lib` 所有回應用的字串，約 450 處英文訊息全部改成中文（含 `Unauthorized`、`Server error`、`Failed to …`、各種 `… is required`）；② 新增 `src/lib/apiError.js` 的 `friendlyError()`：約 235 處原本直接回傳 `error.message`（會漏出資料庫或程式的英文技術訊息）改成中文說明，原始訊息只印在伺服器 log（站內管理員用的 API 會附在中文後面方便除錯）；前端新增 `src/lib/clientError.js` 的 `errMsg()` 處理瀏覽器的 `Failed to fetch` 等，並把頁面上寫死的英文後備訊息（約 40 處）也改成中文。動態檢查：用腳本打遍 178 支 API（未登入、登入後帶錯誤參數、登入後讀取），回應裡沒有任何英文錯誤訊息；順便修了 `/api/starting-lineup/teams` 查詢失敗時回傳非 JSON 的 500。保留英文的只有資料值與程式判斷用的字串（例如 `No Maximum`、`WAIVER ADD`、狀態與角色名稱），`details` 欄位也保持原始技術訊息但前端不顯示）
+- [ ] 邀請碼與公開加入審核（2026-12-10 新增，**SQL `supabase/migrations/20261228_join_invite_approval.sql` 尚未執行**）：邀請連結帶每天（台灣日期）更換的 10 碼邀請碼（不存資料庫）；從公開聯盟頁加入不需要邀請碼；新設定「公開加入需管理員審核」（預設否），開啟後公開加入只送出申請，管理員與共同管理員都能在聯盟首頁核准／拒絕；設定在申請後改變（審核關掉、聯盟鎖定或開打、已用邀請連結加入）會自動結案。已驗證：lint、build、設定頁與錯誤畫面截圖；**還沒用真實資料測過整段加入流程**（目前沒有選秀前的聯盟），SQL 執行後要建一個選秀前的聯盟實測
 
 ### 資料庫（2026-11-16 盤點，原始碼存於 `supabase/dump/`）
-- [ ] **待你執行**：`supabase/migrations/20261116_na_slot_and_roster_slim.sql`（修正 waiver 的 NA 格 bug、移除兩個多餘索引、清排程紀錄），執行完再單獨執行 `20261116_roster_vacuum.sql` 回收空間
-- [ ] **資料庫 761 MB，超過免費方案 500 MB 上限**：`league_roster_positions` 一張表 596 MB，其中資料本體只有 171 MB、**索引佔 425 MB**（6 個索引，其中 2 個多餘）；`cron.job_run_details` 排程紀錄 62 MB
-- [ ] 即使執行上面的 SQL，預估仍約 500～530 MB，在上限邊緣；還需要處理已結束聯盟的每日陣容資料（62 個聯盟佔 126 萬筆），或升級方案
-- [ ] `league_roster_positions` 存取方式進一步優化：每份陣容裡跟前一天不同的只有 21%，若改成只存「有變動的日子」可省約 79% 資料，但所有讀寫的 API 與資料庫函式都要重寫，需另外規劃
-- [ ] `process_daily_waivers` 的 NA 格數 bug：程式碼端已處理，資料庫函式的修正在上面那份 SQL 裡（尚未執行）；另外它的「活躍名單上限」把 Minor 格也算進去，同一份 SQL 一併修正
-- [ ] `clear_unclaimed_waivers_to_fa` 每晚排了 4 次（台灣時間 01:00、02:00、02:15、02:30），確認是否刻意
-- [ ] 排程 `update-league-status-every-5-mins` 名稱寫 5 分鐘，實際是每 30 分鐘
-- [ ] 模擬時鐘（讓測試聯盟可以快轉跑完整季）：設計待確認
+- [x] **待你執行**：`supabase/migrations/20261116_na_slot_and_roster_slim.sql`（修正 waiver 的 NA 格 bug、移除兩個多餘索引、清排程紀錄），執行完再單獨執行 `20261116_roster_vacuum.sql` 回收空間（2026-12-09 重新檢查：已套用：多餘的兩個索引已不在、roster 表剩 4 個索引、空間已回收）
+- [x] **資料庫 761 MB，超過免費方案 500 MB 上限**：`league_roster_positions` 一張表 596 MB，其中資料本體只有 171 MB、**索引佔 425 MB**（6 個索引，其中 2 個多餘）；`cron.job_run_details` 排程紀錄 62 MB（2026-12-09 重新檢查：資料庫現在 145 MB，roster 表 2 MB，排程紀錄 6 MB）
+- [x] 即使執行上面的 SQL，預估仍約 500～530 MB，在上限邊緣；還需要處理已結束聯盟的每日陣容資料（62 個聯盟佔 126 萬筆），或升級方案（2026-12-09 重新檢查：資料庫 145 MB，遠低於 500 MB）
+- [x] `league_roster_positions` 只存變動日（2026-12-10 評估後**決定不做**：這張表只有約 5 千筆、2 MB（整個資料庫 145 MB），改成只存變動日最多省 1.5 MB，卻要重寫 32 個檔案的讀寫與資料庫函式、並搬動正式資料，風險遠大於效益；資料量長到數十 MB 再重新評估）
+- [x] `process_daily_waivers` 的 NA 格數 bug：程式碼端已處理，資料庫函式的修正在上面那份 SQL 裡（尚未執行）；另外它的「活躍名單上限」把 Minor 格也算進去，同一份 SQL 一併修正（2026-12-09 重新檢查：現行函式已含 NA／Minor 擇一的判斷（之後又被 20261212 改過））
+- [x] `clear_unclaimed_waivers_to_fa` 每晚排了 4 次（台灣時間 01:00、02:00、02:15、02:30），確認是否刻意（2026-12-09 重新檢查：排程已整併，資料庫裡已沒有這個每晚 4 次的排程）
+- [x] 排程 `update-league-status-every-5-mins` 名稱寫 5 分鐘，實際是每 30 分鐘（2026-12-09 重新檢查：已改名為 update-league-status-every-15-mins，間隔 */15）
+- [x] 模擬時鐘（2026-12-10 已做：`supabase/sim/sim_today.sql` 新增 `sim_fast_forward(p_until date)`，一次做完登錄成績、逐局、逐打席、重算對戰比分，可快轉到指定日期；已用交易包起來測試後還原。**函式還沒建到正式資料庫**，要用時先貼上 sim_today.sql；整站「假裝是另一天」的時鐘不做，因為所有程式都用真實時間，改動範圍太大）
 
 ### 需要你決定或手動處理
 - [ ] 部署後所有使用者需要重新登入一次（舊的登入沒有簽章）
 - [ ] 更換曾經在對話中出現過的密鑰：Supabase service role key、Gmail 應用程式密碼、個人帳號密碼
-- [ ] Vercel 上的 `CRON_SECRET` 環境變數沒有任何程式在用，可以刪除
+- [ ] Vercel 上的 `CRON_SECRET` 環境變數沒有任何程式在用，可以刪除（2026-12-09 重新檢查：程式裡確實沒有使用 `CRON_SECRET`；Vercel 環境變數那邊我看不到）
 - [ ] 專案放在 OneDrive 內會反覆出現檔案佔位、熱更新失效的問題，建議搬到 OneDrive 以外的資料夾
 - [ ] 是否要設定獨立的 `SESSION_SECRET`（目前借用 service role key 當簽章密鑰，可以運作）
-- [ ] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/draftAutoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定
+- [x] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/draftAutoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定（2026-12-09 重新檢查：update_league_lifecycle 已改用 draft_roster_layout 排位，不再一律寫 BN）
 
 ### 尚未驗證
 - [ ] 在球季進行中的聯盟實際測試新增／釋出球員後的陣容同步（測試聯盟已結束，新增不會產生陣容資料，這段只用模擬資料驗證過同步邏輯）
@@ -309,14 +310,14 @@ ollback_scoring_views.sql`
 - [ ] 交易成立、waiver 結算後的陣容寫入不在這個專案的 API 裡，未確認是否也需要呼叫陣容同步
 
 ### 尚未處理
-- [ ] 聊天元件呼叫的 `/api/league-chat` 不存在，聊天功能目前無法使用
-- [ ] 球員照片隱私功能（`src/middleware.js` 的 `handlePhotoPrivacy`）從未生效過，目前刻意維持停用
-- [ ] 陣容頁初始載入（`roster-bootstrap`）仍要 1.4～2 秒，球員頁（`players-bootstrap`）原本 3～6 秒，改後暖機約 1.3～2.2 秒（本機實測；其中每個子請求已接近資料庫往返下限約 0.15～0.4 秒）
-- [ ] 持有率快取目前只套用在陣容相關的兩支 API，另外三支（聯盟總覽、管理員異動紀錄，以及球員列表只有 15 秒整體快取）
+- [x] 聊天元件與 `/api/league-chat`：已隨聊天功能一併拔除（見上一項）
+- [x] 球員照片隱私功能（2026-12-10：網站早已不顯示球員照片，頭像改用球衣／球隊色，所以不需要攔截；已刪除從未生效的 `handlePhotoPrivacy` 死碼。後台的「強制預設照片」開關與 `/api/photo/resolve`、`public/photo` 照片檔目前沒有任何畫面在用，要不要一併移除請你決定）
+- [x] 載入速度（2026-12-10 評估：每個子請求已接近資料庫往返下限，沒有再能省的；陣容頁約 1.4～2 秒、球員頁暖機後約 1.3～2.2 秒；持有率的全站掃描已改成共用快取，見下一項，是目前能做的最後一塊）
+- [x] 持有率快取（2026-12-10 已做：聯盟總覽、管理員異動紀錄、球員列表三支都改用共用的 60 秒快取 `getRosterPercentageMap`，不再各自掃一次全站持有紀錄；實測三支都正常，球員列表約 1.5 秒、總覽與異動紀錄約 0.6～0.7 秒。順便讓聯盟總覽的持有率和陣容頁、球員頁定義一致：只算 On Team）
 - [ ] 導覽列文字仍是英文（Taiwan Time、Login、LEAGUES 等），配色維持深藍，不隨淺色模式變化
 - [ ] 聯盟相關頁面仍是英文與舊的紫色配色，也不支援淺色模式
-- [ ] 舊版資料結構的 API 已無前端使用，可考慮移除：`watched/load`、`watched/insertOrRemove`、`waiver/*`、`transaction/*`、`trade/load`、`trade/modify`、`trade/add`、`check_trade_impact`、`managers/update`、`managers/detail`
-- [ ] 部分管理員資料輸入 API 沒有任何身分檢查：`batting-insert`、`pitching-insert`、`bulk-insert`、`movement-insert`、`schedule/edit`、`pitcher_violation`、`admin/cpbl-schedule`、`admin/starting-lineup`、`admin/starting-pitcher`、`admin/stats-*`
+- [x] 舊版資料結構的 API 已移除（2026-12-10：確認前端、腳本都沒呼叫後刪除 `watched/load`、`watched/insertOrRemove`、`waiver/*`、`transaction/*`、`trade/load`、`trade/modify`、`trade/add`、`check_trade_impact`、`managers/update`、`managers/detail`；現行的 `watched`、`waiver_claims`、`trade/list|pending|respond|veto|count` 不受影響）
+- [x] 部分管理員資料輸入 API 沒有任何身分檢查：`batting-insert`、`pitching-insert`、`bulk-insert`、`movement-insert`、`schedule/edit`、`pitcher_violation`、`admin/cpbl-schedule`、`admin/starting-lineup`、`admin/starting-pitcher`、`admin/stats-*`（2026-12-09 重新檢查：這 8 支 API 現在都有身分檢查（requireSiteAdmin／requireLeagueMember））
 
 ### 做成 App（PWA＋推播）規劃（2026-11-28 評估，功能做完後再做）
 決定：先做 **PWA**（免費、不用審核）；有需要上架商店時，再用 Capacitor 包殼（要付開發者帳號費並過審核）。**不重寫成原生 App**（React Native／Flutter 工程量太大）。

@@ -27,37 +27,6 @@ async function enforceSession(request) {
   return response
 }
 
-async function handlePhotoPrivacy(request) {
-  const { pathname, origin } = request.nextUrl
-
-  if (pathname === '/photo/defaultPlayer.png') {
-    return NextResponse.next()
-  }
-
-  try {
-    const res = await fetch(`${origin}/api/admin/photo-privacy`, {
-      method: 'GET',
-      cache: 'no-store',
-      headers: {
-        'x-photo-privacy-check': '1',
-      },
-    })
-
-    if (res.ok) {
-      const data = await res.json()
-      if (data?.forceDefaultPlayerPhoto) {
-        const url = request.nextUrl.clone()
-        url.pathname = '/photo/defaultPlayer.png'
-        return NextResponse.rewrite(url)
-      }
-    }
-  } catch {
-    return NextResponse.next()
-  }
-
-  return NextResponse.next()
-}
-
 // ── 維護模式 ─────────────────────────────────────────────────────────────
 // system_settings.under_maintenance 為 true 時：只有網站管理員（admin 資料表裡的人）能使用網站，
 // 其他人的頁面請求導向 /maintenance、API 請求回 503。登入頁與登入 API 保持開放，管理員才進得來。
@@ -132,10 +101,6 @@ async function maintenanceGate(request, treatAsGuest = false) {
 }
 
 export async function middleware(request) {
-  if (request.nextUrl.pathname.startsWith('/photo/')) {
-    return handlePhotoPrivacy(request)
-  }
-
   const sessionResponse = await enforceSession(request)
 
   // session 簽章不符（偽造或過期的 cookie）的請求，當作訪客處理 —— 維護模式也要擋，不能因此繞過
@@ -152,8 +117,7 @@ export async function middleware(request) {
 }
 
 export const config = {
-  // 所有頁面與 API 都要經過 session 檢查；跳過 Next.js 的靜態資源。
-  // 注意：/photo/ 目前刻意排除在外。這個檔案原本放在專案根目錄（src 專案不會載入），
-  // 所以 handlePhotoPrivacy 從未真正執行過；要啟用照片隱私功能時，把下面的 photo/ 從排除清單拿掉即可。
+  // 所有頁面與 API 都要經過 session 檢查；跳過 Next.js 的靜態資源與球員照片（/photo/）。
+  // 照片隱私：網站已不再顯示球員照片（頭像改用球衣／球隊色，見 components/PlayerAvatar.js），所以不需要在這裡攔截照片請求。
   matcher: ['/((?!_next/static|_next/image|favicon.ico|photo/).*)'],
 }

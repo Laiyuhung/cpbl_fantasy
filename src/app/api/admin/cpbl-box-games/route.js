@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/auth'
 import { loadAllGames, decorateGames, loadStored } from '@/lib/cpblBoxGames'
+import { friendlyError } from '@/lib/apiError'
 
 // 後台：cpbl_schedule 的全部比賽，附官網 box 頁網址與可否查看的狀態。
 //   GET ?season=2026&kind=A|G|D&status=available|not_stored|upcoming|postponed|not_created&team=統一獅&from=2026-03-01&to=2026-03-31
@@ -29,6 +30,6 @@ export async function GET(request) {
     return NextResponse.json({ success: true, total: games.length, seasons: Object.keys(bySeason).map(Number).sort(), counts: { bySeason, byStatus }, games })
   } catch (err) {
     console.error('[cpbl-box-games] 失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取比賽失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取比賽失敗', true) }, { status: 500 })
   }
 }

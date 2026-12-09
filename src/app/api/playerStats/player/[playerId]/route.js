@@ -2,6 +2,7 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -25,7 +26,7 @@ export async function GET(request, { params }) {
     const playerId = resolvedParams.playerId;
 
     if (!playerId || playerId === 'undefined' || playerId === 'null') {
-      return NextResponse.json({ success: false, error: 'Invalid playerId' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '球員編號格式錯誤' }, { status: 400 });
     }
 
     const { searchParams } = new URL(request.url);
@@ -56,7 +57,7 @@ export async function GET(request, { params }) {
 
     if (error) {
       console.error('Supabase error:', error);
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 
     let scoringType = '';

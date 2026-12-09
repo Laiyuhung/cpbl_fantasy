@@ -104,7 +104,7 @@ export default function FinalStandingsAdmin() {
         // Refresh standings
         fetchLeagueMembers(selectedLeague.league_id);
       } else {
-        setMessage(`❌ Error: ${result.error}`);
+        setMessage(`❌ 錯誤：${result.error}`);
       }
     } catch (error) {
       console.error('Error saving final standings:', error);
@@ -116,7 +116,7 @@ export default function FinalStandingsAdmin() {
 
   const getManagerName = (managerId) => {
     const member = members.find(m => m.manager_id === managerId);
-    return member?.nickname || member?.managers?.name || 'Unknown';
+    return member?.nickname || member?.managers?.name || '未知';
   };
 
   const getManagerRole = (managerId) => {

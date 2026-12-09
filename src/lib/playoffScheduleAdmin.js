@@ -439,12 +439,12 @@ export function buildPlayoffInsertPlan({
 }) {
   const config = parsePlayoffConfig(playoffsText)
   if (!config) {
-    return { error: 'This league does not have a playoff configuration.' }
+    return { error: '這個聯盟沒有季後賽設定' }
   }
 
   const definitions = getBracketDefinitions(config.teamCount)
   if (!definitions) {
-    return { error: `Unsupported playoff team count: ${config.teamCount}` }
+    return { error: `不支援的季後賽隊數：${config.teamCount}` }
   }
 
   const playoffWeeks = [...(scheduleRows || [])]
@@ -453,7 +453,7 @@ export function buildPlayoffInsertPlan({
 
   const targetIndex = playoffWeeks.findIndex((row) => Number(row.week_number) === Number(targetWeekNumber))
   if (targetIndex < 0) {
-    return { error: 'Selected week is not a playoff week.' }
+    return { error: '所選的週次不是季後賽週' }
   }
 
   const targetWeekRow = playoffWeeks[targetIndex]
@@ -477,12 +477,12 @@ export function buildPlayoffInsertPlan({
     for (const entry of roundDefinition) {
       const left = resolveRef(entry.left, { seedMap, resolvedKeys: {} })
       if (!left) {
-        return { error: `Unable to resolve left side for ${entry.key}.` }
+        return { error: `無法判定 ${entry.key} 的左側對象` }
       }
 
       const right = entry.type === 'bye' ? null : resolveRef(entry.right, { seedMap, resolvedKeys: {} })
       if (entry.type !== 'bye' && !right) {
-        return { error: `Unable to resolve right side for ${entry.key}.` }
+        return { error: `無法判定 ${entry.key} 的右側對象` }
       }
 
       rows.push(makeRoundRow({
@@ -518,7 +518,7 @@ export function buildPlayoffInsertPlan({
   const currentDefinition = definitions[targetIndex]
   if (!currentDefinition) {
     return {
-      error: `No playoff definition found for round ${targetIndex + 1}.`,
+      error: `找不到第 ${targetIndex + 1} 輪的季後賽定義`,
     }
   }
 

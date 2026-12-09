@@ -5,6 +5,7 @@ import { getTaiwanDateString } from '@/lib/taiwanDate';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { friendlyError } from '@/lib/apiError'
 
 const isBenchSlot = (position) => ['BN', 'NA'].includes(position);
 
@@ -26,13 +27,13 @@ export async function POST(request, { params }) {
         if (authError) return authError;
 
         if (!managerId || !playerId || !targetPosition || !gameDate) {
-            return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
         }
 
         // Rule: Past Dates
         const todayStr = getTaiwanDateString();
         if (gameDate < todayStr) {
-            return NextResponse.json({ success: false, error: 'Cannot modify roster for past dates.' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '不能修改過去日期的陣容' }, { status: 400 });
         }
 
         // --- 1. 同時取得判斷所需的資料 ---
@@ -65,7 +66,7 @@ export async function POST(request, { params }) {
         const ownRow = currentRosterData.find(p => p.player_id === playerId);
         const effectiveCurrentPosition = ownRow?.position || currentPosition;
         if (!effectiveCurrentPosition) {
-            return NextResponse.json({ success: false, error: 'Player roster position not found for the selected date.' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '找不到這位球員在所選日期的陣容位置' }, { status: 400 });
         }
 
         // --- 2. 當天比賽開打後的鎖定規則 ---
@@ -88,11 +89,11 @@ export async function POST(request, { params }) {
                 if (isGameStarted && !isPostponed) {
                     // Rule 1: Starter Locked
                     if (!isBenchSlot(effectiveCurrentPosition)) {
-                        return NextResponse.json({ success: false, error: 'Cannot move a starter after game has started.' }, { status: 400 });
+                        return NextResponse.json({ success: false, error: '比賽開打後，不能移動先發球員' }, { status: 400 });
                     }
                     // Rule 2: BN/NA to Starter Locked
                     if (!isBenchSlot(targetPosition)) {
-                        return NextResponse.json({ success: false, error: 'Cannot move bench player to starting lineup after game has started.' }, { status: 400 });
+                        return NextResponse.json({ success: false, error: '比賽開打後，不能把板凳球員換上先發' }, { status: 400 });
                     }
                 }
             }
@@ -114,7 +115,7 @@ export async function POST(request, { params }) {
             const pStatus = statusRes.data?.status || 'Active';
             // Logic: Not MAJOR -> Eligible for NA
             if (pStatus.toUpperCase() === 'MAJOR') {
-                return NextResponse.json({ success: false, error: 'Player is MAJOR status, cannot move to NA.' }, { status: 400 });
+                return NextResponse.json({ success: false, error: '這位球員是一軍（MAJOR）身分，不能移到 NA' }, { status: 400 });
             }
         }
 
@@ -142,7 +143,7 @@ export async function POST(request, { params }) {
             }
 
             if (!targetOccupant) {
-                return NextResponse.json({ success: false, error: 'Slot is full. Please select a player to swap.' }, { status: 400 });
+                return NextResponse.json({ success: false, error: '這個位置已滿，請選擇要交換的球員' }, { status: 400 });
             }
 
             // 被換下來的球員能不能去主球員原本的守位
@@ -189,7 +190,7 @@ export async function POST(request, { params }) {
         const writeFailure = writeResults.find(r => r.error);
         if (writeFailure) {
             console.error('Move Roster update error:', writeFailure.error);
-            return NextResponse.json({ success: false, error: writeFailure.error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(writeFailure.error) }, { status: 500 });
         }
 
         await syncRosterForward(supabase, { leagueId, managerId, fromDate: gameDate });
@@ -198,6 +199,6 @@ export async function POST(request, { params }) {
 
     } catch (error) {
         console.error('Move Roster Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

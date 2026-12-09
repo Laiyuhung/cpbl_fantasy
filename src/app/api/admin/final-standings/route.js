@@ -11,7 +11,7 @@ async function requireAdmin() {
     const userId = await getSessionUserId()
 
     if (!userId) {
-        return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
+        return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) };
     }
 
     const { data: adminRecord, error: adminError } = await supabase
@@ -21,7 +21,7 @@ async function requireAdmin() {
         .single();
 
     if (adminError || !adminRecord) {
-        return { ok: false, response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }) };
+        return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
     }
 
     return { ok: true, userId };
@@ -36,17 +36,17 @@ export async function POST(request) {
         const { leagueId, standings } = body;
 
         if (!leagueId) {
-            return NextResponse.json({ success: false, error: 'League ID is required' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
         }
 
         if (!Array.isArray(standings) || standings.length === 0) {
-            return NextResponse.json({ success: false, error: 'Standings array is required' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '請提供排名陣列' }, { status: 400 });
         }
 
         // Validate each standing entry
         for (const standing of standings) {
             if (!standing.manager_id || typeof standing.rank !== 'number') {
-                return NextResponse.json({ success: false, error: 'Each standing must have manager_id and rank' }, { status: 400 });
+                return NextResponse.json({ success: false, error: '每筆排名都必須有 manager_id 與名次' }, { status: 400 });
             }
         }
 
@@ -58,7 +58,7 @@ export async function POST(request) {
 
         if (deleteError) {
             console.error('Error deleting existing final standings:', deleteError);
-            return NextResponse.json({ success: false, error: 'Failed to clear existing final standings' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '清除舊的最終排名失敗' }, { status: 500 });
         }
 
         // Insert new final standings
@@ -75,13 +75,13 @@ export async function POST(request) {
 
         if (insertError) {
             console.error('Error inserting final standings:', insertError);
-            return NextResponse.json({ success: false, error: 'Failed to insert final standings' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '寫入最終排名失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ 
             success: true, 
             finalStandings: insertData,
-            message: 'Final standings updated successfully'
+            message: '最終排名已更新'
         });
     } catch (error) {
         console.error('Unexpected error:', error);

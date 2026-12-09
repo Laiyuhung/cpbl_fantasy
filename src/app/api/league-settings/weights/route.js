@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { requireLeagueRole } from '@/lib/auth';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -38,7 +39,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('GET weights error:', err);
     return Response.json(
-      { success: false, error: err.message },
+      { success: false, error: friendlyError(err) },
       { status: 500 }
     );
   }
@@ -126,13 +127,13 @@ export async function POST(request) {
 
     return Response.json({ 
       success: true, 
-      message: 'Weights saved successfully',
+      message: '權重已儲存',
       count: weightsToInsert.length 
     });
   } catch (err) {
     console.error('POST weights error:', err);
     return Response.json(
-      { success: false, error: err.message },
+      { success: false, error: friendlyError(err) },
       { status: 500 }
     );
   }
@@ -170,12 +171,12 @@ export async function DELETE(request) {
 
     return Response.json({ 
       success: true, 
-      message: 'Weights deleted successfully' 
+      message: '權重已刪除' 
     });
   } catch (err) {
     console.error('DELETE weights error:', err);
     return Response.json(
-      { success: false, error: err.message },
+      { success: false, error: friendlyError(err) },
       { status: 500 }
     );
   }

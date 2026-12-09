@@ -9,7 +9,7 @@ export async function GET(request, { params }) {
     const managerId = searchParams.get('manager_id');
 
     if (!leagueId || !managerId) {
-        return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
 
     try {
@@ -30,7 +30,7 @@ export async function GET(request, { params }) {
 
         if (picksRes.error) {
             console.error('Error fetching draft picks for roster:', picksRes.error);
-            return NextResponse.json({ success: false, error: 'Database Error' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '資料庫錯誤' }, { status: 500 });
         }
 
         const data = picksRes.data || [];
@@ -75,6 +75,6 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: true, assignments });
     } catch (error) {
         console.error('Error:', error);
-        return NextResponse.json({ success: false, error: 'Internal Server Error' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

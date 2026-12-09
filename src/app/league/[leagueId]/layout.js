@@ -56,7 +56,7 @@ export default function LeagueLayout({ children }) {
         if (!currentUserId) {
           if (!adminBypass) {
             setAccessDenied(true);
-            setError('Please log in to view this league');
+            setError('請先登入才能查看這個聯盟');
           }
           setLoading(false);
           return;
@@ -72,7 +72,7 @@ export default function LeagueLayout({ children }) {
 
           if (!isMember && !adminBypass) {
             setAccessDenied(true);
-            setError('Access Denied: 你不是這個聯盟的成員');
+            setError('無法進入：你不是這個聯盟的成員');
             setLoading(false);
             return;
           }
@@ -82,7 +82,7 @@ export default function LeagueLayout({ children }) {
         }
       } catch (err) {
         console.error('Error fetching user role:', err);
-        setError('Failed to verify access');
+        setError('驗證權限失敗');
       } finally {
         setLoading(false);
       }

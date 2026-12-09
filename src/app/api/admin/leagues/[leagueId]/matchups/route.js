@@ -15,7 +15,7 @@ export async function GET(request, { params }) {
         const userId = await getSessionUserId()
 
         if (!userId) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 });
         }
 
         const { data: adminRecord, error: adminError } = await supabase
@@ -25,7 +25,7 @@ export async function GET(request, { params }) {
             .single();
 
         if (adminError || !adminRecord) {
-            return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+            return NextResponse.json({ error: '沒有權限' }, { status: 403 });
         }
 
         // 2. Fetch league schedules
@@ -36,7 +36,7 @@ export async function GET(request, { params }) {
             .order('week_number', { ascending: true });
 
         if (scheduleError) {
-            return NextResponse.json({ error: 'Failed to fetch schedule' }, { status: 500 });
+            return NextResponse.json({ error: '讀取賽程失敗' }, { status: 500 });
         }
 
         // 3. Fetch league matchups
@@ -46,7 +46,7 @@ export async function GET(request, { params }) {
             .eq('league_id', leagueId);
 
         if (matchupsError) {
-            return NextResponse.json({ error: 'Failed to fetch matchups' }, { status: 500 });
+            return NextResponse.json({ error: '讀取對戰失敗' }, { status: 500 });
         }
 
         // 4. Fetch member names
@@ -71,6 +71,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Admin matchups error:', error);
-        return NextResponse.json({ error: 'Server error', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
     }
 }

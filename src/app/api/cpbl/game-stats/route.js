@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin'
+import { friendlyError } from '@/lib/apiError'
 
 // 一場比賽已登錄的打者／投手成績（batting_stats／pitching_stats，用賽程的 game_uuid 對應）。
 //   GET /api/cpbl/game-stats?uuid=<cpbl_schedule.uuid>
@@ -25,6 +26,6 @@ export async function GET(request) {
     return NextResponse.json({ success: true, batters: bat.data || [], pitchers: pit.data || [] })
   } catch (err) {
     console.error('[cpbl-game-stats] 失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取數據失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取數據失敗') }, { status: 500 })
   }
 }

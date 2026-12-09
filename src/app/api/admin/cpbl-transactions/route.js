@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 /**
  * 中文 action → enum_transaction_type 對應表
  */
@@ -70,7 +71,7 @@ export async function GET(req) {
             .order('created_at', { ascending: false })
 
         if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         const records = rows || []
@@ -92,11 +93,11 @@ export async function GET(req) {
             ])
 
             if (playerError) {
-                return NextResponse.json({ error: playerError.message }, { status: 500 })
+                return NextResponse.json({ error: friendlyError(playerError, undefined, true) }, { status: 500 })
             }
 
             if (statusError) {
-                return NextResponse.json({ error: statusError.message }, { status: 500 })
+                return NextResponse.json({ error: friendlyError(statusError, undefined, true) }, { status: 500 })
             }
 
             playerMap = Object.fromEntries((players || []).map(p => [p.player_id, p]))
@@ -118,7 +119,7 @@ export async function GET(req) {
             records: enriched,
         })
     } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -220,7 +221,7 @@ export async function POST(req) {
                 .limit(1)
 
             if (lookupError) {
-                warnings.push(`第 ${i + 1} 行查詢球員失敗「${name}」：${lookupError.message}`)
+                warnings.push(`第 ${i + 1} 行查詢球員失敗「${name}」：${friendlyError(lookupError, undefined, true)}`)
                 continue
             }
 
@@ -299,7 +300,7 @@ export async function POST(req) {
 
                 if (deleteError) {
                     console.error('❌ 刪除舊資料錯誤:', deleteError)
-                    return NextResponse.json({ error: deleteError.message }, { status: 500 })
+                    return NextResponse.json({ error: friendlyError(deleteError, undefined, true) }, { status: 500 })
                 }
             }
         }
@@ -331,7 +332,7 @@ export async function POST(req) {
 
         if (insertError) {
             console.error('❌ 插入新資料錯誤:', insertError)
-            return NextResponse.json({ error: insertError.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(insertError, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({
@@ -343,6 +344,6 @@ export async function POST(req) {
         })
     } catch (err) {
         console.error('❌ API 例外錯誤:', err)
-        return NextResponse.json({ error: err.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }

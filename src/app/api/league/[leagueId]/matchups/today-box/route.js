@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
 import { loadBoxscoreRows } from '@/lib/boxscoreRows';
+import { friendlyError } from '@/lib/apiError'
 
 // 對戰頁「官網數據」模式要的「今天」原料：不在伺服器算對戰，只回傳三份小資料，由前端和已載入的本週數據合併：
 //   roster   今天各經理人先發位置（非 BN／IL／NA／SUSP）的球員（打者／投手）
@@ -57,6 +58,6 @@ export async function GET(request, { params }) {
     });
   } catch (error) {
     console.error('today-box error:', error);
-    return NextResponse.json({ success: false, error: error.message || String(error) }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error) || String(error) }, { status: 500 });
   }
 }

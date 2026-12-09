@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { fetchAll, requireSeriesAccess } from '@/lib/history'
+import { friendlyError } from '@/lib/apiError'
 
 const isMissingTable = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message || ''))
 
@@ -51,6 +52,6 @@ export async function GET(request, { params }) {
     return NextResponse.json({ success: true, series_id: access.seriesId, current_league_id: leagueId, seasons, joined_seasons: access.joinedSeasons, is_site_admin: access.isSiteAdmin })
   } catch (err) {
     console.error('[history] 歷年排名失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取歷年排名失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取歷年排名失敗') }, { status: 500 })
   }
 }

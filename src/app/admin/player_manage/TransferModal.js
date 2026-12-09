@@ -5,6 +5,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
+import { errMsg } from '@/lib/clientError'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 const INPUT = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-transparent focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white'
@@ -40,7 +41,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
       const min = lastRow && lastRow.start_date > '2000-01-01' ? nextDay(lastRow.start_date) : '2000-01-02'
       setDate((d) => d || (data.today >= min ? data.today : min))
     } catch (e) {
-      setLoadError(e.message)
+      setLoadError(errMsg(e))
     }
   }, [player.player_id])
   useEffect(() => { load() }, [load])
@@ -81,7 +82,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
       onChanged()
       onClose()
     } catch (err) {
-      showNotice(err.message, { title: '轉隊失敗' })
+      showNotice(errMsg(err), { title: '轉隊失敗' })
     } finally { setBusy(false) }
   }
 
@@ -103,7 +104,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
       onChanged()
       await load()
     } catch (err) {
-      showNotice(err.message, { title: '撤銷失敗' })
+      showNotice(errMsg(err), { title: '撤銷失敗' })
     } finally { setBusy(false) }
   }
 

@@ -8,7 +8,7 @@ export async function GET(request, { params }) {
     if (authError) return authError;
 
     if (!leagueId) {
-        return NextResponse.json({ error: 'League ID is required' }, { status: 400 });
+        return NextResponse.json({ error: '缺少聯盟編號' }, { status: 400 });
     }
 
     try {
@@ -20,7 +20,7 @@ export async function GET(request, { params }) {
 
         if (error) {
             console.error('Error fetching final standings:', error);
-            return NextResponse.json({ error: 'Failed to fetch final standings' }, { status: 500 });
+            return NextResponse.json({ error: '讀取最終排名失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, finalStandings });

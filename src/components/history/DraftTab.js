@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { optionLabel } from '@/components/leagueForm/labels'
 import { Empty, Loading, Panel, fmtDay } from './ui'
+import { errMsg } from '@/lib/clientError'
 
 // 選秀結果：依順位（一輪一輪看）或依玩家（每個人選了誰）。
 export default function DraftTab({ leagueId, data }) {
@@ -13,7 +14,7 @@ export default function DraftTab({ leagueId, data }) {
     fetch(`/api/history/${leagueId}/draft`).then((r) => r.json()).then((j) => {
       if (cancelled) return
       setState(j.success ? { loading: false, error: '', picks: j.picks, draft: j.draft } : { loading: false, error: j.error || '讀取失敗', picks: [], draft: null })
-    }).catch((e) => !cancelled && setState({ loading: false, error: e.message, picks: [], draft: null }))
+    }).catch((e) => !cancelled && setState({ loading: false, error: errMsg(e), picks: [], draft: null }))
     return () => { cancelled = true }
   }, [leagueId])
 

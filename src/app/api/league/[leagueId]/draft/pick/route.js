@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -33,7 +34,7 @@ export async function POST(request, { params }) {
         ]);
 
         if (error || !currentPicks || currentPicks.length === 0) {
-            return NextResponse.json({ success: false, error: 'Draft is not active or completed' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '選秀目前不在進行中，或已經結束' }, { status: 400 });
         }
         if (settingsError) throw settingsError;
 
@@ -41,7 +42,7 @@ export async function POST(request, { params }) {
 
         // 2. Validate Turn
         if (currentPick.manager_id !== managerId) {
-            return NextResponse.json({ success: false, error: 'It is not your turn' }, { status: 403 });
+            return NextResponse.json({ success: false, error: '還沒輪到你選秀' }, { status: 403 });
         }
 
         // 3. Validate Availability
@@ -53,7 +54,7 @@ export async function POST(request, { params }) {
         if (takenError) throw takenError;
 
         if ((takenCount || 0) > 0) {
-            return NextResponse.json({ success: false, error: 'Player already taken' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '這位球員已經被選走了' }, { status: 400 });
         }
 
         if (settings?.foreigner_active_limit !== null && settings.foreigner_active_limit !== undefined) {
@@ -82,7 +83,7 @@ export async function POST(request, { params }) {
                 if (currentForeignerCount >= settings.foreigner_active_limit) {
                     return NextResponse.json({
                         success: false,
-                        error: `Foreigner limit reached (${settings.foreigner_active_limit}). You cannot draft more foreign players.`
+                        error: `外籍球員已達上限（${settings.foreigner_active_limit}），不能再選外籍球員`
                     }, { status: 400 });
                 }
             }
@@ -104,7 +105,7 @@ export async function POST(request, { params }) {
 
         if (pickError) throw pickError;
         if (!pickUpdateResult || pickUpdateResult.length === 0) {
-            return NextResponse.json({ success: false, error: 'Pick already completed by another request' }, { status: 409 });
+            return NextResponse.json({ success: false, error: '這一順位已經被其他請求完成了' }, { status: 409 });
         }
 
         // 5. Start Next Timer
@@ -145,6 +146,6 @@ export async function POST(request, { params }) {
 
     } catch (error) {
         console.error('Draft Pick Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

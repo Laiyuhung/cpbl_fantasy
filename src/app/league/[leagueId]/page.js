@@ -20,6 +20,7 @@ import HistoryLinkBanner from '@/components/history/HistoryLinkBanner';
 import DraftPanel from '@/components/overview/DraftPanel';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import DraftResetPanel from '@/components/overview/DraftResetPanel';
+import JoinRequestsPanel from '@/components/overview/JoinRequestsPanel';
 import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
@@ -599,7 +600,7 @@ export default function LeaguePage() {
             setCurrentUserRole(currentMember?.role || 'member');
           }
         } else {
-          setError('Failed to load league data');
+          setError('讀取聯盟資料失敗');
         }
       } catch (err) {
         console.error('Unexpected error:', err);
@@ -1050,7 +1051,7 @@ export default function LeaguePage() {
     const myPlayers = tradeMyRoster.filter((player) => !['IL', 'NA', 'MN'].includes(String(player.position || '').toUpperCase()));
     const theirPlayers = tradeTheirRoster.filter((player) => !['IL', 'NA', 'MN'].includes(String(player.position || '').toUpperCase()));
     const myNick = members.find((member) => member.manager_id === myManagerId)?.nickname || 'You';
-    const theirNick = members.find((member) => member.manager_id === tradeTargetManagerId)?.nickname || 'Opponent';
+    const theirNick = members.find((member) => member.manager_id === tradeTargetManagerId)?.nickname || '對手';
 
     const myViolations = validateTradeRoster(tradeMyRoster, selectedMyPlayers, selectedTheirPlayers, leagueSettings, tradeTheirRoster);
     const theirViolations = validateTradeRoster(tradeTheirRoster, selectedTheirPlayers, selectedMyPlayers, leagueSettings, tradeMyRoster);
@@ -1140,13 +1141,13 @@ export default function LeaguePage() {
   const handleDraftResetSubmit = async () => {
     setDraftResetError('');
     if (!newDraftTime) {
-      setDraftResetError('Please select a date and time');
+      setDraftResetError('請選擇日期與時間');
       return;
     }
 
     const draftDateTime = new Date(newDraftTime);
     if (isNaN(draftDateTime.getTime())) {
-      setDraftResetError('Invalid date/time');
+      setDraftResetError('日期時間格式錯誤');
       return;
     }
 
@@ -1170,7 +1171,7 @@ export default function LeaguePage() {
         latestDraftDate.setDate(latestDraftDate.getDate() - 2);
         latestDraftDate.setHours(23, 59, 59, 999);
         if (draftDateTime > latestDraftDate) {
-          setDraftResetError('Draft time must be at least 2 days before season start');
+          setDraftResetError('選秀時間必須至少在球季開打的 2 天前');
           return;
         }
       }
@@ -1189,10 +1190,10 @@ export default function LeaguePage() {
         setDraftResetNeeded(false);
         setTimeout(() => window.location.reload(), 1500);
       } else {
-        setDraftResetError(data.error || 'Failed to update draft time');
+        setDraftResetError(data.error || '更新選秀時間失敗');
       }
     } catch (e) {
-      setDraftResetError('Network error');
+      setDraftResetError('網路連線發生問題，請稍後再試');
     } finally {
       setDraftResetSaving(false);
     }
@@ -1240,12 +1241,17 @@ export default function LeaguePage() {
     return true;
   };
 
-  const copyInviteLink = () => {
-    const inviteUrl = `${window.location.origin}/league/${leagueId}/join`;
-    navigator.clipboard.writeText(inviteUrl).then(() => {
+  const copyInviteLink = async () => {
+    try {
+      const res = await fetch(`/api/league/${leagueId}/invite`);
+      const data = await res.json();
+      if (!res.ok || !data.path) { alert(data.error || '取得邀請連結失敗'); return; }
+      await navigator.clipboard.writeText(`${window.location.origin}${data.path}`);
       setShowCopied(true);
       setTimeout(() => setShowCopied(false), 2000);
-    });
+    } catch {
+      alert('取得邀請連結失敗，請稍後再試');
+    }
   };
 
   const getWeekTypeLabel = (weekType) => {
@@ -1537,6 +1543,8 @@ export default function LeaguePage() {
             isFinalized={Boolean(leagueSettings?.is_finalized)}
           />
         )}
+
+        {isLeagueAdmin && <JoinRequestsPanel leagueId={leagueId} />}
 
         {draftResetNeeded && isLeagueAdmin && (
           <DraftResetPanel

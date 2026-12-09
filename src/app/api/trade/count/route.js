@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -16,7 +17,7 @@ export async function GET(request) {
         if (authError) return authError;
 
         if (!league_id || !manager_id) {
-            return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
         }
 
         // Count pending trades where user is initiator OR recipient
@@ -28,11 +29,11 @@ export async function GET(request) {
             .or(`initiator_manager_id.eq.${manager_id},recipient_manager_id.eq.${manager_id}`);
 
         if (error) {
-            return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, count: count || 0 });
     } catch (err) {
-        return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }

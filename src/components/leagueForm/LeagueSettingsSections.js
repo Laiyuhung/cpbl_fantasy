@@ -17,7 +17,7 @@ const NA_ALLOW_KEY = 'Allow non-major players from waivers or free agents to be 
 // 選項少又短的欄位用按鈕組，其餘用下拉選單
 const SEGMENT_KEYS = new Set([
   'Draft Type', 'Trade Review', 'Playoff/ranking Tie-Breaker', 'Playoff Reseeding', 'Lock Eliminated Teams',
-  'Make League Publicly Viewable', 'Invite Permissions', NA_ALLOW_KEY,
+  'Make League Publicly Viewable', 'Public Join Approval', 'Invite Permissions', NA_ALLOW_KEY,
 ])
 
 const POSITION_GROUPS = [

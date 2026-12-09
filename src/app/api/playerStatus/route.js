@@ -1,4 +1,5 @@
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 async function fetchAll(table, columns, whereFn = null) {
   const pageSize = 1000
@@ -138,6 +139,6 @@ export async function GET() {
     return Response.json(result)
   } catch (err) {
     console.error('❌ API playerStatus error:', err)
-    return Response.json({ error: err.message }, { status: 500 })
+    return Response.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

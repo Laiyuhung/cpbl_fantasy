@@ -17,6 +17,15 @@ import AuthShell, {
   authLinkClass,
 } from '@/components/AuthShell'
 
+// 登入後要回去的頁面：只接受站內路徑（防止被導去外部網站）
+const afterLoginPath = () => {
+  try {
+    const r = new URLSearchParams(window.location.search).get('redirect')
+    if (r && r.startsWith('/') && !r.startsWith('//') && !r.includes('\\')) return r
+  } catch (e) { }
+  return '/home'
+}
+
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
@@ -46,7 +55,7 @@ export default function LoginPage() {
         .then(data => {
           if (data?.name && !isRedirecting) {
             setIsRedirecting(true)
-            router.push('/home')
+            router.push(afterLoginPath())
           }
         })
         .catch(() => { })
@@ -89,7 +98,7 @@ export default function LoginPage() {
           if (result.must_change_password) {
             router.push('/change-password')
           } else {
-            router.push('/home')
+            router.push(afterLoginPath())
           }
         }, 1000)
       }

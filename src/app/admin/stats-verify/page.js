@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/usernameClient'
+import { errMsg } from '@/lib/clientError'
 
 export default function StatsVerifyPage() {
     const router = useRouter()
@@ -148,7 +149,7 @@ export default function StatsVerifyPage() {
                 setVerifiedMap(prev => ({ ...prev, [selectedPlayer.player_id]: data.data }))
                 setMessage({ type: 'success', text: `✅ ${selectedPlayer.name} 已標記為已檢查` })
             }
-        } catch (err) { setMessage({ type: 'error', text: `❌ ${err.message}` }) }
+        } catch (err) { setMessage({ type: 'error', text: `❌ ${errMsg(err)}` }) }
     }
 
     // Unmark player verification
@@ -167,7 +168,7 @@ export default function StatsVerifyPage() {
                 setVerifiedMap(prev => { const next = { ...prev }; delete next[selectedPlayer.player_id]; return next })
                 setMessage({ type: 'success', text: `↩ ${selectedPlayer.name} 已取消檢查標記` })
             }
-        } catch (err) { setMessage({ type: 'error', text: `❌ ${err.message}` }) }
+        } catch (err) { setMessage({ type: 'error', text: `❌ ${errMsg(err)}` }) }
     }
 
 
@@ -207,7 +208,7 @@ export default function StatsVerifyPage() {
             } else {
                 setMessage({ type: 'error', text: `❌ ${data.error}` })
             }
-        } catch (err) { setMessage({ type: 'error', text: `❌ ${err.message}` }) }
+        } catch (err) { setMessage({ type: 'error', text: `❌ ${errMsg(err)}` }) }
     }
 
     // ===== Data Entry (same as stats-entry) =====
@@ -372,7 +373,7 @@ export default function StatsVerifyPage() {
             } else {
                 setMessage({ type: 'error', text: '❌ 未能插入任何數據' })
             }
-        } catch (err) { setMessage({ type: 'error', text: `❌ ${err.message}` }) }
+        } catch (err) { setMessage({ type: 'error', text: `❌ ${errMsg(err)}` }) }
         finally { setLoading(false) }
     }
 

@@ -13,6 +13,7 @@ import {
   buildCategoryWeights,
   calculateFantasyPoints,
 } from '@/lib/fantasyPoints';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -587,7 +588,7 @@ export async function GET(request, { params }) {
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
+      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
 
     const [overview, settingsRes, eliminatedRes, archivedRes] = await Promise.all([
@@ -608,7 +609,7 @@ export async function GET(request, { params }) {
 
     if (settingsRes.error || !settingsRes.data) {
       return NextResponse.json(
-        { success: false, error: settingsRes.error?.message || 'League settings not found' },
+        { success: false, error: friendlyError(settingsRes.error, '找不到聯盟設定') },
         { status: 404 }
       );
     }
@@ -684,13 +685,13 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { success: false, error: 'League not found', details: error.message },
+        { success: false, error: '找不到這個聯盟', details: error.message },
         { status: 404 }
       );
     }
 
     return NextResponse.json(
-      { success: false, error: error.message || 'Server error' },
+      { success: false, error: friendlyError(error, '伺服器發生錯誤') },
       { status: statusCode }
     );
   }

@@ -10,11 +10,11 @@ export async function GET(request, { params }) {
     const week = searchParams.get('week');
 
     if (!leagueId) {
-        return NextResponse.json({ error: 'League ID is required' }, { status: 400 });
+        return NextResponse.json({ error: '缺少聯盟編號' }, { status: 400 });
     }
 
     if (!week) {
-        return NextResponse.json({ error: 'Week number is required' }, { status: 400 });
+        return NextResponse.json({ error: '請提供週次' }, { status: 400 });
     }
 
     try {
@@ -26,7 +26,7 @@ export async function GET(request, { params }) {
 
         if (error) {
             console.error('Error fetching matchups:', error);
-            return NextResponse.json({ error: 'Failed to fetch matchups' }, { status: 500 });
+            return NextResponse.json({ error: '讀取對戰失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, matchups });

@@ -9,6 +9,7 @@ export const ROLE_LABELS = {
   'Commissioner': '管理員',
   'Co-Commissioner': '共同管理員',
   'member': '玩家',
+  'site-admin': '網站管理員（非成員）', // 不是聯盟成員、但以網站管理員身分檢視
 }
 
 export const ROLE_DESCRIPTIONS = {

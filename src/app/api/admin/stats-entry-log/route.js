@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 // GET - 取得某一天各場比賽、各隊的登錄狀態（唯讀視圖 stats_entry_log）
 export async function GET(req) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
@@ -12,7 +13,7 @@ export async function GET(req) {
     const date = searchParams.get('date')
     
     if (!date) {
-      return NextResponse.json({ error: 'Date is required' }, { status: 400 })
+      return NextResponse.json({ error: '請提供日期' }, { status: 400 })
     }
 
     // Get game UUIDs for the date first
@@ -22,7 +23,7 @@ export async function GET(req) {
       .eq('date', date)
 
     if (gamesError) {
-      return NextResponse.json({ error: gamesError.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(gamesError, undefined, true) }, { status: 500 })
     }
 
     const gameUuids = games.map(g => g.uuid)
@@ -38,12 +39,12 @@ export async function GET(req) {
       .in('game_uuid', gameUuids)
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, data })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 

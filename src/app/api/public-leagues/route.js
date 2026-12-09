@@ -16,7 +16,7 @@ export async function GET() {
 
         if (leaguesError) {
             console.error('Error fetching public leagues:', leaguesError);
-            return NextResponse.json({ success: false, error: 'Failed to fetch leagues' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '讀取聯盟列表失敗' }, { status: 500 });
         }
 
         if (!publicLeagues || publicLeagues.length === 0) {
@@ -34,7 +34,7 @@ export async function GET() {
 
         if (statusError) {
             console.error('Error fetching statuses:', statusError);
-            return NextResponse.json({ success: false, error: 'Failed to fetch statuses' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '讀取狀態失敗' }, { status: 500 });
         }
 
         const preDraftLeagueIds = new Set((statuses || []).map(s => s.league_id));
@@ -60,7 +60,7 @@ export async function GET() {
 
         if (memberError) {
             console.error('Error fetching members:', memberError);
-            return NextResponse.json({ success: false, error: 'Failed to fetch members' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '讀取成員失敗' }, { status: 500 });
         }
 
         // Count members per league

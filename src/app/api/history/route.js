@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { getSessionUserId } from '@/lib/auth'
 import { fetchAll, loadHistoryLeagues } from '@/lib/history'
+import { friendlyError } from '@/lib/apiError'
 
 // 歷史賽季總覽：我參加過的歷史聯盟（網站管理員可看全部）依賽季分組，加上跨賽季的個人成績。
 //   GET ?includeTest=1（只有管理員有效）：一併列出測試聯盟
@@ -98,7 +99,7 @@ export async function GET(request) {
     return NextResponse.json({ success: true, isSiteAdmin, archived: history.archived, overview, seasons })
   } catch (err) {
     console.error('[history] 總覽失敗：', err)
-    return NextResponse.json({ success: false, error: err?.message || '讀取歷史賽季失敗' }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, '讀取歷史賽季失敗') }, { status: 500 })
   }
 }
 

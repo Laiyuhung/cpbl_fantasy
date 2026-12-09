@@ -3,6 +3,7 @@ import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -19,7 +20,7 @@ export async function GET(request, { params }) {
     const managerId = searchParams.get('manager_id');
 
     if (!leagueId || !week) {
-      return NextResponse.json({ success: false, error: 'Missing required parameters' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少必要參數' }, { status: 400 });
     }
 
     // 已封存的賽季（見 supabase/migrations/20261201）：不保留每日陣容，所以沒有「該週由哪些球員組成」的明細
@@ -73,12 +74,12 @@ export async function GET(request, { params }) {
 
     if (battingResult.error) {
       console.error('Batting stats error:', battingResult.error);
-      return NextResponse.json({ success: false, error: battingResult.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(battingResult.error) }, { status: 500 });
     }
 
     if (pitchingResult.error) {
       console.error('Pitching stats error:', pitchingResult.error);
-      return NextResponse.json({ success: false, error: pitchingResult.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(pitchingResult.error) }, { status: 500 });
     }
 
     // Get player names for the stats
@@ -140,6 +141,6 @@ export async function GET(request, { params }) {
 
   } catch (error) {
     console.error('Server error:', error);
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
   }
 }

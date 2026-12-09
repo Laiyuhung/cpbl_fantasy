@@ -12,7 +12,7 @@ export async function GET(request, { params }) {
     const metaOnly = searchParams.get('metaOnly') === '1';
 
     if (!leagueId) {
-        return NextResponse.json({ error: 'League ID is required' }, { status: 400 });
+        return NextResponse.json({ error: '缺少聯盟編號' }, { status: 400 });
     }
 
     try {
@@ -28,7 +28,7 @@ export async function GET(request, { params }) {
 
             if (scheduleError) {
                 console.error('Error fetching schedule:', scheduleError);
-                return NextResponse.json({ error: 'Failed to fetch league schedule' }, { status: 500 });
+                return NextResponse.json({ error: '讀取聯盟賽程失敗' }, { status: 500 });
             }
 
             schedule = scheduleData || [];
@@ -45,7 +45,7 @@ export async function GET(request, { params }) {
 
                 if (scheduleError) {
                     console.error('Error fetching schedule:', scheduleError);
-                    return NextResponse.json({ error: 'Failed to fetch league schedule' }, { status: 500 });
+                    return NextResponse.json({ error: '讀取聯盟賽程失敗' }, { status: 500 });
                 }
 
                 schedule = scheduleData || [];
@@ -108,7 +108,7 @@ export async function GET(request, { params }) {
         const { data: settings, error: settingsError } = settingsRes;
         if (settingsError) {
             console.error('Error fetching league settings:', settingsError);
-            return NextResponse.json({ error: 'Failed to fetch league settings' }, { status: 500 });
+            return NextResponse.json({ error: '讀取聯盟設定失敗' }, { status: 500 });
         }
 
         // 1.5 Fetch Weights if Fantasy Points mode
@@ -133,13 +133,13 @@ export async function GET(request, { params }) {
         const { data: matchups, error: matchupsError } = matchupsRes;
         if (matchupsError) {
             console.error('Error fetching matchups:', matchupsError);
-            return NextResponse.json({ error: 'Failed to fetch matchups' }, { status: 500 });
+            return NextResponse.json({ error: '讀取對戰失敗' }, { status: 500 });
         }
 
         const { data: stats, error: statsError } = statsRes;
         if (statsError) {
             console.error('Error fetching stats:', statsError);
-            return NextResponse.json({ error: 'Failed to fetch stats' }, { status: 500 });
+            return NextResponse.json({ error: '讀取數據失敗' }, { status: 500 });
         }
 
         // 4. Combine data

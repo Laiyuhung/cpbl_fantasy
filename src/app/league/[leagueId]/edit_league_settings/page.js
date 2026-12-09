@@ -14,6 +14,7 @@ import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
 import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
+import { errMsg } from '@/lib/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
@@ -81,6 +82,7 @@ const baseSettings = {
   },
   league: {
     'Make League Publicly Viewable': 'No',
+    'Public Join Approval': 'No',
     'Invite Permissions': 'Commissioner Only',
   },
 };
@@ -111,6 +113,7 @@ const settingOptions = {
   'Playoff Reseeding': ['Yes', 'No'],
   'Lock Eliminated Teams': ['Yes', 'No'],
   'Make League Publicly Viewable': ['Yes', 'No'],
+  'Public Join Approval': ['Yes', 'No'],
   'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
 };
 
@@ -426,6 +429,7 @@ const mapDbToSettings = (data) => ({
   },
   league: {
     'Make League Publicly Viewable': data.make_league_publicly_viewable ?? baseSettings.league['Make League Publicly Viewable'],
+    'Public Join Approval': data.public_join_requires_approval ?? baseSettings.league['Public Join Approval'],
     'Invite Permissions': data.invite_permissions ?? baseSettings.league['Invite Permissions'],
   },
 });
@@ -737,6 +741,7 @@ const EditLeagueSettingsPage = () => {
       'Batter Stat Categories',
       'Pitcher Stat Categories',
       'Make League Publicly Viewable',
+      'Public Join Approval',
       'Invite Permissions',
     ];
 
@@ -1134,7 +1139,7 @@ const EditLeagueSettingsPage = () => {
         setDraftOrder(Array.isArray(payload.draftOrder) ? payload.draftOrder : []);
         setBootstrapReady(Boolean(payload.apiIntegrationBeta));
       } catch (err) {
-        setError(err.message || '載入聯盟設定失敗');
+        setError(errMsg(err, '載入聯盟設定失敗'));
       } finally {
         setLoading(false);
       }

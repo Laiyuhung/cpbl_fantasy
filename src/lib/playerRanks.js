@@ -117,7 +117,7 @@ async function computeLeagueRanks(leagueId) {
         .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
         .eq('league_id', leagueId)
         .single();
-    if (settingsError || !settings) throw new Error('Settings not found');
+    if (settingsError || !settings) throw new Error('找不到設定');
 
     const isH2HPoints = settings.scoring_type === 'Head-to-Head Fantasy Points';
     const batterCats = settings.batter_stat_categories || [];
@@ -243,7 +243,7 @@ async function computeRankedList(leagueId, timeWindow) {
         .eq('league_id', leagueId)
         .single();
     if (settingsError || !settings) {
-        const err = new Error('Settings not found');
+        const err = new Error('找不到設定');
         err.status = 404;
         throw err;
     }
@@ -380,7 +380,7 @@ export async function getTeamRankings(leagueId, timeWindow) {
         .eq('league_id', leagueId)
         .single();
     if (settingsError || !settings) {
-        const err = new Error('Settings not found');
+        const err = new Error('找不到設定');
         err.status = 404;
         throw err;
     }

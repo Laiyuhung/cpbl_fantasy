@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
+import { errMsg } from '@/lib/clientError'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 
@@ -286,7 +287,7 @@ export default function StartingLineupPage() {
                 setMessage({ type: 'error', text: `❌ ${data.error}` })
             }
         } catch (err) {
-            setMessage({ type: 'error', text: `❌ ${err.message}` })
+            setMessage({ type: 'error', text: `❌ ${errMsg(err)}` })
         } finally {
             setLoading(false)
         }
@@ -329,7 +330,7 @@ export default function StartingLineupPage() {
                 setMessage({ type: 'error', text: `❌ ${data.error}` })
             }
         } catch (err) {
-            setMessage({ type: 'error', text: `❌ ${err.message}` })
+            setMessage({ type: 'error', text: `❌ ${errMsg(err)}` })
         } finally {
             setLoading(false)
         }
@@ -375,7 +376,7 @@ export default function StartingLineupPage() {
             setMessage({ type: 'success', text: `✅ 全部先發打序已儲存 (${totalInserted} 人)` })
             fetchPendingTeams()
         } catch (err) {
-            setMessage({ type: 'error', text: `❌ ${err.message}` })
+            setMessage({ type: 'error', text: `❌ ${errMsg(err)}` })
         } finally {
             setLoading(false)
         }

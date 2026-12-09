@@ -1,0 +1,66 @@
+// 加入聯盟的共用檢查與寫入（直接加入、管理員核准公開加入申請都用這裡）。
+import supabaseAdmin from '@/lib/supabaseAdmin'
+
+/**
+ * 這個聯盟現在能加入嗎？
+ * 回傳 { error, status } 表示不行；或 { settings, memberIds }（settings 是整列 league_settings）。
+ */
+export async function checkLeagueJoinable(leagueId) {
+  const { data: statusData, error: statusError } = await supabaseAdmin
+    .from('league_statuses').select('status').eq('league_id', leagueId).single()
+  if (statusError || !statusData) return { error: '找不到這個聯盟', status: 404 }
+  if (statusData.status !== 'pre-draft') return { error: '這個聯盟已經選秀完成，球季已開始', status: 400 }
+
+  const { data: finalized } = await supabaseAdmin
+    .from('league_finalized_status').select('league_id').eq('league_id', leagueId).maybeSingle()
+  if (finalized) return { error: '這個聯盟已鎖定隊伍名單，請聯絡管理員解除鎖定', status: 403 }
+
+  const { data: settings, error: settingsError } = await supabaseAdmin
+    .from('league_settings').select('*').eq('league_id', leagueId).single()
+  if (settingsError || !settings) return { error: '讀取聯盟設定失敗', status: 500 }
+
+  const { data: members, error: membersError } = await supabaseAdmin
+    .from('league_members').select('manager_id').eq('league_id', leagueId)
+  if (membersError) return { error: '讀取聯盟成員失敗', status: 500 }
+
+  return { settings, memberIds: (members || []).map((m) => m.manager_id) }
+}
+
+/** 把人加進聯盟（呼叫前要先通過 checkLeagueJoinable、且確認還沒滿、不是成員） */
+export async function insertLeagueMember(leagueId, managerId) {
+  const { data: manager, error: managerError } = await supabaseAdmin
+    .from('managers').select('name').eq('manager_id', managerId).single()
+  if (managerError || !manager) return { error: '找不到這位玩家', status: 404 }
+  const { error: insertError } = await supabaseAdmin.from('league_members').insert({
+    league_id: leagueId, manager_id: managerId, nickname: manager.name, role: 'member', joined_at: new Date().toISOString(),
+  })
+  if (insertError) return { error: '加入聯盟失敗', details: insertError.message, status: 500 }
+  return { ok: true }
+}
+
+/**
+ * 清掉「已經沒意義」的待審申請（聯盟設定／狀態在申請之後改變時用）：
+ *   · 申請人已經是成員（例如後來用邀請連結加入、或審核改成不需要後直接加入）→ 標成 approved
+ *   · 聯盟已經不能加入（已選秀／已開打、或隊伍名單已鎖定）→ 標成 rejected
+ * 其他情況（例如審核開關被關掉、聯盟改成不公開）申請照舊保留，由管理員自己決定核准或拒絕。
+ * 資料表還沒建時不報錯。
+ */
+export async function settleStaleJoinRequests(leagueId, managerId = null) {
+  let q = supabaseAdmin.from('league_join_requests').select('id, manager_id').eq('league_id', leagueId).eq('status', 'pending')
+  if (managerId) q = q.eq('manager_id', managerId)
+  const { data: pending, error } = await q
+  if (error || !pending || pending.length === 0) return
+  const now = new Date().toISOString()
+  const joinable = await checkLeagueJoinable(leagueId)
+  if (joinable.error) {
+    if (joinable.status === 404 || joinable.status === 500) return // 查不到就不動它
+    await supabaseAdmin.from('league_join_requests').update({ status: 'rejected', decided_at: now })
+      .in('id', pending.map((r) => r.id)).eq('status', 'pending')
+    return
+  }
+  const already = pending.filter((r) => joinable.memberIds.includes(r.manager_id)).map((r) => r.id)
+  if (already.length) {
+    await supabaseAdmin.from('league_join_requests').update({ status: 'approved', decided_at: now })
+      .in('id', already).eq('status', 'pending')
+  }
+}

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 async function checkAdmin(userId) {
     const { data, error } = await supabase
@@ -17,7 +18,7 @@ export async function GET(req) {
         const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
         }
 
         const { data, error } = await supabase
@@ -25,13 +26,13 @@ export async function GET(req) {
             .select('player_id')
 
         if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         const playerIds = data.map(row => row.player_id)
         return NextResponse.json({ playerIds }, { status: 200 })
     } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -42,14 +43,14 @@ export async function POST(req) {
         const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
         }
 
         const body = await req.json()
         const { player_id } = body
 
         if (!player_id) {
-            return NextResponse.json({ error: 'player_id is required' }, { status: 400 })
+            return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
         }
 
         // 檢查是否已季初登錄
@@ -60,7 +61,7 @@ export async function POST(req) {
             .maybeSingle()
 
         if (regError) {
-            return NextResponse.json({ error: regError.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(regError, undefined, true) }, { status: 500 })
         }
 
         if (!regData) {
@@ -76,12 +77,12 @@ export async function POST(req) {
             .select()
 
         if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({ success: true, major: data[0] }, { status: 201 })
     } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -91,14 +92,14 @@ export async function DELETE(req) {
         const userId = await getSessionUserId()
 
         if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
         }
 
         const { searchParams } = new URL(req.url)
         const playerId = searchParams.get('player_id')
 
         if (!playerId) {
-            return NextResponse.json({ error: 'player_id is required' }, { status: 400 })
+            return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
         }
 
         const { error } = await supabase
@@ -107,11 +108,11 @@ export async function DELETE(req) {
             .eq('player_id', playerId)
 
         if (error) {
-            return NextResponse.json({ error: error.message }, { status: 500 })
+            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({ success: true }, { status: 200 })
     } catch (err) {
-        return NextResponse.json({ error: err.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }

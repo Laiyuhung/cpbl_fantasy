@@ -10,7 +10,7 @@ export async function GET(request, { params }) {
 
         if (!leagueId) {
             return NextResponse.json(
-                { error: 'League ID is required' },
+                { error: '缺少聯盟編號' },
                 { status: 400 }
             );
         }
@@ -25,7 +25,7 @@ export async function GET(request, { params }) {
         if (standingsError) {
             console.error('Error fetching standings:', standingsError);
             return NextResponse.json(
-                { error: 'Failed to fetch standings', details: standingsError.message },
+                { error: '讀取排名失敗', details: standingsError.message },
                 { status: 500 }
             );
         }

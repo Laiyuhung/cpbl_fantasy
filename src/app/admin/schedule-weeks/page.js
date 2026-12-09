@@ -8,6 +8,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+import { errMsg } from '@/lib/clientError'
 import {
     WEEK_KIND_LABEL, ADD_RESET_DAYS,
     validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate,
@@ -46,7 +47,7 @@ export default function ScheduleWeeksAdmin() {
             setRange(json.range || null);
             setVersion((v) => v + 1);
         } catch (e) {
-            notify(e.message, 'err');
+            notify(errMsg(e), 'err');
         } finally {
             setLoading(false);
         }
@@ -146,7 +147,7 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
             setRowsRaw(json[kind].map(withKey));
             notify(`已儲存 ${season} 賽季的${WEEK_KIND_LABEL[kind]}（${json[kind].length} 週）${json.warnings?.length ? `。提醒：${json.warnings.join('；')}` : ''}`);
         } catch (e) {
-            notify(e.message, 'err');
+            notify(errMsg(e), 'err');
         } finally {
             setSaving(false);
         }

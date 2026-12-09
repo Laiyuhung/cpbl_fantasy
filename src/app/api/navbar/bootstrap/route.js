@@ -3,6 +3,7 @@ import { getSessionUserId } from '@/lib/auth'
 import { createClient } from '@supabase/supabase-js';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/getManagerLeagues';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -22,7 +23,7 @@ export async function GET() {
       .maybeSingle();
 
     if (settingRes.error) {
-      return NextResponse.json({ success: false, error: settingRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(settingRes.error) }, { status: 500 });
     }
 
     const payload = {
@@ -53,11 +54,11 @@ export async function GET() {
     ]);
 
     if (managerRes.error || !managerRes.data) {
-      return NextResponse.json({ success: false, error: 'User not found' }, { status: 404 });
+      return NextResponse.json({ success: false, error: '找不到這位使用者' }, { status: 404 });
     }
 
     if (adminRes.error) {
-      return NextResponse.json({ success: false, error: adminRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(adminRes.error) }, { status: 500 });
     }
 
     payload.user = {
@@ -72,6 +73,6 @@ export async function GET() {
 
     return NextResponse.json(payload);
   } catch (error) {
-    return NextResponse.json({ success: false, error: error.message || 'Server error' }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
 }

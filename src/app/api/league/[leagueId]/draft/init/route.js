@@ -2,6 +2,7 @@ import { requireSelf } from '@/lib/auth';
 import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getActiveRosterLimit } from '@/lib/rosterSlots';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -27,13 +28,13 @@ export async function POST(request, { params }) {
                 .single();
 
             if (member?.role !== 'Commissioner' && member?.role !== 'Co-Commissioner') {
-                return NextResponse.json({ success: false, error: 'Only Commissioner can initialize draft' }, { status: 403 });
+                return NextResponse.json({ success: false, error: '只有管理員可以初始化選秀' }, { status: 403 });
             }
         }
         // Note: If no managerId provided, we assume it's an internal call or fail? 
         // User requested "Only admin can execute". So requiring managerId is safer.
         else {
-            return NextResponse.json({ success: false, error: 'Manager ID required' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
         }
 
         // 0.3 Check if draft already generated
@@ -45,7 +46,7 @@ export async function POST(request, { params }) {
         if (pickCount > 0) {
             return NextResponse.json({
                 success: false,
-                error: 'Draft order already generated',
+                error: '選秀順序已經產生過了',
                 code: 'DRAFT_EXISTS'
             }, { status: 400 });
         }
@@ -60,7 +61,7 @@ export async function POST(request, { params }) {
         if (!finalizedStatus) {
             return NextResponse.json({
                 success: false,
-                error: 'League must be finalized before generating draft order'
+                error: '聯盟必須先鎖定隊伍名單，才能產生選秀順序'
             }, { status: 400 });
         }
 
@@ -73,7 +74,7 @@ export async function POST(request, { params }) {
             .order('joined_at', { ascending: true });
 
         if (membersError || !members || members.length === 0) {
-            return NextResponse.json({ success: false, error: 'No members found' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '沒有找到成員' }, { status: 400 });
         }
 
         const { data: settings } = await supabase
@@ -83,7 +84,7 @@ export async function POST(request, { params }) {
             .single();
 
         if (!settings) {
-            return NextResponse.json({ success: false, error: 'Settings not found' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '找不到設定' }, { status: 400 });
         }
 
         // 1.5 Randomize draft order (Fisher-Yates shuffle)
@@ -160,12 +161,12 @@ export async function POST(request, { params }) {
 
         return NextResponse.json({
             success: true,
-            message: `Draft initialized with ${totalRounds} rounds for ${teamCount} teams.`,
+            message: `選秀已初始化：${teamCount} 隊、共 ${totalRounds} 輪`,
             total_picks: picks.length
         });
 
     } catch (error) {
         console.error('Draft Init Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

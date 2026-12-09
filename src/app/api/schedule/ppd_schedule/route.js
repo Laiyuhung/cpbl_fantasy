@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 export async function GET() {
   // 找出曾延期的 game_no
@@ -9,7 +10,7 @@ export async function GET() {
     .eq('is_postponed', true)
 
   if (error1) {
-    return NextResponse.json({ error: error1.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(error1) }, { status: 500 })
   }
 
   // game_no 每個賽季都從 1 開始，所以只看最近一個有延賽的賽季，避免不同賽季的同編號場次混在一起
@@ -29,7 +30,7 @@ export async function GET() {
     .order('date', { ascending: true })
 
   if (error2) {
-    return NextResponse.json({ error: error2.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(error2) }, { status: 500 })
   }
 
   // 整理成 { game_no: [比賽1, 比賽2, ...] }

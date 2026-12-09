@@ -32,7 +32,7 @@ async function fetchUsernameRaw() {
   const res = await fetch('/api/username', { method: 'POST' });
   const data = await res.json();
   if (!res.ok) {
-    throw new Error(data?.error || 'Failed to fetch username');
+    throw new Error(data?.error || '讀取使用者名稱失敗');
   }
   return data;
 }

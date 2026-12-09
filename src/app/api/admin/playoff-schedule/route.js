@@ -7,7 +7,7 @@ async function requireAdmin() {
   const userId = await getSessionUserId()
 
   if (!userId) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) }
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) }
   }
 
   const { data: adminRecord, error: adminError } = await supabaseAdmin
@@ -17,7 +17,7 @@ async function requireAdmin() {
     .single()
 
   if (adminError || !adminRecord) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }) }
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) }
   }
 
   return { ok: true }
@@ -101,7 +101,7 @@ function buildInsertPayloadRows(rows, baseRows) {
   return rows.map((row, index) => {
     const baseRow = baseRows[index]
     if (!baseRow) {
-      throw new Error(`Preview row ${index + 1} is missing a base row.`)
+      throw new Error(`預覽的第 ${index + 1} 筆找不到對應的原始賽程`)
     }
 
     return {
@@ -131,7 +131,7 @@ function buildBracketInsertPayloadRows(rows, insertedMatchups, roundNumber) {
     const insertedMatchup = isBye ? null : insertedMatchups[matchupIndex++]
 
     if (!isBye && !insertedMatchup?.id) {
-      throw new Error(`Inserted matchup row ${index + 1} is missing an id.`)
+      throw new Error(`新增的第 ${index + 1} 筆對戰缺少編號`)
     }
 
     return {
@@ -163,7 +163,7 @@ export async function GET(request) {
       .order('created_at', { ascending: false })
 
     if (leaguesError) {
-      return NextResponse.json({ success: false, error: 'Failed to fetch leagues', details: leaguesError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '讀取聯盟列表失敗', details: leaguesError.message }, { status: 500 })
     }
 
     if (!leagueId) {
@@ -172,7 +172,7 @@ export async function GET(request) {
 
     const leagueData = await loadLeagueData(leagueId)
     if (leagueData.leagueError || !leagueData.league) {
-      return NextResponse.json({ success: false, error: 'League not found', details: leagueData.leagueError?.message || 'No league data' }, { status: 404 })
+      return NextResponse.json({ success: false, error: '找不到這個聯盟', details: leagueData.leagueError?.message || '沒有聯盟資料' }, { status: 404 })
     }
 
     const config = parsePlayoffConfig(leagueData.league.playoffs)
@@ -227,7 +227,7 @@ export async function GET(request) {
     return NextResponse.json(responsePayload)
   } catch (error) {
     console.error('[admin/playoff-schedule] GET error:', error)
-    return NextResponse.json({ success: false, error: 'Server error', details: error.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 })
   }
 }
 
@@ -243,12 +243,12 @@ export async function POST(request) {
     const incomingRows = Array.isArray(body?.rows) ? body.rows : null
 
     if (!leagueId || !Number.isInteger(targetWeekNumber)) {
-      return NextResponse.json({ success: false, error: 'leagueId and targetWeekNumber are required' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少 leagueId 或目標週次' }, { status: 400 })
     }
 
     const leagueData = await loadLeagueData(leagueId)
     if (!leagueData.league) {
-      return NextResponse.json({ success: false, error: 'League not found' }, { status: 404 })
+      return NextResponse.json({ success: false, error: '找不到這個聯盟' }, { status: 404 })
     }
 
     const standingsRows = seedSource === 'live' ? leagueData.liveStandings : leagueData.standings
@@ -273,7 +273,7 @@ export async function POST(request) {
     if (incomingRows && incomingRows.length !== plan.rows.length) {
       return NextResponse.json({
         success: false,
-        error: `Preview row count mismatch. Expected ${plan.rows.length}, received ${incomingRows.length}.`,
+        error: `預覽筆數不一致：預期 ${plan.rows.length} 筆，收到 ${incomingRows.length} 筆`,
       }, { status: 400 })
     }
 
@@ -293,7 +293,7 @@ export async function POST(request) {
       .eq('week_type', 'playoffs')
 
     if (deleteMatchupError) {
-      return NextResponse.json({ success: false, error: 'Failed to clear existing playoff rows', details: deleteMatchupError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '清除舊的季後賽賽程失敗', details: deleteMatchupError.message }, { status: 500 })
     }
 
     const { error: deleteBracketError } = await supabaseAdmin
@@ -303,7 +303,7 @@ export async function POST(request) {
       .eq('round_number', targetRoundNumber)
 
     if (deleteBracketError) {
-      return NextResponse.json({ success: false, error: 'Failed to clear existing playoff bracket rows', details: deleteBracketError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '清除舊的季後賽對戰圖失敗', details: deleteBracketError.message }, { status: 500 })
     }
 
     let insertedRows = []
@@ -314,7 +314,7 @@ export async function POST(request) {
         .select('*')
 
       if (insertError) {
-        return NextResponse.json({ success: false, error: 'Failed to insert playoff rows', details: insertError.message }, { status: 500 })
+        return NextResponse.json({ success: false, error: '寫入季後賽賽程失敗', details: insertError.message }, { status: 500 })
       }
 
       insertedRows = data || []
@@ -335,7 +335,7 @@ export async function POST(request) {
           .in('id', insertedIds)
       }
 
-      return NextResponse.json({ success: false, error: 'Failed to insert playoff bracket rows', details: bracketError.message }, { status: 500 })
+      return NextResponse.json({ success: false, error: '寫入季後賽對戰圖失敗', details: bracketError.message }, { status: 500 })
     }
 
     return NextResponse.json({
@@ -351,6 +351,6 @@ export async function POST(request) {
     })
   } catch (error) {
     console.error('[admin/playoff-schedule] POST error:', error)
-    return NextResponse.json({ success: false, error: 'Server error', details: error.message }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 })
   }
 }

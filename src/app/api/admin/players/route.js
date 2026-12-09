@@ -3,6 +3,8 @@ import { getSessionUserId } from '@/lib/auth'
 import supabase from '@/lib/supabaseServer'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
 import { cleanOriginalName, resolvePlayerNames, cleanEnglishLastName, englishLastNameError } from '@/lib/playerNames'
+import { friendlyError } from '@/lib/apiError'
+import { parseWaiverDays } from '@/lib/waiverDays'
 
 // 验证管理员权限
 async function checkAdmin(userId) {
@@ -21,7 +23,7 @@ export async function GET(req) {
     const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
     }
 
     const { searchParams } = new URL(req.url)
@@ -78,7 +80,7 @@ export async function GET(req) {
     const { data, error } = await query
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     // 尚未生效的轉隊（生效日在今天之後）：列表上顯示「→ 新球隊（幾月幾日起）」
@@ -95,7 +97,7 @@ export async function GET(req) {
 
     return NextResponse.json({ players }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -105,14 +107,14 @@ export async function POST(req) {
     const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
     }
 
     const body = await req.json()
     const { name, team, original_name, english_last_name, batter_or_pitcher, identity } = body
 
     if (!name || !batter_or_pitcher) {
-      return NextResponse.json({ error: 'Player name and type are required' }, { status: 400 })
+      return NextResponse.json({ error: '請提供球員姓名與類型' }, { status: 400 })
     }
 
     // 英文姓：有填才驗證、才寫入（沒填就不帶這個欄位）
@@ -137,7 +139,7 @@ export async function POST(req) {
       .select()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     const newPlayer = data[0]
@@ -167,11 +169,8 @@ export async function POST(req) {
         // Taiwan time = UTC+8
         const nowTaiwan = getTaiwanDateString(new Date())
 
-        const ownershipRecords = activeLeagues.map(league => {
-          const unfreezeTime = settingsMap[league.league_id] || '2 days'
-          // Parse "X days" from the setting string
-          const daysMatch = unfreezeTime.match(/(\d+)/)
-          const freezeDays = daysMatch ? parseInt(daysMatch[1]) : 2
+        const ownershipRecords = activeLeagues.filter(league => parseWaiverDays(settingsMap[league.league_id]) > 0).map(league => {
+          const freezeDays = parseWaiverDays(settingsMap[league.league_id])
 
           // off_waiver = today (Taiwan) + freezeDays + 1 (full days must pass)
           const offWaiverStr = addTaiwanDays(nowTaiwan, freezeDays + 1)
@@ -202,7 +201,7 @@ export async function POST(req) {
 
     return NextResponse.json({ success: true, player: newPlayer }, { status: 201 })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -212,20 +211,20 @@ export async function PUT(req) {
     const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
     }
 
     const body = await req.json()
     const { player_id, name, team, original_name, english_last_name, batter_or_pitcher, identity, available } = body
 
     if (!player_id) {
-      return NextResponse.json({ error: 'Player ID is required' }, { status: 400 })
+      return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
     }
 
     const updateData = {}
     if (name !== undefined || original_name !== undefined) {
       const { data: current } = await supabase.from('player_list').select('name, original_name').eq('player_id', player_id).maybeSingle()
-      if (!current) return NextResponse.json({ error: 'Player not found' }, { status: 404 })
+      if (!current) return NextResponse.json({ error: '找不到這位球員' }, { status: 404 })
       Object.assign(updateData, resolvePlayerNames(current, { name, original_name }))
     }
     if (english_last_name !== undefined) {
@@ -238,7 +237,7 @@ export async function PUT(req) {
     // 這樣整個系統才知道是從哪一天起換球隊。帶來的球隊和目前一樣就當作沒改。
     if (team !== undefined) {
       const { data: cur } = await supabase.from('player_list').select('team').eq('player_id', player_id).maybeSingle()
-      if (!cur) return NextResponse.json({ error: 'Player not found' }, { status: 404 })
+      if (!cur) return NextResponse.json({ error: '找不到這位球員' }, { status: 404 })
       if ((team || null) !== (cur.team || null)) {
         return NextResponse.json({ error: '球隊不能直接修改：請選「更改初始球隊」（更正一開始登錄錯的球隊），或「轉隊」（指定生效日）', code: 'TEAM_CHANGE_NOT_ALLOWED' }, { status: 400 })
       }
@@ -259,12 +258,12 @@ export async function PUT(req) {
       .select()
 
     if (error) {
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, player: data[0] }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -274,14 +273,14 @@ export async function DELETE(req) {
     const userId = await getSessionUserId()
 
     if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: 'Unauthorized' }, { status: 403 })
+      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
     }
 
     const { searchParams } = new URL(req.url)
     const playerId = searchParams.get('player_id')
 
     if (!playerId) {
-      return NextResponse.json({ error: 'Player ID is required' }, { status: 400 })
+      return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
     }
 
     const missingFn = (error) => error?.code === 'PGRST202' || error?.code === '42883' || /could not find the function/i.test(error?.message || '')
@@ -290,7 +289,7 @@ export async function DELETE(req) {
     // ?preview=1：只列出刪除這個球員會牽連哪些資料（各表幾筆），不刪任何東西
     if (searchParams.get('preview')) {
       const { data, error } = await supabase.rpc('player_delete_impact', { p_player_id: playerId })
-      if (error) return NextResponse.json(missingFn(error) ? needSql : { error: error.message }, { status: 500 })
+      if (error) return NextResponse.json(missingFn(error) ? needSql : { error: friendlyError(error, undefined, true) }, { status: 500 })
       return NextResponse.json({ success: true, impact: data || [] }, { status: 200 })
     }
 
@@ -299,11 +298,11 @@ export async function DELETE(req) {
     if (error) {
       if (missingFn(error)) return NextResponse.json(needSql, { status: 500 })
       if (error.code === 'P0002') return NextResponse.json({ error: '找不到這位球員（可能已經被刪除）' }, { status: 404 })
-      return NextResponse.json({ error: error.message }, { status: 500 })
+      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, deleted: data || {} }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }

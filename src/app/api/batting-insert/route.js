@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 
 import { requireSiteAdmin } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 export async function POST(req) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
   const { errorResponse: adminError } = await requireSiteAdmin()
@@ -17,7 +18,7 @@ export async function POST(req) {
       // Validate table name to prevent SQL injection
       const allowedTables = ['batting_stats', 'batting_stats_2025']
       if (!allowedTables.includes(targetTable)) {
-        return NextResponse.json({ error: 'Invalid table name' }, { status: 400 })
+        return NextResponse.json({ error: '無效的資料表名稱' }, { status: 400 })
       }
 
       // 這場比賽這一隊是否已經登錄過（登錄紀錄直接記在數據的 game_uuid／team 上；
@@ -41,16 +42,16 @@ export async function POST(req) {
 
       if (error) {
         console.error('❌ Supabase insert 錯誤:', error)
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
       }
 
       return NextResponse.json({ success: true, count: records.length })
     }
 
     // Legacy format not supported for this endpoint
-    return NextResponse.json({ error: 'Invalid request format. Use records array.' }, { status: 400 })
+    return NextResponse.json({ error: '請求格式錯誤，請使用 records 陣列' }, { status: 400 })
   } catch (err) {
     console.error('❌ API 例外錯誤:', err)
-    return NextResponse.json({ error: err.message }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
   }
 }

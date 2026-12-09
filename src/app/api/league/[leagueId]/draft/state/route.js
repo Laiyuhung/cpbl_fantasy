@@ -3,6 +3,7 @@ import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -121,7 +122,7 @@ export async function GET(request, { params }) {
         if (totalPicks === 0) {
             return NextResponse.json({
                 status: 'pre-draft',
-                message: 'Draft order not generated',
+                message: '尚未產生選秀順序',
                 startTime: settings?.live_draft_time || null,
                 serverTime: now.toISOString()
             });
@@ -557,10 +558,10 @@ export async function GET(request, { params }) {
             return NextResponse.json({ status: 'completed', picks: picks || [], foreignerActiveLimit: settings?.foreigner_active_limit });
         }
 
-        return NextResponse.json({ status: 'unknown', message: 'Unknown State' });
+        return NextResponse.json({ status: 'unknown', message: '未知狀態' });
 
     } catch (error) {
         console.error('Draft State Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

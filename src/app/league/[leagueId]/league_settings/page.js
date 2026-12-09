@@ -2,7 +2,7 @@
 import Dropdown from '@/components/Dropdown'
 import PageLoader from '@/components/PageLoader';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { fieldLabel, optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
@@ -12,6 +12,7 @@ import { NA_SLOT_DESCRIPTION, getNaLimit, normalizeRosterPositions } from '@/lib
 import { getRoleLabel } from '@/lib/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
+import { errMsg } from '@/lib/clientError'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -47,6 +48,12 @@ export default function LeagueSettingsPage() {
   const [updatingPermissions, setUpdatingPermissions] = useState(false);
   const [showSuccessNotification, setShowSuccessNotification] = useState(false);
   const [successMessage, setSuccessMessage] = useState({ title: '', description: '', updatedMember: null });
+  // 提示訊息的自動關閉計時器：新的提示出現時要取消前一個計時器，否則前一個提示的計時到了會把新的提示提早關掉
+  const noticeTimerRef = useRef(null);
+  const hideNoticeLater = (ms) => {
+    clearTimeout(noticeTimerRef.current);
+    noticeTimerRef.current = setTimeout(() => setShowSuccessNotification(false), ms);
+  };
   const [currentUserId, setCurrentUserId] = useState('');
   const [showFinalizedModal, setShowFinalizedModal] = useState(false);
   const [isFinalized, setIsFinalized] = useState(false);
@@ -117,7 +124,7 @@ export default function LeagueSettingsPage() {
             ...p,
             player: playerWithPos,
             member_profile: {
-              nickname: member?.nickname || 'Unknown Manager'
+              nickname: member?.nickname || '未知玩家'
             }
           };
         });
@@ -188,7 +195,7 @@ export default function LeagueSettingsPage() {
       if (data.success) {
         setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
         setShowSuccessNotification(true);
-        setTimeout(() => setShowSuccessNotification(false), 3000);
+        hideNoticeLater(3000);
 
         // Fetch new order immediately without reload
         await fetchDraftOrder();
@@ -198,7 +205,7 @@ export default function LeagueSettingsPage() {
         setShowSuccessNotification(true);
       }
     } catch (e) {
-      setSuccessMessage({ title: '發生錯誤', description: e.message, isError: true });
+      setSuccessMessage({ title: '發生錯誤', description: errMsg(e), isError: true });
       setShowSuccessNotification(true);
     }
   };
@@ -257,7 +264,17 @@ export default function LeagueSettingsPage() {
           setCurrentUserId(currentUserId);
           const currentMember = result.members?.find(m => m.manager_id === currentUserId);
           if (!payload?.currentUserRole) {
-            setCurrentUserRole(currentMember?.role || 'member');
+            if (currentMember) {
+              setCurrentUserRole(currentMember.role || 'member');
+            } else {
+              // 不是這個聯盟的成員：網站管理員顯示「網站管理員（非成員）」，其他情況不顯示身分
+              let siteAdmin = false;
+              try {
+                const me = await (await fetch('/api/username')).json();
+                siteAdmin = Boolean(me?.is_admin);
+              } catch { /* 查不到就不顯示身分 */ }
+              setCurrentUserRole(siteAdmin ? 'site-admin' : '');
+            }
           }
           setCurrentNickname(currentMember?.nickname || '');
         }
@@ -318,9 +335,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
       return;
     }
 
@@ -337,9 +352,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
       return;
     }
 
@@ -375,9 +388,7 @@ export default function LeagueSettingsPage() {
         setShowSuccessNotification(true);
 
         // Auto hide after 4 seconds
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
 
         // Update members list to reflect new nickname
         setMembers(prevMembers =>
@@ -393,9 +404,7 @@ export default function LeagueSettingsPage() {
           isError: true
         });
         setShowSuccessNotification(true);
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       }
     } catch (err) {
       console.error('Update nickname error:', err);
@@ -406,9 +415,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
     } finally {
       setEditingNickname(false);
     }
@@ -533,9 +540,7 @@ export default function LeagueSettingsPage() {
         updatedMember: null,
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
 
       setTimeout(() => {
         window.location.reload();
@@ -562,9 +567,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
       return;
     }
 
@@ -594,9 +597,7 @@ export default function LeagueSettingsPage() {
         });
         setShowSuccessNotification(true);
 
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       } else {
         setSuccessMessage({
           title: '狀態更新失敗',
@@ -605,9 +606,7 @@ export default function LeagueSettingsPage() {
           isError: true
         });
         setShowSuccessNotification(true);
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       }
     } catch (err) {
       console.error('Update finalized error:', err);
@@ -618,9 +617,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
     } finally {
       setUpdatingFinalized(false);
     }
@@ -660,9 +657,7 @@ export default function LeagueSettingsPage() {
         setShowSuccessNotification(true);
 
         // Auto hide after 4 seconds
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       } else {
         setSuccessMessage({
           title: '權限更新失敗',
@@ -671,9 +666,7 @@ export default function LeagueSettingsPage() {
           isError: true
         });
         setShowSuccessNotification(true);
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       }
     } catch (err) {
       console.error('Update role error:', err);
@@ -684,9 +677,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
     } finally {
       setUpdatingPermissions(false);
     }
@@ -729,9 +720,7 @@ export default function LeagueSettingsPage() {
         });
         setShowSuccessNotification(true);
 
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       } else {
         setShowDeleteMemberModal(false);
         setMemberToDelete(null);
@@ -743,9 +732,7 @@ export default function LeagueSettingsPage() {
           isError: true
         });
         setShowSuccessNotification(true);
-        setTimeout(() => {
-          setShowSuccessNotification(false);
-        }, 4000);
+        hideNoticeLater(4000);
       }
     } catch (err) {
       console.error('Delete member error:', err);
@@ -759,9 +746,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
     } finally {
       setDeletingMember(false);
     }
@@ -815,9 +800,7 @@ export default function LeagueSettingsPage() {
             isError: true
           });
           setShowSuccessNotification(true);
-          setTimeout(() => {
-            setShowSuccessNotification(false);
-          }, 4000);
+          hideNoticeLater(4000);
         }
       } else {
         // Delete team/member
@@ -862,9 +845,7 @@ export default function LeagueSettingsPage() {
             isError: true
           });
           setShowSuccessNotification(true);
-          setTimeout(() => {
-            setShowSuccessNotification(false);
-          }, 4000);
+          hideNoticeLater(4000);
         }
       }
     } catch (err) {
@@ -877,9 +858,7 @@ export default function LeagueSettingsPage() {
         isError: true
       });
       setShowSuccessNotification(true);
-      setTimeout(() => {
-        setShowSuccessNotification(false);
-      }, 4000);
+      hideNoticeLater(4000);
     } finally {
       setDeleting(false);
     }
@@ -983,6 +962,7 @@ export default function LeagueSettingsPage() {
             </>
           )}
           <InfoRow label={fieldLabel('Max Teams')} value={leagueSettings.max_teams} />
+          <InfoRow label={fieldLabel('Public Join Approval')} value={show('Public Join Approval', leagueSettings.public_join_requires_approval)} />
           <InfoRow label={fieldLabel('Invite Permissions')} value={show('Invite Permissions', leagueSettings.invite_permissions)} />
         </SettingsCard>
 
@@ -1061,7 +1041,7 @@ export default function LeagueSettingsPage() {
                   if (!isFinalized) {
                     setSuccessMessage({ title: '無法產生選秀順序', description: '請先鎖定隊伍', isError: true });
                     setShowSuccessNotification(true);
-                    setTimeout(() => setShowSuccessNotification(false), 3000);
+                    hideNoticeLater(3000);
                     return;
                   }
                   setShowGenerateConfirmModal(true);

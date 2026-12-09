@@ -335,7 +335,7 @@ export default function PlayersPage() {
   const fetchAcquisitions = async () => {
     if (!myManagerId) return;
     try {
-      const res = await fetch(`/api/league/${leagueId}/acquisitions?manager_id=${myManagerId}`);
+      const res = await fetch(`/api/league/${leagueId}/acquisitions?manager_id=${myManagerId}`, { cache: 'no-store' });
       const data = await res.json();
       if (data.success) {
         setAcquisitionData(data);
@@ -969,11 +969,16 @@ export default function PlayersPage() {
     leagueId,
     myManagerId,
     getOwnership: (player) => ownerships.find((o) => o.player_id === player.player_id),
+    // 球員持有與「本週 Add 次數」各自重新讀取：其中一個失敗，另一個照樣更新（頁首的 Add 計數才不會停在舊的數字）
     onChanged: async () => {
-      const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`);
-      const ownershipsData = await ownershipsRes.json();
-      if (ownershipsData.success) setOwnerships(ownershipsData.ownerships || []);
-      await fetchAcquisitions();
+      await Promise.allSettled([
+        (async () => {
+          const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`, { cache: 'no-store' });
+          const ownershipsData = await ownershipsRes.json();
+          if (ownershipsData.success) setOwnerships(ownershipsData.ownerships || []);
+        })(),
+        fetchAcquisitions(),
+      ]);
     },
   });
   const handleAddPlayer = tx.handleAddPlayer;
@@ -1543,7 +1548,7 @@ export default function PlayersPage() {
                   onClick={() => setSelectedPlayerModal(player)}
                   onMouseEnter={() => prefetchPlayerDetail(leagueId, player)}
                 >
-                  {player.name || 'Unknown'}
+                  {player.name || '未知'}
                 </span>
                 <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{player.team ? getTeamAbbr(player.team) : ''}</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">{filterPositions(player)}</span>
@@ -1597,7 +1602,7 @@ export default function PlayersPage() {
                 className="text-[15px] font-bold text-slate-900 dark:text-slate-100"
                 onClick={() => setSelectedPlayerModal(player)}
               >
-                {player.name || 'Unknown'}
+                {player.name || '未知'}
               </span>
               <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{player.team ? getTeamAbbr(player.team) : ''}</span>
             </div>

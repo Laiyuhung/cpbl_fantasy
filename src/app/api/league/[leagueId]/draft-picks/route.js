@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { requireLeagueMember } from '@/lib/auth'
+import { friendlyError } from '@/lib/apiError'
 
 // 聯盟設定頁用：所有選秀順位（含已選出的球員）與球員可守位置。只有該聯盟成員能看。
 export async function GET(_request, { params }) {
@@ -13,7 +14,7 @@ export async function GET(_request, { params }) {
     .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
     .eq('league_id', leagueId)
     .order('pick_number', { ascending: true })
-  if (error) return NextResponse.json({ success: false, error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
 
   const pickedIds = [...new Set((picks || []).map((p) => p.player_id).filter(Boolean))]
   const positions = {}

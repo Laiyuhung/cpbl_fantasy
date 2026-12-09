@@ -2,10 +2,11 @@ import { createClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { buildRosterPercentageMap } from '@/lib/rosterPercentage';
+import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 import { pagedQuery } from '@/lib/pagedQuery'
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -32,7 +33,7 @@ export async function GET(request, { params }) {
     const userId = await getSessionUserId()
 
     if (!userId) {
-      return NextResponse.json({ success: false, error: 'Please login first' }, { status: 401 });
+      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
 
     const payload = await getLeagueOverviewData(supabase, leagueId);
@@ -40,7 +41,7 @@ export async function GET(request, { params }) {
 
     const todayDate = getTaiwanDateString();
 
-    const [managerRes, adminRes, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterRes, allLeagueRes, testLeagueRes, leagueStatusRes, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
+    const [managerRes, adminRes, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
       supabase
         .from('managers')
         .select('name, email_verified')
@@ -110,19 +111,8 @@ export async function GET(request, { params }) {
         .from('league_player_ownership')
         .select('player_id, league_id, manager_id, status')
         .eq('league_id', leagueId),
-      pagedQuery(() => supabaseAdmin
-        .from('league_player_ownership')
-        .select('player_id, league_id')
-        .order('id', { ascending: true })),
-      supabase
-        .from('league_settings')
-        .select('league_id'),
-      supabase
-        .from('test_league')
-        .select('league_id'),
-      supabase
-        .from('league_statuses')
-        .select('league_id, status'),
+      // 持有率：全站掃描很重，改用共用的 60 秒快取（和陣容頁、球員頁同一份）
+      getRosterPercentageMap(supabaseAdmin).catch(() => ({})),
       supabaseAdmin
         .from('league_playoff_seeds')
         .select('*')
@@ -141,23 +131,23 @@ export async function GET(request, { params }) {
     ]);
 
     if (managerRes.error) {
-      return NextResponse.json({ success: false, error: managerRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(managerRes.error) }, { status: 500 });
     }
 
     if (adminRes.error) {
-      return NextResponse.json({ success: false, error: adminRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(adminRes.error) }, { status: 500 });
     }
 
     if (matchupsRes.error) {
-      return NextResponse.json({ success: false, error: matchupsRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(matchupsRes.error) }, { status: 500 });
     }
 
     if (bracketsRes.error) {
-      return NextResponse.json({ success: false, error: bracketsRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(bracketsRes.error) }, { status: 500 });
     }
 
     if (standingsRes.error) {
-      return NextResponse.json({ success: false, error: standingsRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(standingsRes.error) }, { status: 500 });
     }
 
     if (liveStandingsRes.error) {
@@ -166,56 +156,36 @@ export async function GET(request, { params }) {
     }
 
     if (transRes.error) {
-      return NextResponse.json({ success: false, error: transRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(transRes.error) }, { status: 500 });
     }
 
     if (waiverRes.error) {
-      return NextResponse.json({ success: false, error: waiverRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(waiverRes.error) }, { status: 500 });
     }
 
     if (watchedRes.error) {
-      return NextResponse.json({ success: false, error: watchedRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(watchedRes.error) }, { status: 500 });
     }
 
     if (todayGamesRes.error) {
-      return NextResponse.json({ success: false, error: todayGamesRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(todayGamesRes.error) }, { status: 500 });
     }
 
     if (startingLineupRes.error) {
-      return NextResponse.json({ success: false, error: startingLineupRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(startingLineupRes.error) }, { status: 500 });
     }
 
     if (startingPitcherRes.error) {
-      return NextResponse.json({ success: false, error: startingPitcherRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(startingPitcherRes.error) }, { status: 500 });
     }
 
     if (ownershipRes.error) {
-      return NextResponse.json({ success: false, error: ownershipRes.error.message }, { status: 500 });
-    }
-
-    if (rosterRes.error) {
-      return NextResponse.json({ success: false, error: rosterRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(ownershipRes.error) }, { status: 500 });
     }
 
     const ownershipRows = (ownershipRes.data || []).filter((row) => {
       const status = String(row.status || '').trim().toLowerCase();
       return status === 'on team' || status === 'waiver';
-    });
-
-    const rosterPercentageMap = buildRosterPercentageMap({
-      rosterRows: rosterRes.data || [],
-      leagueRows: allLeagueRes.data || [],
-      statusRows: leagueStatusRes.data || [],
-      testLeagueRows: testLeagueRes.data || [],
-    });
-
-    console.log('[overview-bootstrap] roster% summary', {
-      leagueId,
-      ownershipRows: ownershipRows.length,
-      allLeagueRows: (allLeagueRes.data || []).length,
-      testLeagueRows: (testLeagueRes.data || []).length,
-      activeLeagueRows: (leagueStatusRes.data || []).filter((row) => row.status !== 'pre-draft' && row.status !== 'drafting now').length,
-      sampleRosterPercentages: Object.entries(rosterPercentageMap).slice(0, 10),
     });
 
     const standingsWithWaiver = (standingsRes.data || []).map((team) => {
@@ -347,13 +317,13 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { success: false, error: 'League not found', details: error.message },
+        { success: false, error: '找不到這個聯盟', details: error.message },
         { status: 404 }
       );
     }
 
     return NextResponse.json(
-      { success: false, error: error.message || 'Server error' },
+      { success: false, error: friendlyError(error, '伺服器發生錯誤') },
       { status: statusCode }
     );
   }

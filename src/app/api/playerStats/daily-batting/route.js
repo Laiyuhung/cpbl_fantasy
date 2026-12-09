@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { loadBoxscoreRows } from '@/lib/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints'
+import { friendlyError } from '@/lib/apiError'
 
 const getTaiwanToday = () => {
   const now = new Date()
@@ -29,7 +30,7 @@ export async function POST(req) {
         .eq('is_major', true)
         .eq('game_date', targetDate)
       if (error) {
-        return NextResponse.json({ error: error.message }, { status: 500 })
+        return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
       }
       rawData = data
     }
@@ -110,6 +111,6 @@ export async function POST(req) {
 
     return NextResponse.json(results)
   } catch (err) {
-    return NextResponse.json({ error: err.message || String(err) }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }

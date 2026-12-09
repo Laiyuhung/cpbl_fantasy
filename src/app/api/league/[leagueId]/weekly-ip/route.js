@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
 import { loadBoxscoreRows } from '@/lib/boxscoreRows';
+import { friendlyError } from '@/lib/apiError'
 
 // source = 'boxscore'：本週 IP 改用爬官網的逐局資料（cpbl_game_boxscores）算：
 // 本週每一天、該經理人「先發位置（非 BN／IL／NA／SUSP）上的投手」在官網資料的局數加總（規則和 v_weekly_league_pitching_stats 一致）
@@ -44,7 +45,7 @@ export async function GET(request, { params }) {
     const source = searchParams.get('source');
 
     if (!managerId) {
-        return NextResponse.json({ success: false, error: 'Missing manager_id' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
     }
 
     try {
@@ -97,6 +98,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Weekly IP API Error:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

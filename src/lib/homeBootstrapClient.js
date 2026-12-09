@@ -14,7 +14,7 @@ export async function getHomeBootstrap({ forceRefresh = false } = {}) {
     .then((res) => res.json())
     .then((data) => {
       if (!data?.success) {
-        throw new Error(data?.error || 'Failed to fetch home bootstrap');
+        throw new Error(data?.error || '讀取首頁資料失敗');
       }
       homeBootstrapCache = data;
       return data;

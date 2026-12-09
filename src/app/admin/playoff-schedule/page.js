@@ -3,6 +3,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { errMsg } from '@/lib/clientError'
 
 function fmtDate(value) {
   if (!value) return '-'
@@ -254,7 +255,7 @@ function PlayoffMatchupsPanel({ rows, members, standings, liveStandings, seedSou
 function DraftPreviewTable({ rows, members, onRowChange }) {
   const memberOptions = members.map((member) => ({
     value: member.manager_id,
-    label: member.nickname || 'Unnamed',
+    label: member.nickname || '未命名',
   }))
 
   return (
@@ -428,7 +429,7 @@ export default function AdminPlayoffSchedulePage() {
         }
       } catch (err) {
         console.error('Failed to load playoff leagues:', err)
-        setError(err.message || '載入聯盟失敗')
+        setError(errMsg(err, '載入聯盟失敗'))
       } finally {
         setLoading(false)
       }
@@ -497,7 +498,7 @@ export default function AdminPlayoffSchedulePage() {
         setSeedSource((data.liveStandings || []).length > 0 ? 'live' : 'final')
       } catch (err) {
         console.error('Failed to load league data:', err)
-        setError(err.message || '載入聯盟資料失敗')
+        setError(errMsg(err, '載入聯盟資料失敗'))
       } finally {
         setLoading(false)
       }
@@ -536,7 +537,7 @@ export default function AdminPlayoffSchedulePage() {
         })))
       } catch (err) {
         console.error('Failed to load playoff preview:', err)
-        setNotice({ type: 'error', title: '預覽失敗', detail: err.message || '載入預覽失敗' })
+        setNotice({ type: 'error', title: '預覽失敗', detail: errMsg(err, '載入預覽失敗') })
         setDraftRows([])
       } finally {
         setPreviewLoading(false)
@@ -629,7 +630,7 @@ export default function AdminPlayoffSchedulePage() {
       setNotice({
         type: 'error',
         title: '寫入失敗',
-        detail: err.message || '寫入季後賽賽程失敗',
+        detail: errMsg(err, '寫入季後賽賽程失敗'),
       })
     } finally {
       setSaving(false)
@@ -917,7 +918,7 @@ export default function AdminPlayoffSchedulePage() {
                             return (
                               <tr key={seed.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                                 <td className="px-3 py-2 font-black text-slate-900 dark:text-white">#{seed.seed}</td>
-                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || '未知'}</td>
                               </tr>
                             )
                           })
@@ -959,7 +960,7 @@ export default function AdminPlayoffSchedulePage() {
                           setNotice({ type: 'success', title: '種子已儲存', detail: '季後賽種子已更新。' })
                           setEditingSeeds(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: errMsg(err) })
                         }
                       }}
                       className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
@@ -1026,7 +1027,7 @@ export default function AdminPlayoffSchedulePage() {
                                     已淘汰
                                   </span>
                                 </td>
-                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || '未知'}</td>
                               </tr>
                             )
                           })
@@ -1067,7 +1068,7 @@ export default function AdminPlayoffSchedulePage() {
                           setNotice({ type: 'success', title: '淘汰名單已儲存', detail: '淘汰狀態已更新。' })
                           setEditingEliminated(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: errMsg(err) })
                         }
                       }}
                       className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"
@@ -1135,7 +1136,7 @@ export default function AdminPlayoffSchedulePage() {
                             return (
                               <tr key={standing.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
                                 <td className="px-3 py-2 font-black text-slate-900 dark:text-white">#{standing.rank}</td>
-                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || 'Unknown'}</td>
+                                <td className="px-3 py-2 font-semibold text-slate-900 dark:text-white truncate max-w-[120px]">{member?.nickname || '未知'}</td>
                               </tr>
                             )
                           })
@@ -1172,12 +1173,12 @@ export default function AdminPlayoffSchedulePage() {
                           })
                           const data = await res.json()
                           if (!res.ok || !data?.success) {
-                            throw new Error(data?.error || 'Failed to save final standings')
+                            throw new Error(data?.error || '儲存最終排名失敗')
                           }
                           setNotice({ type: 'success', title: '最終排名已儲存', detail: '最終排名已更新。' })
                           setEditingFinalStandings(false)
                         } catch (err) {
-                          setNotice({ type: 'error', title: '儲存失敗', detail: err.message })
+                          setNotice({ type: 'error', title: '儲存失敗', detail: errMsg(err) })
                         }
                       }}
                       className="px-3 py-1 rounded-lg bg-cyan-600 text-white text-xs font-black hover:bg-cyan-500 transition-colors dark:bg-cyan-500 dark:hover:bg-cyan-400 dark:text-slate-950"

@@ -16,7 +16,7 @@ export async function POST(request) {
 
     if (!user_id) {
       return NextResponse.json(
-        { error: 'User ID is required' },
+        { error: '缺少使用者編號' },
         { status: 400 }
       );
     }
@@ -27,7 +27,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: 'Server error', details: error.message },
+      { error: '伺服器發生錯誤', details: error.message },
       { status: 500 }
     );
   }

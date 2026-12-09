@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -199,6 +200,6 @@ export async function POST(req) {
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ summary 錯誤:', err)
-    return NextResponse.json({ error: err.message || String(err) }, { status: 500 })
+    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }

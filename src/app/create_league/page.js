@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import CreateLeagueForm from '@/components/leagueForm/CreateLeagueForm';
 import PageLoader from '@/components/PageLoader';
+import { errMsg } from '@/lib/clientError'
 
 // 開始計分日、季後賽開始日的可選日期都取自 /api/league-settings/start-dates（schedule_week）：
 //   · 開始計分日：目標賽季對戰週的前 4 週（目前是 2027.3.27 起）。
@@ -20,7 +21,7 @@ export default function CreateLeaguePage() {
         if (!j?.success) return setState({ loading: false, info: null, error: j?.error || '讀取開始計分日失敗' });
         setState({ loading: false, info: j, error: '' });
       })
-      .catch((e) => !cancelled && setState({ loading: false, info: null, error: e?.message || '讀取開始計分日失敗' }));
+      .catch((e) => !cancelled && setState({ loading: false, info: null, error: errMsg(e, '讀取開始計分日失敗') }));
     return () => { cancelled = true; };
   }, []);
 

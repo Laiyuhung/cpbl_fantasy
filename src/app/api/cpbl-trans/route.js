@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import * as cheerio from 'cheerio'
 import { createClient } from '@supabase/supabase-js'
+import { friendlyError } from '@/lib/apiError'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -23,7 +24,7 @@ export async function GET(request) {
     })
 
     if (!response.ok) {
-      throw new Error(`Failed to fetch: ${response.status}`)
+      throw new Error(`讀取失敗（HTTP ${response.status}）`)
     }
 
     const html = await response.text()
@@ -133,7 +134,7 @@ export async function GET(request) {
   } catch (error) {
     console.error('Error fetching CPBL transactions:', error)
     return NextResponse.json(
-      { success: false, error: error.message },
+      { success: false, error: friendlyError(error) },
       { status: 500 }
     )
   }

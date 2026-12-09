@@ -3,6 +3,7 @@ import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { translateWeekLabel, formatWeekRange, getWeekTypeMeta } from '@/components/overview/shared'
 import { Empty, Loading, Panel, LOSE_CLASS, WIN_CLASS, categoryAbbr, formatCategoryValue, managerLabel } from './ui'
+import { errMsg } from '@/lib/clientError'
 
 // 每週對戰：每場的比分，點開看各類別兩隊的數值與誰贏（已封存的固定資料，不再即時計算）。
 export default function MatchupsTab({ leagueId, data }) {
@@ -26,7 +27,7 @@ export default function MatchupsTab({ leagueId, data }) {
       // 預設看我最後一場有對戰的那週；不是成員就看最後一週
       const mine = j.matchups.filter((m) => m.manager_id_a === data.me.manager_id || m.manager_id_b === data.me.manager_id).map((m) => m.week_number)
       setWeek((cur) => cur ?? (mine.length ? Math.max(...mine) : weeks[weeks.length - 1] ?? null))
-    }).catch((e) => !cancelled && setError(e.message))
+    }).catch((e) => !cancelled && setError(errMsg(e)))
     return () => { cancelled = true }
   }, [leagueId, data.me.manager_id])
 
@@ -41,7 +42,7 @@ export default function MatchupsTab({ leagueId, data }) {
       // 預設展開我的對戰（沒有就展開第一場）
       const mineId = j.matchups.find((m) => m.manager_id_a === data.me.manager_id || m.manager_id_b === data.me.manager_id)?.id || j.matchups[0]?.id
       setOpen(mineId ? { [mineId]: true } : {})
-    }).catch((e) => !cancelled && setError(e.message))
+    }).catch((e) => !cancelled && setError(errMsg(e)))
     return () => { cancelled = true }
   }, [leagueId, week, data.me.manager_id])
 

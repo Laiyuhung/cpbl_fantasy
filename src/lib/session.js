@@ -1,6 +1,8 @@
 // 登入 session 簽章：user_id cookie 前端可讀也可改，所以另外發一個 httpOnly 的 session cookie，
-// 內容是伺服器用密鑰對 user_id 做的 HMAC。middleware 驗證兩者相符才承認登入身分。
-// 只使用 Web Crypto，讓 middleware（Edge runtime）與 API route（Node）共用同一份實作。
+// 內容是伺服器用密鑰對「user_id＋密碼版本」做的 HMAC。middleware 驗證兩者相符才承認登入身分。
+// 「密碼版本」是目前密碼雜湊的 SHA-256 前 16 碼：改密碼（或管理員重設、忘記密碼重設）之後版本就變了，
+// 所有裝置上舊的 session 簽章立刻失效，必須重新登入。
+// 只使用 Web Crypto 與 fetch，讓 middleware（Edge runtime）與 API route（Node）共用同一份實作。
 
 export const USER_COOKIE = 'user_id'
 export const SESSION_COOKIE = 'session'
@@ -14,6 +16,8 @@ function getSecret() {
   return secret
 }
 
+const toHex = (buf) => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('')
+
 async function hmacHex(message) {
   const encoder = new TextEncoder()
   const key = await crypto.subtle.importKey(
@@ -24,21 +28,78 @@ async function hmacHex(message) {
     ['sign']
   )
   const signature = await crypto.subtle.sign('HMAC', key, encoder.encode(message))
-  return Array.from(new Uint8Array(signature), b => b.toString(16).padStart(2, '0')).join('')
+  return toHex(signature)
 }
 
-export async function signUserId(userId) {
-  return hmacHex(`user:${userId}`)
+/** 密碼雜湊 → 密碼版本（雜湊本身不會進 cookie；cookie 裡只有用密鑰做的 HMAC） */
+export async function passwordVersion(passwordHash) {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(passwordHash || '')))
+  return toHex(digest).slice(0, 16)
+}
+
+export async function signUserId(userId, version) {
+  return hmacHex(`user:${userId}:${version}`)
+}
+
+// ── 密碼版本的查詢 ──────────────────────────────────────────────────────────
+// 驗證過的 session 簽章在記憶體記 30 秒（避免每個請求都問資料庫）；沒看過的簽章一律現場問一次資料庫。
+// 所以：剛登入、剛換發的新 session 馬上可用；改密碼後，舊 session 在「改密碼的那個 server instance」立刻失效，
+// 其他 instance 最多 30 秒後也會失效。簽章驗證失敗的結果記 5 秒，避免有人用亂湊的簽章狂打資料庫。
+const OK_TTL_MS = 30 * 1000
+const FAIL_TTL_MS = 5 * 1000
+const STALE_VERSION_OK_MS = 10 * 60 * 1000 // 資料庫暫時查不到時，最多沿用這麼久以前查到的密碼版本
+const checked = new Map() // `${userId}:${signature}` → { until, ok }
+const lastVersion = new Map() // userId → { at, version }
+
+/** 這個 server instance 剛改了某人的密碼：清掉他所有已驗證的 session 記錄 */
+export function rememberSessionVersion(userId, version) {
+  const id = String(userId)
+  for (const k of checked.keys()) if (k.startsWith(id + ':')) checked.delete(k)
+  lastVersion.set(id, { at: Date.now(), version })
+}
+
+async function fetchVersion(id) {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+  const key = process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (url && key) {
+    try {
+      const res = await fetch(`${url}/rest/v1/managers?manager_id=eq.${id}&select=password`, {
+        headers: { apikey: key, Authorization: `Bearer ${key}` },
+        cache: 'no-store',
+      })
+      if (res.ok) {
+        const rows = await res.json()
+        const version = rows?.[0] ? await passwordVersion(rows[0].password) : null
+        lastVersion.set(id, { at: Date.now(), version })
+        return version
+      }
+    } catch { /* 往下沿用舊結果 */ }
+  }
+  // 查不到（資料庫暫時有問題）：有不太舊的結果就沿用，沒有就當作無效（不承認登入）
+  const last = lastVersion.get(id)
+  return last && Date.now() - last.at < STALE_VERSION_OK_MS ? last.version : null
 }
 
 export async function verifySession(userId, signature) {
   if (!userId || !signature) return false
-  const expected = await signUserId(userId)
-  if (expected.length !== signature.length) return false
-  // 固定時間比較，避免從回應時間推測簽章
-  let diff = 0
-  for (let i = 0; i < expected.length; i++) {
-    diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i)
+  const id = String(userId)
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return false
+  const key = `${id}:${signature}`
+  const hit = checked.get(key)
+  if (hit && hit.until > Date.now()) return hit.ok
+
+  const version = await fetchVersion(id)
+  let ok = false
+  if (version) {
+    const expected = await signUserId(id, version)
+    if (expected.length === signature.length) {
+      // 固定時間比較，避免從回應時間推測簽章
+      let diff = 0
+      for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i)
+      ok = diff === 0
+    }
   }
-  return diff === 0
+  if (checked.size > 5000) checked.clear()
+  checked.set(key, { until: Date.now() + (ok ? OK_TTL_MS : FAIL_TTL_MS), ok })
+  return ok
 }

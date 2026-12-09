@@ -65,7 +65,7 @@ export default function AdminAnnouncementsPage() {
       if (data.success) {
         setAnnouncements(data.announcements);
       } else {
-        setError(data.error || 'Failed to load announcements');
+        setError(data.error || '讀取公告失敗');
       }
     } catch (e) {
       console.error('Error loading announcements:', e);
@@ -105,7 +105,7 @@ export default function AdminAnnouncementsPage() {
         setShowForm(false);
         loadAnnouncements(userId);
       } else {
-        setError(data.error || 'Failed to save announcement');
+        setError(data.error || '儲存公告失敗');
       }
     } catch (e) {
       console.error('Error saving announcement:', e);
@@ -148,7 +148,7 @@ export default function AdminAnnouncementsPage() {
         setMessage(data.message);
         loadAnnouncements(userId);
       } else {
-        setError(data.error || 'Failed to delete announcement');
+        setError(data.error || '刪除公告失敗');
       }
     } catch (e) {
       console.error('Error deleting announcement:', e);

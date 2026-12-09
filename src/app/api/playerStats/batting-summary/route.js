@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { getSummaryRows, getLeagueScoring } from '@/lib/statsSummary';
+import { friendlyError } from '@/lib/apiError'
 
 // 打者統計彙總（v_batting_summary）。整張表與聯盟設定都有伺服器端快取，見 src/lib/statsSummary.js。
 export async function GET(request) {
@@ -34,7 +35,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Unexpected error:', err);
     return NextResponse.json(
-      { success: false, error: err?.message || '發生未預期的錯誤' },
+      { success: false, error: friendlyError(err, '發生未預期的錯誤') },
       { status: 500 }
     );
   }

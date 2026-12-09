@@ -1,6 +1,7 @@
 import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request) {
     const { searchParams } = new URL(request.url);
@@ -10,7 +11,7 @@ export async function GET(request) {
     if (authError) return authError;
 
     if (!league_id || !manager_id) {
-        return NextResponse.json({ success: false, error: 'Missing league_id or manager_id' }, { status: 400 });
+        return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
 
     const supabase = createClient(
@@ -33,6 +34,6 @@ export async function GET(request) {
         return NextResponse.json({ success: true, trades });
     } catch (error) {
         console.error('Error fetching trade list:', error);
-        return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

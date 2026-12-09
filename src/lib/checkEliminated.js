@@ -43,7 +43,7 @@ export async function checkEliminatedStatus(leagueId, managerId) {
     if (eliminatedRecord) {
       return { 
         isEliminated: true, 
-        reason: 'This team has been eliminated and cannot perform transactions.' 
+        reason: '這支隊伍已被淘汰，不能進行異動' 
       };
     }
 

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { friendlyError } from '@/lib/apiError'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -57,7 +58,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Starting status GET error:', err);
     return NextResponse.json(
-      { success: false, error: err.message || 'Failed to fetch starting status' },
+      { success: false, error: friendlyError(err, '讀取先發狀態失敗') },
       { status: 500 }
     );
   }

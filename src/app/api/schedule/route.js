@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
+import { friendlyError } from '@/lib/apiError'
 
 export async function POST(req) {
   const { team, date } = await req.json()
@@ -16,7 +17,7 @@ export async function POST(req) {
     .eq('date', date)
     .or(`home.eq.${team},away.eq.${team}`)
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
 
   if (!data || data.length === 0) {
     console.log(`📭 ${team} 在 ${date} 無比賽`)  // ✅ 加這行

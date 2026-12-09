@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
+import { friendlyError } from '@/lib/apiError'
 
 // /roster 頁首「本週對戰」用：登入者在「某一天所屬那一週」的對戰（只有自己這一場，比整頁對戰資料輕很多）。
 //   GET /api/league/<id>/matchups/mine?date=YYYY-MM-DD   （date 預設台灣時間今天）
@@ -75,6 +76,6 @@ export async function GET(request, { params }) {
     });
   } catch (error) {
     console.error('matchups/mine error:', error);
-    return NextResponse.json({ success: false, error: error.message || String(error) }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(error) || String(error) }, { status: 500 });
   }
 }

@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
+import { friendlyError } from '@/lib/apiError'
 
 // POST /api/waiver_claims
 export async function POST(request) {
@@ -12,13 +13,13 @@ export async function POST(request) {
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
     if (!league_id || !manager_id || !player_id) {
-      return NextResponse.json({ success: false, error: 'Missing required fields' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
     }
 
     // Check if manager is eliminated
     const { isEliminated, reason } = await checkEliminatedStatus(league_id, manager_id);
     if (isEliminated) {
-      return NextResponse.json({ success: false, error: reason || 'Already been eliminated' }, { status: 403 });
+      return NextResponse.json({ success: false, error: reason || '這支隊伍已被淘汰' }, { status: 403 });
     }
 
     // 解凍日已經是台灣時間今天（或更早）就不能再申請：以資料庫裡球員目前的解凍日為準，不信任前端傳來的值
@@ -65,7 +66,7 @@ export async function POST(request) {
     const { data: existingClaims, error: fetchError } = await query;
 
     if (fetchError) {
-      return NextResponse.json({ success: false, error: fetchError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(fetchError) }, { status: 500 });
     }
 
     let nextPriority = 1;
@@ -96,10 +97,10 @@ export async function POST(request) {
       if (error.message.includes('idx_waiver_claims_pending_unique')) {
         return NextResponse.json({ success: false, error: '你已經對這位球員送出過完全相同的 Waiver 申請。請更換要 Drop 的球員，或先取消現有的待處理 Waiver 申請。' }, { status: 400 });
       }
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
     return NextResponse.json({ success: true, data: data[0] });
   } catch (err) {
-    return NextResponse.json({ success: false, error: err.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
   }
 }

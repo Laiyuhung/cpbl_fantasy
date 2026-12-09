@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { friendlyError } from '@/lib/apiError'
 
 const TRANSFER_TABLES = [
   'draft_picks',
@@ -21,7 +22,7 @@ async function requireLeagueTransferPermission(leagueId) {
   const userId = await getSessionUserId()
 
   if (!userId) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Unauthorized' }, { status: 401 }) };
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) };
   }
 
   const { data: memberRecord, error: memberError } = await supabaseAdmin
@@ -32,11 +33,11 @@ async function requireLeagueTransferPermission(leagueId) {
     .maybeSingle();
 
   if (memberError || !memberRecord) {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }) };
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
   }
 
   if (memberRecord.role !== 'Commissioner' && memberRecord.role !== 'Co-Commissioner') {
-    return { ok: false, response: NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 }) };
+    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
   }
 
   return { ok: true, userId };
@@ -233,14 +234,14 @@ export async function GET(request, { params }) {
 
     if (!leagueId || !oldManagerId || !newManagerId) {
       return NextResponse.json(
-        { success: false, error: 'leagueId, old_manager_id, new_manager_id are required' },
+        { success: false, error: '缺少 leagueId、old_manager_id 或 new_manager_id' },
         { status: 400 }
       );
     }
 
     if (oldManagerId === newManagerId) {
       return NextResponse.json(
-        { success: false, error: 'old_manager_id and new_manager_id must be different' },
+        { success: false, error: '原玩家與新玩家不能是同一人' },
         { status: 400 }
       );
     }
@@ -267,35 +268,35 @@ export async function GET(request, { params }) {
 
     if (oldMemberRes.error || !oldMemberRes.data) {
       return NextResponse.json(
-        { success: false, error: 'Old manager is not a member of this league' },
+        { success: false, error: '原玩家不是這個聯盟的成員' },
         { status: 404 }
       );
     }
 
     if (oldMemberRes.data.role === 'Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Commissioner cannot be transferred' },
+        { success: false, error: '管理員不能被移轉' },
         { status: 403 }
       );
     }
 
     if (newManagerRes.error) {
       return NextResponse.json(
-        { success: false, error: newManagerRes.error.message },
+        { success: false, error: friendlyError(newManagerRes.error, undefined, true) },
         { status: 500 }
       );
     }
 
     if (!newManagerRes.data) {
       return NextResponse.json(
-        { success: false, error: 'New manager not found' },
+        { success: false, error: '找不到新玩家' },
         { status: 404 }
       );
     }
 
     if (existingNewMemberRes.data) {
       return NextResponse.json(
-        { success: false, error: 'New manager is already a member of this league' },
+        { success: false, error: '新玩家已經是這個聯盟的成員' },
         { status: 409 }
       );
     }
@@ -312,7 +313,7 @@ export async function GET(request, { params }) {
   } catch (error) {
     console.error('[transfer-manager][preview] Error:', error);
     return NextResponse.json(
-      { success: false, error: error.message || 'Preview failed' },
+      { success: false, error: friendlyError(error, '預覽失敗', true) },
       { status: 500 }
     );
   }
@@ -331,14 +332,14 @@ export async function POST(request, { params }) {
 
     if (!leagueId || !oldManagerId || !newManagerId) {
       return NextResponse.json(
-        { success: false, error: 'leagueId, old_manager_id, new_manager_id are required' },
+        { success: false, error: '缺少 leagueId、old_manager_id 或 new_manager_id' },
         { status: 400 }
       );
     }
 
     if (oldManagerId === newManagerId) {
       return NextResponse.json(
-        { success: false, error: 'old_manager_id and new_manager_id must be different' },
+        { success: false, error: '原玩家與新玩家不能是同一人' },
         { status: 400 }
       );
     }
@@ -385,42 +386,42 @@ export async function POST(request, { params }) {
 
     if (newManagerRes.error) {
       return NextResponse.json(
-        { success: false, error: newManagerRes.error.message },
+        { success: false, error: friendlyError(newManagerRes.error, undefined, true) },
         { status: 500 }
       );
     }
 
     if (!newManagerRes.data) {
       return NextResponse.json(
-        { success: false, error: 'New manager not found' },
+        { success: false, error: '找不到新玩家' },
         { status: 404 }
       );
     }
 
     if (oldMemberRes.error || !oldMemberRes.data) {
       return NextResponse.json(
-        { success: false, error: 'Old manager is not a member of this league' },
+        { success: false, error: '原玩家不是這個聯盟的成員' },
         { status: 404 }
       );
     }
 
     if (oldMemberRes.data.role === 'Commissioner') {
       return NextResponse.json(
-        { success: false, error: 'Commissioner cannot be transferred' },
+        { success: false, error: '管理員不能被移轉' },
         { status: 403 }
       );
     }
 
     if (existingNewMemberRes.data) {
       return NextResponse.json(
-        { success: false, error: 'New manager is already a member of this league' },
+        { success: false, error: '新玩家已經是這個聯盟的成員' },
         { status: 409 }
       );
     }
 
     if (leagueMatchupsCollision.error) {
       return NextResponse.json(
-        { success: false, error: leagueMatchupsCollision.error.message },
+        { success: false, error: friendlyError(leagueMatchupsCollision.error, undefined, true) },
         { status: 500 }
       );
     }
@@ -434,7 +435,7 @@ export async function POST(request, { params }) {
       return NextResponse.json(
         {
           success: false,
-          error: 'New manager already has rows in one or more transfer tables for this league',
+          error: '新玩家在這個聯盟的部分資料表已經有資料，無法移轉',
           conflictedTables,
         },
         { status: 409 }
@@ -549,7 +550,7 @@ export async function POST(request, { params }) {
 
     return NextResponse.json({
       success: true,
-      message: 'Manager transfer completed',
+      message: '玩家移轉完成',
       league_id: leagueId,
       old_manager_id: oldManagerId,
       new_manager_id: newManagerId,
@@ -560,7 +561,7 @@ export async function POST(request, { params }) {
     return NextResponse.json(
       {
         success: false,
-        error: error.message || 'Transfer failed',
+        error: friendlyError(error, '移轉失敗', true),
         failed_stage: error.failedStage || null,
         failed_table: error.failedTable || null,
         failed_action: error.failedAction || null,
