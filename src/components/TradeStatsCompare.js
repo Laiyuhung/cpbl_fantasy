@@ -1,6 +1,7 @@
 'use client'
 // 交易提案的「數據比較」步驟：把雙方要交換的球員，依選到的數據區間（今天、近 7 天、球季…）並排列出，
 // 每一邊有合計，最後一列是「收到 − 給出」的差異（對你有利的綠色、不利的紅色）。只讀、不會寫入任何資料。
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { extractStatAbbr, formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -207,7 +208,7 @@ export default function TradeStatsCompare({ leagueId, myNick, theirNick, myPlaye
   const renderGroup = (label, tone, entries, categories, isBatter, total) => (
     <>
       <tr className="bg-beige-100 dark:bg-slate-800/60">
-        <td colSpan={categories.length + 1} className={`px-3 py-1 text-[11px] font-black tracking-wider ${tone}`}>{label}</td>
+        <td colSpan={categories.length + 1} className={`px-3 py-1 text-[11px] font-black tracking-wider ${tone}`}><div className="max-w-[16rem] truncate sm:max-w-[28rem]" title={label}>{label}</div></td>
       </tr>
       {entries.map(({ p, row }) => {
         const played = hasPlayed(row)
@@ -228,21 +229,21 @@ export default function TradeStatsCompare({ leagueId, myNick, theirNick, myPlaye
   return (
     <div className="space-y-3" data-testid="trade-compare">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs text-slate-600 dark:text-slate-400">
+        <p className="min-w-0 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
           <span className="font-bold text-cyan-700 dark:text-cyan-300">給出</span>：{myNick}（{myPlayers.length} 位）
           <span className="mx-1.5">⇌</span>
           <span className="font-bold text-sky-700 dark:text-sky-300">收到</span>：{theirNick}（{theirPlayers.length} 位）
         </p>
         <label className="flex items-center gap-2 text-xs font-bold text-slate-600 dark:text-slate-300">
           數據區間
-          <select
+          <Dropdown
             value={win}
             onChange={(e) => setWin(e.target.value)}
             data-testid="trade-compare-window"
             className="rounded-xl border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-white/10 dark:bg-slate-800 dark:text-white"
           >
             {TRADE_COMPARE_WINDOWS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-          </select>
+          </Dropdown>
         </label>
       </div>
 

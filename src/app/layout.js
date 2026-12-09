@@ -1,5 +1,6 @@
 import './globals.css'
 import GuardLayout from './guard'
+import NoticeHost from '@/components/NoticeHost'
 import { SpeedInsights } from '@vercel/speed-insights/next'
 
 export const metadata = {
@@ -19,6 +20,7 @@ export default function RootLayout({ children }) {
         <GuardLayout>
           {children}
         </GuardLayout>
+        <NoticeHost />
         <SpeedInsights />
       </body>
     </html>

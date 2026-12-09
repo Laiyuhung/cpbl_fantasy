@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 
@@ -70,7 +71,7 @@ export default function TeamRankings({ leagueId, myManagerId, picksCount, defaul
         <div data-testid="team-rankings">
             <div className="mb-3 flex flex-wrap items-center gap-3">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">玩家排名</h2>
-                <select
+                <Dropdown
                     data-testid="team-rank-window"
                     value={win}
                     onChange={(e) => setWin(e.target.value)}
@@ -78,7 +79,7 @@ export default function TeamRankings({ leagueId, myManagerId, picksCount, defaul
                     title="各項分數依這個數據區間計算"
                 >
                     {WINDOWS.map((w) => <option key={w.value} value={w.value}>{w.label}</option>)}
-                </select>
+                </Dropdown>
                 {loading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
             </div>
             <p className="mb-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">

@@ -6,6 +6,7 @@
 //   askChoice({ title, message, options: [{ value, label, description }] }) → Promise<value | null>
 //   askSelect({ title, message, options: [{ value, label }], placeholder, confirmLabel, warning, initial }) → Promise<value | null>
 // 把回傳的 dialogs 放進頁面的 JSX 就會顯示。
+import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
 
@@ -106,11 +107,11 @@ export default function useDialogs() {
             </div>
           )}
           {promptState?.kind === 'select' && (
-            <select data-testid="prompt-select" value={promptValue} onChange={(e) => setPromptValue(e.target.value)}
+            <Dropdown data-testid="prompt-select" value={promptValue} onChange={(e) => setPromptValue(e.target.value)}
               className="w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white">
               <option value="">{promptState.placeholder || '請選擇'}</option>
               {promptState.options.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-            </select>
+            </Dropdown>
           )}
           {promptState?.warning && (
             <p className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300">{promptState.warning}</p>

@@ -1,7 +1,9 @@
+import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { notify } from '@/lib/notice';
 
 export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, members = [] }) {
     const [trades, setTrades] = useState([]);
@@ -115,7 +117,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 }).length;
 
                 if (activeCount > activeLimit) {
-                    return `${sideName} 的先發名單人數會超過上限（${activeCount}/${activeLimit}）`;
+                    return `${sideName} 的 Active 名單人數會超過上限（${activeCount}/${activeLimit}）`;
                 }
 
                 // C. Foreigner Limits
@@ -195,11 +197,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 // Remove trade from list or refresh
                 fetchTrades();
             } else {
-                alert(data.error || '操作失敗');
+                notify({ type: 'error', title: '操作失敗', message: data.error });
             }
         } catch (error) {
             console.error('Action error:', error);
-            alert('操作發生錯誤');
+            notify({ type: 'error', title: '操作失敗', message: '系統發生錯誤，請稍後再試' });
         } finally {
             setProcessingAction(null);
         }
@@ -228,11 +230,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 fetchTrades();
                 setVetoConfirmId(null);
             } else {
-                alert(data.error || '否決失敗');
+                notify({ type: 'error', title: '否決失敗', message: data.error });
             }
         } catch (error) {
             console.error('Veto error:', error);
-            alert('否決發生錯誤');
+            notify({ type: 'error', title: '否決失敗', message: '系統發生錯誤，請稍後再試' });
         } finally {
             setProcessingAction(null);
         }
@@ -313,7 +315,10 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
         if (status === 'accepted') return ['已接受', 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'];
         if (status === 'processed') return ['已執行', 'border-emerald-300 bg-emerald-100 text-emerald-700 dark:border-emerald-500/30 dark:bg-emerald-500/10 dark:text-emerald-300'];
         if (status === 'pending') return ['待回應', 'border-amber-300 bg-amber-100 text-amber-700 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300'];
-        const labels = { rejected: '已拒絕', cancelled: '已取消', canceled: '已取消', vetoed: '已否決', expired: '已過期' };
+        const labels = { rejected: '已拒絕', cancelled: '已取消', canceled: '已取消', vetoed: '已否決', expired: '已過期',
+            'cancelled - Major on NA': '已取消：陣容有一軍球員放在 NA 格',
+            'cancelled - roster limit exceeded': '已取消：陣容超過上限',
+            'auto canceled - deadline past': '已取消：已過交易截止日' };
         return [labels[status] || String(status).toUpperCase(), 'border-red-300 bg-red-100 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'];
     };
 
@@ -352,13 +357,13 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
             >
                 <div className="mb-4 flex items-center justify-end gap-2">
                     <span className="text-xs text-slate-500 dark:text-slate-400">顯示區間</span>
-                    <select
+                    <Dropdown
                         value={timeWindow}
                         onChange={(e) => setTimeWindow(e.target.value)}
                         className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 dark:border-white/10 dark:bg-slate-800 dark:text-white"
                     >
                         {TIME_WINDOW_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select>
+                    </Dropdown>
                 </div>
 
                 <div className="space-y-4">

@@ -3,6 +3,8 @@
 // 官網比賽數據（後台）：cpbl_schedule 的全部比賽，一軍／二軍／熱身賽（春訓）。
 //   · 「查看數據」直接在這裡看官網的逐局比分與打擊／投球成績（走 /api/cpbl/live）
 //   · 官網還沒建立的賽季（例如 2027）、延賽、還沒開打的比賽不會給官網連結，改成顯示原因，不讓人點進去只看到「不存在」
+import Dropdown from '@/components/Dropdown'
+import { CpblGameDetail } from '@/components/CpblBoxView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import PageLoader from '@/components/PageLoader'
@@ -136,9 +138,9 @@ export default function CpblBoxPage() {
 
       <div className="flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-slate-900">
         <label className="text-xs font-bold text-slate-500 dark:text-slate-400">賽季
-          <select data-testid="f-season" className={`${INPUT} mt-1 block`} value={season} onChange={(e) => setSeason(e.target.value)}>
+          <Dropdown data-testid="f-season" className={`${INPUT} mt-1 block`} value={season} onChange={(e) => setSeason(e.target.value)}>
             <option value="">全部</option>{(data?.seasons || ['2026']).map((y) => <option key={y} value={y}>{y}</option>)}
-          </select>
+          </Dropdown>
         </label>
         <div className="text-xs font-bold text-slate-500 dark:text-slate-400">賽事
           <div className="mt-1 flex overflow-hidden rounded-lg border border-slate-200 dark:border-slate-700">
@@ -146,14 +148,14 @@ export default function CpblBoxPage() {
           </div>
         </div>
         <label className="text-xs font-bold text-slate-500 dark:text-slate-400">狀態
-          <select data-testid="f-status" className={`${INPUT} mt-1 block`} value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Dropdown data-testid="f-status" className={`${INPUT} mt-1 block`} value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="">全部</option><option value="available">可查看</option><option value="not_stored">尚未抓取</option><option value="upcoming">尚未開打</option><option value="postponed">延賽</option><option value="not_created">官網尚未建立</option>
-          </select>
+          </Dropdown>
         </label>
         <label className="text-xs font-bold text-slate-500 dark:text-slate-400">球隊
-          <select className={`${INPUT} mt-1 block`} value={team} onChange={(e) => setTeam(e.target.value)}>
+          <Dropdown className={`${INPUT} mt-1 block`} value={team} onChange={(e) => setTeam(e.target.value)}>
             <option value="">全部</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-          </select>
+          </Dropdown>
         </label>
         <label className="text-xs font-bold text-slate-500 dark:text-slate-400">日期從<input type="date" className={`${INPUT} mt-1 block`} value={from} onChange={(e) => setFrom(e.target.value)} /></label>
         <label className="text-xs font-bold text-slate-500 dark:text-slate-400">到<input type="date" className={`${INPUT} mt-1 block`} value={to} onChange={(e) => setTo(e.target.value)} /></label>
@@ -289,10 +291,10 @@ function IngestPanel({ s, busy, at, onRefresh, manual, onManual, seasons }) {
         </div>
         <form className="flex flex-wrap items-end gap-2 text-xs" onSubmit={(e) => { e.preventDefault(); if (form.gameNo) onManual({ season: Number(form.season), kindCode: form.kindCode, gameNo: Number(form.gameNo) }) }}>
           <label className="font-bold text-slate-500 dark:text-slate-400">賽季
-            <select data-testid="manual-season" className={`${INPUT} mt-1 block !py-1.5`} value={form.season} onChange={(e) => setForm({ ...form, season: e.target.value })}>{seasons.map((y) => <option key={y} value={y}>{y}</option>)}</select>
+            <Dropdown data-testid="manual-season" className={`${INPUT} mt-1 block !py-1.5`} value={form.season} onChange={(e) => setForm({ ...form, season: e.target.value })}>{seasons.map((y) => <option key={y} value={y}>{y}</option>)}</Dropdown>
           </label>
           <label className="font-bold text-slate-500 dark:text-slate-400">賽事
-            <select data-testid="manual-kind" className={`${INPUT} mt-1 block !py-1.5`} value={form.kindCode} onChange={(e) => setForm({ ...form, kindCode: e.target.value })}><option value="A">一軍</option><option value="D">二軍</option><option value="G">春訓</option></select>
+            <Dropdown data-testid="manual-kind" className={`${INPUT} mt-1 block !py-1.5`} value={form.kindCode} onChange={(e) => setForm({ ...form, kindCode: e.target.value })}><option value="A">一軍</option><option value="D">二軍</option><option value="G">春訓</option></Dropdown>
           </label>
           <label className="font-bold text-slate-500 dark:text-slate-400">場次
             <input data-testid="manual-no" type="number" min="1" max="9999" inputMode="numeric" placeholder="例如 308" className={`${INPUT} mt-1 block w-28 !py-1.5`} value={form.gameNo} onChange={(e) => setForm({ ...form, gameNo: e.target.value })} />
@@ -335,232 +337,20 @@ function IngestPanel({ s, busy, at, onRefresh, manual, onManual, seasons }) {
 }
 
 function BoxModal({ game, onClose }) {
-  const [state, setState] = useState({ loading: false, d: null, err: '' })
-  const available = game?.status === 'available'
-  useEffect(() => {
-    setState({ loading: false, d: null, err: '' }) // 換一場比賽：先清掉上一場的數據，避免殘留
-    if (!game || !available) return
-    let off = false
-    setState({ loading: true, d: null, err: '' })
-    fetch(`/api/cpbl/live?year=${game.season}&kindCode=${game.kindCode}&gameSno=${game.game_no}`).then((r) => r.json())
-      .then((j) => !off && setState({ loading: false, d: j.success ? j : null, err: j.success ? '' : j.error || '讀取失敗' }))
-      .catch(() => !off && setState({ loading: false, d: null, err: '讀取失敗' }))
-    return () => { off = true }
-  }, [game, available])
   if (!game) return null
-  const d = state.d
+  const available = game.status === 'available'
+  const g = { year: game.season, kindCode: game.kindCode, gameNo: game.game_no, uuid: game.uuid, away: game.away, home: game.home, awayScore: game.away_score, homeScore: game.home_score }
   return (
     <ModalShell isOpen onClose={onClose} maxWidth="max-w-4xl" title={`${game.away} @ ${game.home}`} subtitle={`${game.season} ${game.kind} #${game.game_no}・${game.date}`}
       footer={game.boxUrl ? <a href={game.boxUrl} target="_blank" rel="noreferrer" className={MODAL_GHOST_BTN}>到官網看 ↗</a> : null}>
       {!available && (
-        <div data-testid="unavailable" className="space-y-2 py-4 text-center">
+        <div data-testid="unavailable" className="mb-4 space-y-2 py-2 text-center">
           <span className={`inline-block rounded-full px-3 py-1 text-sm font-bold ${STATUS_STYLE[game.status]}`}>{game.status_label}</span>
           <p className="text-sm text-slate-600 dark:text-slate-300">{game.reason}</p>
           {!game.boxUrl && <p className="text-xs text-slate-400">查詢用的官網網址：{`year=${game.season}&kindCode=${game.kindCode}&gameSno=${game.game_no}`}（目前不會開啟）</p>}
         </div>
       )}
-      {available && state.loading && <div className="py-10 text-center text-sm text-slate-500">讀取官網數據中…</div>}
-      {available && state.err && <div className="rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">{state.err}</div>}
-      {available && d && <BoxBody d={d} />}
+      <CpblGameDetail game={g} withLive={available} />
     </ModalShell>
-  )
-}
-
-
-// 可左右移動的表格（表格比容器寬時才有作用）：
-//   · 手機：手指左右滑（原生）  · 電腦：滑鼠按住拖曳、觸控板橫向滑、Shift＋滾輪、或點兩側的 ‹ › 按鈕
-//   · 常駐可見的捲軸，加上「左右滑動／拖曳看更多」提示
-function ScrollTable({ children }) {
-  const ref = useRef(null)
-  const drag = useRef(null)
-  const [pos, setPos] = useState({ left: false, right: false })
-  const check = () => { const e = ref.current; if (e) setPos({ left: e.scrollLeft > 4, right: e.scrollWidth - e.clientWidth - e.scrollLeft > 4 }) }
-  useEffect(() => { check(); window.addEventListener('resize', check); return () => window.removeEventListener('resize', check) }, [])
-  const nudge = (dir) => ref.current?.scrollBy({ left: dir * Math.max(160, ref.current.clientWidth * 0.6), behavior: 'smooth' })
-  const onDown = (e) => { if (e.pointerType !== 'mouse' || e.button !== 0) return; drag.current = { x: e.clientX, left: ref.current.scrollLeft, moved: false } }
-  const onMove = (e) => {
-    const d = drag.current; if (!d) return
-    const dx = e.clientX - d.x
-    if (!d.moved && Math.abs(dx) < 4) return
-    if (!d.moved) { d.moved = true; ref.current.setPointerCapture?.(e.pointerId); ref.current.style.cursor = 'grabbing'; ref.current.style.userSelect = 'none' }
-    ref.current.scrollLeft = d.left - dx
-  }
-  const onUp = (e) => { if (!drag.current) return; ref.current.releasePointerCapture?.(e.pointerId); ref.current.style.cursor = ''; ref.current.style.userSelect = ''; drag.current = null }
-  const can = pos.left || pos.right
-  const arrow = 'absolute top-1/2 z-20 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full border border-cyan-500/40 bg-slate-900/85 text-lg font-black text-cyan-300 shadow-lg backdrop-blur hover:bg-cyan-500 hover:text-slate-950'
-  return (
-    <div className="relative">
-      <div ref={ref} data-testid="scroll-table" onScroll={check} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}
-        className={`overflow-x-auto overscroll-x-contain rounded-lg pb-2 [-webkit-overflow-scrolling:touch] [scrollbar-width:thin] [&::-webkit-scrollbar]:h-2.5 [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-slate-500/15 [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-cyan-500/60 ${can ? 'cursor-grab' : ''}`}
-        style={{ touchAction: 'pan-x pan-y' }}>{children}</div>
-      {pos.left && <button type="button" data-testid="scroll-left" aria-label="向左捲動" onClick={() => nudge(-1)} className={`${arrow} left-1`}>‹</button>}
-      {pos.right && <button type="button" data-testid="scroll-right" aria-label="向右捲動" onClick={() => nudge(1)} className={`${arrow} right-1`}>›</button>}
-      {can && <div data-testid="scroll-hint" className="mt-0.5 text-center text-[11px] text-slate-400">← 左右滑動／拖曳看更多 →</div>}
-    </div>
-  )
-}
-
-// 每局打席結果的顏色：安打類（含全壘打、場內全壘打「內全」、場地安打）＋RBI 紅色、保送類（四壞／故四／死球）與犧牲打類（犧短／犧飛／犧短誤／界犧飛）黃色、其餘（出局、野選、失誤…）灰色
-const HIT_RESULTS = new Set(['一安', '二安', '三安', '內安', '場安', '場二', '全打', '內全'])
-const WALK_RESULTS = new Set(['四壞', '故四', '死球'])
-const isYellow = (r) => WALK_RESULTS.has(r) || r.includes('犧') // 保送類＋所有犧牲打（犧短、犧飛、犧短誤、界犧飛…）
-const resultClass = (r) => (HIT_RESULTS.has(r) ? 'font-black text-red-500 dark:text-red-400' : isYellow(r) ? 'font-bold text-yellow-600 dark:text-yellow-300' : 'text-slate-400 dark:text-slate-500')
-const RBI_BADGE = 'rounded bg-red-500 text-white'
-
-const BADGE = 'ml-1.5 inline-block rounded px-1.5 py-0.5 align-middle text-[11px] font-black leading-none'
-const DECISION_BADGE = 'ml-1.5 inline-block min-w-[1.5rem] rounded-md px-2 py-1 text-center align-middle text-sm font-black leading-none shadow-md'
-const DECISION_STYLE = {
-  W: 'bg-emerald-500 text-white',
-  L: 'bg-rose-500 text-white',
-  S: 'bg-sky-500 text-white',
-  H: 'bg-amber-400 text-slate-900',
-}
-
-// 打者／投手表的數據欄（官網資料裡有的都列出來，所以表格會比視窗寬，需要左右滑動）
-const avg3 = (v) => (v === null || v === undefined ? '–' : v.toFixed(3).replace(/^0/, ''))
-const BAT_COLS = [
-  ['打席', (b) => b.plate_appearances], ['打數', (b) => b.at_bats], ['得分', (b) => b.runs], ['安打', (b) => b.hits], ['打點', (b) => b.rbis],
-  ['二安', (b) => b.doubles], ['三安', (b) => b.triples], ['全壘打', (b) => b.home_runs], ['壘打數', (b) => b.total_bases],
-  ['四壞', (b) => b.walks], ['故四', (b) => b.ibb], ['死球', (b) => b.hbp], ['三振', (b) => b.strikeouts],
-  ['犧短', (b) => b.sacrifice_bunts], ['犧飛', (b) => b.sacrifice_flies], ['雙殺', (b) => b.double_plays],
-  ['盜壘', (b) => b.stolen_bases], ['盜失', (b) => b.caught_stealing], ['失誤', (b) => b.errors], ['打擊率', (b) => avg3(b.season_avg)],
-]
-const PIT_COLS = [
-  ['局數', (p) => p.innings_pitched], ['被安打', (p) => p.hits_allowed], ['三振', (p) => p.strikeouts], ['四壞', (p) => p.walks], ['失分', (p) => p.runs_allowed], ['自責', (p) => p.earned_runs], ['球數', (p) => p.pitches_thrown],
-  ['面對打者', (p) => p.batters_faced], ['好球數', (p) => p.strikes_thrown], ['被全壘打', (p) => p.home_runs_allowed], ['故四', (p) => p.ibb], ['死球', (p) => p.hbp], ['暴投', (p) => p.wild_pitches], ['投手犯規', (p) => p.balks], ['球速', (p) => p.max_speed ?? '–'],
-]
-
-// 左邊固定（棒次／順序 + 球員名字），往右滑看數據時還看得到是誰；固定的格子需要不透明背景
-const STICK_1 = 'sticky left-0 z-10 w-9 min-w-[2.25rem] whitespace-nowrap bg-inherit sm:w-12 sm:min-w-[3rem]'
-const STICK_2 = 'sticky left-9 z-10 w-24 min-w-[6rem] max-w-[6rem] whitespace-nowrap bg-inherit shadow-[2px_0_0_0_rgba(100,116,139,0.3)] sm:left-12 sm:w-28 sm:min-w-[7rem] sm:max-w-[7rem]'
-// 打者表的第三個固定欄（守位）：固定欄的寬度要固定，後面欄位的 left 才對得上（sm 以上 3rem + 7rem = left-40）。
-// 手機太窄，只固定「棒次＋打者」（2.25rem + 6rem），守位從 sm 起才固定；陰影只放在最後一個固定欄
-const STICK_2_NOSHADOW = 'sticky left-9 z-10 w-24 min-w-[6rem] max-w-[6rem] whitespace-nowrap bg-inherit max-sm:shadow-[2px_0_0_0_rgba(100,116,139,0.3)] sm:left-12 sm:w-28 sm:min-w-[7rem] sm:max-w-[7rem]'
-const STICK_3 = 'whitespace-nowrap bg-inherit sm:sticky sm:left-40 sm:z-10 sm:w-24 sm:min-w-[6rem] sm:shadow-[2px_0_0_0_rgba(100,116,139,0.3)]'
-const HEAD_BG = 'bg-slate-100 dark:bg-slate-800'
-const TH = 'px-2 py-1.5 text-right font-bold first:text-left'
-const TD = 'px-2 py-1.5 text-right font-mono tabular-nums first:text-left first:font-sans first:font-semibold'
-
-
-// 出局數（●＝已有幾人出局）
-function OutDots({ n }) {
-  return <span className="inline-flex gap-[3px]" title={`${n} 人出局`}>{[0, 1, 2].map((i) => <span key={i} className={`h-1 w-1 rounded-full ${i < n ? 'bg-rose-500' : 'bg-slate-400/40'}`} />)}</span>
-}
-// 壘包（有人的壘填色）：二壘在上、三壘在左、一壘在右
-function Diamond({ bases }) {
-  const cls = (on) => (on ? 'fill-amber-400 stroke-amber-500' : 'fill-transparent stroke-slate-400/60')
-  return (
-    <svg viewBox="0 0 24 20" className="h-3 w-[14px]" aria-hidden="true">
-      <rect x="9" y="1" width="6" height="6" transform="rotate(45 12 4)" className={cls(bases.second)} strokeWidth="1.2" />
-      <rect x="2.5" y="8" width="6" height="6" transform="rotate(45 5.5 11)" className={cls(bases.third)} strokeWidth="1.2" />
-      <rect x="15.5" y="8" width="6" height="6" transform="rotate(45 18.5 11)" className={cls(bases.first)} strokeWidth="1.2" />
-    </svg>
-  )
-}
-const basesText = (b) => ([b.first && '一壘', b.second && '二壘', b.third && '三壘'].filter(Boolean).join('、') || '無人上壘')
-
-// 點打席格子後顯示的細節：局面（打前／打後出局、壘上）、結果、打點、完整轉播文字
-function PaDetail({ pick, onClose }) {
-  const { a, name } = pick
-  return (
-    <div data-testid="pa-detail" className="rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3 text-sm">
-      <div className="flex items-start justify-between gap-2">
-        <div className="font-black">{a.inning} 局{a.half === 'top' ? '上' : '下'}・{name}{a.pitcher && <span className="ml-2 text-xs font-normal text-slate-500 dark:text-slate-400">對 {a.pitcher}（{a.pitchCount} 球）</span>}</div>
-        <button type="button" onClick={onClose} className="shrink-0 rounded-full px-2 text-slate-400 hover:bg-slate-500/20" aria-label="關閉">✕</button>
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-        <span className={`rounded-md bg-slate-500/15 px-2 py-1 font-black ${resultClass(a.result)}`}>{a.result}</span>
-        <span className="flex items-center gap-1.5 rounded-md bg-slate-500/15 px-2 py-1">打前 <OutDots n={a.outsBefore} />{a.outsBefore} 出局</span>
-        <span className="flex items-center gap-1.5 rounded-md bg-slate-500/15 px-2 py-1">壘上 <Diamond bases={a.bases} />{basesText(a.bases)}</span>
-        <span className="flex items-center gap-1.5 rounded-md bg-slate-500/15 px-2 py-1">打後 <OutDots n={a.outsAfter} />{a.outsAfter} 出局</span>
-        {a.rbi > 0 && <span className={`${RBI_BADGE} px-2 py-1 font-black`}>{a.rbi}RBI</span>}
-        {a.runsScored > 0 && <span className="rounded-md bg-slate-500/15 px-2 py-1">{a.runsScored} 人得分</span>}
-      </div>
-      {a.text && <p className="mt-2 whitespace-pre-line text-slate-700 dark:text-slate-200">{a.text}</p>}
-    </div>
-  )
-}
-
-function BoxBody({ d }) {
-  const [side, setSide] = useState(1) // 1＝客隊、2＝主隊：兩隊用按鈕切換，一次只看一隊
-  const [pick, setPick] = useState(null) // 點到的打席 { key, a, name }
-  const [view, setView] = useState('log') // log＝逐局記錄（每局打席結果）、stats＝數據統計（打者／投手統計欄）；兩者分開顯示
-  const inn = Math.max(9, d.away.innings.length, d.home.innings.length)
-  const batInn = Math.max(inn, ...d.batters.flatMap((b) => b.atBats.map((a) => a.inning)))
-  const line = (t) => (
-    <tr key={t.teamCode} className="border-t border-slate-100 dark:border-white/5">
-      <td className="px-2 py-1.5 text-left font-semibold">{t.teamName}</td>
-      {Array.from({ length: inn }, (_, i) => <td key={i} className="px-2 py-1.5 text-center font-mono">{t.innings[i] ?? ''}</td>)}
-      <td className="px-2 py-1.5 text-center font-mono font-black text-cyan-600 dark:text-cyan-300">{t.runs}</td><td className="px-2 py-1.5 text-center font-mono">{t.hits}</td><td className="px-2 py-1.5 text-center font-mono">{t.errors}</td>
-    </tr>
-  )
-  return (
-    <div data-testid="box-body" className="space-y-5 text-sm text-slate-800 dark:text-slate-100">
-      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <span className="rounded-full bg-emerald-500/15 px-2.5 py-1 font-bold text-emerald-700 dark:text-emerald-300">{d.statusText}</span>
-        {d.field && <span>{d.field}</span>}
-        {d.stored?.fetchedAt && <span data-testid="fetched-at">資料更新於 {new Date(d.stored.fetchedAt).toLocaleString('zh-TW', { hour12: false, timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}{d.stored.finished ? '（比賽已結束，不再更新）' : '（比賽進行中，每 5 分鐘更新）'}</span>}
-        {d.winningPitcher && <span>勝投 {d.winningPitcher}</span>}{d.losingPitcher && <span>敗投 {d.losingPitcher}</span>}{d.savePitcher && <span>救援 {d.savePitcher}</span>}
-      </div>
-      <ScrollTable><table className="w-full min-w-[36rem] text-xs sm:text-sm">
-        <thead className="bg-slate-50 text-slate-500 dark:bg-white/5 dark:text-slate-400"><tr><th className="px-2 py-1.5 text-left">&nbsp;</th>{Array.from({ length: inn }, (_, i) => <th key={i} className="px-2 py-1.5 text-center">{i + 1}</th>)}<th className="px-2 py-1.5 text-center">R</th><th className="px-2 py-1.5 text-center">H</th><th className="px-2 py-1.5 text-center">E</th></tr></thead>
-        <tbody>{line(d.away)}{line(d.home)}</tbody>
-      </table></ScrollTable>
-      <div role="tablist" className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-white/5">
-        {[d.away, d.home].map((tm) => (
-          <button key={tm.teamCode} type="button" role="tab" aria-selected={side === tm.visitingHomeType} data-testid={`team-${tm.visitingHomeType}`} onClick={() => { setSide(tm.visitingHomeType); setPick(null) }}
-            className={`rounded-lg px-3 py-2 text-sm font-bold transition-colors ${side === tm.visitingHomeType ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-600 hover:bg-slate-200 dark:text-slate-300 dark:hover:bg-white/10'}`}>
-            <span className="mr-1.5 text-[11px] font-semibold opacity-70">{tm.visitingHomeType === 1 ? '客' : '主'}</span>{tm.teamName}
-          </button>
-        ))}
-      </div>
-      <div role="tablist" className="flex flex-wrap items-center gap-2">
-        {[['log', '逐局記錄'], ['stats', '數據統計']].map(([k, label]) => (
-          <button key={k} type="button" role="tab" aria-selected={view === k} data-testid={`view-${k}`} onClick={() => { setView(k); setPick(null) }}
-            className={`rounded-full border px-4 py-1.5 text-sm font-bold transition-colors ${view === k ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300' : 'border-slate-300 text-slate-500 hover:bg-slate-100 dark:border-slate-600 dark:text-slate-400 dark:hover:bg-white/5'}`}>{label}</button>
-        ))}
-        {view === 'log' && <span data-testid="legend" className="text-[11px] text-slate-400">圓點＝打席開始時的出局數｜菱形＝壘上有人｜結果右下的紅色數字＝該打席的打點（RBI）｜點格子看轉播文字</span>}
-      </div>
-      {[side === 1 ? d.away : d.home].map((t) => (
-        <div key={t.teamCode} className="space-y-3">
-          <ScrollTable><table className={`w-full text-xs sm:text-sm ${view === 'log' ? 'min-w-[40rem]' : 'min-w-[56rem]'}`}>
-            <thead className="text-slate-500 dark:text-slate-400"><tr className={HEAD_BG}><th className={`${TH} ${STICK_1}`}>棒次</th><th className={`${TH} ${STICK_2_NOSHADOW} !text-left`}>打者</th><th className={`${TH} ${STICK_3} !text-left`}>守位</th>{view === 'log' ? Array.from({ length: batInn }, (_, i) => <th key={`i${i}`} className="px-1 py-1.5 text-center font-bold">{i + 1}</th>) : BAT_COLS.map(([h]) => <th key={h} className={`${TH} whitespace-nowrap`}>{h}</th>)}</tr></thead>
-            <tbody>{d.batters.filter((b) => b.visitingHomeType === t.visitingHomeType).map((b) => (
-              <tr key={b.playerCode} data-testid="batter" data-order={b.battingOrder ?? ''} className={`border-t border-slate-100 dark:border-white/5 ${b.starter ? 'bg-white dark:bg-slate-900' : 'bg-slate-50 dark:bg-slate-800'}`}>
-                <td className={`${TD} ${STICK_1} text-slate-500`}>{b.starter ? b.battingOrder ?? '' : ''}</td>
-                <td className={`${TD} ${STICK_2_NOSHADOW} !text-left ${b.starter ? '' : 'pl-5'}`}>{b.name}</td>
-                <td className={`${TD} ${STICK_3} !text-left text-xs text-slate-500 dark:text-slate-400`}>{b.positions.join(' → ')}</td>
-                {view === 'log' ? (Array.from({ length: batInn }, (_, i) => {
-                  const rs = b.atBats.map((x, idx) => ({ x, key: `${b.playerCode}-${idx}` })).filter(({ x }) => x.inning === i + 1)
-                  return (
-                    <td key={`i${i}`} data-testid="inning-cell" className="min-w-[5rem] px-1 py-1 text-center align-top text-xs sm:text-sm">
-                      {rs.map(({ x, key }) => (
-                        <button key={key} type="button" data-testid="pa" data-key={key} onClick={() => setPick(pick?.key === key ? null : { key, a: x, name: b.name })}
-                          className={`relative block w-full rounded-md px-1 pb-1 pt-1 text-center hover:bg-cyan-500/10 ${pick?.key === key ? 'bg-cyan-500/15 ring-1 ring-cyan-400' : ''} ${rs.length > 1 ? 'border-t border-slate-500/20 first:border-t-0' : ''}`}>
-                          <div className="flex justify-center">
-                            <span className={`relative inline-block whitespace-nowrap ${resultClass(x.result)}`}>
-                              {x.result}
-                              {x.rbi > 0 && <span data-testid="rbi" title={`${x.rbi} 分打點（RBI）`} aria-label={`${x.rbi}RBI`} className="pointer-events-none absolute -bottom-1 -right-3.5 inline-flex h-[15px] min-w-[15px] items-center justify-center rounded-full bg-red-600 px-[3px] text-[10px] font-black leading-none text-white shadow ring-1 ring-red-300/40 dark:bg-red-500 dark:ring-red-950">{x.rbi}</span>}
-                            </span>
-                          </div>
-                          <div className="mt-0.5 flex flex-col items-center gap-px"><Diamond bases={x.bases} /><OutDots n={x.outsBefore} /></div>
-                        </button>
-                      ))}
-                    </td>
-                  )
-                })
-                ) : BAT_COLS.map(([h, f]) => <td key={h} className={TD}>{f(b)}</td>)}</tr>
-            ))}</tbody>
-          </table></ScrollTable>
-          {view === 'log' && pick && <PaDetail pick={pick} onClose={() => setPick(null)} />}
-          {view === 'stats' && <ScrollTable><table className="w-full min-w-[58rem] text-xs sm:text-sm">
-            <thead className="text-slate-500 dark:text-slate-400"><tr className={HEAD_BG}><th className={`${TH} ${STICK_1}`}>順序</th><th className={`${TH} ${STICK_2} !text-left`}>投手</th>{PIT_COLS.map(([h]) => <th key={h} className={`${TH} whitespace-nowrap`}>{h}</th>)}</tr></thead>
-            <tbody>{d.pitchers.filter((p) => p.visitingHomeType === t.visitingHomeType).map((p) => (
-              <tr key={p.playerCode} data-testid="pitcher" className="border-t border-slate-100 bg-white dark:border-white/5 dark:bg-slate-900"><td className={`${TD} ${STICK_1} text-slate-500`}>{p.order}</td><td className={`${TD} ${STICK_2} !text-left`}>{p.name}<span className={`${BADGE} bg-slate-200 text-slate-600 dark:bg-white/10 dark:text-slate-300`}>{p.role}</span>{[p.decision, p.save && 'S', p.hold && 'H'].filter(Boolean).map((x) => <span key={x} data-testid="decision" className={`${DECISION_BADGE} ${DECISION_STYLE[x]}`}>{x}</span>)}</td>{PIT_COLS.map(([h, f]) => <td key={h} className={TD}>{f(p)}</td>)}</tr>
-            ))}</tbody>
-          </table></ScrollTable>}
-        </div>
-      ))}
-    </div>
   )
 }

@@ -270,9 +270,32 @@ async function scrapeDoLive(session, token, p) {
   return json
 }
 
+// 單場抓取（後台按鈕、手動抓取）共用「session＋token」：token 綁 session 不綁場次，所以暫存一段時間（實測 60 分鐘仍有效），
+// 連續抓幾場只有第一場要打頁面（20 credits），之後每場只要 10。暫存在伺服器記憶體（每個執行個體各一份）。
+// 暫存的 token 被官網拒絕（過期）時，丟掉重拿一次再試；整批抓取（fetchCpblBoxes）自己管 session，不用這個。
+const SCRAPE_DO_TOKEN_TTL_MS = Number(process.env.SCRAPE_DO_TOKEN_TTL_MS) || 45 * 60 * 1000
+let sdAuth = null // { session, token, at }
+export const getScrapeDoTokenCache = () => (sdAuth ? { ageMs: Date.now() - sdAuth.at } : null)
+export const clearScrapeDoTokenCache = () => { sdAuth = null }
+
 async function fetchRawViaScrapeDo(p) {
-  const session = newSession()
-  return scrapeDoLive(session, await scrapeDoToken(session, p), p)
+  const fresh = async () => {
+    const session = newSession()
+    const token = await scrapeDoToken(session, p)
+    sdAuth = { session, token, at: Date.now() }
+    return sdAuth
+  }
+  if (sdAuth && Date.now() - sdAuth.at < SCRAPE_DO_TOKEN_TTL_MS) {
+    const a = sdAuth
+    try { return await scrapeDoLive(a.session, a.token, p) } catch (e) {
+      // 可能是 token／session 過期：只重試一次（會多扣 20）。不是過期而是這場本來就沒資料時，重試也一樣失敗，錯誤照常丟出
+      sdAuth = null
+      const b = await fresh()
+      return scrapeDoLive(b.session, b.token, p)
+    }
+  }
+  const a = await fresh()
+  return scrapeDoLive(a.session, a.token, p)
 }
 
 async function fetchRaw({ year, kindCode, gameSno }) {

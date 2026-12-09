@@ -18,12 +18,15 @@ import ActivityFeed from '@/components/overview/ActivityFeed';
 import FinalStandingsCard from '@/components/overview/FinalStandingsCard';
 import HistoryLinkBanner from '@/components/history/HistoryLinkBanner';
 import DraftPanel from '@/components/overview/DraftPanel';
+import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import DraftResetPanel from '@/components/overview/DraftResetPanel';
 import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
 import { getLeagueOverview } from '@/lib/leagueOverviewClient';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { notify } from '@/lib/notice';
+import usePlayerTransactions from '@/components/usePlayerTransactions';
 
 // Playoff Bracket Cards Component
 const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {
@@ -229,6 +232,7 @@ export default function LeaguePage() {
   const [playoffBrackets, setPlayoffBrackets] = useState([]);
   const [playoffMatchups, setPlayoffMatchups] = useState([]);
   const [playoffSeeds, setPlayoffSeeds] = useState([]);
+  const [playoffPlan, setPlayoffPlan] = useState(null);
   const [eliminated, setEliminated] = useState([]);
   const [lockEliminatedTeams, setLockEliminatedTeams] = useState('No');
   const [loading, setLoading] = useState(true);
@@ -653,6 +657,18 @@ export default function LeaguePage() {
     };
   }, [leagueId, playoffBrackets]);
 
+  // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程；函式還沒建立或失敗就退回舊版對戰圖）
+  const hasPlayoffs = !!leagueSettings?.playoffs && leagueSettings.playoffs !== 'No playoffs';
+  useEffect(() => {
+    if (!leagueId || !hasPlayoffs) { setPlayoffPlan(null); return; }
+    let cancelled = false;
+    fetch(`/api/league/${leagueId}/playoff-plan`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => { if (!cancelled) setPlayoffPlan(json?.success ? json.plan : null); })
+      .catch(() => { if (!cancelled) setPlayoffPlan(null); });
+    return () => { cancelled = true; };
+  }, [leagueId, hasPlayoffs, leagueStatus, currentWeek]);
+
   useEffect(() => {
     if (!bootstrapReady || !leagueId || standings.length === 0) return;
 
@@ -873,78 +889,31 @@ export default function LeaguePage() {
       hasTrade: typeof handleOpenTrade === 'function',
     });
     setSelectedPlayerModal(player);
-  };
-
-  const handleAddPlayer = async (player, isWaiver = false) => {
-    if (!myManagerId || !player?.player_id) return;
-
-    try {
-      if (isWaiver) {
-        const targetOwnership = getPlayerOwnership(player);
-        const res = await fetch('/api/waiver_claims', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            league_id: leagueId,
-            manager_id: myManagerId,
-            player_id: player.player_id,
-            drop_player_id: null,
-            off_waiver: targetOwnership?.off_waiver || null,
-          }),
-        });
-        const data = await res.json();
-        if (!data.success) {
-          alert(data.error || 'Waiver claim failed');
-          return;
-        }
-      } else {
-        const res = await fetch(`/api/league/${leagueId}/ownership`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            player_id: player.player_id,
-            manager_id: myManagerId,
-            position: 'BN',
-          }),
-        });
-        const data = await res.json();
-        if (!data.success) {
-          alert(data.error || 'Failed to add player');
-          return;
-        }
-      }
-
-      await refreshOwnerships();
-    } catch (error) {
-      console.error('Failed to add player:', error);
-      alert('Failed to add player');
+    // 聯盟動態裡的球員物件只有名字、球隊等少數欄位（沒有今日賽事、持有率、守位），開啟後向伺服器補齊
+    if (player?.player_id && leagueId) {
+      fetch(`/api/league/${leagueId}/player-basic?player_id=${player.player_id}`)
+        .then((r) => r.json())
+        .then((d) => {
+          if (!d?.success) return;
+          setSelectedPlayerModal((cur) => (cur && String(cur.player_id) === String(player.player_id) ? { ...cur, ...d.player } : cur));
+        })
+        .catch(() => {});
     }
   };
 
-  const handleDropPlayer = async (player) => {
-    if (!myManagerId || !player?.player_id) return;
-
-    try {
-      const res = await fetch(`/api/league/${leagueId}/ownership`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          player_id: player.player_id,
-          manager_id: myManagerId,
-        }),
-      });
-      const data = await res.json();
-      if (!data.success) {
-        alert(data.error || 'Failed to drop player');
-        return;
-      }
-
+  // 加入／Waiver／放棄：和球員頁共用同一套流程（上限檢查、確認視窗、時間差衝突處理都一樣）
+  const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
+  const tx = usePlayerTransactions({
+    leagueId,
+    myManagerId,
+    getOwnership: getPlayerOwnership,
+    onChanged: async () => {
       await refreshOwnerships();
-    } catch (error) {
-      console.error('Failed to drop player:', error);
-      alert('Failed to drop player');
-    }
-  };
+      setRosterRefreshKey((k) => k + 1);
+    },
+  });
+  const handleAddPlayer = tx.handleAddPlayer;
+  const handleDropPlayer = tx.handleDropPlayer;
 
   const validateTradeRoster = (currentRoster, losingPlayerIds, gainingPlayerIds, settings, gainingRoster) => {
     if (!settings || !settings.roster_positions) return [];
@@ -1360,7 +1329,9 @@ export default function LeaguePage() {
         opponentName: opponentId ? getManagerDetails(opponentId)?.nickname : null,
       };
     }
-    const showBracket = weekDetails?.week_type === 'playoffs' || (leagueStatus === 'finished' && playoffBrackets.length > 0);
+    // 手動排過季後賽（legacy）的聯盟：賽季中也用新版（引擎會依對戰配對疊上實際結果）；已結束的舊聯盟維持舊版對戰圖
+    const newBracket = !!playoffPlan?.enabled && (!playoffPlan.legacy || playoffPlan.status !== 'finished');
+    const showBracket = weekDetails?.week_type === 'playoffs' || leagueStatus === 'playoffs' || (leagueStatus === 'finished' && (playoffBrackets.length > 0 || newBracket));
 
     return (
       <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950 transition-colors">
@@ -1395,6 +1366,7 @@ export default function LeaguePage() {
               )}
 
               <MatchupSection
+                leagueId={leagueId}
                 scheduleData={scheduleData}
                 currentWeek={currentWeek}
                 weekDetails={weekDetails}
@@ -1407,7 +1379,9 @@ export default function LeaguePage() {
                 myManagerId={myManagerId}
               />
 
-              {showBracket && (
+              {showBracket && newBracket && <PlayoffBracket plan={playoffPlan} myManagerId={myManagerId} />}
+
+              {showBracket && !newBracket && (
                 <PlayoffTreeDiagram
                   playoffType={leagueSettings?.playoffs}
                   playoffReseeding={leagueSettings?.playoff_reseeding}
@@ -1485,7 +1459,8 @@ export default function LeaguePage() {
                   onAdd={handleAddPlayer}
                   onDrop={handleDropPlayer}
                   onTrade={handleOpenTrade}
-                  previewOnly
+                  refreshKey={rosterRefreshKey}
+                  isPlayerLocked={tx.isPlayerLocked}
                 />
               </div>
 
@@ -1512,13 +1487,13 @@ export default function LeaguePage() {
           onClose={() => setSelectedPlayerModal(null)}
           player={selectedPlayerModal}
           leagueId={leagueId}
-          previewOnly
           myManagerId={myManagerId}
           ownership={selectedPlayerModal ? dailyRosterOwnerships.find((item) => String(item.player_id) === String(selectedPlayerModal.player_id)) : null}
           leagueStatus={leagueStatus}
           tradeEndDate={tradeEndDate}
           seasonYear={seasonYear}
-          isDropLockedByGameStart={false}
+          isPlayerLocked={selectedPlayerModal ? tx.isPlayerLocked(selectedPlayerModal) : false}
+          isDropLockedByGameStart={selectedPlayerModal ? tx.isDropLocked(selectedPlayerModal) : false}
           isManagerEliminated={isCurrentUserEliminated()}
           onAdd={handleAddPlayer}
           onDrop={handleDropPlayer}
@@ -1527,6 +1502,7 @@ export default function LeaguePage() {
           onToggleWatch={handleToggleWatch}
         />
         {renderTradeModal()}
+        {tx.modals}
       </div>
     );
   }

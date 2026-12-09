@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
+import PlayoffBracket from '@/components/overview/PlayoffBracket';
 
 const WEEK_TYPE_LABELS = {
     regular_season: { label: '例行賽', cls: 'bg-sky-500/15 text-sky-600 dark:text-sky-300' },
@@ -16,6 +17,18 @@ const WEEK_TYPE_LABELS = {
 
 const WIN_CLASS = 'rounded-md bg-cyan-500/15 px-2 font-black text-cyan-700 dark:text-cyan-300';
 const LOSE_CLASS = 'text-slate-800 dark:text-slate-100';
+
+// 戰績小標籤（W-L-T）
+function RecordChip({ record }) {
+    return (
+        <span
+            title="戰績 W-L-T"
+            className="shrink-0 whitespace-nowrap rounded-full border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-bold text-cyan-700 dark:border-cyan-500/20 dark:text-cyan-300 sm:text-xs"
+        >
+            {record || '0-0-0'}
+        </span>
+    );
+}
 
 export default function MatchupsPage() {
     const params = useParams();
@@ -35,7 +48,22 @@ export default function MatchupsPage() {
     const [playerStatsLoading, setPlayerStatsLoading] = useState(false);
     const [bootstrapReady, setBootstrapReady] = useState(false);
     const [loadedWeek, setLoadedWeek] = useState('');
+    // 從聯盟首頁點對戰方塊進來：?week=週次&m=其中一位玩家 ID → 直接開那一週、選到那一場
+    const targetRef = useRef({ week: null, manager: null });
+    const [playoffPlan, setPlayoffPlan] = useState(null); // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan）
     const [archived, setArchived] = useState(false); // 已封存的賽季：沒有每日陣容，所以沒有「該週由哪些球員組成」
+
+    // 季後賽對戰圖：切到季後賽週才顯示（就算還沒開打也有完整賽程）；沒有季後賽或函式失敗就不顯示
+    const selectedIsPlayoffWeek = scheduleData.find((w) => String(w.week_number) === String(selectedWeek))?.week_type === 'playoffs';
+    useEffect(() => {
+        if (!leagueId || !selectedIsPlayoffWeek) return;
+        let cancelled = false;
+        fetch(`/api/league/${leagueId}/playoff-plan`)
+            .then((res) => (res.ok ? res.json() : null))
+            .then((json) => { if (!cancelled) setPlayoffPlan(json?.success ? json.plan : null); })
+            .catch(() => { if (!cancelled) setPlayoffPlan(null); });
+        return () => { cancelled = true; };
+    }, [leagueId, selectedIsPlayoffWeek, selectedWeek]);
 
     // Get current user's manager ID
     useEffect(() => {
@@ -53,6 +81,9 @@ export default function MatchupsPage() {
             setLoading(true);
             try {
                 // 一次請求就拿到賽程＋本週對戰（原本先要 metaOnly 取得週次，再取資料，是兩次先後等待）
+                const qs = new URLSearchParams(window.location.search);
+                const wantWeek = parseInt(qs.get('week'), 10);
+                targetRef.current = { week: Number.isFinite(wantWeek) ? wantWeek : null, manager: qs.get('m') };
                 const response = await fetch(`/api/league/${leagueId}/matchups/stats`);
                 const result = await response.json();
 
@@ -69,7 +100,11 @@ export default function MatchupsPage() {
                         const initialWeek = String(result.selectedWeek);
                         setMatchups(result.matchups || []);
                         setScoringSettings(result.settings);
-                        setSelectedWeek(initialWeek);
+                        // 指定了別的週：先放預設那週的資料，selectedWeek 改成指定週，下面「換週」的效果會去載入它
+                        const wantWeek = targetRef.current.week;
+                        const useTarget = wantWeek && wantWeek !== Number(initialWeek) && weeks.includes(wantWeek);
+                        if (wantWeek && !useTarget && wantWeek !== Number(initialWeek)) targetRef.current.week = null; // 指定的週不存在：當作沒指定
+                        setSelectedWeek(useTarget ? String(wantWeek) : initialWeek);
                         setLoadedWeek(initialWeek);
                     }
                 }
@@ -136,6 +171,14 @@ export default function MatchupsPage() {
 
     // 獨立處理 auto-select 用戶的對戰
     useEffect(() => {
+        const { week: wantWeek, manager: wantM } = targetRef.current;
+        if (wantM) {
+            // 還沒載入到指定那一週就先等（換週載入完成後 loadedWeek 會變成指定週）
+            if (!loadedWeek || (wantWeek && String(loadedWeek) !== String(wantWeek))) return;
+            const idx = matchups.findIndex(m => m.manager1_id === wantM || m.manager2_id === wantM);
+            targetRef.current = { week: null, manager: null };
+            if (idx !== -1) { setSelectedMatchupIndex(idx); return; }
+        }
         if (currentManagerId && matchups.length > 0) {
             const userIndex = matchups.findIndex(
                 m => m.manager1_id === currentManagerId || m.manager2_id === currentManagerId
@@ -144,7 +187,7 @@ export default function MatchupsPage() {
                 setSelectedMatchupIndex(userIndex);
             }
         }
-    }, [currentManagerId, matchups]);
+    }, [currentManagerId, matchups, loadedWeek]);
 
     // Display Helper：K/BB 的 INF 判斷保留，其餘一律用全站統一格式（lib/statDisplayFormat）
     const formatStat = (val, cat, stats = null) => {
@@ -404,7 +447,8 @@ export default function MatchupsPage() {
     const weekNavBtn = 'flex h-9 w-9 items-center justify-center rounded-full text-slate-700 transition-colors hover:bg-slate-200 disabled:opacity-30 disabled:hover:bg-transparent dark:text-white dark:hover:bg-white/10';
 
     const scoreOf = (v) => v || 0;
-    const leadSide = activeMatchup ? (scoreOf(activeMatchup.score_a) > scoreOf(activeMatchup.score_b) ? 1 : scoreOf(activeMatchup.score_a) < scoreOf(activeMatchup.score_b) ? 2 : 0) : 0;
+    // 大比分只在該週結束後才標出領先方（比賽中不著色）
+    const leadSide = activeMatchup && isPastWeek ? (scoreOf(activeMatchup.score_a) > scoreOf(activeMatchup.score_b) ? 1 : scoreOf(activeMatchup.score_a) < scoreOf(activeMatchup.score_b) ? 2 : 0) : 0;
 
     // 類別列：左值｜類別｜右值
     const CategoryRow = ({ left, right, label, leftClass, rightClass, muted = false, weight }) => (
@@ -422,8 +466,9 @@ export default function MatchupsPage() {
     const renderPlayerTable = ({ managerName, kindLabel, rows, columns, accent, emptyText }) => (
         <div>
             <h3 className="mb-2 flex items-center gap-2 text-base font-bold text-slate-900 dark:text-white sm:mb-3 sm:text-lg">
-                <span className={`h-5 w-1.5 rounded-full ${accent}`} />
-                {managerName}・{kindLabel}
+                <span className={`h-5 w-1.5 shrink-0 rounded-full ${accent}`} />
+                <span className="min-w-0 truncate" title={managerName}>{managerName}</span>
+                <span className="shrink-0">・{kindLabel}</span>
             </h3>
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-white/10">
                 <table className="w-full min-w-max text-sm">
@@ -519,6 +564,10 @@ export default function MatchupsPage() {
                 </div>
             </div>
 
+            {selectedIsPlayoffWeek && playoffPlan?.enabled && (!playoffPlan.legacy || playoffPlan.status !== 'finished') && (
+                <PlayoffBracket plan={playoffPlan} myManagerId={currentManagerId} className="" />
+            )}
+
             {/* 對戰列表 */}
             {loading ? (
                 <div className="flex h-56 w-full flex-col items-center justify-center gap-4 rounded-3xl border border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/60">
@@ -527,21 +576,23 @@ export default function MatchupsPage() {
                 </div>
             ) : matchups.length > 0 && (
                 <div className="flex gap-3 overflow-x-auto pb-2">
-                    {matchups.map((match, idx) => {
+                    {matchups.map((match, idx) => ({ match, idx, mine: !!currentManagerId && (match.manager1_id === currentManagerId || match.manager2_id === currentManagerId) }))
+                        // 我的對戰排第一個（其餘維持原順序）；idx 仍是原本的索引，選取不受影響
+                        .sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || a.idx - b.idx)
+                        .map(({ match, idx, mine: isMine }) => {
                         const isSelected = idx === selectedMatchupIndex;
-                        const isMine = currentManagerId && (match.manager1_id === currentManagerId || match.manager2_id === currentManagerId);
                         return (
                             <button
                                 key={idx}
                                 onClick={() => setSelectedMatchupIndex(idx)}
-                                className={`min-w-[220px] shrink-0 rounded-xl border p-3 text-left transition-colors sm:min-w-[270px] ${isSelected
+                                className={`w-[220px] shrink-0 rounded-xl border p-3 text-left transition-colors sm:w-[270px] ${isSelected
                                     ? 'border-cyan-500 bg-cyan-500/10 ring-1 ring-cyan-500'
                                     : 'border-slate-200 bg-white hover:border-cyan-500/50 dark:border-white/10 dark:bg-slate-900/60'}`}
                             >
                                 {isMine && <div className="mb-1 text-[10px] font-black tracking-wider text-cyan-600 dark:text-cyan-300">我的對戰</div>}
                                 <div className="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 text-sm">
                                     <div className="flex min-w-0 flex-col gap-0.5">
-                                        <span className="break-words text-xs font-semibold leading-tight text-slate-900 dark:text-white sm:text-sm">{match.manager1.nickname}</span>
+                                        <span title={match.manager1.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-xs font-semibold leading-tight text-slate-900 dark:text-white sm:text-sm">{match.manager1.nickname}</span>
                                         <span className="truncate text-xs font-bold text-cyan-600 dark:text-cyan-300">{match.manager1.record}</span>
                                     </div>
                                     <div className="flex min-w-[64px] items-center justify-center gap-1 font-mono text-sm font-bold text-slate-900 dark:text-white">
@@ -550,7 +601,7 @@ export default function MatchupsPage() {
                                         <span>{match.score_b || 0}</span>
                                     </div>
                                     <div className="flex min-w-0 flex-col items-end gap-0.5 text-right">
-                                        <span className="break-words text-xs font-semibold leading-tight text-slate-900 dark:text-white sm:text-sm">{match.manager2.nickname}</span>
+                                        <span title={match.manager2.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-xs font-semibold leading-tight text-slate-900 dark:text-white sm:text-sm">{match.manager2.nickname}</span>
                                         <span className="truncate text-xs font-bold text-cyan-600 dark:text-cyan-300">{match.manager2.record}</span>
                                     </div>
                                 </div>
@@ -563,7 +614,7 @@ export default function MatchupsPage() {
             {!loading && matchups.length === 0 ? (
                 <div className="rounded-2xl border border-dashed border-slate-300 p-12 text-center dark:border-white/15">
                     <p className="font-bold text-slate-700 dark:text-slate-200">這一週還沒有對戰</p>
-                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">對戰表會在選秀完成後自動產生。</p>
+                    <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{selectedIsPlayoffWeek ? '季後賽對戰會在例行賽結束、種子確定後自動產生（上方對戰圖是預排賽程）。' : '對戰表會在選秀完成後自動產生。'}</p>
                 </div>
             ) : !loading && activeMatchup && (
                 <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70">
@@ -572,11 +623,11 @@ export default function MatchupsPage() {
                         <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
                         <div className="relative grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:gap-4 md:px-6">
                             <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-                                    <span className="break-words text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager1.nickname}</span>
-                                    <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:border-cyan-500/20 dark:text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager1.record}</span>
+                                <span title={activeMatchup.manager1.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager1.nickname}</span>
+                                <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                                    <span className="line-clamp-1 min-w-0 [overflow-wrap:anywhere] text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager1.team_name}</span>
+                                    <RecordChip record={activeMatchup.manager1.record} />
                                 </div>
-                                <div className="break-words text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager1.team_name}</div>
                             </div>
 
                             <div className="flex shrink-0 items-center gap-2 px-1 sm:gap-4">
@@ -586,11 +637,11 @@ export default function MatchupsPage() {
                             </div>
 
                             <div className="flex min-w-0 flex-col items-end text-right">
-                                <div className="flex flex-wrap items-center justify-end gap-1.5 sm:gap-2">
-                                    <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:border-cyan-500/20 dark:text-cyan-300 sm:px-2 sm:text-sm">{activeMatchup.manager2.record}</span>
-                                    <span className="break-words text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager2.nickname}</span>
+                                <span title={activeMatchup.manager2.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager2.nickname}</span>
+                                <div className="mt-1 flex min-w-0 flex-wrap items-center justify-end gap-x-1.5 gap-y-0.5">
+                                    <RecordChip record={activeMatchup.manager2.record} />
+                                    <span className="line-clamp-1 min-w-0 [overflow-wrap:anywhere] text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager2.team_name}</span>
                                 </div>
-                                <div className="break-words text-[11px] leading-tight text-slate-500 dark:text-slate-400 sm:text-sm">{activeMatchup.manager2.team_name}</div>
                             </div>
                         </div>
                     </div>

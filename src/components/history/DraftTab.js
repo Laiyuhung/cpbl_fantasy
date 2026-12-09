@@ -66,7 +66,7 @@ export default function DraftTab({ leagueId, data }) {
         <div className="grid gap-3 p-4 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
           {byManager.map(({ manager, picks }) => (
             <div key={manager.manager_id} data-testid="draft-manager" className={`rounded-xl border p-3 ${manager.manager_id === data.me.manager_id ? 'border-cyan-400/50 bg-cyan-500/5' : 'border-slate-200 dark:border-white/10'}`}>
-              <div className="mb-2 text-sm font-black text-slate-900 dark:text-white">{manager.nickname} <span className="text-xs font-normal text-slate-500">{picks.length} 位</span></div>
+              <div className="mb-2 flex items-baseline gap-1.5 text-sm font-black text-slate-900 dark:text-white"><span className="min-w-0 truncate" title={manager.nickname}>{manager.nickname}</span> <span className="shrink-0 text-xs font-normal text-slate-500">{picks.length} 位</span></div>
               <ol className="space-y-1 text-sm">
                 {picks.map((p) => <li key={p.pick} className="flex gap-2"><span className="w-12 shrink-0 font-mono text-xs text-slate-400">R{p.round}#{p.pick}</span><Player p={p} /></li>)}
               </ol>

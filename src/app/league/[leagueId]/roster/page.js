@@ -1,9 +1,14 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
+import StatSkeleton from '@/components/StatSkeleton';
+import { getNaLimit } from '@/lib/rosterSlots';
+import SlotPickerModal from './SlotPickerModal';
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
 import MoveModal from './MoveModal';
+import NoticeToast from '@/components/NoticeToast';
 import MyTradesModal from '../../../../components/MyTradesModal';
 import WaiverModal from '../../../../components/WaiverModal';
 import PlayerDetailModal from '../../../../components/PlayerDetailModal';
@@ -74,6 +79,10 @@ export default function RosterPage() {
 
     // Stats State
     const [timeWindow, setTimeWindow] = useState('Today');
+    const [totalsLoading, setTotalsLoading] = useState(false); // 下方「打者／投手合計」讀取中：先顯示載入佔位，不要先閃 0
+    const [statsLoading, setStatsLoading] = useState(false); // 數據（換日期／區間後重新抓）讀取中：數據格先顯示載入佔位，不要先閃一排「-」
+    const [dnpIds, setDnpIds] = useState(() => new Set()); // 球隊已登錄當天數據、但沒有上場的球員（只有「Today」時使用）
+    const [minorIds, setMinorIds] = useState(() => new Set()); // 球隊已登錄當天數據、球員在二軍期間
     const [batterStats, setBatterStats] = useState({});
     const [pitcherStats, setPitcherStats] = useState({});
     const [dailyStatsForTotals, setDailyStatsForTotals] = useState({});
@@ -90,8 +99,27 @@ export default function RosterPage() {
     const [showLegendModal, setShowLegendModal] = useState(false);
     const [showWaiverModal, setShowWaiverModal] = useState(false);
     const [showMoveModal, setShowMoveModal] = useState(false);
-    const [showStartActiveModal, setShowStartActiveModal] = useState(false);
+    // 移動球員視窗固定顯示 2027 球季數據（不隨頁面上的數據區間變動）
+    const [moveSeasonStats, setMoveSeasonStats] = useState(null);
+    useEffect(() => {
+        if (!showMoveModal || moveSeasonStats || !leagueId) return;
+        let cancelled = false;
+        const tw = encodeURIComponent('2027 Season');
+        const lg = encodeURIComponent(leagueId);
+        Promise.all([
+            fetch(`/api/playerStats/batting-summary?time_window=${tw}&league_id=${lg}`, { cache: 'no-store' }).then(r => r.json()),
+            fetch(`/api/playerStats/pitching-summary?time_window=${tw}&league_id=${lg}`, { cache: 'no-store' }).then(r => r.json()),
+        ]).then(([b, p]) => {
+            if (cancelled) return;
+            const batter = {}; const pitcher = {};
+            (b?.stats || []).forEach(s => { batter[s.player_id] = s; });
+            (p?.stats || []).forEach(s => { pitcher[s.player_id] = s; });
+            setMoveSeasonStats({ batter, pitcher });
+        }).catch(err => console.error('Failed to fetch 2027 season stats:', err));
+        return () => { cancelled = true; };
+    }, [showMoveModal, moveSeasonStats, leagueId]);
     const [playerToMove, setPlayerToMove] = useState(null);
+    const [slotPickerPos, setSlotPickerPos] = useState(null); // 點到 Empty 空格時，要挑人放進的位置
     const [selectedPlayerModal, setSelectedPlayerModal] = useState(null);
 
     // Trade State
@@ -144,6 +172,7 @@ export default function RosterPage() {
     const statsSeedRef = useRef(null);
     const statsReqRef = useRef(0);
     const skipInitialDailyTotalsFetchRef = useRef(false);
+    const totalsReqRef = useRef(0); // 合計的請求編號：快速換日期時，只有最後一次請求能結束載入狀態
     const skipInitialRosterPercentageFetchRef = useRef(false);
     const skipInitialActiveTradesFetchRef = useRef(false);
     const skipInitialWatchedFetchRef = useRef(false);
@@ -200,15 +229,17 @@ export default function RosterPage() {
 
     // Actions
     const handleSlotClick = (player) => {
-        if (player.isEmpty) return;
+        if (player.isEmpty) { setSlotPickerPos(player.position); return; } // 空格：挑一位球員放進來
         setPlayerToMove(player);
         setShowMoveModal(true);
     };
 
-    const handleMovePlayer = async (targetPos, swapWithPlayerId) => {
-        if (!playerToMove) return;
+    const handleMovePlayer = async (targetPos, swapWithPlayerId, moverOverride) => {
+        const mover = moverOverride || playerToMove;
+        if (!mover) return;
 
         setShowMoveModal(false);
+        setSlotPickerPos(null);
         setNotification(null); // Clear any existing notification
         setActionLoading(true); // Blur ON
 
@@ -223,8 +254,8 @@ export default function RosterPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     managerId,
-                    playerId: playerToMove.player_id,
-                    currentPosition: playerToMove.position,
+                    playerId: mover.player_id,
+                    currentPosition: mover.position,
                     targetPosition: targetPos,
                     swapWithPlayerId: swapWithPlayerId || null,
                     gameDate: selectedDate
@@ -293,8 +324,12 @@ export default function RosterPage() {
             });
             const data = await res.json();
             if (data.success) {
-                setNotification({ type: 'success', message: `已 Drop ${playerToDrop.name}` });
-                setTimeout(() => setNotification(null), 3000);
+                setNotification({
+                    type: 'drop',
+                    message: '已 Drop 球員',
+                    moves: [{ name: playerToDrop.name, from: playerToDrop.position || null, to: 'DROP' }]
+                });
+                setTimeout(() => setNotification(null), 4500);
                 await refreshRoster();
             } else {
                 setNotification({ type: 'error', message: data.error || 'Drop 失敗' });
@@ -611,6 +646,7 @@ export default function RosterPage() {
         const reqId = ++statsReqRef.current; // 只採用最後一次請求的結果
         const fetchStats = async () => {
             if (!timeWindow) return;
+            setStatsLoading(true);
             try {
                 const newBatterStats = {};
                 const newPitcherStats = {};
@@ -641,10 +677,23 @@ export default function RosterPage() {
             } catch (err) {
                 console.error('Failed to fetch stats:', err);
                 if (reqId === statsReqRef.current) { setBatterStats({}); setPitcherStats({}); }
+            } finally {
+                if (reqId === statsReqRef.current) setStatsLoading(false);
             }
         };
         fetchStats();
     }, [timeWindow, selectedDate, leagueId, bootstrapReady]);
+
+    // 選到的日期（Today）：球隊已登錄當天比賽數據、球員卻沒有數據 → 顯示「未上場」；二軍期間 → 顯示「二軍」
+    useEffect(() => {
+        if (timeWindow !== 'Today' || !selectedDate) { setDnpIds(new Set()); setMinorIds(new Set()); return; }
+        let cancelled = false;
+        fetch(`/api/playerStats/game-day-status?date=${selectedDate}`)
+            .then((r) => r.json())
+            .then((d) => { if (!cancelled) { setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); setMinorIds(new Set((d?.minor_player_ids || []).map(String))); } })
+            .catch(() => { if (!cancelled) { setDnpIds(new Set()); setMinorIds(new Set()); } });
+        return () => { cancelled = true; };
+    }, [timeWindow, selectedDate]);
 
     // Daily stats for category totals (always based on selectedDate, independent of timeWindow)
     useEffect(() => {
@@ -661,6 +710,8 @@ export default function RosterPage() {
                 return;
             }
 
+            const totalsReqId = ++totalsReqRef.current;
+            setTotalsLoading(true);
             try {
                 const totalsMap = {};
                 const batterTotalsMap = {};
@@ -669,10 +720,13 @@ export default function RosterPage() {
                 if (Array.isArray(batterData)) batterData.forEach((s) => { if (s.player_id) batterTotalsMap[s.player_id] = s; });
                 if (Array.isArray(pitcherData)) pitcherData.forEach((s) => { if (s.player_id) pitcherTotalsMap[s.player_id] = s; });
 
+                if (totalsReqId !== totalsReqRef.current) return;
                 setDailyStatsForTotals({ batter: batterTotalsMap, pitcher: pitcherTotalsMap });
             } catch (err) {
                 console.error('Failed to fetch daily totals stats:', err);
-                setDailyStatsForTotals({});
+                if (totalsReqId === totalsReqRef.current) setDailyStatsForTotals({});
+            } finally {
+                if (totalsReqId === totalsReqRef.current) setTotalsLoading(false);
             }
         };
 
@@ -1280,7 +1334,7 @@ export default function RosterPage() {
                 console.log(`  ▶️ ${player.name}: ${currentPosition} → BN`);
                 await applyRosterMove(player.player_id, currentPosition, 'BN', gameDate);
                 currentPositions.set(player.player_id, 'BN');
-                moveDetails.push(`${player.name} -> BN`);
+                moveDetails.push({ name: player.name, from: currentPosition, to: 'BN' });
                 benchCount++;
             }
             console.log(`  ✅ Benched: ${benchCount}`);
@@ -1303,7 +1357,7 @@ export default function RosterPage() {
                 console.log(`  ▶️ ${player.name}: ${currentPosition} → ${targetPosition}`);
                 await applyRosterMove(player.player_id, currentPosition, targetPosition, gameDate);
                 currentPositions.set(player.player_id, targetPosition);
-                moveDetails.push(`${player.name} -> ${targetPosition}`);
+                moveDetails.push({ name: player.name, from: currentPosition, to: targetPosition });
                 activateCount++;
             }
             console.log(`  ✅ Activated: ${activateCount}`);
@@ -1330,7 +1384,6 @@ export default function RosterPage() {
         setIsAutoStarting(true);
         setActionLoading(true);
         setNotification(null);
-        setShowStartActiveModal(false);
 
         try {
             const isMultiDay = mode === 'five-days';
@@ -1360,12 +1413,17 @@ export default function RosterPage() {
                 setNotification({ type: 'success', message: '完成', details: [] });
                 setTimeout(() => setNotification(null), 2500);
             } else {
+                // 先列「上場」的，再列「退到板凳」的
+                const moves = [...todayMoveDetails].sort((a, b) => (a.to === 'BN') - (b.to === 'BN'));
+                const upCount = moves.filter(m => m.to !== 'BN').length;
+                const downCount = moves.length - upCount;
                 setNotification({
                     type: 'success',
-                    message: '排出最佳陣容完成',
-                    details: todayMoveDetails
+                    message: '已排出今日最佳陣容',
+                    subtitle: `上場 ${upCount} 位・退到板凳 ${downCount} 位`,
+                    moves
                 });
-                setTimeout(() => setNotification(null), 3500);
+                setTimeout(() => setNotification(null), 6000);
             }
         } catch (err) {
             console.error('Failed to auto-start roster:', err);
@@ -1773,14 +1831,22 @@ export default function RosterPage() {
     };
 
     // 一位球員（或空格）一列。桌面：左側守位＋球員資訊固定、右側各項數據對齊表頭；手機：數據在資訊下方可左右捲動。
+    // 當天沒有數據時的標示：一軍期間沒上場 → 未上場；二軍期間 → 二軍；其餘 null（照常顯示數字或 -）
+    const dayLabelOf = (player, statType) => {
+        if (timeWindow !== 'Today' || player.isEmpty) return null;
+        const id = String(player.player_id);
+        if ((statType === 'pitcher' ? pitcherStats : batterStats)[player.player_id]) return null;
+        return dnpIds.has(id) ? '未上場' : minorIds.has(id) ? '二軍' : null;
+    };
+
     const renderPlayerRow = (player, cats, categoryList, statType) => {
         const moveAllowed = isMoveAllowed(player);
         // NA 格（二軍／未註冊球員專用）用紅色底，一眼就能和先發、板凳分開；空的 NA 格也是淡紅色
         const isNaSlot = ['NA', 'MINOR'].includes(String(player.position || '').toUpperCase());
         const slotTone = player.isEmpty
             ? (isNaSlot
-                ? 'cursor-default border-dashed border-red-400/60 bg-red-500/10 text-red-600 dark:text-red-300'
-                : 'cursor-default border-dashed border-slate-300 dark:border-slate-700 text-slate-400 dark:text-slate-500')
+                ? 'cursor-pointer border-dashed border-red-400/60 bg-red-500/10 text-red-600 hover:bg-red-500/20 dark:text-red-300'
+                : 'cursor-pointer border-dashed border-slate-300 text-slate-400 hover:border-cyan-400 hover:bg-cyan-50 hover:text-cyan-600 dark:border-slate-700 dark:text-slate-500 dark:hover:border-cyan-400/60 dark:hover:bg-cyan-500/10 dark:hover:text-cyan-300')
             : isNaSlot
                 ? (moveAllowed
                     ? 'cursor-pointer border-red-500/50 bg-red-500/20 text-red-700 dark:text-red-300 hover:bg-red-500/30'
@@ -1799,8 +1865,8 @@ export default function RosterPage() {
                 <div className="flex items-center gap-3 bg-inherit sm:sticky sm:left-0 sm:z-[1] sm:w-[23rem] sm:shrink-0 sm:pr-3">
                     <button
                         onClick={() => handleSlotClick(player)}
-                        disabled={player.isEmpty || !moveAllowed}
-                        title={player.isEmpty ? undefined : '點擊移動守位'}
+                        disabled={player.isEmpty ? !isMoveAllowedForDate({ position: player.position }, selectedDate) : !moveAllowed}
+                        title={player.isEmpty ? '點擊選擇球員放入此位置' : '點擊移動守位'}
                         className={`flex h-9 w-12 shrink-0 items-center justify-center rounded-lg border text-xs font-black transition-transform active:scale-95 ${slotTone}`}
                     >
                         {player.position}
@@ -1840,7 +1906,11 @@ export default function RosterPage() {
                 {!player.isEmpty && (
                     <div className="overflow-x-auto sm:overflow-visible">
                         <div className="flex">
-                            {cats.map((stat) => {
+                            {statsLoading ? (
+                                <StatSkeleton count={Math.min(cats.length, 8)} />
+                            ) : dayLabelOf(player, statType) ? (
+                                <div data-testid={dnpIds.has(String(player.player_id)) ? 'dnp-cell' : 'minor-cell'} className="flex items-center rounded-md bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-500 dark:bg-slate-900/60">{dayLabelOf(player, statType)}</div>
+                            ) : cats.map((stat) => {
                                 const abbr = parseStatName(stat);
                                 const isFp = abbr === 'FP';
                                 const isForced = !categoryList.includes(stat);
@@ -1906,7 +1976,9 @@ export default function RosterPage() {
                 {items.map((item) => (
                     <div key={item.abbr} className="min-w-[3.5rem] shrink-0 rounded-xl border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-center dark:border-white/10 dark:bg-white/5">
                         <div className="text-[10px] font-black tracking-wider text-slate-500 dark:text-slate-400">{item.abbr}</div>
-                        <div className="font-mono text-sm font-black text-slate-900 dark:text-white">{item.value}</div>
+                        {totalsLoading
+                            ? <div className="mx-auto mt-1 h-4 w-8 animate-pulse rounded bg-slate-200 dark:bg-white/15" role="status" aria-label="載入中" />
+                            : <div className="font-mono text-sm font-black text-slate-900 dark:text-white">{item.value}</div>}
                     </div>
                 ))}
             </div>
@@ -1927,52 +1999,16 @@ export default function RosterPage() {
                 </div>
             )}
 
-            {/* 置中的結果提示 */}
-            {notification && (
-                <div className="pointer-events-none fixed inset-0 z-[100020] flex items-center justify-center">
-                    <div className="pointer-events-auto animate-fade-in-down">
-                        <div className={`flex min-w-[260px] max-w-[92vw] flex-col items-center gap-2 rounded-2xl border px-6 py-4 shadow-2xl backdrop-blur-md sm:min-w-[380px] sm:px-8 sm:py-5 ${notification.type === 'success'
-                            ? 'border-emerald-400/50 bg-emerald-900/90 text-white'
-                            : 'border-red-400/50 bg-red-900/90 text-white'}`}>
-                            <div className="flex items-center gap-3">
-                                <div className={`flex h-10 w-10 items-center justify-center rounded-full ${notification.type === 'success' ? 'bg-emerald-500/30 text-emerald-300' : 'bg-red-500/30 text-red-300'}`}>
-                                    <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d={notification.type === 'success' ? 'M5 13l4 4L19 7' : 'M6 18L18 6M6 6l12 12'} />
-                                    </svg>
-                                </div>
-                                <span className="text-lg font-bold tracking-wide sm:text-xl">{notification.message}</span>
-                            </div>
-                            {notification.moves && notification.moves.length > 0 && (
-                                <div className="mt-1 w-full space-y-2 border-t border-white/20 pt-3">
-                                    {notification.moves.map((m, idx) => {
-                                        const chip = (pos) => `inline-flex min-w-[2.5rem] items-center justify-center rounded-md px-2 py-0.5 text-xs font-black ${pos === 'BN' ? 'bg-slate-300 text-slate-800' : pos === 'NA' ? 'bg-amber-400 text-slate-900' : 'bg-cyan-400 text-slate-950'}`;
-                                        return (
-                                            <div key={idx} className="flex items-center justify-between gap-4 rounded-xl bg-white/10 px-3 py-2">
-                                                <span className="min-w-0 break-words text-sm font-bold sm:text-base">{m.name}</span>
-                                                <span className="flex shrink-0 items-center gap-1.5">
-                                                    {m.from && <span className={`${chip(m.from)} opacity-70`}>{m.from}</span>}
-                                                    <span className="text-white/70">→</span>
-                                                    <span className={chip(m.to)}>{m.to}</span>
-                                                </span>
-                                            </div>
-                                        );
-                                    })}
-                                </div>
-                            )}
-                            {notification.details && notification.details.length > 0 && (
-                                <div className="mt-1 w-full space-y-1.5 border-t border-white/20 pt-2.5">
-                                    {notification.details.map((line, idx) => (
-                                        <div key={idx} className="flex items-center gap-2.5 font-mono text-xs opacity-90 sm:text-sm">
-                                            <span className="h-1.5 w-1.5 rounded-full bg-white/60"></span>
-                                            {line}
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-                    </div>
-                </div>
-            )}
+            {/* 結果提示（全站共用元件，淺色／深色都適用） */}
+            <NoticeToast
+                show={!!notification}
+                type={notification?.type}
+                title={notification?.message}
+                subtitle={notification?.subtitle}
+                moves={notification?.moves}
+                details={notification?.details}
+                onClose={() => setNotification(null)}
+            />
 
             <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
                 {archived && (
@@ -2151,7 +2187,7 @@ export default function RosterPage() {
                         {/* 數據區間 */}
                         <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
                             數據區間
-                            <select
+                            <Dropdown
                                 value={timeWindow}
                                 onChange={(e) => setTimeWindow(e.target.value)}
                                 className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-white/10 dark:bg-slate-800 dark:text-white"
@@ -2159,8 +2195,9 @@ export default function RosterPage() {
                                 {Object.entries(WINDOW_LABELS).map(([value, label]) => (
                                     <option key={value} value={value}>{label}</option>
                                 ))}
-                            </select>
+                            </Dropdown>
                         </label>
+
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
@@ -2184,7 +2221,7 @@ export default function RosterPage() {
                             Waiver
                         </button>
                         <button
-                            onClick={() => setShowStartActiveModal(true)}
+                            onClick={() => handleStartActive('today')}
                             disabled={startDisabled}
                             className={`${pillBase} ${startDisabled ? 'border-slate-300 bg-slate-100 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500' : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'}`}
                         >
@@ -2203,6 +2240,20 @@ export default function RosterPage() {
                             守位規則
                         </button>
                     </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                    {/* NA／BN 使用量（所選日期的陣容）：x / y 已使用 */}
+                    {[
+                        { key: 'NA', label: 'NA', used: roster.filter(p => ['NA', 'MINOR'].includes(String(p.position || '').toUpperCase())).length, limit: getNaLimit(rosterPositionsConfig), tone: 'border-red-400/50 bg-red-500/10 text-red-700 dark:text-red-300' },
+                        { key: 'BN', label: 'BN', used: roster.filter(p => p.position === 'BN').length, limit: parseInt(rosterPositionsConfig?.BN, 10) || 0, tone: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200' },
+                    ].filter(slot => slot.limit > 0).map(slot => (
+                        <span key={slot.key} data-testid={`slot-usage-${slot.key}`} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${slot.tone} ${slot.used > slot.limit ? 'ring-1 ring-red-500' : ''}`}>
+                            {slot.label}
+                            <span className="font-mono">{slot.used} / {slot.limit}</span>
+                            已使用
+                        </span>
+                    ))}
                 </div>
 
                 {/* 當天各項數據合計（依所選日期，與數據區間無關） */}
@@ -2250,43 +2301,30 @@ export default function RosterPage() {
                     </div>
                 )}
 
-                {showStartActiveModal && (
-                    <div className="fixed inset-0 z-[100050] flex items-center justify-center p-4">
-                        <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setShowStartActiveModal(false)} />
-                        <div className={`${modalShell} max-w-sm p-6`}>
-                            <h3 className="mb-1 text-lg font-black text-slate-900 dark:text-white">排出最佳陣容</h3>
-                            <p className="mb-5 text-sm text-slate-500 dark:text-slate-400">自動把可出賽的球員排進最適合的先發格。選擇要套用的範圍：</p>
-                            <div className="grid grid-cols-1 gap-3">
-                                <button
-                                    onClick={() => handleStartActive('today')}
-                                    className="w-full rounded-xl bg-emerald-500 px-4 py-2.5 font-bold text-white transition-colors hover:bg-emerald-400"
-                                >
-                                    今天
-                                </button>
-                                <button
-                                    onClick={() => setShowStartActiveModal(false)}
-                                    className="w-full rounded-xl border border-slate-300 px-4 py-2.5 font-semibold text-slate-700 transition-colors hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10"
-                                >
-                                    取消
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
+                <SlotPickerModal
+                    isOpen={!!slotPickerPos}
+                    onClose={() => setSlotPickerPos(null)}
+                    position={slotPickerPos}
+                    roster={fullRoster}
+                    rosterPositionsConfig={rosterPositionsConfig}
+                    foreignerActiveLimit={foreignerActiveLimit}
+                    gameDayLabel={isTodaySelected ? '今天' : (selectedDate || '當天')}
+                    onPick={(candidate) => handleMovePlayer(slotPickerPos, null, candidate)}
+                />
 
                 <MoveModal
                     isOpen={showMoveModal}
                     onClose={() => setShowMoveModal(false)}
                     player={playerToMove}
                     roster={fullRoster}
-                    batterStats={batterStats}
-                    pitcherStats={pitcherStats}
+                    batterStats={moveSeasonStats?.batter || {}}
+                    pitcherStats={moveSeasonStats?.pitcher || {}}
                     batterStatCategories={batterStatCategories}
                     pitcherStatCategories={pitcherStatCategories}
                     rosterPositionsConfig={rosterPositionsConfig}
                     foreignerActiveLimit={foreignerActiveLimit}
                     gameDayLabel={isTodaySelected ? '今天' : (selectedDate || '當天')}
-                    statsLabel={WINDOW_LABELS[timeWindow] || timeWindow}
+                    statsLabel="2027 球季"
                     onMove={handleMovePlayer}
                 />
 

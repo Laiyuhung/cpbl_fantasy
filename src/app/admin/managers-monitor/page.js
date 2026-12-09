@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -171,7 +172,7 @@ export default function ManagersMonitorPage() {
             className="flex-1 min-w-[220px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
           />
 
-          <select
+          <Dropdown
             value={verifiedFilter}
             onChange={(e) => setVerifiedFilter(e.target.value)}
             className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -179,9 +180,9 @@ export default function ManagersMonitorPage() {
             <option value="all">全部驗證狀態</option>
             <option value="verified">已驗證</option>
             <option value="unverified">未驗證</option>
-          </select>
+          </Dropdown>
 
-          <select
+          <Dropdown
             value={tokenFilter}
             onChange={(e) => setTokenFilter(e.target.value)}
             className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -190,9 +191,9 @@ export default function ManagersMonitorPage() {
             <option value="active">Token 有效</option>
             <option value="expired">Token 過期</option>
             <option value="none">沒有 Token</option>
-          </select>
+          </Dropdown>
 
-          <select
+          <Dropdown
             value={passwordFilter}
             onChange={(e) => setPasswordFilter(e.target.value)}
             className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/60 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -200,7 +201,7 @@ export default function ManagersMonitorPage() {
             <option value="all">全部密碼狀態</option>
             <option value="must-change">必須改密碼</option>
             <option value="normal">正常</option>
-          </select>
+          </Dropdown>
 
           {(searchTerm || verifiedFilter !== 'all' || tokenFilter !== 'all' || passwordFilter !== 'all') && (
             <button

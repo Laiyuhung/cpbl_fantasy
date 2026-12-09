@@ -70,13 +70,13 @@ export default function HistoryPage() {
                   <Stat testid="ov-leagues" label="參加聯盟" value={g.leagues} />
                   <Stat testid="ov-titles" label="冠軍" value={g.titles} sub={g.podiums ? `前三名 ${g.podiums} 次` : null} />
                   <Stat testid="ov-best" label="最佳名次" value={g.best_rank ? rankText(g.best_rank) : '—'} />
-                  <Stat testid="ov-record" label="累計戰績" value={fmtRecord(g.wins, g.losses, g.ties)} sub="例行賽 勝-敗-和" />
+                  <Stat testid="ov-record" label="累計戰績" value={fmtRecord(g.wins, g.losses, g.ties)} sub="例行賽 W-L-T" />
                   <Stat label="賽季數" value={g.by_season.length} />
                 </div>
                 {g.by_season.length > 1 && (
                   <div className="overflow-x-auto rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-slate-900/70">
                     <table className="w-full text-sm">
-                      <thead><tr className="text-xs text-slate-500 dark:text-slate-400"><th className="px-3 py-2 text-left sm:px-4">賽季</th><th className="px-2 py-2 sm:px-3">聯盟</th><th className="px-2 py-2 sm:px-3">冠軍</th><th className="px-2 py-2 sm:px-3">戰績</th></tr></thead>
+                      <thead><tr className="text-xs text-slate-500 dark:text-slate-400"><th className="px-3 py-2 text-left sm:px-4">賽季</th><th className="px-2 py-2 sm:px-3">聯盟</th><th className="px-2 py-2 sm:px-3">冠軍</th><th className="px-2 py-2 sm:px-3">戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th></tr></thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                         {g.by_season.map((s) => (
                           <tr key={s.season}><td className="px-4 py-2 font-bold text-slate-900 dark:text-white">{s.season}</td><td className="px-3 py-2 text-center">{s.leagues}</td><td className="px-3 py-2 text-center">{s.titles}</td><td className="px-3 py-2 text-center font-mono">{fmtRecord(s.wins, s.losses, s.ties)}</td></tr>

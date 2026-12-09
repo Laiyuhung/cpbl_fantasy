@@ -1,5 +1,6 @@
 'use client'
 
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } from '@/lib/playerNames'
@@ -583,7 +584,7 @@ export default function PlayerManagePage() {
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">球隊</label>
-              <select
+              <Dropdown
                 value={teamFilter}
                 onChange={(e) => setTeamFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -595,11 +596,11 @@ export default function PlayerManagePage() {
                 <option value="富邦悍將">富邦悍將</option>
                 <option value="味全龍">味全龍</option>
                 <option value="台鋼雄鷹">台鋼雄鷹</option>
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">類型</label>
-              <select
+              <Dropdown
                 value={typeFilter}
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -607,11 +608,11 @@ export default function PlayerManagePage() {
                 <option value="">全部</option>
                 <option value="batter">打者</option>
                 <option value="pitcher">投手</option>
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">身分</label>
-              <select
+              <Dropdown
                 value={identityFilter}
                 onChange={(e) => setIdentityFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -619,11 +620,11 @@ export default function PlayerManagePage() {
                 <option value="">全部</option>
                 <option value="local">本土</option>
                 <option value="foreigner">外籍</option>
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">狀態</label>
-              <select
+              <Dropdown
                 value={availableFilter}
                 onChange={(e) => setAvailableFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -631,11 +632,11 @@ export default function PlayerManagePage() {
                 <option value="">全部</option>
                 <option value="true">可用</option>
                 <option value="false">不可用</option>
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">季初登錄</label>
-              <select
+              <Dropdown
                 value={registrationFilter}
                 onChange={(e) => setRegistrationFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -643,11 +644,11 @@ export default function PlayerManagePage() {
                 <option value="">全部</option>
                 <option value="true">已登錄</option>
                 <option value="false">未登錄</option>
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">開季一軍</label>
-              <select
+              <Dropdown
                 value={majorFilter}
                 onChange={(e) => setMajorFilter(e.target.value)}
                 className="w-full px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg focus:ring-2 focus:ring-cyan-500/60 focus:border-transparent bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white"
@@ -655,15 +656,15 @@ export default function PlayerManagePage() {
                 <option value="">全部</option>
                 <option value="true">一軍</option>
                 <option value="false">非一軍</option>
-              </select>
+              </Dropdown>
             </div>
             <div className="col-span-2 lg:col-span-1">
               <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">排序</label>
               <div data-testid="sort-current" className="flex items-center gap-2">
-                <select data-testid="sort-select" value={sort.key} onChange={(e) => setSort({ key: e.target.value, dir: FIRST_DIR[e.target.value] || 'asc' })}
+                <Dropdown data-testid="sort-select" value={sort.key} onChange={(e) => setSort({ key: e.target.value, dir: FIRST_DIR[e.target.value] || 'asc' })}
                   className="min-w-0 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white">
                   {Object.entries(SORT_LABEL).map(([k, label]) => <option key={k} value={k}>{label}</option>)}
-                </select>
+                </Dropdown>
                 <button type="button" data-testid="sort-dir" onClick={() => setSort((cur) => ({ ...cur, dir: cur.dir === 'asc' ? 'desc' : 'asc' }))}
                   className="whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-200 dark:hover:bg-white/5">
                   {sort.dir === 'asc' ? '▲ 小到大' : '▼ 大到小'}
@@ -879,7 +880,7 @@ export default function PlayerManagePage() {
                       <button type="button" data-testid="form-change-team" onClick={() => changeTeam(editingPlayer)} className="ml-1 font-semibold text-cyan-700 underline-offset-2 hover:underline dark:text-cyan-300">更改球隊…（轉隊／更改初始球隊）</button>
                     </p>
                   )}
-                  <select
+                  <Dropdown
                     value={formData.team}
                     disabled={!!editingPlayer}
                     onChange={(e) => setFormData({ ...formData, team: e.target.value })}
@@ -892,7 +893,7 @@ export default function PlayerManagePage() {
                     <option value="富邦悍將">富邦悍將</option>
                     <option value="味全龍">味全龍</option>
                     <option value="台鋼雄鷹">台鋼雄鷹</option>
-                  </select>
+                  </Dropdown>
                 </div>
 
                 <div>
@@ -939,7 +940,7 @@ export default function PlayerManagePage() {
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
                     類型 <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <Dropdown
                     required
                     value={formData.batter_or_pitcher}
                     onChange={(e) => setFormData({ ...formData, batter_or_pitcher: e.target.value })}
@@ -947,14 +948,14 @@ export default function PlayerManagePage() {
                   >
                     <option value="batter">打者</option>
                     <option value="pitcher">投手</option>
-                  </select>
+                  </Dropdown>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
                     身分 <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <Dropdown
                     required
                     value={formData.identity}
                     onChange={(e) => setFormData({ ...formData, identity: e.target.value })}
@@ -962,14 +963,14 @@ export default function PlayerManagePage() {
                   >
                     <option value="local">本土</option>
                     <option value="foreigner">外籍</option>
-                  </select>
+                  </Dropdown>
                 </div>
 
                 <div>
                   <label className="block text-sm font-medium text-slate-700 dark:text-slate-200 mb-1">
                     狀態 <span className="text-red-500">*</span>
                   </label>
-                  <select
+                  <Dropdown
                     required
                     value={formData.available}
                     onChange={(e) => setFormData({ ...formData, available: e.target.value === 'true' })}
@@ -977,7 +978,7 @@ export default function PlayerManagePage() {
                   >
                     <option value="true">可用</option>
                     <option value="false">不可用</option>
-                  </select>
+                  </Dropdown>
                 </div>
               </div>
 

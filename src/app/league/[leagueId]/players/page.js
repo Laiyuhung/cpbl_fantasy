@@ -1,4 +1,5 @@
 'use client';
+import Dropdown from '@/components/Dropdown'
 import PageLoader from '@/components/PageLoader';
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -10,8 +11,9 @@ import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
 import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
-import { getNaLimit } from '@/lib/rosterSlots';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
+import usePlayerTransactions from '@/components/usePlayerTransactions';
+import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 function getTodayTW() {
@@ -27,8 +29,6 @@ function getTodayTW() {
   return `${year}-${month}-${day}`;
 }
 
-const NA_ELIGIBLE_STATUSES = new Set(['NA', 'NR', 'DR', 'MINOR', 'UNREGISTERED', 'DEREGISTERED']);
-const isNaEligibleStatus = (status) => NA_ELIGIBLE_STATUSES.has(String(status || '').trim().toUpperCase());
 
 export default function PlayersPage() {
   const params = useParams();
@@ -44,23 +44,8 @@ export default function PlayersPage() {
   const [filterIdentity, setFilterIdentity] = useState('all'); // all, local, foreigner
   const [sortConfig, setSortConfig] = useState({ key: 'rank', direction: 'asc' }); // Sorting config
   const [members, setMembers] = useState([]); // 當前聯盟成員（含 nickname）
-  const [showConfirmAdd, setShowConfirmAdd] = useState(false); // 確認新增對話框
-  const [playerToAdd, setPlayerToAdd] = useState(null); // 待加入的球員
-  const [isAdding, setIsAdding] = useState(false); // 執行新增中
-  const [waiverMode, setWaiverMode] = useState(false); // 是否waiver申請
-  const [showWaiverSuccess, setShowWaiverSuccess] = useState(false);
-  const [waiverSuccessMsg, setWaiverSuccessMsg] = useState('');
-  const [showWaiverError, setShowWaiverError] = useState(false);
-  const [waiverErrorMsg, setWaiverErrorMsg] = useState('');
-  const [waiverDropPlayerId, setWaiverDropPlayerId] = useState(''); // 可選丟誰
-  const [showConfirmDrop, setShowConfirmDrop] = useState(false); // 確認刪除對話框
-  const [playerToDrop, setPlayerToDrop] = useState(null); // 待刪除的球員
-  const [isDropping, setIsDropping] = useState(false); // 執行刪除中
-  const [showSuccess, setShowSuccess] = useState(false); // 成功動畫
   const [showError, setShowError] = useState(false); // 失敗動畫
   const [errorMessage, setErrorMessage] = useState(''); // 錯誤訊息
-  const [isRefreshing, setIsRefreshing] = useState(false); // 重新載入中
-  const [successMessage, setSuccessMessage] = useState(''); // 成功訊息
   const [rosterPositions, setRosterPositions] = useState({}); // 聯盟守備位置設定
   const [leagueStatus, setLeagueStatus] = useState('unknown'); // 聯盟狀態
   const [showInfoModal, setShowInfoModal] = useState(false); // 守位資格說明視窗
@@ -159,17 +144,6 @@ export default function PlayersPage() {
   const [tradeTheirRoster, setTradeTheirRoster] = useState([]);
 
   // Add & Drop State
-  const [showAddDropModal, setShowAddDropModal] = useState(false);
-  const [pendingAddPlayer, setPendingAddPlayer] = useState(null);
-  const [projectedAddSlot, setProjectedAddSlot] = useState('');
-  const [dropCandidateID, setDropCandidateID] = useState(null);
-  const [limitViolationMsg, setLimitViolationMsg] = useState('');
-  const [checkingAdd, setCheckingAdd] = useState(false); // Local loading for pre-check
-  const [checkingWaiver, setCheckingWaiver] = useState(false); // Local loading for waiver pre-check
-  const [violationType, setViolationType] = useState(''); // 'foreigner_limit' etc.
-  const [currentRosterState, setCurrentRosterState] = useState([]); // Store roster for dynamic slot calc
-  const [naLimitState, setNaLimitState] = useState(0); // Store NA limit
-  const [allowNaToNaSlot, setAllowNaToNaSlot] = useState(false); // Store setting for NA slot allowed
   const [bootstrapReady, setBootstrapReady] = useState(false);
   const skipInitialStartingStatusFetchRef = useRef(false);
   // 篩選列貼在頁面最上方，球員表的標頭要貼在它下面，所以量它的高度
@@ -652,7 +626,8 @@ export default function PlayersPage() {
   }, [timeWindow]);
   // 當天沒有數據時的標示：一軍期間沒上場 → 未上場；二軍期間 → 二軍；其餘 null（照常顯示數字或 -）
   const dayLabel = (player) => {
-    if (playerStats[player.player_id]) return null;
+    // 有資料列但沒出賽（gp、ab… 全是 0 或空）等於沒數據，一樣要標「未上場」／「二軍」
+    if (hasPlayed(playerStats[player.player_id])) return null;
     const id = String(player.player_id);
     return dnpIds.has(id) ? '未上場' : minorIds.has(id) ? '二軍' : null;
   };
@@ -989,514 +964,20 @@ export default function PlayersPage() {
     return null;
   };
 
-  // Pre-Check Logic
-  const preCheckAddPlayer = async (player) => {
-    // Reset state from previous operation
-    setProjectedAddSlot('');
-    setCurrentRosterState([]);
-    setNaLimitState(0);
-    setAllowNaToNaSlot(false);
-    setDropCandidateID(null);
-
-    // 0. Check Acquisition Limit
-    if (acquisitionData && acquisitionData.limit !== 'No Maximum') {
-      const limit = parseInt(acquisitionData.limit);
-      const usage = parseInt(acquisitionData.usage);
-      if (usage >= limit) {
-        setErrorMessage(`本週的 Add 次數已達上限（${usage}/${limit}），無法再加入球員。`);
-        setShowError(true);
-        setTimeout(() => setShowError(false), 3000);
-        return;
-      }
-    }
-    // 1. Fetch Roster & Settings for precise calculation
-    try {
-      setCheckingAdd(true);
-      const [rosterRes, settingsRes] = await Promise.all([
-        fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`),
-        fetch(`/api/league-settings?league_id=${leagueId}`)
-      ]);
-
-      const rosterData = await rosterRes.json();
-      const settingsData = await settingsRes.json();
-
-      const myRoster = rosterData.roster || [];
-      const settings = settingsData.data || {};
-      const rosterConfig = settings.roster_positions || {}; // e.g. { Minor: 2, C: 1, ... }
-
-      // 🚨 MAJOR-on-NA Block: if any of your players is MAJOR but sitting on NA slot, block ALL adds
-      const majorOnNaPlayers = myRoster.filter(
-        p => p.position === 'NA' && (p.real_life_status || '').toUpperCase() === 'MAJOR'
-      );
-      if (majorOnNaPlayers.length > 0) {
-        const nameList = majorOnNaPlayers.map(p => p.name).join(', ');
-        setErrorMessage(
-          `無法加入球員：[${nameList}] 已升上一軍，但還佔著 NA 格，請先把他移到一般格位。`
-        );
-        setShowError(true);
-        setTimeout(() => setShowError(false), 6000);
-        setCheckingAdd(false);
-        return;
-      }
-
-      // Limits
-      const onTeamLimit = parseInt(settings.foreigner_on_team_limit) || 999;
-      const activeLimit = parseInt(settings.foreigner_active_limit) || 999;
-
-      // Calculate Roster Size Limits from roster_positions
-      // Total Limit = Sum of all position counts
-      const totalRosterLimit = Object.values(rosterConfig).reduce((sum, count) => sum + count, 0);
-
-      // Active Roster Limit = Sum of positions EXCLUDING 'Minor' and 'NA'
-      // Note: roster_positions key for Minor might be 'Minor' or something else, but standard is 'Minor'
-      const activeRosterLimit = Object.entries(rosterConfig)
-        .filter(([key]) => !['Minor', 'NA'].includes(key))
-        .reduce((sum, [_, count]) => sum + count, 0);
-
-      // 2. Identify Player & Slot
-      const isForeigner = player.identity?.toLowerCase() === 'foreigner';
-      const status = (player.real_life_status || 'Active').toUpperCase();
-      const isNaEligible = isNaEligibleStatus(status);
-
-      // NA 格數量（舊資料的鍵叫 'Minor'）
-      const minorLimit = getNaLimit(rosterConfig);
-
-      // Check if league allows moving directly to NA/Injury slot
-      // Value is usually 'Yes' or 'No', make case insensitive
-      const allowNa = (settings.allow_injured_to_injury_slot || '').toLowerCase() === 'yes';
-
-      // Store for dynamic recalc
-      setCurrentRosterState(myRoster);
-      setNaLimitState(minorLimit);
-      setAllowNaToNaSlot(allowNa);
-
-      const currentMinorCount = myRoster.filter(p => ['NA', 'Minor'].includes(p.position)).length;
-
-      console.log('--- NA Slot Calculation ---');
-      console.log('Eligible:', isNaEligible);
-      console.log('AllowDirectNA:', allowNa);
-      console.log('CurrentUsage:', currentMinorCount, '/', minorLimit);
-
-      let targetSlot = 'BN';
-      // Only set to NA if: 1. Eligible, 2. Slot available, 3. League Setting allows it
-      if (allowNa && isNaEligible && currentMinorCount < minorLimit) {
-        targetSlot = 'NA';
-      }
-      console.log('Decided Target Slot:', targetSlot);
-
-      setProjectedAddSlot(targetSlot);
-
-      // 3. Check Limits
-      let violation = null;
-      let vType = '';
-
-      // --- A. Foreigner Check (High Priority) ---
-      // If adding a foreigner violates foreigner limits, we MUST flag this first
-      // so the user is forced to drop a foreigner.
-      if (isForeigner) {
-        const currentForeigners = myRoster.filter(p => p.identity?.toLowerCase() === 'foreigner');
-        const onTeamCount = currentForeigners.length;
-
-        // Calculate Active Foreigners (active includes BN, excludes NA)
-        const activeForeigners = currentForeigners.filter(p => !['NA', 'Minor'].includes(p.position));
-        const activeCount = activeForeigners.length;
-
-        // Check On-Team Limit
-        if (onTeamCount + 1 > onTeamLimit) {
-          violation = `外籍球員名單已達上限（上限 ${onTeamLimit} 位）`;
-          vType = 'foreigner_limit';
-        }
-
-        // Check Active Limit (Only if adding to Active slot)
-        const isTargetActive = !['NA', 'Minor'].includes(targetSlot);
-        if (!violation && isTargetActive) {
-          if (activeCount + 1 > activeLimit) {
-            violation = `先發外籍球員已達上限（上限 ${activeLimit} 位）`;
-            vType = 'foreigner_active_limit';
-          }
-        }
-      }
-
-      // --- B. Total Roster Limit Check ---
-      if (!violation) {
-        const currentTotalCount = myRoster.length;
-        if (currentTotalCount + 1 > totalRosterLimit) {
-          violation = `名單已滿（${totalRosterLimit}/${totalRosterLimit}）`;
-          vType = 'roster_limit';
-        }
-      }
-
-      // --- C. Active Roster Limit Check ---
-      // Only applicable if targetSlot is NOT Minor/NA
-      if (!violation) {
-        const isTargetActive = !['NA', 'Minor'].includes(targetSlot);
-        if (isTargetActive) {
-          const currentActiveCount = myRoster.filter(p => !['NA', 'Minor'].includes(p.position)).length;
-          if (currentActiveCount + 1 > activeRosterLimit) {
-            violation = `先發名單已滿（${activeRosterLimit}/${activeRosterLimit}）`;
-            vType = 'active_roster_limit';
-          }
-        }
-      }
-
-      if (violation) {
-        setLimitViolationMsg(violation);
-        setViolationType(vType);
-        setPendingAddPlayer(player);
-        setDropCandidateID(null); // Reset selection
-        setShowAddDropModal(true); // Force Drop
-      } else {
-        // Safe to Add standardly
-        setPlayerToAdd(player);
-        setShowConfirmAdd(true); // Normal Confirm
-      }
-
-    } catch (e) {
-      console.error(e);
-      setError('檢查能否加入時發生錯誤，請稍後再試');
-    } finally {
-      setCheckingAdd(false);
-    }
-  };
-
-  // Auto-recalculate Slot when Drop Candidate Changes
-  useEffect(() => {
-    if (!pendingAddPlayer || !currentRosterState) return;
-
-    // Logic similar to Initial Check but considering Drop
-    const status = (pendingAddPlayer.real_life_status || 'Active').toUpperCase();
-    const isNaEligible = isNaEligibleStatus(status);
-
-    // Count NA usage
-    let currentMinorCount = currentRosterState.filter(p => ['NA', 'Minor'].includes(p.position)).length;
-
-    // Adjust if Drop Candidate is in NA
-    if (dropCandidateID) {
-      const dropPlayerPosition = currentRosterState.find(p => p.player_id === dropCandidateID)?.position;
-      if (['NA', 'Minor'].includes(dropPlayerPosition)) {
-        currentMinorCount = Math.max(0, currentMinorCount - 1);
-      }
-    }
-
-    let targetSlot = 'BN';
-    if (allowNaToNaSlot && isNaEligible && currentMinorCount < (naLimitState || 0)) {
-      targetSlot = 'NA';
-    }
-
-    if (targetSlot !== projectedAddSlot) {
-      setProjectedAddSlot(targetSlot);
-    }
-
-  }, [dropCandidateID, pendingAddPlayer, currentRosterState, naLimitState, allowNaToNaSlot]);
-  // 處理新增球員到隊伍
-  const handleAddPlayer = async (player, isWaiver = false) => {
-    if (!myManagerId) {
-      alert('請先登入');
-      return;
-    }
-
-    if (isWaiver) {
-      // 解凍日已是台灣時間今天：不能再申請，點了就說明原因
-      const waiverOwnership = ownerships.find(o => o.player_id === player.player_id);
-      if (isWaiverClosed(waiverOwnership?.off_waiver)) {
-        setErrorMessage(WAIVER_CLOSED_TEXT);
-        setShowError(true);
-        setTimeout(() => setShowError(false), 6000);
-        return;
-      }
-      // 🚨 MAJOR-on-NA Block: fetch roster and check before opening waiver modal
-      setCheckingWaiver(true);
-      try {
-        const rosterRes = await fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`);
-        const rosterData = await rosterRes.json();
-        const myRoster = rosterData.roster || [];
-        const majorOnNaPlayers = myRoster.filter(
-          p => p.position === 'NA' && (p.real_life_status || '').toUpperCase() === 'MAJOR'
-        );
-        if (majorOnNaPlayers.length > 0) {
-          const nameList = majorOnNaPlayers.map(p => p.name).join(', ');
-          setErrorMessage(
-            `無法申請球員：[${nameList}] 已升上一軍，但還佔著 NA 格，請先把他移到一般格位。`
-          );
-          setShowError(true);
-          setTimeout(() => setShowError(false), 6000);
-          return;
-        }
-      } catch (e) {
-        console.error('Waiver MAJOR-on-NA check failed:', e);
-      } finally {
-        setCheckingWaiver(false);
-      }
-      setPlayerToAdd(player);
-      setWaiverMode(true);
-      setShowConfirmAdd(true);
-    } else {
-      // FA Add - Run Precheck
-      await preCheckAddPlayer(player);
-    }
-  };
-
-  const confirmAddDrop = async () => {
-    if (!pendingAddPlayer || !dropCandidateID) return;
-
-    if (checkTradeInvolvement(dropCandidateID)) return;
-
-    setIsAdding(true);
-
-    // 🚨 MAJOR-on-NA Block for Add-Drop
-    try {
-      const rosterRes = await fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`);
-      const rosterData = await rosterRes.json();
-      const myRoster = rosterData.roster || [];
-      const majorOnNaPlayers = myRoster.filter(
-        p => p.position === 'NA' && (p.real_life_status || '').toUpperCase() === 'MAJOR'
-      );
-      if (majorOnNaPlayers.length > 0) {
-        const nameList = majorOnNaPlayers.map(p => p.name).join(', ');
-        setErrorMessage(
-          `無法 Add-Drop：[${nameList}] 已升上一軍，但還佔著 NA 格，請先把他移到一般格位。`
-        );
-        setShowError(true);
-        setTimeout(() => setShowError(false), 6000);
-        setIsAdding(false);
-        return;
-      }
-    } catch (e) {
-      console.error('Add-drop MAJOR-on-NA check failed:', e);
-    }
-
-    try {
-      const res = await fetch(`/api/league/${leagueId}/transaction/add-drop`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          managerId: myManagerId,
-          addPlayerId: pendingAddPlayer.player_id,
-          dropPlayerId: dropCandidateID,
-          targetSlot: projectedAddSlot // Pass the frontend calculated slot
-        })
-      });
-      const data = await res.json();
-
-      if (data.success) {
-        setShowAddDropModal(false);
-        setSuccessMessage(`已加入 ${pendingAddPlayer.name}（${data.slot}），並放棄一位球員`);
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 3000);
-
-        // Refresh
-        setIsRefreshing(true);
-        const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`);
-        const od = await ownershipsRes.json();
-        if (od.success) setOwnerships(od.ownerships || []);
-        await fetchAcquisitions();
-        setIsRefreshing(false);
-      } else {
-        setErrorMessage(data.error);
-        setShowError(true);
-        setTimeout(() => setShowError(false), 3000);
-      }
-    } catch (e) {
-      console.error(e);
-      setErrorMessage('交易失敗，請稍後再試');
-      setShowError(true);
-      setTimeout(() => setShowError(false), 3000);
-    } finally {
-      setIsAdding(false);
-      setPendingAddPlayer(null);
-      setDropCandidateID(null);
-      setProjectedAddSlot(''); // Reset slot state
-      setCurrentRosterState([]);
-      setNaLimitState(0);
-      setAllowNaToNaSlot(false);
-    }
-  };
-
-  const checkTradeInvolvement = (playerId) => {
-    if (activeTradePlayerIds.has(playerId)) {
-      alert('這位球員正在處理中的交易裡，無法放棄。');
-      return true;
-    }
-    return false;
-  };
-
-  // 處理 DROP 球員
-  const handleDropPlayer = async (player) => {
-    if (!myManagerId) {
-      alert('請先登入');
-      return;
-    }
-
-    if (checkTradeInvolvement(player.player_id)) return;
-
-    if (isDropLockedByGameStart(player)) {
-      setErrorMessage(`無法放棄 ${player.name}：比賽已開打，且他在先發名單中。`);
-      setShowError(true);
-      setTimeout(() => setShowError(false), 3000);
-      return;
-    }
-
-    setPlayerToDrop(player);
-    setShowConfirmDrop(true);
-  };
-
-  // 確認加入球員
-  const confirmAddPlayer = async () => {
-    if (!playerToAdd) return;
-    try {
-      setIsAdding(true);
-      let res, data;
-      if (waiverMode) {
-        // Waiver申請
-        // Find the ownership record to get off_waiver date
-        const targetOwnership = ownerships.find(o => o.player_id === playerToAdd.player_id);
-        const offWaiver = targetOwnership?.off_waiver;
-
-        res = await fetch('/api/waiver_claims', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            league_id: leagueId,
-            manager_id: myManagerId,
-            player_id: playerToAdd.player_id,
-            drop_player_id: waiverDropPlayerId || null,
-            off_waiver: offWaiver
-          })
-        });
-        data = await res.json();
-        if (data.success) {
-          setShowConfirmAdd(false);
-          setIsAdding(false);
-          setWaiverSuccessMsg('Waiver 申請已送出！');
-          setShowWaiverSuccess(true);
-          setTimeout(() => setShowWaiverSuccess(false), 4000);
-        } else {
-          setShowConfirmAdd(false);
-          setIsAdding(false);
-          setWaiverErrorMsg(data.error || 'Waiver 申請失敗');
-          setShowWaiverError(true);
-          setTimeout(() => setShowWaiverError(false), 15000);
-        }
-      } else {
-        // FA 直接加入
-        res = await fetch(`/api/league/${leagueId}/ownership`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            player_id: playerToAdd.player_id,
-            manager_id: myManagerId,
-            position: projectedAddSlot // Ensure we request the specific slot we showed the user
-          })
-        });
-        data = await res.json();
-        if (data.success) {
-          setIsAdding(false);
-          setShowConfirmAdd(false);
-          setSuccessMessage('球員已加入！');
-          setShowSuccess(true);
-          setTimeout(() => setShowSuccess(false), 2000);
-          setIsRefreshing(true);
-          const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`);
-          const ownershipsData = await ownershipsRes.json();
-          if (ownershipsData.success) {
-            setOwnerships(ownershipsData.ownerships || []);
-          }
-          await fetchAcquisitions();
-          setIsRefreshing(false);
-        } else {
-          setIsAdding(false);
-          setShowConfirmAdd(false);
-          setErrorMessage(data.error || '未知錯誤');
-          setShowError(true);
-          setTimeout(() => setShowError(false), 3000);
-        }
-      }
-    } catch (err) {
-      setIsAdding(false);
-      setShowConfirmAdd(false);
-      if (waiverMode) {
-        setWaiverErrorMsg('Waiver 申請失敗，請稍後再試');
-        setShowWaiverError(true);
-        setTimeout(() => setShowWaiverError(false), 4000);
-      } else {
-        setErrorMessage('操作失敗，請稍後再試');
-        setShowError(true);
-        setTimeout(() => setShowError(false), 3000);
-      }
-      setIsRefreshing(false);
-    } finally {
-      setPlayerToAdd(null);
-      setWaiverMode(false);
-      setWaiverDropPlayerId('');
-      setProjectedAddSlot(''); // Reset slot state
-      setCurrentRosterState([]);
-      setNaLimitState(0);
-      setAllowNaToNaSlot(false);
-    }
-  };
-
-  // 確認 DROP 球員
-  const confirmDropPlayer = async () => {
-    if (!playerToDrop) return;
-
-    try {
-      setIsDropping(true);
-
-      const requestBody = {
-        player_id: playerToDrop.player_id,
-        manager_id: myManagerId
-      };
-
-      const res = await fetch(`/api/league/${leagueId}/ownership`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestBody)
-      });
-
-      const data = await res.json();
-
-      if (data.success) {
-        // 關閉對話框
-        setIsDropping(false);
-        setShowConfirmDrop(false);
-
-        // 顯示成功動畫
-        setSuccessMessage('球員已放棄！');
-        setShowSuccess(true);
-        setTimeout(() => setShowSuccess(false), 2000);
-
-        // 重新載入 ownerships 資料
-        setIsRefreshing(true);
-        const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`);
-        const ownershipsData = await ownershipsRes.json();
-        if (ownershipsData.success) {
-          setOwnerships(ownershipsData.ownerships || []);
-        }
-        setIsRefreshing(false);
-      } else {
-        // 顯示失敗動畫
-        setIsDropping(false);
-        setShowConfirmDrop(false);
-        setErrorMessage(data.error || '未知錯誤');
-        setShowError(true);
-        setTimeout(() => setShowError(false), 3000);
-      }
-    } catch (err) {
-      console.error('Drop player error:', err);
-      setIsDropping(false);
-      setShowConfirmDrop(false);
-      setErrorMessage('操作失敗，請稍後再試');
-      setShowError(true);
-      setTimeout(() => setShowError(false), 3000);
-      setIsRefreshing(false);
-    } finally {
-      setPlayerToDrop(null);
-      setProjectedAddSlot(''); // Reset slot state
-      setCurrentRosterState([]);
-      setNaLimitState(0);
-      setAllowNaToNaSlot(false);
-    }
-  };
+  // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/components/usePlayerTransactions.js）
+  const tx = usePlayerTransactions({
+    leagueId,
+    myManagerId,
+    getOwnership: (player) => ownerships.find((o) => o.player_id === player.player_id),
+    onChanged: async () => {
+      const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`);
+      const ownershipsData = await ownershipsRes.json();
+      if (ownershipsData.success) setOwnerships(ownershipsData.ownerships || []);
+      await fetchAcquisitions();
+    },
+  });
+  const handleAddPlayer = tx.handleAddPlayer;
+  const handleDropPlayer = tx.handleDropPlayer;
 
   // 取得自己和對方的球員名單
   const getMyPlayers = () => {
@@ -1653,12 +1134,12 @@ export default function PlayersPage() {
           return (
             <button
               onClick={() => {
-                setErrorMessage(`無法放棄 ${player.name}：比賽已開打，且他在先發名單中。`);
+                setErrorMessage(`無法 Drop ${player.name}：比賽已開打，且他在 Active 名單中。`);
                 setShowError(true);
                 setTimeout(() => setShowError(false), 3000);
               }}
               className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-400/40 bg-slate-500/10 text-sm text-slate-500 cursor-not-allowed"
-              title="無法放棄：比賽已開打，且他在先發名單中"
+              title="無法 Drop：比賽已開打，且他在 Active 名單中"
             >
               🔒
             </button>
@@ -1683,7 +1164,7 @@ export default function PlayersPage() {
           <button
             onClick={() => handleDropPlayer(player)}
             className="flex h-8 w-8 items-center justify-center rounded-full bg-red-500 text-lg font-bold text-white transition-colors hover:bg-red-400"
-            title="Drop（放棄球員）"
+            title="Drop"
           >
             −
           </button>
@@ -1879,9 +1360,9 @@ export default function PlayersPage() {
                 </div>
               )}
 
-              <div className={`flex shrink-0 justify-between px-4 pb-2 pt-4 text-sm font-bold sm:px-6 ${tradeStep === 2 ? 'hidden' : ''}`}>
-                <div className="text-cyan-600 dark:text-cyan-300">{myNick}</div>
-                <div className="text-sky-600 dark:text-sky-300">{theirNick}</div>
+              <div className={`grid shrink-0 grid-cols-2 gap-3 px-4 pb-2 pt-4 text-sm font-bold sm:gap-6 sm:px-6 ${tradeStep === 2 ? 'hidden' : ''}`}>
+                <div className="min-w-0 truncate text-cyan-600 dark:text-cyan-300" title={myNick}>{myNick}</div>
+                <div className="min-w-0 truncate text-sky-600 dark:text-sky-300" title={theirNick}>{theirNick}</div>
               </div>
 
               <div className={`grid min-h-0 flex-1 grid-cols-1 gap-3 overflow-hidden px-4 pb-2 sm:grid-cols-2 sm:gap-6 sm:px-6 ${tradeStep === 2 ? 'hidden' : ''}`}>
@@ -2247,10 +1728,6 @@ export default function PlayersPage() {
   const selectCls = 'shrink-0 rounded-xl border border-slate-300 bg-white px-2.5 py-2 text-xs text-slate-800 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-white/10 dark:bg-slate-800/80 dark:text-slate-100 sm:text-sm';
   const chipBtn = 'rounded-full border px-3 py-1 text-[11px] font-bold tracking-wider transition-colors';
   const modalShell = 'fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm';
-  const modalCard = 'w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900';
-  const ghostBtn = 'flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10';
-  const toastCls = 'fixed right-4 top-20 z-[100020] animate-slide-in-right sm:right-6';
-
   return (
     <div className="mx-auto max-w-7xl space-y-4 px-3 py-4 sm:space-y-6 sm:px-6 sm:py-8">
       {/* 標題列 */}
@@ -2328,13 +1805,13 @@ export default function PlayersPage() {
               ))}
             </div>
 
-            <select value={filterIdentity} onChange={(e) => setFilterIdentity(e.target.value)} className={selectCls}>
+            <Dropdown value={filterIdentity} onChange={(e) => setFilterIdentity(e.target.value)} className={selectCls}>
               <option value="all">全部身分</option>
               <option value="local">本土</option>
               <option value="foreigner">洋將</option>
-            </select>
+            </Dropdown>
 
-            <select value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)} className={selectCls}>
+            <Dropdown value={filterTeam} onChange={(e) => setFilterTeam(e.target.value)} className={selectCls}>
               <option value="all">全部球隊</option>
               <option value="統一獅">統一獅</option>
               <option value="富邦悍將">富邦悍將</option>
@@ -2342,9 +1819,9 @@ export default function PlayersPage() {
               <option value="中信兄弟">中信兄弟</option>
               <option value="味全龍">味全龍</option>
               <option value="台鋼雄鷹">台鋼雄鷹</option>
-            </select>
+            </Dropdown>
 
-            <select value={filterPosition} onChange={(e) => setFilterPosition(e.target.value)} className={selectCls}>
+            <Dropdown value={filterPosition} onChange={(e) => setFilterPosition(e.target.value)} className={selectCls}>
               <option value="all">全部守位</option>
               {(filterType === 'batter' ? batterPositionOrder : pitcherPositionOrder)
                 .filter(pos => rosterPositions[pos] && rosterPositions[pos] > 0 && !['BN', 'NA'].includes(pos))
@@ -2352,18 +1829,18 @@ export default function PlayersPage() {
                   <option key={pos} value={pos}>{pos}</option>
                 ))
               }
-            </select>
+            </Dropdown>
 
-            <select value={filterOwnership} onChange={(e) => setFilterOwnership(e.target.value)} className={selectCls}>
+            <Dropdown value={filterOwnership} onChange={(e) => setFilterOwnership(e.target.value)} className={selectCls}>
               <option value="all">全部球員</option>
               <option value="market">市場（FA + Waiver）</option>
               <option value="waivers">Waivers</option>
               <option value="available">自由球員（FA）</option>
               <option value="myteam">我的球隊</option>
               <option value="watched">★ 關注</option>
-            </select>
+            </Dropdown>
 
-            <select
+            <Dropdown
               value={timeWindow || ''}
               onChange={(e) => setTimeWindow(e.target.value)}
               disabled={!timeWindow}
@@ -2378,11 +1855,11 @@ export default function PlayersPage() {
               <option value="2026 Season">2026 球季</option>
               <option value="2027 Spring Training">2027 春訓</option>
               <option value="2027 Season">2027 球季</option>
-            </select>
+            </Dropdown>
 
             {/* 手機沒有可點的表頭，用這個選單排序 */}
             {!isDesktop && (
-              <select
+              <Dropdown
                 value={sortConfig.key}
                 onChange={(e) => setSortConfig({ key: e.target.value, direction: e.target.value === 'rank' ? 'asc' : 'desc' })}
                 className={selectCls}
@@ -2391,7 +1868,7 @@ export default function PlayersPage() {
                 {['rank', 'roster_percentage', ...statCategoriesForType].map((key) => (
                   <option key={key} value={key}>排序：{sortLabel(key)}</option>
                 ))}
-              </select>
+              </Dropdown>
             )}
           </div>
         </div>
@@ -2437,161 +1914,16 @@ export default function PlayersPage() {
         {renderListBody()}
       </div>
 
-      {/* 確認加入 */}
-      {showConfirmAdd && playerToAdd && (
-        <div className={modalShell}>
-          <div className={modalCard}>
-            <h3 className="mb-4 text-xl font-black text-slate-900 dark:text-white">
-              {waiverMode ? '申請 Waiver' : '加入球員'}
-            </h3>
-            <div className="mb-5 flex items-center gap-3 rounded-2xl bg-slate-50 p-3 dark:bg-white/5">
-              <PlayerAvatar player={playerToAdd} size="h-12 w-12" textSize="text-lg" />
-              <div>
-                <div className="font-bold text-slate-900 dark:text-white">{playerToAdd.name}</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">
-                  <span className={`font-bold ${getTeamColor(playerToAdd.team)}`}>{getTeamAbbr(playerToAdd.team)}</span> · {filterPositions(playerToAdd)}
-                </div>
-              </div>
-            </div>
-            {waiverMode ? (
-              <div className="mb-5 text-sm text-slate-600 dark:text-slate-300">
-                要對這位球員送出 Waiver 申請嗎？
-                <div className="mt-2 rounded-lg border border-amber-300/60 bg-amber-50 px-3 py-2 text-xs leading-relaxed text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">⚠ 執行 Waiver 時，若完成異動後你的陣容不符合規定（例如名單人數、Active 人數或洋將名額超過上限），這筆申請會自動略過並取消，不會中斷其他申請。</div>
-                <div className="mt-3 text-xs text-slate-500 dark:text-slate-400">（選填）申請成功時，要放棄哪位球員：</div>
-                <select
-                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-cyan-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/40 dark:border-white/10 dark:bg-slate-800 dark:text-white"
-                  value={waiverDropPlayerId}
-                  onChange={e => setWaiverDropPlayerId(e.target.value)}
-                  disabled={isAdding}
-                >
-                  <option value="">不Drop任何球員（只 Add 此球員）</option>
-                  {ownerships.filter(o => o.manager_id === myManagerId && o.status?.toLowerCase() === 'on team').map(o => (
-                    <option key={o.player_id} value={o.player_id}>
-                      {players.find(p => p.player_id === o.player_id)?.name || o.player_id}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            ) : (
-              <div className="mb-5 text-sm text-slate-600 dark:text-slate-300">
-                要把他加入你的球隊嗎？
-                <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
-                  加入位置：
-                  <span className={`ml-1 rounded px-1.5 py-0.5 font-bold uppercase ${projectedAddSlot === 'NA' ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300' : 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{projectedAddSlot}</span>
-                </div>
-              </div>
-            )}
+      {/* 加入／Waiver／放棄 的確認視窗（共用） */}
+      {tx.modals}
 
-            {isAdding && (
-              <div className="mb-4 flex items-center justify-center gap-3 text-cyan-600 dark:text-cyan-300">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                <span className="text-sm font-semibold">{waiverMode ? '送出中…' : '加入中…'}</span>
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setShowConfirmAdd(false);
-                  setPlayerToAdd(null);
-                  setIsAdding(false);
-                  setWaiverMode(false);
-                  setWaiverDropPlayerId('');
-                }}
-                disabled={isAdding}
-                className={ghostBtn}
-              >
-                取消
-              </button>
-              <button
-                onClick={confirmAddPlayer}
-                disabled={isAdding}
-                className={`flex-1 rounded-xl px-4 py-2.5 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-50 ${waiverMode ? 'bg-amber-500 hover:bg-amber-400' : 'bg-emerald-500 hover:bg-emerald-400'}`}
-              >
-                {isAdding ? '處理中…' : (waiverMode ? '送出申請' : '確認加入')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 確認放棄 */}
-      {showConfirmDrop && playerToDrop && (
-        <div className={modalShell}>
-          <div className={modalCard}>
-            <h3 className="mb-4 text-xl font-black text-slate-900 dark:text-white">放棄球員</h3>
-            <div className="mb-5 flex items-center gap-3 rounded-2xl bg-red-50 p-3 dark:bg-red-500/10">
-              <PlayerAvatar player={playerToDrop} size="h-12 w-12" textSize="text-lg" />
-              <div className="text-sm text-slate-700 dark:text-slate-200">
-                確定要放棄 <span className="font-bold text-slate-900 dark:text-white">{playerToDrop.name}</span> 嗎？
-              </div>
-            </div>
-
-            {isDropping && (
-              <div className="mb-4 flex items-center justify-center gap-3 text-red-600 dark:text-red-300">
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-current border-t-transparent"></div>
-                <span className="text-sm font-semibold">放棄中…</span>
-              </div>
-            )}
-
-            <div className="flex gap-3">
-              <button
-                onClick={() => {
-                  setShowConfirmDrop(false);
-                  setPlayerToDrop(null);
-                  setIsDropping(false);
-                }}
-                disabled={isDropping}
-                className={ghostBtn}
-              >
-                取消
-              </button>
-              <button
-                onClick={confirmDropPlayer}
-                disabled={isDropping}
-                className="flex-1 rounded-xl bg-red-500 px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-50"
-              >
-                {isDropping ? '處理中…' : '確認放棄'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* 成功／失敗提示 */}
-      {showSuccess && (
-        <div className="pointer-events-none fixed inset-0 z-[100020] flex items-center justify-center">
-          <div className={`animate-bounce rounded-2xl px-8 py-4 text-white shadow-2xl ${successMessage.includes('放棄') ? 'bg-red-500' : 'bg-emerald-500'}`}>
-            <div className="flex items-center gap-3">
-              <svg className="h-8 w-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" /></svg>
-              <span className="text-xl font-bold">{successMessage}</span>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isRefreshing && (
-        <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="flex items-center gap-4 rounded-2xl bg-slate-950 px-6 py-5 shadow-2xl">
-            <div className="h-7 w-7 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent"></div>
-            <span className="text-lg font-bold text-white">更新中…</span>
-          </div>
-        </div>
-      )}
-
-      {showError && (
-        <div className="pointer-events-none fixed inset-0 z-[100020] flex items-center justify-center">
-          <div className="mx-4 max-w-md animate-bounce rounded-2xl bg-red-500 px-8 py-4 text-white shadow-2xl">
-            <div className="flex items-center gap-3">
-              <svg className="h-8 w-8 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M6 18L18 6M6 6l12 12" /></svg>
-              <div>
-                <div className="text-xl font-bold">操作失敗</div>
-                <div className="text-sm">{errorMessage}</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
+      <NoticeToast
+        show={showError}
+        type="error"
+        title="操作失敗"
+        message={errorMessage}
+        onClose={() => setShowError(false)}
+      />
 
       {/* 守位資格說明 */}
       {showInfoModal && (
@@ -2630,47 +1962,15 @@ export default function PlayersPage() {
       {renderTradeModal()}
 
       {/* 提示（Waiver／交易／鎖定） */}
-      {[
-        { show: showWaiverSuccess, close: () => setShowWaiverSuccess(false), ok: true, title: '成功', text: waiverSuccessMsg },
-        { show: showWaiverError, close: () => setShowWaiverError(false), ok: false, title: '失敗', text: waiverErrorMsg },
-        { show: showTradeSuccessNotification, close: () => setShowTradeSuccessNotification(false), ok: true, title: tradeSuccessMessage.title, text: tradeSuccessMessage.description },
-        { show: showTradeErrorNotification, close: () => setShowTradeErrorNotification(false), ok: false, title: tradeErrorMessage.title, text: tradeErrorMessage.description },
-      ].map((t, i) => t.show && (
-        <div key={i} className={toastCls}>
-          <div className={`max-w-sm rounded-2xl border p-5 shadow-2xl ${t.ok ? 'border-emerald-400/30 bg-emerald-600 text-white' : 'border-red-400/30 bg-red-600 text-white'}`}>
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white/20">
-                <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d={t.ok ? 'M5 13l4 4L19 7' : 'M6 18L18 6M6 6l12 12'} /></svg>
-              </div>
-              <div className="flex-1">
-                <h3 className="text-lg font-black">{t.title}</h3>
-                <p className="mt-0.5 text-sm text-white/90">{t.text}</p>
-              </div>
-              <button onClick={t.close} className="text-white/70 hover:text-white" aria-label="關閉">
-                <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-              </button>
-            </div>
-            <div className="mt-3 h-1 overflow-hidden rounded-full bg-white/20">
-              <div className="animate-progress-bar h-full rounded-full bg-white/60" style={{ animationDuration: '4s' }}></div>
-            </div>
-          </div>
-        </div>
-      ))}
-
-      {lockedPlayerAlert && (
-        <div className="fixed right-4 top-20 z-[100030] animate-slide-in-right sm:right-6">
-          <div className="flex max-w-sm items-center gap-4 rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl dark:border-white/10 dark:bg-slate-900">
-            <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-2xl dark:bg-white/10">🔒</div>
-            <div>
-              <h4 className="font-bold text-slate-900 dark:text-white">交易鎖定中</h4>
-              <p className="text-xs text-slate-600 dark:text-slate-300">
-                <span className="font-bold text-cyan-600 dark:text-cyan-300">{lockedPlayerAlert}</span> 正在處理中的交易裡，無法放棄。
-              </p>
-            </div>
-            <button onClick={() => setLockedPlayerAlert(null)} className="ml-auto text-slate-400 hover:text-slate-700 dark:hover:text-white" aria-label="關閉">✕</button>
-          </div>
-        </div>
-      )}
+      <NoticeToast show={showTradeSuccessNotification} type="success" title={tradeSuccessMessage.title} message={tradeSuccessMessage.description} onClose={() => setShowTradeSuccessNotification(false)} />
+      <NoticeToast show={showTradeErrorNotification} type="error" title={tradeErrorMessage.title} message={tradeErrorMessage.description} onClose={() => setShowTradeErrorNotification(false)} />
+      <NoticeToast
+        show={!!lockedPlayerAlert}
+        type="info"
+        title="交易鎖定中"
+        message={lockedPlayerAlert ? `${lockedPlayerAlert} 正在處理中的交易裡，無法 Drop。` : ''}
+        onClose={() => setLockedPlayerAlert(null)}
+      />
 
       {/* 圖例 */}
       <LegendModal
@@ -2680,135 +1980,6 @@ export default function PlayersPage() {
         pitcherStats={pitcherStatCategories}
       />
 
-      <style jsx>{`
-        @keyframes slide-in-right {
-          from { transform: translateX(100%); opacity: 0; }
-          to { transform: translateX(0); opacity: 1; }
-        }
-        @keyframes progress-bar {
-          from { width: 100%; }
-          to { width: 0%; }
-        }
-        .animate-slide-in-right { animation: slide-in-right 0.5s ease-out; }
-        .animate-progress-bar { animation: progress-bar linear forwards; }
-      `}</style>
-
-      {/* 已達上限：必須先放棄一位 */}
-      {showAddDropModal && pendingAddPlayer && (
-        <div className="fixed inset-0 z-[100000] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-lg overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl">
-            <div className="flex items-center justify-between border-b border-red-200 bg-red-50 px-6 py-4 dark:border-red-500/30 dark:bg-red-500/10">
-              <h3 className="flex items-center gap-2 text-lg font-black text-slate-900 dark:text-white">⚠️ 已達上限</h3>
-              <button onClick={() => setShowAddDropModal(false)} className="text-2xl font-bold leading-none text-slate-400 hover:text-slate-700 dark:hover:text-white" aria-label="關閉">×</button>
-            </div>
-
-            <div className="p-6">
-              <div className="mb-4 text-sm text-slate-600 dark:text-slate-300">
-                {limitViolationMsg}。要加入 <span className="font-bold text-slate-900 dark:text-white">{pendingAddPlayer.name}</span>，必須先放棄 <span className="font-bold text-red-600 dark:text-red-400">{violationType.includes('foreigner') ? '一位外籍球員' : '一位球員'}</span>。
-              </div>
-
-              <div className="mb-5 flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/5">
-                <div className="flex items-center gap-3">
-                  <div className="text-xl font-black text-emerald-500">+</div>
-                  <PlayerAvatar player={pendingAddPlayer} />
-                  <div>
-                    <div className="font-bold text-slate-900 dark:text-white">{pendingAddPlayer.name}</div>
-                    <div className="text-xs text-slate-500 dark:text-slate-400">加入位置：<span className="rounded border border-slate-300 px-1 font-bold uppercase dark:border-white/20">{projectedAddSlot}</span></div>
-                  </div>
-                </div>
-              </div>
-
-              <h4 className="mb-2 text-xs font-bold tracking-wide text-slate-500 dark:text-slate-400">
-                選擇要放棄的{violationType.includes('foreigner') ? '外籍球員' : '球員'}
-              </h4>
-              <div className="max-h-60 space-y-2 overflow-y-auto pr-1">
-                {getMyPlayers().map(p => {
-                  const playerDetail = players.find(x => x.player_id === p.player_id);
-                  if (!playerDetail) return null;
-                  const playerSlot = currentRosterState.find(rp => rp.player_id === p.player_id)?.position;
-
-                  // Filter logic: If violation is foreigner specific, only show foreigners
-                  if (violationType === 'foreigner_limit' || violationType === 'foreigner_active_limit') {
-                    if (playerDetail.identity?.toLowerCase() !== 'foreigner') return null;
-                  }
-
-                  // If adding an active player and the blocker requires freeing active capacity,
-                  // NA/Minor drop candidates must be disabled.
-                  const requiresActiveDrop = violationType === 'roster_limit' || violationType === 'active_roster_limit' || violationType === 'foreigner_active_limit';
-                  const isAddActive = !isNaEligibleStatus(pendingAddPlayer?.real_life_status || 'Active');
-                  const isBlockedByActiveLimit = requiresActiveDrop && isAddActive && ['NA', 'Minor'].includes(playerSlot);
-
-                  const isLocked = activeTradePlayerIds.has(p.player_id);
-                  const isGameLocked = isDropLockedByGameStart({ player_id: p.player_id });
-                  const isSelected = dropCandidateID === p.player_id;
-
-                  const slotTag = playerSlot && (
-                    <div className="text-xs text-slate-500 dark:text-slate-400">目前位置：<span className="rounded border border-slate-300 px-1 font-bold uppercase dark:border-white/20">{playerSlot}</span></div>
-                  );
-
-                  if (isBlockedByActiveLimit || isLocked || isGameLocked) {
-                    const reason = isBlockedByActiveLimit ? '🚫 不可選' : isLocked ? '🔒 交易中' : '🔒 比賽中';
-                    return (
-                      <div key={p.player_id} className="flex cursor-not-allowed items-center justify-between rounded-xl border border-slate-200 bg-slate-50 p-3 opacity-60 dark:border-white/10 dark:bg-white/5">
-                        <div className="flex items-center gap-3">
-                          <PlayerAvatar player={playerDetail} size="h-9 w-9" className="grayscale" />
-                          <div>
-                            <div className="font-bold text-slate-500 dark:text-slate-400">{playerDetail.name}</div>
-                            {slotTag}
-                            {isBlockedByActiveLimit && <div className="text-[11px] text-amber-600 dark:text-amber-300">放棄 NA 球員無法空出先發名額，所以不能選。</div>}
-                          </div>
-                        </div>
-                        <div className="text-xs font-bold text-slate-500">{reason}</div>
-                      </div>
-                    );
-                  }
-
-                  return (
-                    <div
-                      key={p.player_id}
-                      onClick={() => setDropCandidateID(p.player_id)}
-                      className={`flex cursor-pointer items-center justify-between rounded-xl border p-3 transition-colors ${isSelected ? 'border-red-500 bg-red-500/10' : 'border-slate-200 bg-white hover:border-slate-400 dark:border-white/10 dark:bg-slate-800/60 dark:hover:border-white/30'}`}
-                    >
-                      <div className="flex items-center gap-3">
-                        <PlayerAvatar player={playerDetail} size="h-9 w-9" />
-                        <div>
-                          <div className="font-bold text-slate-900 dark:text-white">{playerDetail.name}</div>
-                          {slotTag}
-                        </div>
-                      </div>
-                      {isSelected && <div className="text-sm font-bold text-red-600 dark:text-red-400">放棄</div>}
-                    </div>
-                  );
-                })}
-              </div>
-
-              <div className="mt-6 flex justify-end gap-3">
-                <button onClick={() => setShowAddDropModal(false)} className="rounded-xl px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">取消</button>
-                {(() => {
-                  const dropPlayerInRoster = currentRosterState.find(p => p.player_id === dropCandidateID);
-                  const isDropActive = dropPlayerInRoster && !['NA', 'Minor'].includes(dropPlayerInRoster.position);
-
-                  // 如果限制是「先發名額」類，放棄的球員必須在先發格位，才能空出名額
-                  const requiresActiveDrop = violationType === 'roster_limit' || violationType === 'active_roster_limit' || violationType === 'foreigner_active_limit';
-                  const isAddActive = !isNaEligibleStatus(pendingAddPlayer?.real_life_status || 'Active');
-                  const isInvalidDropForActiveLimit = requiresActiveDrop && isAddActive && !isDropActive;
-                  const disabled = !dropCandidateID || isAdding || isInvalidDropForActiveLimit;
-
-                  return (
-                    <button
-                      onClick={confirmAddDrop}
-                      disabled={disabled}
-                      className={`rounded-xl px-6 py-2 text-sm font-bold shadow-lg transition-colors ${disabled ? 'cursor-not-allowed bg-slate-200 text-slate-400 shadow-none dark:bg-slate-700 dark:text-slate-500' : 'bg-emerald-500 text-white hover:bg-emerald-400'}`}
-                    >
-                      {isInvalidDropForActiveLimit ? '請改選先發球員' : (isAdding ? '處理中…' : '確認 Add & Drop')}
-                    </button>
-                  );
-                })()}
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       <PlayerDetailModal
         isOpen={!!selectedPlayerModal}

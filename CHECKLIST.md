@@ -2,7 +2,7 @@
 
 記錄已完成與待處理的項目。功能規劃的待辦另見 [TODO.md](TODO.md)。
 
-最後更新：2026-11-28
+最後更新：2026-12-08
 
 ---
 
@@ -250,7 +250,8 @@
 ### 選秀室、淺色米色主題（2026-12-06）
 - [ ] **要在 Supabase SQL Editor 執行的 SQL（依序，都已在交易內試跑過並回滾）**：
   1. `supabase/migrations/20261205_trade_deadline_guard.sql`（交易截止日：已接受的交易也不會履行）
-  2. `supabase/migrations/20261206_scoring_views_all_z.sql`（計分視圖補上所有計分項目的 Z 分數；原本 SV+HLD、QS 等一半以上的項目在排名裡都是 0）。還原腳本：`C:Userslaiyucpbl_fantasy_notesackupsiewsollback_scoring_views.sql`
+  2. `supabase/migrations/20261206_scoring_views_all_z.sql`（計分視圖補上所有計分項目的 Z 分數；原本 SV+HLD、QS 等一半以上的項目在排名裡都是 0）。還原腳本：`C:Userslaiyucpbl_fantasy_notesackupsiews
+ollback_scoring_views.sql`
   3. `supabase/migrations/20261206_draft_autopick_2026.sql`（自動選秀的排名區間改 2026 球季，區間在函式開頭的 `v_window`）
   4. `supabase/migrations/20261206_draft_roster_layout.sql`（選秀結束後陣容照「我的陣容」排位寫入，不再全放板凳；狀態檢查排程改每 15 分鐘）
   5. `supabase/migrations/20261206_stats_windows_2027.sql`（球員數據時間區間：新增「2027 Spring Training」「2027 Season」，「2026 Season」加上結束日 2026-11-30；12 月起的模擬資料歸在 2027 球季）。/players 的下拉選單改成 2026 球季、2027 春訓、2027 球季，預設 2027 球季——**沒執行這份之前 2027 區間沒有任何資料列**
@@ -367,7 +368,21 @@
 - [x] Vercel 逾時規定：新制（Fluid compute）Hobby 預設與上限 300 秒；舊制 Hobby 預設 10 秒、上限 60 秒。`vercel.json` 把兩個抓取路由（`/api/cron/cpbl-ingest`、`/api/admin/cpbl-box-games/ingest`）設為 60 秒，兩制都合法。Scrape.do 單一請求逾時 25 秒；pg_net 等待上限改為 60 秒（SQL 檔已改，重新貼才會更新）
 - [x] **已在 Vercel 實測成功**（後台「手動抓取」按指定場次）：一軍 #251 味全 9 – 樂天 4，透過 Scrape.do、扣 20 credits、耗時 10.7 秒、寫進資料庫
 - [x] 歷史補抓（直連官網，用你電腦的一般網路）已全部完成：2026 年 628 場都在資料庫（`--backfill --dry-run` 回 0 場）
-- [ ] 還沒做：每月 credits 額度保護、只輪詢一軍＋春訓（二軍賽後各抓一次）、token 跨輪詢暫存（session 閒置 5 分鐘失效，輪詢間隔 ≤4 分鐘才能沿用）、面板顯示本月 Scrape.do 用量、Supabase 排程恢復（目前已停）；也還沒決定每天賽後一次（免費）或每月 $29 的即時輪詢
+- [ ] 還沒做：每月 credits 額度保護、只輪詢一軍＋春訓（二軍賽後各抓一次）、token 跨輪詢暫存（**單場抓取已做**，預設 45 分鐘；實測 token 60 分鐘仍有效，見「比賽中即時同步」）、面板顯示本月 Scrape.do 用量、Supabase 排程恢復（目前已停）；也還沒決定每天賽後一次（免費）或每月 $29 的即時輪詢
+
+### 比賽中即時同步（以「每 3 分鐘一次」為實作方向；**要等春訓才能實測，買 Hobby 方案的事之後再決定**）
+- 狀態：**尚未實作、尚未購買。** 目前帳號是 Scrape.do 免費方案（每月 1,000 credits ＝ 只有 100 個請求，剩 468），不夠做比賽中同步；**在升級前不要開自動同步**（一場比賽不到 1 小時就會用光）
+- 為什麼是 3 分鐘：棒球比分一局一局才動，2 分鐘和 3 分鐘玩家幾乎看不出差別，但 2 分鐘請求量多 50%；官網會不會擋要實際連續跑才知道。先 3 分鐘上線，沒被擋再考慮 2 分鐘，被擋就拉長到 5 分鐘（間隔做成設定，不用改程式）
+- 已實測的事實（2026-12-08，詳見下載資料夾的《Scrape.do 實驗與額度估算結報（二）》PDF）：
+  - 一次抓一場＝兩個請求（取 token 10 ＋ 取資料 10 ＝ 20 credits）；token 綁 session、不綁場次，**同時抓 3 場只需要 1 個 token**（一輪 30 credits）
+  - token 實測**至少 60 分鐘**仍有效（1～60 分鐘全部成功，沒觀察到過期上限）。程式已加上單場抓取的 token 暫存（`cpblLive.js`，預設 45 分鐘，環境變數 `SCRAPE_DO_TOKEN_TTL_MS` 可調，暫存的 token 失效會自動重拿一次）
+  - 每 2 分鐘一輪、一輪 3 場，連續約 10 分鐘（6 輪、18 次請求）**沒被擋**，每個請求約 3～4 秒。**沒有測過整場連續 190 分鐘**（要花約 2,900 credits）
+- 每日耗費估算（每 3 分鐘；一場 190 分鐘；平日同時開打、週末 3 場各差 1 小時；一週賽程 0、2、3、1、3、3、3 場）：一週約 10,090 credits、一個月約 43,700 credits，佔 Hobby（$29／月、250,000 credits）的 17.5%（每 2 分鐘約 26%、每 5 分鐘約 11%、每 10 分鐘約 6%）。只算一軍例行賽；二軍每週再多 15 場約加倍。價目與計算見 PDF（官方沒有 25 美金方案，最小付費是 Hobby $29）
+- [ ] **春訓實測**（春訓場次可以拿來測，不用等開季）：(1) 升級 Hobby；(2) 用「每 3 分鐘」跑一整個比賽日，觀察斷路器有沒有被觸發、額度實際扣多少、有沒有被官網限流；(3) 沒問題再試每 2 分鐘；被擋就拉長到 5 分鐘
+- [ ] 實作：進行中的比賽每 N 分鐘（預設 3）輪詢一次——同一輪的多場共用 1 個 token（用 `fetchCpblBoxes`，並行上限 3）；間隔做成設定（環境變數或後台）；只抓「已開打、未結束」的一軍＋春訓，二軍賽後各抓一次；Hobby 並行上限 10，最多同時 3 場夠用
+- [ ] 額度保護：每月用量上限（例如 70% 預算 ＝ 175,000 credits）、後台顯示本月 Scrape.do 用量（`/admin/stats-entry` 已有剩餘額度顯示，用的是 Scrape.do 的 `/info` 端點，查詢不扣額度）、剩餘額度過低就自動停止同步並提示
+- [ ] 進行中的比賽沒測過資料格式（目前只有已結束的場次驗證過）；春訓實測時一併確認進行中的欄位（局數、出局、目前打者…）與 `finished` 判斷
+- [ ] 排程方式要決定：Vercel Cron（最短 1 分鐘，視方案）、Supabase `pg_cron` ＋ `pg_net`（目前排程已停）或自己的電腦；3 分鐘一輪一場約 3～4 秒，3 場並行約 4 秒，遠低於 Vercel 60 秒上限
 
 ### CPBL 比賽數據進資料庫（玩家只讀資料庫，不碰官網；需先執行 20261204）
 - [x] `supabase/migrations/20261204_cpbl_game_boxscores.sql`（**要先在 Supabase 執行**，可重複執行；我已在 2026-11-30 用本機連線執行過一次，目前兩張表都是空的）：`cpbl_game_boxscores`（主鍵 season + kind_code + game_no；data＝整理好的 JSON、finished、fetched_at、finished_at、fetch_count、last_error）與 `cpbl_scrape_state`（斷路器 blocked_until）。RLS 開啟，只有 service role 能讀寫（已驗證 anon／authenticated 讀不到）

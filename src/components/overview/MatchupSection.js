@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { SURFACE, SectionHeading, TeamAvatar, LoadingBlock, EmptyState, getWeekTypeMeta, formatWeekRange } from './shared'
 
 const chevron = (d) => (
@@ -92,7 +93,7 @@ function TeamRow({ name, rank, record, score, result, isMe }) {
   )
 }
 
-function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myManagerId }) {
+function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myManagerId, href }) {
   const find = (id) => members.find((m) => m.manager_id === id)
   const standingOf = (id) => standings.find((s) => s.manager_id === id)
   const a = find(matchup.manager_id_a)
@@ -121,7 +122,7 @@ function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myMa
       : { text: '尚未開始', cls: 'bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300' }
 
   return (
-    <div className={`${SURFACE} overflow-hidden ${isMine ? 'ring-2 ring-cyan-500/50 border-cyan-500/50 dark:border-cyan-500/50' : ''}`}>
+    <Link href={href} prefetch={false} aria-label="查看這場對戰的詳細數據" className={`${SURFACE} group block overflow-hidden transition-colors hover:border-cyan-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500 ${isMine ? 'ring-2 ring-cyan-500/50 border-cyan-500/50 dark:border-cyan-500/50' : ''}`}>
       <div className="flex items-center justify-between px-3 sm:px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
         <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${statusChip.cls}`}>
           {isLive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>}
@@ -154,12 +155,16 @@ function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myMa
           />
         )}
       </div>
-    </div>
+      <div className="flex items-center justify-end gap-1 border-t border-slate-100 px-3 py-1.5 text-[11px] font-bold text-slate-400 transition-colors group-hover:text-cyan-600 dark:border-slate-800 dark:group-hover:text-cyan-300 sm:px-4">
+        查看詳細對戰數據
+        <svg className="h-3 w-3" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+      </div>
+    </Link>
   )
 }
 
 export default function MatchupSection({
-  scheduleData, currentWeek, weekDetails, onSelectWeek,
+  leagueId, scheduleData, currentWeek, weekDetails, onSelectWeek,
   matchups, loading, members, standings, todayDate, myManagerId,
 }) {
   const weekMeta = weekDetails ? getWeekTypeMeta(weekDetails.week_type) : null
@@ -190,7 +195,7 @@ export default function MatchupSection({
       {loading ? (
         <LoadingBlock label="載入對戰中…" height="h-48" />
       ) : sorted.length === 0 ? (
-        <EmptyState title="這一週還沒有對戰" description="對戰表會在選秀完成後自動產生。" />
+        <EmptyState title="這一週還沒有對戰" description={weekDetails?.week_type === 'playoffs' ? '季後賽對戰會在例行賽結束、種子確定後自動產生（下方對戰圖是預排賽程）。' : '對戰表會在選秀完成後自動產生。'} />
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {sorted.map((matchup) => (
@@ -202,6 +207,7 @@ export default function MatchupSection({
               weekDetails={weekDetails}
               todayDate={todayDate}
               myManagerId={myManagerId}
+              href={`/league/${leagueId}/matchups?week=${currentWeek}&m=${matchup.manager_id_a}`}
             />
           ))}
         </div>

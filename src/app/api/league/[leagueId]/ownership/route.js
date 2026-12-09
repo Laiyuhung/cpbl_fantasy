@@ -226,12 +226,12 @@ export async function POST(req, { params }) {
       // 球員已被佔用，返回具體錯誤
       if (existing.manager_id === manager_id) {
         return NextResponse.json(
-          { success: false, error: 'You already own this player' },
+          { success: false, error: '你已經擁有這位球員了' },
           { status: 409 }
         );
       } else {
         return NextResponse.json(
-          { success: false, error: 'This player has been taken by another team' },
+          { success: false, error: '這位球員剛剛已被其他玩家加入' },
           { status: 409 }
         );
       }
@@ -255,24 +255,17 @@ export async function POST(req, { params }) {
 
     if (latestOwnership?.manager_id) {
       return NextResponse.json(
-        { success: false, error: 'This player has been taken by another team' },
+        { success: false, error: '這位球員剛剛已被其他玩家加入' },
         { status: 409 }
       );
     }
 
+    // 球員還在 Waiver 期間（沒有擁有者的列）→ 不能直接加入，只能申請 Waiver
     if (latestOwnership && !latestOwnership.manager_id) {
-      const { error: cleanupError } = await supabase
-        .from('league_player_ownership')
-        .delete()
-        .eq('id', latestOwnership.id);
-
-      if (cleanupError) {
-        console.error('Cleanup waiver ownership error:', cleanupError);
-        return NextResponse.json(
-          { success: false, error: 'Failed to verify player status', details: cleanupError.message },
-          { status: 500 }
-        );
-      }
+      return NextResponse.json(
+        { success: false, error: '這位球員目前在 Waiver 中，不能直接加入，請改用 Waiver 申請' },
+        { status: 409 }
+      );
     }
 
     // 直接使用 UTC 時間
@@ -297,7 +290,7 @@ export async function POST(req, { params }) {
       // 如果是唯一性約束違反（race condition），返回友善錯誤
       if (insertError.code === '23505') {
         return NextResponse.json(
-          { success: false, error: 'This player was just taken by another team' },
+          { success: false, error: '這位球員剛剛已被其他玩家加入' },
           { status: 409 }
         );
       }

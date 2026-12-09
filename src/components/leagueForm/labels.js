@@ -6,7 +6,7 @@ import { SCORING_TYPE_INFO } from '@/lib/scoringTypes'
 export const SECTION_META = {
   general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },
   acquisitions: { title: '異動限制', desc: '交易截止日與每週 Add 次數' },
-  waivers: { title: 'Waiver 設定', desc: '球員被釋出後多久才能被加入，以及 NA 格的加入規則' },
+  waivers: { title: 'Waiver 設定', desc: '球員被 Drop 後多久才能被加入，以及 NA 格的加入規則' },
   trading: { title: '交易設定', desc: '交易要不要審核、誰可以否決' },
   roster: { title: '陣容設定', desc: '各守位格數、外籍球員與投球局數限制' },
   scoring: { title: '計分設定', desc: '開始計分日與要計算的打者、投手數據' },
@@ -23,12 +23,12 @@ export const FIELD_META = {
   'Scoring Type': { label: '計分方式', hint: '點旁邊的 i 可以看三種計分方式的差別' },
   'Trade Deadline': { label: '交易截止日', hint: '這天之後不能再交易，包含已經接受的交易（尚未正式成立）也不會履行' },
   'Max Acquisitions per Week': { label: '每週最多 Add 次數', hint: '每隊每週能從 FA／Waiver 加入球員的次數' },
-  'Waiver Players Time': { label: 'Waiver 期間', hint: '球員被釋出後，要先經過這段時間才能被自由加入。設定 0 天＝沒有 Waiver，只要有人釋出，就能馬上以 FA 資格 Add' },
+  'Waiver Players Time': { label: 'Waiver 期間', hint: '球員被 Drop 後，要先經過這段時間才能被自由加入。設定 0 天＝沒有 Waiver，只要有人釋出，就能馬上以 FA 資格 Add' },
   'Allow non-major players from waivers or free agents to be added directly to the NA slot': {
     label: '允許直接加入 NA 格',
     hint: '開啟後，從 Waiver 或 FA 加入的非一軍球員可以直接放進 NA 格（NA 格有空位時）。',
   },
-  'Post Draft Waiver Time': { label: '選秀後 Waiver 期間', hint: '選秀結束後，被釋出的球員要等多久才開放加入' },
+  'Post Draft Waiver Time': { label: '選秀後 Waiver 期間', hint: '選秀結束後，被 Drop 的球員要等多久才開放加入' },
   'Trade Review': { label: '交易審核方式' },
   'Trade Reject Time': { label: '否決期限', hint: '交易成立後，在這段時間內可以被否決' },
   'Trade Reject percentage needed': { label: '否決所需比例', hint: '聯盟投票時，達到這個比例的玩家反對，交易就會被否決' },

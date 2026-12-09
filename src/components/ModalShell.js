@@ -37,7 +37,7 @@ export default function ModalShell({
           <div className="relative flex items-start justify-between gap-3">
             <div className="min-w-0">
               <h2 className="text-lg font-black tracking-tight sm:text-xl">{title}</h2>
-              {subtitle && <div className="mt-0.5 text-xs text-slate-600 dark:text-slate-400 sm:text-sm">{subtitle}</div>}
+              {subtitle && <div className="mt-0.5 text-xs text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400 sm:text-sm">{subtitle}</div>}
             </div>
             <button onClick={onClose} aria-label="關閉" className="-mr-1 shrink-0 rounded-full p-1.5 text-slate-500 transition-colors hover:bg-black/5 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white">
               <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>

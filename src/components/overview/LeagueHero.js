@@ -83,7 +83,7 @@ export default function LeagueHero({
         {(myStanding || myMatchup) && (
           <div className="flex flex-wrap gap-3 shrink-0">
             {myStanding && <HeroStat label="目前排名" value={myStanding.rank ? `第 ${myStanding.rank}` : '—'} hint={myStanding.nickname} />}
-            {myStanding && <HeroStat label="戰績" value={myStanding.record_display || '0-0-0'} hint="勝-敗-和" />}
+            {myStanding && <HeroStat label="戰績" value={myStanding.record_display || '0-0-0'} hint="W-L-T" />}
             {myMatchup && (
               <HeroStat
                 label={myMatchup.label || '本週對戰'}

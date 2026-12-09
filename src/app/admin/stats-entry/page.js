@@ -35,6 +35,10 @@ export default function StatsEntryPage() {
   const [existingStatsError, setExistingStatsError] = useState('')
 
   // Combined stats input
+  // 一鍵帶入官網數據：{ data: API 回傳, side: 'away' | 'home' }
+  const [cpblImport, setCpblImport] = useState(null)
+  const [cpblImporting, setCpblImporting] = useState(false)
+  const [scrapeCredits, setScrapeCredits] = useState(null) // {configured, remaining, max} | {error}
   const [statsText, setStatsText] = useState('')
   const [pitchingPreview, setPitchingPreview] = useState([])
   const [battingPreview, setBattingPreview] = useState([])
@@ -439,6 +443,67 @@ export default function StatsEntryPage() {
     if (!selectedGameUuid) return true
     const game = gamesForDate.find(g => g.uuid === selectedGameUuid)
     return game ? game.major_game !== false : true
+  }
+
+  // 換了比賽就清掉上一場帶入的狀態
+  useEffect(() => { setCpblImport(null) }, [selectedGameUuid])
+
+  const loadScrapeCredits = async () => {
+    try {
+      const res = await fetch('/api/admin/stats-entry/scrape-credits', { cache: 'no-store' })
+      const j = await res.json()
+      setScrapeCredits(j.success ? j : { error: j.error || '查詢失敗' })
+    } catch (err) {
+      setScrapeCredits({ error: err.message })
+    }
+  }
+  useEffect(() => { loadScrapeCredits() }, [])
+
+  // 一鍵帶入官網數據：向伺服器要這場比賽的官網數據（一律走 Scrape.do 抓進資料庫），
+  // 整理成貼上框的格式填進去，並帶入比分。寫入資料庫仍然是下面原本的「預覽 → 登錄」流程。
+  const handleCpblImport = async () => {
+    if (!selectedGameUuid) {
+      setMessage({ type: 'error', text: '請先選擇比賽' })
+      return
+    }
+    setCpblImporting(true)
+    setMessage({ type: '', text: '' })
+    try {
+      const res = await fetch('/api/admin/stats-entry/cpbl-import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ game_uuid: selectedGameUuid, refresh: true }),
+      })
+      const data = await res.json()
+      if (!data.success) {
+        setMessage({ type: 'error', text: `❌ 帶入官網數據失敗：${data.error || '未知錯誤'}` })
+        return
+      }
+      // 預設帶「還沒登錄過的球隊」（客隊優先），兩隊都登錄過就帶客隊
+      const logged = new Set(entryLog.filter(l => l.game_uuid === selectedGameUuid).map(l => l.team))
+      const side = !logged.has(data.teams.away.team) ? 'away' : !logged.has(data.teams.home.team) ? 'home' : 'away'
+      setCpblImport({ data, side })
+      setStatsText(data.teams[side].text)
+      setAwayScore(String(data.awayScore))
+      setHomeScore(String(data.homeScore))
+      setMessage({
+        type: data.finished ? 'success' : 'error',
+        text: data.finished
+          ? `✅ 已帶入官網數據（${data.source === 'fetched' ? '剛從官網抓取' : '資料庫既有資料'}）：${data.teams[side].team}，請檢查預覽後登錄`
+          : `⚠️ 這場官網顯示「${data.statusText || '尚未結束'}」，目前的數據可能不完整，建議比賽結束後再帶入`,
+      })
+    } catch (err) {
+      setMessage({ type: 'error', text: `❌ 帶入官網數據失敗：${err.message}` })
+    } finally {
+      setCpblImporting(false)
+      loadScrapeCredits()
+    }
+  }
+
+  const switchCpblImportSide = (side) => {
+    if (!cpblImport) return
+    setCpblImport({ ...cpblImport, side })
+    setStatsText(cpblImport.data.teams[side].text)
   }
 
   // Submit all data
@@ -1120,6 +1185,51 @@ export default function StatsEntryPage() {
               </span>
             </div>
           )}
+
+          {/* 一鍵帶入官網數據 */}
+          <div className="mb-4 rounded-lg border border-cyan-500/30 bg-cyan-50/60 p-3 dark:bg-cyan-500/5">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                onClick={() => handleCpblImport()}
+                disabled={!selectedGameUuid || cpblImporting}
+                className="rounded-lg bg-cyan-600 px-4 py-2 text-sm font-bold text-white transition-colors hover:bg-cyan-500 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-cyan-500 dark:text-slate-950 dark:hover:bg-cyan-400"
+              >
+                {cpblImporting ? '向官網抓取中…（Scrape.do，約 10～20 秒）' : '⬇ 一鍵帶入官網數據'}
+              </button>
+              {!selectedGameUuid && <span className="text-xs text-slate-500 dark:text-slate-400">先在上方選擇比賽</span>}
+              {scrapeCredits && (
+                <span className="ml-auto text-xs text-slate-500 dark:text-slate-400" title="Scrape.do 本月剩餘額度（查詢不扣額度）">
+                  Scrape.do 剩餘額度：
+                  {scrapeCredits.error ? <span className="text-red-500">查詢失敗</span>
+                    : !scrapeCredits.configured ? '未設定'
+                    : <b className={`font-black ${scrapeCredits.remaining < 100 ? 'text-red-500' : 'text-slate-800 dark:text-slate-100'}`}>{scrapeCredits.remaining?.toLocaleString()}{scrapeCredits.max ? ` / ${scrapeCredits.max.toLocaleString()}` : ''}</b>}
+                </span>
+              )}
+              {cpblImport && (
+                <>
+                  <div className="inline-flex overflow-hidden rounded-lg border border-slate-300 dark:border-slate-600" role="group" aria-label="帶入哪一隊">
+                    {['away', 'home'].map((sd) => (
+                      <button
+                        key={sd}
+                        onClick={() => switchCpblImportSide(sd)}
+                        className={`px-3 py-1.5 text-xs font-bold transition-colors ${cpblImport.side === sd ? 'bg-cyan-600 text-white dark:bg-cyan-500 dark:text-slate-950' : 'bg-white text-slate-600 hover:bg-slate-100 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'}`}
+                      >
+                        {sd === 'away' ? '客隊' : '主隊'}：{cpblImport.data.teams[sd].team}
+                        {entryLog.some(l => l.game_uuid === selectedGameUuid && l.team === cpblImport.data.teams[sd].team) ? ' ✓' : ''}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="text-xs text-slate-600 dark:text-slate-300">
+                    打者 {cpblImport.data.teams[cpblImport.side].batters}、投手 {cpblImport.data.teams[cpblImport.side].pitchers}
+                    {' ・ '}{cpblImport.data.finished ? '比賽已結束' : `進行中（${cpblImport.data.statusText || '尚未結束'}）`}
+                  </span>
+                </>
+              )}
+            </div>
+            <div className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+              會把官網的打擊與投球數據填進下面的貼上框（客隊、主隊各登錄一次），並帶入比分；檢查預覽沒問題後再按登錄。
+            </div>
+          </div>
 
           {/* Textarea */}
           <div className="mb-6">

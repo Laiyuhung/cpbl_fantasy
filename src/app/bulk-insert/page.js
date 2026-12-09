@@ -1,4 +1,5 @@
 'use client'
+import Dropdown from '@/components/Dropdown'
 import { Button } from '@/components/ui/button'
 import { useEffect, useState } from 'react'
 import {
@@ -395,25 +396,25 @@ export default function BulkInsertPage() {
           </div>
           <div>
             <label className={LABEL_CLS}>一軍</label>
-            <select
+            <Dropdown
               className={INPUT_CLS}
               value={isMajor ? '1' : '0'}
               onChange={e => setIsMajor(e.target.value === '1')}
             >
               <option value="1">是</option>
               <option value="0">否</option>
-            </select>
+            </Dropdown>
           </div>
           <div>
             <label className={LABEL_CLS}>匯入類型</label>
-            <select
+            <Dropdown
               className={INPUT_CLS}
               value={isPitcher ? 'pitcher' : 'batter'}
               onChange={e => setIsPitcher(e.target.value === 'pitcher')}
             >
               <option value="batter">打者</option>
               <option value="pitcher">投手</option>
-            </select>
+            </Dropdown>
           </div>
         </div>
 
@@ -502,7 +503,7 @@ export default function BulkInsertPage() {
           {/* 球隊選單 */}
           <div>
             <label className={LABEL_CLS}>球隊</label>
-            <select
+            <Dropdown
               className={INPUT_CLS}
               value={lineupTeam}
               onChange={(e) => setLineupTeam(e.target.value)}
@@ -514,7 +515,7 @@ export default function BulkInsertPage() {
               <option>味全龍</option>
               <option>中信兄弟</option>
               <option>台鋼雄鷹</option>
-            </select>
+            </Dropdown>
           </div>
         </div>
 
@@ -554,7 +555,7 @@ export default function BulkInsertPage() {
         <div className="flex flex-wrap gap-4 mb-4">
           <div>
             <label className={LABEL_CLS}>球隊（Manager）</label>
-            <select
+            <Dropdown
               className={INPUT_CLS}
               value={rewardManagerId}
               onChange={(e) => setRewardManagerId(e.target.value)}
@@ -563,7 +564,7 @@ export default function BulkInsertPage() {
               {managers.map((m) => (
                 <option key={m.id} value={m.id}>{m.team_name}</option>
               ))}
-            </select>
+            </Dropdown>
           </div>
           <div>
             <label className={LABEL_CLS}>事件</label>
@@ -673,14 +674,14 @@ export default function BulkInsertPage() {
                 onChange={(e) => handleScheduleChange('stadium', e.target.value)}
               />
               </div>
-              <select
+              <Dropdown
                 className={INPUT_CLS}
                 value={editingSchedule.is_postponed ? '1' : '0'}
                 onChange={(e) => handleScheduleChange('is_postponed', e.target.value === '1')}
               >
                 <option value="0">正常進行</option>
                 <option value="1">延賽</option>
-              </select>
+              </Dropdown>
               {editingSchedule.is_postponed && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4 mt-4">
                   <input
@@ -786,17 +787,17 @@ export default function BulkInsertPage() {
         <div className="flex flex-wrap gap-4 mb-4 items-end">
           <div>
             <label className={LABEL_CLS}>週次</label>
-            <select className={INPUT_CLS} value={violationWeek} onChange={e => setViolationWeek(e.target.value)}>
+            <Dropdown className={INPUT_CLS} value={violationWeek} onChange={e => setViolationWeek(e.target.value)}>
               <option value="">請選擇</option>
               {weeks.map(w => <option key={w} value={w}>{w}</option>)}
-            </select>
+            </Dropdown>
           </div>
           <div>
             <label className={LABEL_CLS}>球隊（Manager）</label>
-            <select className={INPUT_CLS} value={violationManagerId} onChange={e => setViolationManagerId(e.target.value)}>
+            <Dropdown className={INPUT_CLS} value={violationManagerId} onChange={e => setViolationManagerId(e.target.value)}>
               <option value="">請選擇</option>
               {managers.map(m => <option key={m.id} value={m.id}>{m.team_name}</option>)}
-            </select>
+            </Dropdown>
           </div>
           <Button className={BTN_CLS} onClick={handleAddViolation} disabled={violationLoading}>新增違規</Button>
         </div>

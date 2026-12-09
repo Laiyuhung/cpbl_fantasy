@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -110,21 +111,21 @@ export default function PublicLeaguePage() {
             <div className="mt-5 flex flex-wrap items-center gap-3">
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
                     計分方式<ScoringTypeInfo type={null} />
-                    <select value={filterScoring} onChange={(e) => setFilterScoring(e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                    <Dropdown value={filterScoring} onChange={(e) => setFilterScoring(e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                         <option value="all">全部</option>
                         <option value="h2h">{optionLabel('Scoring Type', 'Head-to-Head')}</option>
                         <option value="h2h-1w">{optionLabel('Scoring Type', 'Head-to-Head One Win')}</option>
                         <option value="h2h-pts">{optionLabel('Scoring Type', 'Head-to-Head Fantasy Points')}</option>
-                    </select>
+                    </Dropdown>
                 </label>
                 <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
                     選秀時間
-                    <select value={filterDraftTime} onChange={(e) => setFilterDraftTime(e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                    <Dropdown value={filterDraftTime} onChange={(e) => setFilterDraftTime(e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                         <option value="all">不限</option>
                         <option value="3days">3 天內</option>
                         <option value="1week">1 週內</option>
                         <option value="2weeks">2 週內</option>
-                    </select>
+                    </Dropdown>
                 </label>
                 {hasFilter && (
                     <button

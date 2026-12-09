@@ -56,6 +56,7 @@ export async function GET(request, { params }) {
       pitching: stats?.pitching || {},
       isPitcher: Boolean(stats?.isPitcher),
       dnp: stats?.dnp || {},
+      minor: stats?.minor || {}, // 二軍期間（球隊已登錄、球員沒有數據）→ 分段數據顯示「二軍」
       ranks: ranksRes.status === 'fulfilled' ? ranksRes.value : {},
       recentGames: games?.success ? (games.games || []) : [],
     };

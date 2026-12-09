@@ -89,7 +89,6 @@ export default function PlayerDetailModal({
     onClose,
     player,
     leagueId,
-    previewOnly = false,
     // Transaction Props (optional - if provided, enables action buttons)
     myManagerId,
     ownership,          // { manager_id, status } for this player
@@ -291,7 +290,7 @@ export default function PlayerDetailModal({
                                 <tr key={tw} className={tw === SEASON_WINDOW ? 'bg-cyan-500/5' : 'hover:bg-slate-50 dark:hover:bg-white/5'}>
                                     <td className={stickyCell}>{WINDOW_LABELS[tw]}</td>
                                     <td className="whitespace-nowrap px-3 py-2.5 text-center font-mono text-sm font-black text-cyan-600 dark:text-cyan-300">{formatRankValue(splitRanks[tw])}</td>
-                                    {!stats && (detail?.dnp?.[tw] || detail?.minor?.[tw]) ? (
+                                    {!hasPlayed(stats) && (detail?.dnp?.[tw] || detail?.minor?.[tw]) ? (
                                         <td colSpan={abbreviations.length} data-testid={detail?.minor?.[tw] ? 'minor-cell' : 'dnp-cell'} className="whitespace-nowrap px-4 py-2.5 text-left text-sm font-bold sm:text-center text-slate-400 dark:text-slate-500">{detail?.minor?.[tw] ? '二軍' : '未上場'}</td>
                                     ) : abbreviations.map((abbr) => {
                                         const shown = cellValue(abbr, stats);
@@ -376,7 +375,7 @@ export default function PlayerDetailModal({
     const isTradeDeadlinePassed = () => isDeadlinePassed(tradeEndDate);
 
     const renderActionButton = () => {
-        if (!previewOnly && (!myManagerId || (!onAdd && !onDrop && !onTrade))) return null;
+        if (!myManagerId || (!onAdd && !onDrop && !onTrade)) return null;
 
         // Check if manager is eliminated - disable all transaction buttons
         if (isManagerEliminated) {
@@ -445,76 +444,6 @@ export default function PlayerDetailModal({
                             <span>Drop</span>
                         </button>
                         <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
-                    </div>
-                );
-            }
-
-            return null;
-        }
-
-        if (previewOnly) {
-            if (!currentLeagueOwnership) {
-                return (
-                    <div className="flex flex-col items-start gap-0.5">
-                        <button
-                            type="button"
-                            disabled
-                            className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-green-600 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed"
-                            title="請到 Players page 使用"
-                            aria-disabled="true"
-                        >
-                            <span>FA</span>
-                        </button>
-                        <span className="text-[10px] font-semibold text-slate-400">請到 Players page 使用</span>
-                    </div>
-                );
-            }
-
-            const status = currentLeagueOwnership.status?.toLowerCase();
-            if (status === 'waiver') {
-                return (
-                    <div className="flex flex-col items-start gap-0.5">
-                        <button
-                            type="button"
-                            disabled
-                            className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-yellow-500 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed"
-                            title="請到 Players page 使用"
-                            aria-disabled="true"
-                        >
-                            <span>Waiver</span>
-                        </button>
-                        <span className="text-[10px] font-semibold text-slate-400">請到 Players page 使用</span>
-                    </div>
-                );
-            }
-
-            if (status === 'on team') {
-                const isMine = currentLeagueOwnership.manager_id === myManagerId;
-                if (!isMine) {
-                    if (isTradeDeadlinePassed() || !onTrade) return null;
-                    return (
-                        <button
-                            type="button"
-                            onClick={() => { onClose(); onTrade(player, currentLeagueOwnership.manager_id); }}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white transition-all flex items-center gap-1.5 shadow-lg"
-                            title="提出交易"
-                        >
-                            <span className="text-base">⇌</span> 交易
-                        </button>
-                    );
-                }
-                return (
-                    <div className="flex flex-col items-start gap-0.5">
-                        <button
-                            type="button"
-                            disabled
-                            className={`px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed ${isMine ? 'bg-red-600' : 'bg-blue-600'}`}
-                            title="請到 Players page 使用"
-                            aria-disabled="true"
-                        >
-                            <span>Drop</span>
-                        </button>
-                        <span className="text-[10px] font-semibold text-slate-400">請到 Players page 使用</span>
                     </div>
                 );
             }

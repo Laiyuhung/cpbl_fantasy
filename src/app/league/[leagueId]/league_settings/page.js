@@ -1,4 +1,5 @@
 'use client';
+import Dropdown from '@/components/Dropdown'
 import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useState } from 'react';
@@ -1314,7 +1315,7 @@ export default function LeagueSettingsPage() {
                       <div className="ml-auto flex items-center gap-2 sm:ml-0 sm:gap-3">
                         {canModify ? (
                           <>
-                            <select
+                            <Dropdown
                               value={member.role}
                               onChange={(e) => handleUpdateMemberRole(member.manager_id, e.target.value)}
                               disabled={updatingPermissions}
@@ -1322,7 +1323,7 @@ export default function LeagueSettingsPage() {
                             >
                               <option value="member">玩家</option>
                               <option value="Co-Commissioner">共同管理員</option>
-                            </select>
+                            </Dropdown>
                             {canRemoveMember && (
                               <button
                                 onClick={() => handleDeleteMemberClick(member)}
@@ -1372,7 +1373,7 @@ export default function LeagueSettingsPage() {
               <div className="mb-6 space-y-5">
                 <div>
                   <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">原本的成員（要移轉的隊伍）</label>
-                  <select value={transferOldManagerId} onChange={(e) => setTransferOldManagerId(e.target.value)} className={INPUT}>
+                  <Dropdown value={transferOldManagerId} onChange={(e) => setTransferOldManagerId(e.target.value)} className={INPUT}>
                     <option value="">選擇成員…</option>
                     {members
                       .filter((m) => m.role !== 'Commissioner' && m.manager_id !== currentUserId)
@@ -1381,7 +1382,7 @@ export default function LeagueSettingsPage() {
                           {(m.nickname || m.managers?.name || m.manager_id)} ({m.manager_id})
                         </option>
                       ))}
-                  </select>
+                  </Dropdown>
                 </div>
 
                 <div>

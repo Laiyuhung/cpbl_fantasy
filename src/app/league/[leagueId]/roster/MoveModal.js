@@ -140,7 +140,7 @@ export default function MoveModal({
         });
 
         if (projectedActiveCount > activeLimit) {
-            return { isValid: false, message: `超過先發名單人數上限（${activeLimit}）` };
+            return { isValid: false, message: `超過 Active 名單人數上限（${activeLimit}）` };
         }
 
         return { isValid: true };
@@ -249,17 +249,17 @@ export default function MoveModal({
     // 比賽狀況：{ text, tone }（只顯示簡短的「時間 vs／@ 對手」；沒比賽、延賽、已結束另有簡短說明）
     const gameStatus = (p) => {
         const g = p.game_info;
-        if (!g) return { text: '無賽事', tone: 'text-slate-400 dark:text-slate-500' };
-        if (g.is_postponed) return { text: '延賽（PPD）', tone: 'text-red-600 dark:text-red-400' };
+        if (!g) return { text: '無賽事', rest: '', tone: 'text-slate-400 dark:text-slate-500' };
+        if (g.is_postponed) return { text: '延賽（PPD）', rest: '', tone: 'text-red-600 dark:text-red-400' };
         const side = g.is_home ? 'vs' : '@';
         if (g.away_team_score != null && g.home_team_score != null) {
             const mine = g.is_home ? g.home_team_score : g.away_team_score;
             const theirs = g.is_home ? g.away_team_score : g.home_team_score;
-            const result = mine > theirs ? '勝' : mine < theirs ? '敗' : '和';
-            return { text: `${mine}:${theirs} ${result} ${side} ${g.opponent}`, tone: result === '勝' ? 'text-emerald-600 dark:text-emerald-400' : result === '敗' ? 'text-red-600 dark:text-red-400' : 'text-cyan-700 dark:text-cyan-400' };
+            const result = mine > theirs ? 'W' : mine < theirs ? 'L' : 'T';
+            return { text: `${mine}:${theirs} ${result}`, rest: `${side} ${g.opponent}`, tone: result === 'W' ? 'text-emerald-600 dark:text-emerald-400' : result === 'L' ? 'text-red-600 dark:text-red-400' : 'text-cyan-700 dark:text-cyan-400' };
         }
         const time = g.time ? new Date(g.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false }) : '';
-        return { text: `${time} ${side} ${g.opponent}`, tone: 'text-sky-700 dark:text-sky-300' };
+        return { text: time, rest: `${side} ${g.opponent}`, tone: 'text-sky-700 dark:text-sky-300' };
     };
 
     // 狀態徽章（跟球員頁一樣）：NA／DR／NR、洋將 F
@@ -286,7 +286,9 @@ export default function MoveModal({
         const game = gameStatus(p);
         return (
             <div className={`space-y-1 ${className}`}>
-                <div className={`text-[11px] font-bold ${game.tone}`}>{game.text}</div>
+                <div className="text-[11px] font-bold text-slate-700 dark:text-slate-200">
+                    <span className={game.tone}>{game.text}</span>{game.rest ? ` ${game.rest}` : ''}
+                </div>
                 {chips ? (
                     <div className="flex flex-wrap gap-x-2.5 gap-y-0.5 font-mono text-[11px] text-slate-700 dark:text-slate-200">
                         {chips.map((c) => (
@@ -318,12 +320,18 @@ export default function MoveModal({
                     <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                             <span className="text-sm font-black text-slate-900 dark:text-white">{player.name}</span>
-                            {player.team && <span className="text-xs font-bold text-slate-600 dark:text-slate-300">{player.team}</span>}
-                            <span className="text-xs text-slate-500 dark:text-slate-400">{player.position_list || player.position}</span>
+                            {player.team &&<span className="text-xs font-bold text-slate-600 dark:text-slate-300">{player.team}</span>}
+                            <span className="text-xs text-slate-500 dark:text-slate-400">{(() => {
+                                const enabled = new Set(Object.entries(rosterPositionsConfig || {}).filter(([, c]) => (parseInt(c, 10) || 0) > 0).map(([p]) => p));
+                                const list = (player.position_list ? player.position_list.split(',').map(p => p.trim()).filter(Boolean) : []).filter(p => enabled.has(p));
+                                if (player.batter_or_pitcher === 'batter' && enabled.has('Util') && !list.includes('Util')) list.push('Util');
+                                if (player.batter_or_pitcher === 'pitcher' && enabled.has('P') && !list.includes('P')) list.push('P');
+                                return list.length ? list.join(', ') : player.position;
+                            })()}</span>
                             <Badges p={player} />
                         </div>
                         <StatLine p={player} className="mt-1.5" />
-                        {statsLabel && statChips(player) && <div className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">數據區間：{statsLabel}</div>}
+                        {statsLabel && statChips(player) && <div className="mt-1 text-[10px] text-slate-400 dark:text-slate-500">{statsLabel}</div>}
                     </div>
                 </div>
             </div>
@@ -341,7 +349,7 @@ export default function MoveModal({
                         ? getNaLimit(rosterPositionsConfig)
                         : (rosterPositionsConfig?.[pos] || 0);
 
-                    // 從 NA 移到先發時，要檢查先發名單總人數
+                    // 從 NA 移到先發時，要檢查 Active 名單總人數
                     let isTotalActiveFull = false;
                     if (!isActivePos(player.position) && isActivePos(pos)) {
                         const activeLimit = Object.entries(rosterPositionsConfig || {}).reduce((sum, [k, v]) => {
@@ -354,7 +362,7 @@ export default function MoveModal({
                     }
 
                     const isSlotFull = (pos !== 'BN') && (occupants.length >= limit);
-                    // 格子滿了（或先發名單已滿）就只能交換
+                    // 格子滿了（或 Active 名單已滿）就只能交換
                     const showSwapMode = isSlotFull || (isActivePos(pos) && isTotalActiveFull);
 
                     const tile = 'flex h-10 w-12 shrink-0 items-center justify-center rounded-lg text-sm font-black';

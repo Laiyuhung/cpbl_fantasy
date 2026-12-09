@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react';
 
 export default function FinalStandingsAdmin() {
@@ -140,7 +141,7 @@ export default function FinalStandingsAdmin() {
           <label className="block text-sm font-bold text-cyan-700 dark:text-cyan-300 mb-2">
             選擇聯盟
           </label>
-          <select
+          <Dropdown
             value={selectedLeague?.league_id || ''}
             onChange={(e) => handleLeagueChange(e.target.value)}
             className="w-full px-4 py-3 bg-white dark:bg-slate-800/60 border border-cyan-200 dark:border-cyan-500/30 rounded-xl text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/60"
@@ -151,7 +152,7 @@ export default function FinalStandingsAdmin() {
                 {league.league_name}
               </option>
             ))}
-          </select>
+          </Dropdown>
         </div>
 
         {/* Standings Editor */}

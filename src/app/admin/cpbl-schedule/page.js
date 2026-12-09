@@ -4,6 +4,7 @@
 //   · 點某一天右上角的「＋」新增賽事；點賽事可編輯、延賽、新增補賽、刪除。
 //   · 所有賽季的賽程都在 cpbl_schedule（用 season 欄位區分，season 由日期自動算出）。
 //   · 「批次新增系列賽」可一次產生連續幾天的同一組對戰。
+import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import { restDayInfo } from '@/lib/twHolidays';
@@ -199,12 +200,12 @@ export default function CpblScheduleAdmin() {
             <div className="mb-3 flex flex-wrap items-center gap-3">
                 <div className="flex items-center gap-1.5">
                     <button onClick={() => shiftMonth(-1)} aria-label="上個月" data-testid="prev-month" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">‹</button>
-                    <select value={ym.y} onChange={(e) => setYm((p) => ({ ...p, y: Number(e.target.value) }))} data-testid="year-select" className={`${INPUT} !w-auto !py-1.5`}>
+                    <Dropdown value={ym.y} onChange={(e) => setYm((p) => ({ ...p, y: Number(e.target.value) }))} data-testid="year-select" className={`${INPUT} !w-auto !py-1.5`}>
                         {[2025, 2026, 2027, 2028, 2029].map((y) => <option key={y} value={y}>{y} 年</option>)}
-                    </select>
-                    <select value={ym.m} onChange={(e) => setYm((p) => ({ ...p, m: Number(e.target.value) }))} data-testid="month-select" className={`${INPUT} !w-auto !py-1.5`}>
+                    </Dropdown>
+                    <Dropdown value={ym.m} onChange={(e) => setYm((p) => ({ ...p, m: Number(e.target.value) }))} data-testid="month-select" className={`${INPUT} !w-auto !py-1.5`}>
                         {Array.from({ length: 12 }, (_, i) => <option key={i + 1} value={i + 1}>{i + 1} 月</option>)}
-                    </select>
+                    </Dropdown>
                     <button onClick={() => shiftMonth(1)} aria-label="下個月" data-testid="next-month" className="rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold hover:bg-slate-100 dark:border-slate-700 dark:hover:bg-slate-800">›</button>
                     <button onClick={() => setYm({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) })} className="rounded-lg bg-cyan-50 px-3 py-1.5 text-sm font-bold text-cyan-700 hover:bg-cyan-100 dark:bg-cyan-500/20 dark:text-cyan-200 dark:hover:bg-cyan-500/30">今天</button>
                 </div>
@@ -321,10 +322,10 @@ function Field({ label, children, className = '' }) {
 
 function TeamSelect({ value, onChange, testid, disabled = false }) {
     return (
-        <select value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} data-testid={testid} className={`${INPUT} disabled:opacity-60`}>
+        <Dropdown value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} data-testid={testid} className={`${INPUT} disabled:opacity-60`}>
             <option value="">選擇球隊</option>
             {TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}
-        </select>
+        </Dropdown>
     );
 }
 
@@ -405,10 +406,10 @@ function EditModal({ game, onClose, onSaved }) {
                 <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
-                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                    <Dropdown value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                         <option value="regular_season">例行賽</option>
                         <option value="spring_training">春訓</option>
-                    </select>
+                    </Dropdown>
                     <label className="flex items-center gap-2 text-sm font-bold text-red-600 dark:text-red-400"><input type="checkbox" checked={form.is_postponed} onChange={(e) => set('is_postponed', e.target.checked)} data-testid="postponed-checkbox" className="h-4 w-4" />延賽</label>
                 </div>
 
@@ -526,10 +527,10 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
                 </div>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
-                    <select value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                    <Dropdown value={form.stage} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                         <option value="regular_season">例行賽</option>
                         <option value="spring_training">春訓</option>
-                    </select>
+                    </Dropdown>
                 </div>
                 <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200">
                     <input type="checkbox" checked={manual} onChange={(e) => switchManual(e.target.checked)} data-testid="range-manual" className="h-4 w-4" />
@@ -600,8 +601,8 @@ function BulkEditModal({ games, onClose, onSaved }) {
             footer={<div className="flex justify-end gap-2"><button onClick={onClose} className={MODAL_GHOST_BTN}>取消</button><button onClick={save} disabled={busy} data-testid="bulk-save" className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : `套用到 ${games.length} 場`}</button></div>}>
             <div data-testid="bulk-modal" className="space-y-4">
                 <div className="grid grid-cols-2 gap-3">
-                    <Field label="客隊（不選＝不變更）"><select value={f.away} onChange={(e) => set('away', e.target.value)} disabled={f.swap} data-testid="bulk-away" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
-                    <Field label="主隊（不選＝不變更）"><select value={f.home} onChange={(e) => set('home', e.target.value)} disabled={f.swap} data-testid="bulk-home" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</select></Field>
+                    <Field label="客隊（不選＝不變更）"><Dropdown value={f.away} onChange={(e) => set('away', e.target.value)} disabled={f.swap} data-testid="bulk-away" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</Dropdown></Field>
+                    <Field label="主隊（不選＝不變更）"><Dropdown value={f.home} onChange={(e) => set('home', e.target.value)} disabled={f.swap} data-testid="bulk-home" className={`${INPUT} disabled:opacity-50`}><option value="">不變更</option>{TEAMS.map((t) => <option key={t} value={t}>{t}</option>)}</Dropdown></Field>
                 </div>
                 <label className="flex items-center gap-2 text-sm font-bold text-slate-700 dark:text-slate-200"><input type="checkbox" checked={f.swap} onChange={(e) => setF((p) => ({ ...p, swap: e.target.checked, away: '', home: '' }))} data-testid="bulk-swap" className="h-4 w-4" />主客互換（每一場的主隊和客隊對調）</label>
                 <div className="grid grid-cols-2 gap-3">
@@ -676,10 +677,10 @@ function AddModal({ date, defaults, onClose, onSaved }) {
                     </label>
                     {form.is_makeup && (
                         <div className="space-y-1">
-                            <select value={form.original_schedule_uuid} onChange={(e) => pickOriginal(e.target.value)} data-testid="add-original" className={INPUT}>
+                            <Dropdown value={form.original_schedule_uuid} onChange={(e) => pickOriginal(e.target.value)} data-testid="add-original" className={INPUT}>
                                 <option value="">不連結延賽，自己輸入場次與隊伍</option>
                                 {openPostponed.map((o) => <option key={o.uuid} value={o.uuid}>{o.date.slice(5).replace('-', '/')} 延賽　#{o.game_no}　{o.away} @ {o.home}{o.major_game === false ? '（二軍）' : ''}</option>)}
-                            </select>
+                            </Dropdown>
                             <p className="text-xs text-slate-500 dark:text-slate-400">
                                 {openPostponed.length === 0 ? `${year} 年目前沒有「還沒補賽的延賽」。` : `${year} 年還有 ${openPostponed.length} 場延賽沒補。`}
                                 選一場延賽會自動帶入它的場次、隊伍、軍別與階段（不能改）；不連結的話，要自己填場次與隊伍。
@@ -699,10 +700,10 @@ function AddModal({ date, defaults, onClose, onSaved }) {
                 <Field label="球場"><input type="text" value={form.stadium} onChange={(e) => set('stadium', e.target.value)} placeholder="例如：台北大巨蛋" className={INPUT} /></Field>
                 <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                     <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={form.major_game} disabled={!!linked} onChange={(e) => set('major_game', e.target.checked)} className="h-4 w-4" />一軍</label>
-                    <select value={form.stage} disabled={!!linked} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5 disabled:opacity-60`}>
+                    <Dropdown value={form.stage} disabled={!!linked} onChange={(e) => set('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5 disabled:opacity-60`}>
                         <option value="regular_season">例行賽</option>
                         <option value="spring_training">春訓</option>
-                    </select>
+                    </Dropdown>
                 </div>
                 {error && <p data-testid="modal-error" className="rounded-lg bg-red-50 px-3 py-2 text-sm font-medium text-red-700 dark:bg-red-900/30 dark:text-red-300">{error}</p>}
             </div>
@@ -775,10 +776,10 @@ function BatchPanel({ onDone, onError }) {
                     </div>
                     <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
                         <label className="flex items-center gap-2 text-sm font-bold text-cyan-700 dark:text-cyan-300"><input type="checkbox" checked={config.majorGame} onChange={(e) => setC('majorGame', e.target.checked)} className="h-4 w-4" />一軍</label>
-                        <select value={config.stage} onChange={(e) => setC('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
+                        <Dropdown value={config.stage} onChange={(e) => setC('stage', e.target.value)} className={`${INPUT} !w-auto !py-1.5`}>
                             <option value="regular_season">例行賽</option>
                             <option value="spring_training">春訓</option>
-                        </select>
+                        </Dropdown>
                         <button type="submit" className={`${MODAL_PRIMARY_BTN} ml-auto`}>產生表單</button>
                     </div>
                 </form>

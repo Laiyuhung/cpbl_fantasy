@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
@@ -14,6 +15,7 @@ import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import supabase from '@/lib/supabase';
 import { useMaintenanceStatus } from '../../../../lib/useMaintenanceStatus';
 import { isNaSlotLabel } from '@/lib/rosterSlots';
+import { notify } from '@/lib/notice';
 
 // ── 版面小元件與常數（只管外觀）────────────────────────────────────────
 const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };
@@ -277,7 +279,7 @@ export default function DraftPage() {
                 const qData = await qRes.json();
                 if (qData.success) setQueue(qData.queue);
             } else {
-                alert('加入願望清單失敗');
+                notify({ type: 'error', title: '加入願望清單失敗' });
             }
         } catch (e) {
             console.error(e);
@@ -768,7 +770,7 @@ export default function DraftPage() {
             const data = await res.json();
 
             if (!data.success) {
-                alert('選秀失敗：' + data.error);
+                notify({ type: 'error', title: '選秀失敗', message: data.error });
                 setPickingId(null); // Re-enable on failure
                 setPickSubmitting(false);
             } else {
@@ -1142,10 +1144,10 @@ export default function DraftPage() {
     // 數據區間選單（和球員頁籤是同一個設定：選了之後，球員表、陣容的數據都用這個區間）
     const renderWindowSelect = (testId) => (
         <div className="flex items-center gap-1.5">
-            <select data-testid={testId} className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="陣容裡球員的數據依此區間計算">
+            <Dropdown data-testid={testId} className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="陣容裡球員的數據依此區間計算">
                 <option value="2026 Season">2026 球季</option>
                 <option value="2025 Season">2025 球季</option>
-            </select>
+            </Dropdown>
             {statsLoading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
         </div>
     );
@@ -1509,10 +1511,10 @@ export default function DraftPage() {
                             <div className="flex w-full items-center justify-between gap-2 sm:w-auto sm:justify-start">
                                 <div className="flex items-center gap-2">
                                     <span className="text-sm font-black text-slate-900 dark:text-white">球員</span>
-                                    <select data-testid="stat-window" className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="球員數據與排名依此區間計算">
+                                    <Dropdown data-testid="stat-window" className={SELECT_CLS} value={statWindow} onChange={e => setStatWindow(e.target.value)} title="球員數據與排名依此區間計算">
                                         <option value="2026 Season">2026 球季</option>
                                         <option value="2025 Season">2025 球季</option>
-                                    </select>
+                                    </Dropdown>
                                     {statsLoading && <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-cyan-500 border-t-transparent" />}
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -1539,19 +1541,19 @@ export default function DraftPage() {
                                     value={searchTerm}
                                     onChange={e => setSearchTerm(e.target.value)}
                                 />
-                                <select className={SELECT_CLS} value={filterTeam} onChange={e => setFilterTeam(e.target.value)}>
+                                <Dropdown className={SELECT_CLS} value={filterTeam} onChange={e => setFilterTeam(e.target.value)}>
                                     <option value="All">所有球隊</option>
                                     {['中信兄弟', '統一獅', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'].map(t => <option key={t} value={t}>{t}</option>)}
-                                </select>
-                                <select className={SELECT_CLS} value={filterPos} onChange={e => setFilterPos(e.target.value)}>
+                                </Dropdown>
+                                <Dropdown className={SELECT_CLS} value={filterPos} onChange={e => setFilterPos(e.target.value)}>
                                     <option value="All">所有守位</option>
                                     {getPosOptions().map(k => <option key={k} value={k}>{k}</option>)}
-                                </select>
-                                <select className={SELECT_CLS} value={filterIdentity} onChange={e => setFilterIdentity(e.target.value)}>
+                                </Dropdown>
+                                <Dropdown className={SELECT_CLS} value={filterIdentity} onChange={e => setFilterIdentity(e.target.value)}>
                                     <option value="All">本土＋外籍</option>
                                     <option value="Local">本土</option>
                                     <option value="Foreign">外籍</option>
-                                </select>
+                                </Dropdown>
                             </div>
                         </div>
 
@@ -1785,7 +1787,7 @@ export default function DraftPage() {
                             <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1 text-[11px] font-bold`}>名詞說明</button>
                             {renderWindowSelect('league-roster-window')}
                         </div>
-                        <select
+                        <Dropdown
                             className={`${SELECT_CLS} w-full !py-2 !text-sm lg:w-auto lg:min-w-[200px]`}
                             value={viewingManagerId || ''}
                             onChange={(e) => setViewingManagerId(e.target.value)}
@@ -1795,7 +1797,7 @@ export default function DraftPage() {
                                     {m.nickname} {m.manager_id === myManagerId ? '（你）' : ''}
                                 </option>
                             ))}
-                        </select>
+                        </Dropdown>
                     </div>
 
                     {viewingLoading ? (

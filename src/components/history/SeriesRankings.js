@@ -18,14 +18,14 @@ export default function SeriesRankings({ series, currentSeason }) {
                   <tr>
                     <th className={`${TH} w-20`}>最終名次</th>
                     <th className={`${TH} text-left`}>玩家</th>
-                    {hasRecord && <th className={TH}>勝-敗-和</th>}
+                    {hasRecord && <th className={TH}>W-L-T</th>}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-white/5">
                   {s.rankings.map((r) => (
                     <tr key={r.rank} data-testid="series-row" data-rank={r.rank} className={`${r.me ? 'bg-cyan-500/5' : ''} hover:bg-slate-50 dark:hover:bg-white/5`}>
                       <td className="px-3 py-2.5 text-center">{r.rank <= 3 ? <RankBadge rank={r.rank} size="sm" /> : <span className="text-slate-600 dark:text-slate-300">{rankText(r.rank)}</span>}</td>
-                      <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-white">{r.rank === 1 && <span aria-hidden className="mr-1">🏆</span>}{r.nickname}{r.me && <span className="ml-1.5 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-black text-cyan-700 dark:text-cyan-300">我</span>}</td>
+                      <td className="px-3 py-2.5 font-bold text-slate-900 dark:text-white"><div className="flex max-w-[12rem] items-center gap-1.5 sm:max-w-[20rem]">{r.rank === 1 && <span aria-hidden className="shrink-0">🏆</span>}<span className="min-w-0 truncate" title={r.nickname}>{r.nickname}</span>{r.me && <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-black text-cyan-700 dark:text-cyan-300">我</span>}</div></td>
                       {hasRecord && <td className="px-3 py-2.5 text-center font-mono text-slate-800 dark:text-slate-100">{r.wins != null ? `${r.wins}-${r.losses}-${r.ties}` : '—'}</td>}
                     </tr>
                   ))}

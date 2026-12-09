@@ -1,5 +1,6 @@
 'use client'
 
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 
@@ -289,7 +290,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                   <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">輪空</div>
                 ) : (
                   <>
-                    <select
+                    <Dropdown
                       value={row.manager_id_a || ''}
                       onChange={(e) => onRowChange(index, 'manager_id_a', e.target.value)}
                       className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white ${!row.manager_id_a ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-slate-900 dark:text-white focus:border-amber-500' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white focus:border-cyan-500'}`}
@@ -298,7 +299,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                       {memberOptions.map((member) => (
                         <option key={member.value} value={member.value}>{member.label}</option>
                       ))}
-                    </select>
+                    </Dropdown>
                     <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono break-all">{row.left_nickname || '-'}</div>
                   </>
                 )}
@@ -309,7 +310,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                   <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">輪空</div>
                 ) : (
                   <>
-                    <select
+                    <Dropdown
                       value={row.manager_id_b || ''}
                       onChange={(e) => onRowChange(index, 'manager_id_b', e.target.value)}
                       className={`w-full rounded-xl border px-3 py-2 text-sm focus:outline-none bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white ${!row.manager_id_b ? 'border-amber-400 bg-amber-50 dark:bg-amber-500/15 text-slate-900 dark:text-white focus:border-amber-500' : 'border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 text-slate-900 dark:text-white focus:border-cyan-500'}`}
@@ -318,7 +319,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                       {memberOptions.map((member) => (
                         <option key={member.value} value={member.value}>{member.label}</option>
                       ))}
-                    </select>
+                    </Dropdown>
                     <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1 font-mono break-all">{row.right_nickname || '-'}</div>
                   </>
                 )}
@@ -346,7 +347,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                 {row.matchup_type === 'bye' || row.left_nickname === 'BYE' ? (
                   <div className="rounded-xl border border-dashed border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-white/5 px-3 py-2 text-slate-500 dark:text-slate-400 text-sm">自動判定勝者</div>
                 ) : (
-                  <select
+                  <Dropdown
                     value={row.winner_manager_id || ''}
                     onChange={(e) => onRowChange(index, 'winner_manager_id', e.target.value)}
                     className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-3 py-2 text-sm text-slate-900 dark:text-white focus:border-cyan-500 focus:outline-none"
@@ -354,7 +355,7 @@ function DraftPreviewTable({ rows, members, onRowChange }) {
                     <option value="">自動／無</option>
                     {row.manager_id_a ? <option value={row.manager_id_a}>{row.left_nickname || row.manager_id_a}</option> : null}
                     {row.manager_id_b ? <option value={row.manager_id_b}>{row.right_nickname || row.manager_id_b}</option> : null}
-                  </select>
+                  </Dropdown>
                 )}
               </td>
               <td className="px-4 py-3">
@@ -682,7 +683,7 @@ export default function AdminPlayoffSchedulePage() {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 min-w-[320px] lg:min-w-[520px]">
               <label className="block">
                 <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">聯盟</span>
-                <select
+                <Dropdown
                   value={selectedLeagueId}
                   onChange={(e) => setSelectedLeagueId(e.target.value)}
                   className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
@@ -692,24 +693,24 @@ export default function AdminPlayoffSchedulePage() {
                       {item.league_name}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
 
               <label className="block">
                 <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">種子來源</span>
-                <select
+                <Dropdown
                   value={seedSource}
                   onChange={(e) => setSeedSource(e.target.value)}
                   className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
                 >
                   <option value="final">結算戰績</option>
                   <option value="live">即時戰績</option>
-                </select>
+                </Dropdown>
               </label>
 
               <label className="block">
                 <span className="block text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400 mb-2">季後賽週次</span>
-                <select
+                <Dropdown
                   value={selectedWeekNumber}
                   onChange={(e) => setSelectedWeekNumber(e.target.value)}
                   className="w-full rounded-2xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/60 px-4 py-3 text-sm text-slate-900 dark:text-white shadow-sm focus:border-cyan-500 focus:outline-none"
@@ -720,7 +721,7 @@ export default function AdminPlayoffSchedulePage() {
                       W{week.week_number} {week.week_label ? `- ${week.week_label}` : ''}
                     </option>
                   ))}
-                </select>
+                </Dropdown>
               </label>
             </div>
           </div>

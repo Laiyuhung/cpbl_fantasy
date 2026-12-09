@@ -1,6 +1,7 @@
 'use client'
 // 建立／編輯聯盟共用：把 settings 物件畫成一個個設定區塊。
 // 這裡只負責「畫出來」，資料怎麼存、怎麼驗證都由頁面決定（透過 props 傳入）。
+import Dropdown from '@/components/Dropdown'
 import { useState } from 'react'
 import AmericanDatePicker from '@/components/AmericanDatePicker'
 import DraftTimelineInline from '@/components/DraftTimelineInline'
@@ -213,9 +214,9 @@ export default function LeagueSettingsSections({
     const scoringBad = key === 'Start Scoring On' && value && dateErrors.scoringDateError
     return (
       <>
-        <select value={value} disabled={disabled} onChange={(e) => set(e.target.value)} className={`${INPUT} ${invalid || scoringBad ? INPUT_INVALID : ''}`}>
+        <Dropdown value={value} disabled={disabled} onChange={(e) => set(e.target.value)} className={`${INPUT} ${invalid || scoringBad ? INPUT_INVALID : ''}`}>
           {options.map((option) => <option key={option} value={option}>{optionLabel(key, option)}</option>)}
-        </select>
+        </Dropdown>
         {scoringBad && <p className="mt-1.5 text-xs font-medium text-red-600 dark:text-red-400">{translateError(dateErrors.scoringDateError)}</p>}
       </>
     )

@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
@@ -684,7 +685,7 @@ export default function AdminLeagueRostersPage() {
                     </div>
 
                     {/* Manager Selector */}
-                    <select
+                    <Dropdown
                         value={selectedManagerId}
                         onChange={(e) => setSelectedManagerId(e.target.value)}
                         className="flex-1 min-w-0 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-white/10 rounded-lg px-3 py-2 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
@@ -693,7 +694,7 @@ export default function AdminLeagueRostersPage() {
                         {members && members.map(m => (
                             <option key={m.manager_id} value={m.manager_id}>{m.nickname}</option>
                         ))}
-                    </select>
+                    </Dropdown>
                 </div>
 
                 {/* Content */}

@@ -2,12 +2,15 @@ import { useState, useEffect } from 'react';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { waiverStatusText } from '@/lib/waiverStatus';
+import { notify } from '@/lib/notice';
+import ConfirmDialog from '@/components/ConfirmDialog';
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
     const [loading, setLoading] = useState(true);
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState('');
+    const [cancelTarget, setCancelTarget] = useState(null); // 要取消的申請（有值就顯示確認對話框）
 
     useEffect(() => {
         if (isOpen && leagueId && managerId) {
@@ -34,8 +37,8 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         }
     };
 
-    const handleCancelClaim = async (claimId) => {
-        if (!confirm('確定要取消這筆 Waiver 申請嗎？')) return;
+    const handleCancelClaim = async (claim) => {
+        const claimId = claim.id;
 
         setProcessing(true);
         try {
@@ -47,13 +50,20 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             const data = await res.json();
             if (data.success) {
                 fetchClaims(true); // 背景重新載入（不關閉視窗、不顯示載入中）
+                notify({
+                    type: 'drop',
+                    title: '已取消 Waiver 申請',
+                    message: claim.player?.name ? `Add ${claim.player.name}` : undefined,
+                    subtitle: claim.drop_player?.name ? `原本要 Drop：${claim.drop_player.name}` : undefined,
+                }, 4500);
             } else {
-                alert(data.error || '取消失敗');
+                notify({ type: 'error', title: '取消失敗', message: data.error });
             }
         } catch (err) {
-            alert(err.message);
+            notify({ type: 'error', title: '取消失敗', message: err.message });
         } finally {
             setProcessing(false);
+            setCancelTarget(null);
         }
     };
 
@@ -103,12 +113,12 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             } else {
                 console.error(data.error);
                 setClaims(prevClaims); // 失敗就還原畫面
-                alert('調整順序失敗');
+                notify({ type: 'error', title: '調整順序失敗', message: '已還原成原本的順序' });
             }
         } catch (err) {
             console.error(err);
             setClaims(prevClaims);
-            alert('調整順序失敗，請稍後再試');
+            notify({ type: 'error', title: '調整順序失敗', message: '請稍後再試，已還原成原本的順序' });
         } finally {
             setProcessing(false);
         }
@@ -135,6 +145,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const arrowBtn = 'flex h-6 w-6 items-center justify-center rounded-md bg-slate-200 text-[10px] text-slate-700 transition-colors hover:bg-cyan-500 hover:text-slate-950 disabled:cursor-not-allowed disabled:opacity-30 dark:bg-white/10 dark:text-slate-200';
 
     return (
+        <>
         <ModalShell
             isOpen={isOpen}
             onClose={onClose}
@@ -218,7 +229,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                                             </div>
 
                                             {isPending ? <button
-                                                onClick={() => handleCancelClaim(claim.id)}
+                                                onClick={() => setCancelTarget(claim)}
                                                 disabled={processing}
                                                 className="flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm font-bold text-slate-500 transition-colors hover:border-red-400 hover:bg-red-500 hover:text-white disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-300"
                                             >
@@ -253,5 +264,26 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
                 </div>
             )}
         </ModalShell>
+        <ConfirmDialog
+            open={!!cancelTarget}
+            title="取消 Waiver 申請"
+            confirmText="確定取消"
+            cancelText="保留"
+            tone="danger"
+            busy={processing}
+            onConfirm={() => cancelTarget && handleCancelClaim(cancelTarget)}
+            onCancel={() => setCancelTarget(null)}
+        >
+            <div className="rounded-2xl bg-red-50 p-3 dark:bg-red-500/10">
+                <div>確定要取消這筆申請嗎？</div>
+                {cancelTarget && (
+                    <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300">
+                        <span className="font-bold text-emerald-700 dark:text-emerald-400">Add</span> {cancelTarget.player?.name || '未知球員'}
+                        {cancelTarget.drop_player?.name && <> ・ <span className="font-bold text-red-600 dark:text-red-400">Drop</span> {cancelTarget.drop_player.name}</>}
+                    </div>
+                )}
+            </div>
+        </ConfirmDialog>
+        </>
     );
 }

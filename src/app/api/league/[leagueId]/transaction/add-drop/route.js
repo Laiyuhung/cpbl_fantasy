@@ -359,21 +359,14 @@ export async function POST(request, { params }) {
 
         if (latestAddOwnership?.manager_id) {
             if (latestAddOwnership.manager_id === managerId) {
-                return NextResponse.json({ success: false, error: 'You already own this player' }, { status: 409 });
+                return NextResponse.json({ success: false, error: '你已經擁有這位球員了' }, { status: 409 });
             }
 
-            return NextResponse.json({ success: false, error: 'This player has been taken by another team' }, { status: 409 });
+            return NextResponse.json({ success: false, error: '這位球員剛剛已被其他玩家加入' }, { status: 409 });
         }
 
         if (latestAddOwnership && !latestAddOwnership.manager_id) {
-            const { error: cleanupError } = await supabase
-                .from('league_player_ownership')
-                .delete()
-                .eq('id', latestAddOwnership.id);
-
-            if (cleanupError) {
-                throw cleanupError;
-            }
+            return NextResponse.json({ success: false, error: '這位球員目前在 Waiver 中，不能直接加入，請改用 Waiver 申請' }, { status: 409 });
         }
 
         // This clears any waiver status or previous ownership artifacts
@@ -390,7 +383,12 @@ export async function POST(request, { params }) {
                 acquired_at: new Date().toISOString()
             });
 
-        if (addOwnError) throw addOwnError;
+        if (addOwnError) {
+            if (addOwnError.code === '23505') {
+                return NextResponse.json({ success: false, error: '這位球員剛剛已被其他玩家加入' }, { status: 409 });
+            }
+            throw addOwnError;
+        }
         addOwnershipInserted = true;
 
         // Insert Roster Position (Full Season Generation)

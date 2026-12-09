@@ -1,5 +1,6 @@
 'use client';
 
+import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 
@@ -276,7 +277,7 @@ export default function LeagueMonitorPage() {
                         placeholder="🔍 搜尋聯盟名稱、管理員或 ID…"
                         className="flex-1 min-w-[200px] px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
                     />
-                    <select
+                    <Dropdown
                         value={filterStatus}
                         onChange={(e) => setFilterStatus(e.target.value)}
                         className="px-3 py-2 border border-slate-300 dark:border-slate-700 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500 bg-white dark:bg-slate-800/60"
@@ -285,7 +286,7 @@ export default function LeagueMonitorPage() {
                         {allStatuses.map(s => (
                             <option key={s} value={s} className="bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100">{getStatusLabel(s)}</option>
                         ))}
-                    </select>
+                    </Dropdown>
                     {(filterStatus !== 'all' || searchTerm) && (
                         <button
                             onClick={() => { setFilterStatus('all'); setSearchTerm(''); }}
@@ -361,7 +362,7 @@ export default function LeagueMonitorPage() {
                                                 {/* Status */}
                                                 <td className="px-3 py-3 text-center">
                                                     <div className="flex flex-col items-center gap-1">
-                                                        <select
+                                                        <Dropdown
                                                             value={league.status || 'pre-draft'}
                                                             onChange={(e) => handleStatusUpdate(league.league_id, e.target.value)}
                                                             disabled={updatingStatusLeagueId === league.league_id}
@@ -372,7 +373,7 @@ export default function LeagueMonitorPage() {
                                                                     {getStatusLabel(status)}
                                                                 </option>
                                                             ))}
-                                                        </select>
+                                                        </Dropdown>
                                                         {updatingStatusLeagueId === league.league_id && (
                                                             <span className="text-[10px] text-slate-500 dark:text-slate-400">更新中…</span>
                                                         )}

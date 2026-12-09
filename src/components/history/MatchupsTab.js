@@ -1,4 +1,5 @@
 'use client'
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { translateWeekLabel, formatWeekRange, getWeekTypeMeta } from '@/components/overview/shared'
 import { Empty, Loading, Panel, LOSE_CLASS, WIN_CLASS, categoryAbbr, formatCategoryValue, managerLabel } from './ui'
@@ -62,9 +63,9 @@ export default function MatchupsTab({ leagueId, data }) {
           <div className="flex items-center gap-2">
             <span className={`rounded-md px-2 py-0.5 text-xs font-black ${typeMeta.cls}`}>{typeMeta.label}</span>
             <button type="button" data-testid="week-prev" disabled={idx <= 0} onClick={() => setWeek(weeks[idx - 1])} className="h-9 w-9 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-30 dark:border-white/15 dark:text-white dark:hover:bg-white/10" aria-label="上一週">‹</button>
-            <select data-testid="week-select" value={week ?? ''} onChange={(e) => setWeek(Number(e.target.value))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 dark:border-white/15 dark:bg-slate-800 dark:text-white">
+            <Dropdown data-testid="week-select" value={week ?? ''} onChange={(e) => setWeek(Number(e.target.value))} className="rounded-lg border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-800 dark:border-white/15 dark:bg-slate-800 dark:text-white">
               {weeks.map((w) => <option key={w} value={w}>{translateWeekLabel(schedByWeek[w]?.week_label) || `第 ${w} 週`}</option>)}
-            </select>
+            </Dropdown>
             <button type="button" data-testid="week-next" disabled={idx >= weeks.length - 1} onClick={() => setWeek(weeks[idx + 1])} className="h-9 w-9 rounded-full border border-slate-300 text-slate-700 hover:bg-slate-100 disabled:opacity-30 dark:border-white/15 dark:text-white dark:hover:bg-white/10" aria-label="下一週">›</button>
           </div>
         }

@@ -24,10 +24,17 @@ export async function POST(request) {
     // 解凍日已經是台灣時間今天（或更早）就不能再申請：以資料庫裡球員目前的解凍日為準，不信任前端傳來的值
     const { data: ownRow } = await supabase
       .from('league_player_ownership')
-      .select('status, off_waiver')
+      .select('status, off_waiver, manager_id')
       .eq('league_id', league_id)
       .eq('player_id', player_id)
       .maybeSingle();
+    // 只有「Waiver 中」的球員（有列、沒有擁有者）才能申請
+    if (ownRow?.manager_id) {
+      return NextResponse.json({ success: false, error: '這位球員已被其他玩家擁有，不能申請 Waiver' }, { status: 409 });
+    }
+    if (!ownRow) {
+      return NextResponse.json({ success: false, error: '這位球員已經是自由球員（FA），請直接 Add，不用申請 Waiver' }, { status: 409 });
+    }
     if (isWaiverClosed(ownRow?.off_waiver) || isWaiverClosed(off_waiver)) {
       return NextResponse.json({ success: false, error: WAIVER_CLOSED_TEXT }, { status: 400 });
     }

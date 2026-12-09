@@ -1,4 +1,5 @@
 'use client';
+import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar as CalendarIcon, Clock, ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -271,7 +272,7 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                     <div className="border-t border-slate-200 dark:border-white/10 pt-3 flex items-center justify-between">
                         <div className="flex items-center gap-2">
                             <Clock className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
-                            <select
+                            <Dropdown
                                 value={hours}
                                 onChange={(e) => handleTimeChange('hour', e.target.value)}
                                 className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
@@ -279,9 +280,9 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                                 {Array.from({ length: 12 }, (_, i) => i + 1).map(h => (
                                     <option key={h} value={h}>{h}</option>
                                 ))}
-                            </select>
+                            </Dropdown>
                             <span className="text-slate-700 dark:text-white">:</span>
-                            <select
+                            <Dropdown
                                 value={minutes}
                                 onChange={(e) => handleTimeChange('minute', e.target.value)}
                                 className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
@@ -292,15 +293,15 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
                                 {!minuteOptions.includes(minutes) && (
                                     <option value={minutes}>{minutes.toString().padStart(2, '0')}</option>
                                 )}
-                            </select>
-                            <select
+                            </Dropdown>
+                            <Dropdown
                                 value={ampm}
                                 onChange={(e) => handleTimeChange('ampm', e.target.value)}
                                 className="bg-slate-100 dark:bg-slate-800 border-none rounded text-slate-900 dark:text-white text-sm p-1 cursor-pointer focus:ring-1 focus:ring-cyan-500"
                             >
                                 <option value="AM">上午</option>
                                 <option value="PM">下午</option>
-                            </select>
+                            </Dropdown>
                         </div>
                         <button
                             type="button"

@@ -1,12 +1,13 @@
 'use client'
+import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { Empty, Loading, Panel, fmtTime } from './ui'
 
 const TYPES = {
   ADD: { label: '新增', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
-  DROP: { label: '釋出', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
+  DROP: { label: 'Drop', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
   'WAIVER ADD': { label: 'Waiver 新增', cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300' },
-  'WAIVER DROP': { label: 'Waiver 釋出', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' },
+  'WAIVER DROP': { label: 'Waiver Drop', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' },
   TRADE: { label: '交易', cls: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' },
 }
 const typeMeta = (t) => TYPES[t] || { label: t, cls: 'bg-slate-100 text-slate-600 dark:bg-white/10 dark:text-slate-300' }
@@ -67,10 +68,10 @@ export default function TransactionsTab({ leagueId, data }) {
           ))}
         </div>
         <div className="flex flex-wrap gap-2">
-          <select data-testid="tx-manager" value={manager} onChange={(e) => { setManager(e.target.value); setLimit(PAGE) }} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 dark:border-white/15 dark:bg-slate-800 dark:text-white">
+          <Dropdown data-testid="tx-manager" value={manager} onChange={(e) => { setManager(e.target.value); setLimit(PAGE) }} className="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-800 dark:border-white/15 dark:bg-slate-800 dark:text-white">
             <option value="">所有玩家</option>
             {data.members.map((m) => <option key={m.manager_id} value={m.manager_id}>{m.nickname}</option>)}
-          </select>
+          </Dropdown>
           <input data-testid="tx-search" value={q} onChange={(e) => { setQ(e.target.value); setLimit(PAGE) }} placeholder="搜尋球員名稱" className="min-w-[10rem] flex-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm text-slate-800 placeholder-slate-400 dark:border-white/15 dark:bg-slate-800 dark:text-white" />
         </div>
       </div>
@@ -84,7 +85,7 @@ export default function TransactionsTab({ leagueId, data }) {
             {shown.map((e) => {
               const meta = typeMeta(e.type)
               return (
-                <li key={e.id} data-testid="tx-row" data-type={e.type} className="px-4 py-3 sm:px-6">
+                <li key={e.id} data-testid="tx-row" data-type={e.type} className="px-4 py-3 odd:bg-white even:bg-slate-50 dark:odd:bg-transparent dark:even:bg-white/[0.09] sm:px-6">
                   <div className={`grid gap-x-4 gap-y-1.5 sm:items-start ${COLS}`}>
                     <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400 sm:pt-1">{fmtTime(e.time)}</span>
                     <span><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-black ${meta.cls}`}>{meta.label}</span></span>
@@ -92,7 +93,7 @@ export default function TransactionsTab({ leagueId, data }) {
                       <div className="grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-2">
                         {e.sides.map((s) => (
                           <div key={s.manager.manager_id} data-testid="trade-side" className="rounded-lg bg-slate-50 px-3 py-2 text-sm dark:bg-white/5">
-                            <div data-testid="trade-manager"><span className="mr-1.5 text-[11px] font-bold tracking-wider text-slate-400 dark:text-slate-500">玩家</span><b className="text-slate-800 dark:text-slate-100">{s.manager.nickname}</b></div>
+                            <div data-testid="trade-manager" className="flex min-w-0 items-baseline"><span className="mr-1.5 shrink-0 text-[11px] font-bold tracking-wider text-slate-400 dark:text-slate-500">玩家</span><b className="min-w-0 truncate text-slate-800 dark:text-slate-100" title={s.manager.nickname}>{s.manager.nickname}</b></div>
                             <div className="mt-1.5 flex gap-1.5">
                               <span className="mt-0.5 shrink-0 text-[11px] font-bold tracking-wider text-slate-400 dark:text-slate-500">得到球員</span>
                               <div className="min-w-0 space-y-0.5">{s.players.map((p) => <div key={p.id} data-testid="trade-player"><PlayerTag p={p} /></div>)}</div>
@@ -102,7 +103,7 @@ export default function TransactionsTab({ leagueId, data }) {
                       </div>
                     ) : (
                       <>
-                        <div data-testid="tx-manager-cell" className="min-w-0 text-sm"><span className={LABEL}>玩家</span><span className="font-bold text-slate-800 dark:text-slate-100">{e.manager.nickname}</span></div>
+                        <div data-testid="tx-manager-cell" className="flex min-w-0 items-baseline text-sm"><span className={`${LABEL} shrink-0`}>玩家</span><span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100" title={e.manager.nickname}>{e.manager.nickname}</span></div>
                         <div data-testid="tx-player-cell" className="min-w-0 text-sm"><span className={LABEL}>球員</span><PlayerTag p={e.player} /></div>
                       </>
                     )}

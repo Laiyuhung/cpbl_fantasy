@@ -111,7 +111,7 @@ export default function StandingsSection({
                 <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/40 text-left">
                   <th className={headCls}>名次</th>
                   <th className={headCls}>球隊</th>
-                  <th className={`${headCls} text-center`}>戰績</th>
+                  <th className={`${headCls} text-center`}>戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
                   <th className={`${headCls} text-center`}>勝率</th>
                   <th className={`${headCls} text-center`}>連勝 / 連敗</th>
                   <th className={`${headCls} text-center`}>勝差</th>
@@ -123,13 +123,13 @@ export default function StandingsSection({
                 {rows.map((team) => (
                   <tr key={team.manager_id} className={`transition-colors ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
                     <td className="px-4 py-3"><RankBadge rank={team.rank} /></td>
-                    <td className="px-4 py-3">
+                    <td className="px-4 py-3 max-w-[18rem] lg:max-w-[22rem]">
                       <div className="flex items-center gap-3">
-                        <TeamAvatar name={team.nickname} highlight={isMe(team)} />
+                        <span className="shrink-0"><TeamAvatar name={team.nickname} highlight={isMe(team)} /></span>
                         <div className="min-w-0">
-                          <div className="font-bold text-slate-900 dark:text-white truncate">
-                            {team.nickname}
-                            {isMe(team) && <span className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
+                          <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
+                            <span className="min-w-0 truncate" title={team.nickname}>{team.nickname}</span>
+                            {isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ownerName(team.manager_id)}</div>
                         </div>
@@ -154,7 +154,7 @@ export default function StandingsSection({
                 <div className="flex items-center gap-3">
                   <RankBadge rank={team.rank} />
                   <div className="min-w-0 flex-1">
-                    <div className="font-bold text-sm text-slate-900 dark:text-white truncate">{team.nickname}{isMe(team) && <span className="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
+                    <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white"><span className="min-w-0 truncate" title={team.nickname}>{team.nickname}</span>{isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       勝差 {gbOf(team)}・本週 Add 次數 {formatWeeklyAdds(team.manager_id)}・Waiver {team.waiver_rank || '—'}
                     </div>

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
+import { estimateStandings } from '@/lib/estimatedStandings';
 
 const BATTER_LOWER_BETTER = new Set(['cs', 'k', 'gidp']);
 const PITCHER_LOWER_BETTER = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
@@ -171,7 +172,9 @@ function getManagerLabel(member) {
 const PANEL = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70';
 const TH = 'whitespace-nowrap bg-slate-100 px-2 py-2.5 text-center text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:px-3';
 const STICKY_TH = 'sticky left-0 z-20 min-w-[130px] bg-slate-100 px-3 py-2.5 text-left text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:min-w-[170px]';
-const STICKY_TD = 'sticky left-0 z-10 bg-white px-3 py-2.5 text-sm font-bold text-slate-900 dark:bg-slate-900 dark:text-white';
+const STICKY_TD = 'sticky left-0 z-10 bg-inherit px-3 py-2.5 text-sm font-bold text-slate-900 dark:text-white';
+// 兩色錯開列：固定欄用 bg-inherit 跟著整列的底色
+const ZEBRA_ROW = 'odd:bg-white even:bg-slate-50 dark:odd:bg-slate-900 dark:even:bg-slate-800 hover:!bg-cyan-50 dark:hover:!bg-cyan-500/10';
 
 function Panel({ title, description, right, children }) {
   return (
@@ -191,7 +194,38 @@ function Panel({ title, description, right, children }) {
   );
 }
 
-function StatTable({ title, description, categories, managers, totalsByManager, type }) {
+const ordinal = (n) => {
+  const v = n % 100;
+  if (v >= 11 && v <= 13) return `${n}th`;
+  return `${n}${['th', 'st', 'nd', 'rd'][n % 10] || 'th'}`;
+};
+
+// 每個項目各玩家的名次（同值並列同名次；越低越好的項目 ERA、WHIP… 由 compareCategoryValues 處理）
+function rankManagersByCategory(category, type, managers, valueOfManager) {
+  const entries = managers.map((m) => ({ id: String(m.manager_id), value: valueOfManager(m) }));
+  entries.sort((a, b) => compareCategoryValues(a.value, b.value, category, type));
+  const ranks = new Map();
+  entries.forEach((e, i) => {
+    const prev = entries[i - 1];
+    ranks.set(e.id, prev && compareCategoryValues(prev.value, e.value, category, type) === 0 ? ranks.get(prev.id) : i + 1);
+  });
+  return ranks;
+}
+
+function StatTable({ title, description, categories: scoringCategories, managers, totalsByManager, type }) {
+  // 打擊表一定有 AB、投球表一定有 IP（不管聯盟有沒有拿它計分）；沒計分的只顯示數字、不排名
+  const volume = type === 'batter' ? 'AB' : 'IP';
+  const hasVolume = scoringCategories.some((c) => getCategoryAbbr(c) === volume);
+  const categories = useMemo(() => (hasVolume ? scoringCategories : [volume, ...scoringCategories]), [hasVolume, scoringCategories, volume]);
+  const rankByCategory = useMemo(() => {
+    const out = {};
+    categories.forEach((category) => {
+      if (!scoringCategories.includes(category)) return;
+      out[category] = rankManagersByCategory(category, type, managers, (m) => resolveCategoryValue(totalsByManager.get(String(m.manager_id)) || makeEmptyAggregate(), category, type));
+    });
+    return out;
+  }, [categories, scoringCategories, managers, totalsByManager, type]);
+
   return (
     <Panel title={title} description={description}>
       <div className="overflow-x-auto">
@@ -208,13 +242,79 @@ function StatTable({ title, description, categories, managers, totalsByManager, 
             {managers.map((manager) => {
               const totals = totalsByManager.get(String(manager.manager_id)) || makeEmptyAggregate();
               return (
-                <tr key={manager.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
-                  <td className={STICKY_TD}>{getManagerLabel(manager)}</td>
-                  {categories.map((category) => (
-                    <td key={category} className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-700 dark:text-slate-200 sm:px-3 sm:text-sm">
-                      {formatCategoryValue(category, resolveCategoryValue(totals, category, type))}
-                    </td>
-                  ))}
+                <tr key={manager.manager_id} className={ZEBRA_ROW}>
+                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
+                  {categories.map((category) => {
+                    const ranks = rankByCategory[category];
+                    const rank = ranks?.get(String(manager.manager_id));
+                    const allSame = !ranks || [...ranks.values()].every((r) => r === 1); // 大家都一樣（例如還沒有數據）名次沒意義
+                    return (
+                      <td key={category} className="whitespace-nowrap px-2 py-1.5 text-center sm:px-3">
+                        <div className="font-mono text-xs text-slate-700 dark:text-slate-200 sm:text-sm">{formatCategoryValue(category, resolveCategoryValue(totals, category, type))}</div>
+                        {ranks && <div className={`text-[10px] font-black leading-none ${allSame || !rank ? 'text-slate-300 dark:text-slate-600' : rank === 1 ? 'text-amber-600 dark:text-amber-400' : rank === managers.length ? 'text-red-500/80' : 'text-slate-500 dark:text-slate-400'}`}>{allSame || !rank ? '—' : ordinal(rank)}</div>}
+                      </td>
+                    );
+                  })}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </Panel>
+  );
+}
+
+function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isCategoryLeague }) {
+  if (!isCategoryLeague) {
+    return (
+      <Panel title="數據估計排名">
+        <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400 sm:px-6">這個聯盟是積分制，沒有各項目的勝負可以比較。</div>
+      </Panel>
+    );
+  }
+  if (!estimate.ready) {
+    return (
+      <Panel title="數據估計排名">
+        <div className="px-4 py-6 text-sm text-slate-500 dark:text-slate-400 sm:px-6">{estimate.reason}</div>
+      </Panel>
+    );
+  }
+  const Diff = ({ diff }) => diff > 0
+    ? <span className="font-black text-emerald-600 dark:text-emerald-400" title="即時名次比數據估計好">▲ {diff}</span>
+    : diff < 0 ? <span className="font-black text-rose-600 dark:text-rose-400" title="即時名次比數據估計差">▼ {-diff}</span>
+    : <span className="text-slate-400">—</span>;
+  return (
+    <Panel title="數據估計排名" description={`第 ${week} 週（例行賽）的數據${waitingWeek ? `（第 ${waitingWeek} 週還沒有數據）` : ''}，每位玩家逐項目對上其他所有玩家，和聯盟首頁的即時戰績比較`}>
+      <div className="overflow-x-auto">
+        <table className="w-full min-w-max border-collapse text-sm" data-testid="estimated-standings">
+          <thead>
+            <tr>
+              <th className={`${TH} w-14`}>估計</th>
+              <th className={STICKY_TH}>玩家</th>
+              <th className={TH} title="用這一週的數據，對上其他玩家時，一場對戰平均的項目 W-L-T（四捨五入成整數）">估計戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
+              <th className={TH}>估計勝率</th>
+              <th className={TH} title="聯盟首頁「即時」戰績排行：含進行中對戰的比分">即時戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
+              <th className={TH}>即時勝率</th>
+              <th className={`${TH} w-14`}>即時</th>
+              <th className={TH}>差距</th>
+            </tr>
+          </thead>
+          <tbody>
+            {estimate.rows.map((r) => {
+              const m = managerById.get(r.managerId);
+              return (
+                <tr key={r.managerId} className={ZEBRA_ROW} data-testid="estimated-row">
+                  <td className="px-2 py-2.5 text-center">
+                    <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-black ${r.est.rank === 1 ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{r.est.rank}</span>
+                  </td>
+                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={m ? getManagerLabel(m) : ''}>{m ? getManagerLabel(m) : '未知'}</span></td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:text-sm">{r.est.w}-{r.est.l}-{r.est.t}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.est.pct.toFixed(3)}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.pct.toFixed(3) : '—'}</td>
+                  <td className="px-2 py-2.5 text-center text-xs font-bold text-slate-500 dark:text-slate-400">{r.live ? `#${r.live.rank}` : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center text-xs sm:text-sm"><Diff diff={r.diff} /></td>
                 </tr>
               );
             })}
@@ -242,8 +342,8 @@ function RecordTable({ title, description, categories, managers, recordsByManage
             {managers.map((manager) => {
               const record = recordsByManager.get(String(manager.manager_id)) || {};
               return (
-                <tr key={manager.manager_id} className="hover:bg-slate-50 dark:hover:bg-white/5">
-                  <td className={STICKY_TD}>{getManagerLabel(manager)}</td>
+                <tr key={manager.manager_id} className={ZEBRA_ROW}>
+                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
                   {categories.map((category) => {
                     const value = record[getCategoryRecordKey(type, category)] || { w: 0, l: 0, t: 0 };
                     const tone = value.w > value.l ? 'text-emerald-600 dark:text-emerald-300' : value.w < value.l ? 'text-rose-600 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300';
@@ -299,7 +399,7 @@ function AllCompletedWeeksBestWorst({ title, description, categories, weeklyBest
               const data = weeklyBestWorstByCategory[getCategoryRecordKey(type, category)];
               if (!data) return null;
               return (
-                <tr key={category} className="hover:bg-slate-50 dark:hover:bg-white/5">
+                <tr key={category} className={ZEBRA_ROW}>
                   <td className={STICKY_TD}>{getCategoryAbbr(category)}</td>
                   <td className="min-w-[180px] px-3 py-3">{cell(data.best[0], category, 'text-emerald-600 dark:text-emerald-300')}</td>
                   <td className="min-w-[180px] px-3 py-3">{cell(data.worst[0], category, 'text-rose-600 dark:text-rose-300')}</td>
@@ -326,6 +426,7 @@ export default function RecordBookPage() {
   const [weeklyStats, setWeeklyStats] = useState([]);
   const [members, setMembers] = useState([]);
   const [settings, setSettings] = useState({ batter_categories: [], pitcher_categories: [] });
+  const [liveStandings, setLiveStandings] = useState([]); // 聯盟首頁「即時」戰績排行的資料
   const [selectedWeek, setSelectedWeek] = useState('');
 
   useEffect(() => {
@@ -336,8 +437,12 @@ export default function RecordBookPage() {
       setError('');
 
       try {
-        const response = await fetch(`/api/league/${leagueId}/record-book`);
+        const [response, liveRes] = await Promise.all([
+          fetch(`/api/league/${leagueId}/record-book`),
+          fetch(`/api/league/${leagueId}/standings/live`).catch(() => null),
+        ]);
         const result = await response.json();
+        try { const live = liveRes && liveRes.ok ? await liveRes.json() : null; setLiveStandings(live?.success ? live.standings || [] : []); } catch { setLiveStandings([]); }
 
         if (!response.ok || !result.success) {
           throw new Error(result.error || '載入紀錄失敗');
@@ -572,6 +677,37 @@ export default function RecordBookPage() {
     return result;
   }, [completedWeeks, managerList, statsByWeekAndManager, settings]);
 
+  const isCategoryLeague = settings.scoring_type !== 'Head-to-Head Fantasy Points';
+  const managerById = useMemo(() => new Map(managerList.map((m) => [String(m.manager_id), m])), [managerList]);
+  // 數據估計只看「目前這一週」（例行賽）：今天落在哪一週就用哪一週；賽季還沒開始用第一週；賽季已過用最後一週。
+  // 如果那一週還沒有任何數據（例如第 2 週比賽還沒開打），就沿用最近一個有數據的週次，不然所有項目都會變成平手。
+  const { estimateWeek, estimateWaiting } = useMemo(() => {
+    const weeks = [...(schedule || [])].sort((x, y) => x.week_number - y.week_number);
+    if (weeks.length === 0) return { estimateWeek: null, estimateWaiting: null };
+    const d = new Date();
+    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const current = weeks.find((w) => String(w.week_start).slice(0, 10) <= today && today <= String(w.week_end).slice(0, 10));
+    let target = current ? current.week_number : null;
+    if (target === null) {
+      const past = weeks.filter((w) => String(w.week_end).slice(0, 10) < today);
+      target = past.length ? past[past.length - 1].week_number : weeks[0].week_number;
+    }
+    const hasData = (wn) => (weeklyStats || []).some((r) => Number(r.week_number) === Number(wn) && (toNumber(r.b_pa) > 0 || toNumber(r.b_ab) > 0 || toNumber(r.p_tbf) > 0 || parseBaseballIpToOuts(r.p_ip ?? r.p_outs ?? r.p_out) > 0));
+    if (hasData(target)) return { estimateWeek: target, estimateWaiting: null };
+    const earlier = weeks.filter((w) => w.week_number < target && hasData(w.week_number));
+    return earlier.length ? { estimateWeek: earlier[earlier.length - 1].week_number, estimateWaiting: target } : { estimateWeek: target, estimateWaiting: null };
+  }, [schedule, weeklyStats]);
+
+  const estimate = useMemo(() => estimateStandings({
+    managerIds: managerList.map((m) => m.manager_id),
+    weeklyStats: (weeklyStats || []).filter((r) => estimateWeek !== null && Number(r.week_number) === Number(estimateWeek)),
+    batterCategories: settings.batter_categories || [],
+    pitcherCategories: settings.pitcher_categories || [],
+    liveStandings,
+    recordUnit: settings.scoring_type === 'Head-to-Head One Win' ? 'matchup' : 'category', // 單勝制一週只記 1 勝／1 敗／1 和
+    fns: { resolveCategoryValue, isLowerBetter, makeEmptyAggregate, addRowToAggregate, normalizeStatRow },
+  }), [managerList, weeklyStats, settings, liveStandings, estimateWeek]);
+
   const totalMatchups = matchups.length;
   const weekCount = availableWeeks.length;
   const managerCount = managerList.length;
@@ -588,16 +724,17 @@ export default function RecordBookPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <FormHero eyebrow="紀錄" title="聯盟紀錄" subtitle="球季累計數據、各類別的勝負紀錄，以及已結束週次中的最佳與最差表現。">
+      <FormHero eyebrow="紀錄" title="聯盟紀錄" subtitle="數據估計排名、球季累計、各項目勝負紀錄，以及歷史最佳與最差表現。">
         <Chip>{managerCount} 位玩家</Chip>
         <Chip tone="cyan">已結束 {completedWeeks.length} / {weekCount} 週</Chip>
         <Chip>{totalMatchups} 場對戰</Chip>
       </FormHero>
 
+      <EstimatedStandingsPanel estimate={estimate} week={estimateWeek} waitingWeek={estimateWaiting} managerById={managerById} isCategoryLeague={isCategoryLeague} />
+
       <StatTable
         title="球季累計・打擊"
-        description="把每週數據加總，比率類項目用累計數據重新計算。"
-        categories={sectionData.batter}
+                categories={sectionData.batter}
         managers={managerList}
         totalsByManager={totalsByManager}
         type="batter"
@@ -605,16 +742,14 @@ export default function RecordBookPage() {
 
       <StatTable
         title="球季累計・投球"
-        description="投球局數以出局數換算，累計的 ERA、WHIP 等比率才會正確。"
-        categories={sectionData.pitcher}
+                categories={sectionData.pitcher}
         managers={managerList}
         totalsByManager={totalsByManager}
         type="pitcher"
       />
 
       <RecordTable
-        title="各項目勝負紀錄・打擊"
-        description="每週對戰中，每個打擊項目各記一筆 勝-敗-和。"
+        title={<>各項目勝負紀錄・打擊<span className="block text-xs font-semibold text-slate-400">(W-L-T)</span></>}
         categories={sectionData.batter}
         managers={managerList}
         recordsByManager={recordsByManager}
@@ -622,8 +757,7 @@ export default function RecordBookPage() {
       />
 
       <RecordTable
-        title="各項目勝負紀錄・投球"
-        description="每週對戰中，每個投球項目各記一筆 勝-敗-和。"
+        title={<>各項目勝負紀錄・投球<span className="block text-xs font-semibold text-slate-400">(W-L-T)</span></>}
         categories={sectionData.pitcher}
         managers={managerList}
         recordsByManager={recordsByManager}
@@ -634,16 +768,14 @@ export default function RecordBookPage() {
         <>
           <AllCompletedWeeksBestWorst
             title="歷史最佳／最差・打擊"
-            description="所有已結束的週次中，每個打擊項目的最佳與最差表現。"
-            categories={sectionData.batter}
+                categories={sectionData.batter}
             weeklyBestWorstByCategory={weeklyBestWorstByCategory}
             type="batter"
           />
 
           <AllCompletedWeeksBestWorst
             title="歷史最佳／最差・投球"
-            description="所有已結束的週次中，每個投球項目的最佳與最差表現。"
-            categories={sectionData.pitcher}
+                categories={sectionData.pitcher}
             weeklyBestWorstByCategory={weeklyBestWorstByCategory}
             type="pitcher"
           />

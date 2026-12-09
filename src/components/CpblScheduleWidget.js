@@ -3,6 +3,9 @@
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { getTaiwanDateString } from '@/lib/taiwanDate';
+import { kindCodeOf } from '@/lib/cpblScheduleTables';
+import ModalShell from '@/components/ModalShell';
+import { CpblGameDetail } from '@/components/CpblBoxView';
 
 // 球隊代表色：淺色底用較深的色階，確保對比足夠
 const TEAM_COLORS = {
@@ -22,6 +25,19 @@ const scoreClass = (mine, theirs) =>
         : mine < theirs
             ? 'text-slate-400 dark:text-slate-500'
             : 'text-cyan-600 dark:text-cyan-300';
+
+// 點一場比賽看官網數據（只讀資料庫 /api/cpbl/live，不會打官網）
+function GameBoxModal({ game, onClose }) {
+    const g = {
+        year: Number(String(game.date).slice(0, 4)), kindCode: kindCodeOf(game), gameNo: game.game_no, uuid: game.uuid,
+        away: game.away, home: game.home, awayScore: game.away_team_score, homeScore: game.home_team_score,
+    };
+    return (
+        <ModalShell isOpen onClose={onClose} maxWidth="max-w-4xl" title={`${game.away} @ ${game.home}`} subtitle={`${game.date}　#${game.game_no}`}>
+            <CpblGameDetail game={g} />
+        </ModalShell>
+    );
+}
 
 /**
  * 中職賽程小工具。
@@ -46,6 +62,7 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
     const [games, setGames] = useState(initialGames || []);
     const [loading, setLoading] = useState(false);
     const didSkipInitialFetchRef = useRef(false);
+    const [openGame, setOpenGame] = useState(null); // 點開看數據的那一場
 
     // Calendar Picker State
     const [showDatePicker, setShowDatePicker] = useState(false);
@@ -303,7 +320,14 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
                 ) : (
                     <div className="space-y-3">
                         {games.map((game) => (
-                            <div key={game.uuid || game.id} className="bg-slate-50 border-slate-200 hover:border-cyan-500/50 dark:bg-slate-800/50 dark:border-slate-700/50 dark:hover:border-cyan-500/40 rounded-lg p-3 border transition-colors group">
+                            <div
+                                key={game.uuid || game.id}
+                                role={game.is_postponed ? undefined : 'button'}
+                                tabIndex={game.is_postponed ? undefined : 0}
+                                onClick={game.is_postponed ? undefined : () => setOpenGame(game)}
+                                onKeyDown={game.is_postponed ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenGame(game); } }}
+                                title={game.is_postponed ? undefined : '查看這場比賽的數據'}
+                                className={`bg-slate-50 border-slate-200 hover:border-cyan-500/50 dark:bg-slate-800/50 dark:border-slate-700/50 dark:hover:border-cyan-500/40 rounded-lg p-3 border transition-colors group ${game.is_postponed ? '' : 'cursor-pointer'}`}>
                                 <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-2 font-mono">
                                     <span className="flex items-center gap-1.5">
                                         #{game.game_no}
@@ -383,6 +407,8 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
                     </div>
                 )}
             </div>
+
+            {openGame && <GameBoxModal game={openGame} onClose={() => setOpenGame(null)} />}
 
             {/* Footer */}
             <div className="bg-slate-50 border-slate-200 dark:bg-slate-900/80 dark:border-white/5 p-2 text-center border-t rounded-b-xl">

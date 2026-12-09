@@ -9,6 +9,7 @@ import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
 import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions';
 import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
+import { notify } from '@/lib/notice';
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
@@ -761,7 +762,7 @@ export default function CreateLeagueForm({
 
     // Check if user has no quota
     if (quotaDisabled) {
-      alert('您的額度不足，請先至 Portaly 購買額度。');
+      notify({ type: 'error', title: '額度不足', message: '請先至 Portaly 購買額度。' });
       return;
     }
 

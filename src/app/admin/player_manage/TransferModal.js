@@ -2,6 +2,7 @@
 // 球員轉隊視窗：選新球隊、指定生效日（過去、今天、未來都可以），並看這位球員的轉隊紀錄、撤銷最近一次。
 //   生效日 ≤ 今天：球隊馬上換；生效日在未來：到了那天才換（資料庫每天 00:05 自動處理）。
 //   從生效日起，每日數據、陣容、賽程、未上場、鎖定規則都依新球隊顯示；生效日以前仍然是原球隊。
+import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
 
@@ -126,10 +127,10 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className={LABEL} htmlFor="transfer-team">新球隊</label>
-              <select id="transfer-team" data-testid="transfer-team" value={team} onChange={(e) => { setTeam(e.target.value); setFormError('') }} className={INPUT}>
+              <Dropdown id="transfer-team" data-testid="transfer-team" value={team} onChange={(e) => { setTeam(e.target.value); setFormError('') }} className={INPUT}>
                 <option value="">選擇球隊</option>
                 {TEAMS.filter((t) => t !== lastTeam).map((t) => <option key={t} value={t}>{t}</option>)}
-              </select>
+              </Dropdown>
             </div>
             <div>
               <label className={LABEL} htmlFor="transfer-date">生效日</label>

@@ -5,6 +5,7 @@
 //   · 每一列可以改編號、起訖日、類型、名稱，異動週還能指定所屬對戰週。
 //   · 「從賽程產生初稿」：對戰週依該賽季例行賽的第一天／最後一天切成週一到週日；異動週依對戰週每 7 天切一段。
 //   · 產生初稿與編輯都只改畫面上的草稿，按「儲存」才會寫入資料庫。
+import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import {
@@ -64,9 +65,9 @@ export default function ScheduleWeeksAdmin() {
                 <h1 className="text-3xl font-bold text-cyan-600 dark:text-cyan-400">週次管理</h1>
                 <div className="flex items-center gap-2">
                     <label className="text-sm font-bold text-slate-500 dark:text-slate-400" htmlFor="season">賽季</label>
-                    <select id="season" data-testid="season-select" value={season} onChange={(e) => switchSeason(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                    <Dropdown id="season" data-testid="season-select" value={season} onChange={(e) => switchSeason(Number(e.target.value))} className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm font-bold dark:border-slate-700 dark:bg-slate-800 dark:text-white">
                         {SEASONS.map((s) => <option key={s} value={s}>{s}</option>)}
-                    </select>
+                    </Dropdown>
                 </div>
             </div>
 
@@ -226,10 +227,10 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
                                     </td>
                                     {kind === 'add' && (
                                         <td className="px-2 py-1.5 align-top">
-                                            <select value={r.matchup_week_id} onChange={(e) => patchRow(r._k, { matchup_week_id: e.target.value })} data-testid="week-matchup" className={`${CELL} ${border(bad)}`}>
+                                            <Dropdown value={r.matchup_week_id} onChange={(e) => patchRow(r._k, { matchup_week_id: e.target.value })} data-testid="week-matchup" className={`${CELL} ${border(bad)}`}>
                                                 <option value="">（不指定）</option>
                                                 {matchupSaved.map((m) => <option key={m.week_id} value={m.week_id}>對戰週 {m.week_id}</option>)}
-                                            </select>
+                                            </Dropdown>
                                         </td>
                                     )}
                                     <td className="px-2 py-1.5 text-right align-top">

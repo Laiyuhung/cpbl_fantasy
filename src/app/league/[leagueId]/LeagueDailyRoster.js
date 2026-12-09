@@ -1,3 +1,4 @@
+import StatSkeleton from '@/components/StatSkeleton';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
@@ -7,6 +8,7 @@ import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScrollStrip from '@/components/ScrollStrip';
+import Dropdown from '@/components/Dropdown';
 
 // 打者／投手合計：上面一條色塊標題（打者＝粉紅、投手＝橘）加人數說明，下面是每項合計的小方塊（橫跨整個寬度），和球員的數據方塊同樣的樣式；
 // 項目多時可以橫向捲動（右邊淡出提示還有更多）。
@@ -102,7 +104,8 @@ export default function LeagueDailyRoster({
     onAdd,
     onDrop,
     onTrade,
-    previewOnly = false,
+    refreshKey = 0,          // 加入／放棄成功後 +1，讓每日陣容重新載入
+    isPlayerLocked,          // (player) => 是否在進行中的交易裡
 }) {
     const [selectedDate, setSelectedDate] = useState('');
     const [dnpIds, setDnpIds] = useState(() => new Set()); // 球隊已登錄當天數據、但沒有上場的球員
@@ -414,7 +417,7 @@ export default function LeagueDailyRoster({
         };
 
         fetchRoster();
-    }, [leagueId, selectedManagerId, selectedDate]);
+    }, [leagueId, selectedManagerId, selectedDate, refreshKey]);
 
     // Fetch stats — always use daily APIs for per-day data
     useEffect(() => {
@@ -1162,7 +1165,7 @@ export default function LeagueDailyRoster({
 
                         {/* 第二排：數據（可橫向捲動），從守位格下方起橫跨整張卡片 */}
                         {statsLoading ? (
-                            <div className="mt-1 text-[10px] italic text-slate-400 dark:text-slate-600">載入中…</div>
+                            <StatSkeleton count={6} className="mt-1.5" />
                         ) : statsRow}
                     </>
                 )}
@@ -1270,16 +1273,14 @@ export default function LeagueDailyRoster({
                 </div>
 
                 {/* Manager Selector */}
-                <select
+                <Dropdown
+                    className="w-44 shrink min-w-0 sm:w-60"
                     value={selectedManagerId}
-                    onChange={(e) => setSelectedManagerId(e.target.value)}
-                    className="flex-1 min-w-0 bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-white/10 rounded-xl px-3 py-2 text-slate-900 dark:text-white text-sm focus:outline-none focus:border-cyan-500 transition-colors"
-                >
-                    <option value="">選擇玩家…</option>
-                    {members && members.map(m => (
-                        <option key={m.manager_id} value={m.manager_id}>{m.nickname}</option>
-                    ))}
-                </select>
+                    onChange={setSelectedManagerId}
+                    placeholder="選擇玩家…"
+                    ariaLabel="選擇玩家"
+                    options={(members || []).map(m => ({ value: m.manager_id, label: m.nickname }))}
+                />
             </div>
 
             {/* Content */}
@@ -1329,8 +1330,8 @@ export default function LeagueDailyRoster({
                 onClose={() => setSelectedPlayerModal(null)}
                 player={selectedPlayerModal}
                 leagueId={leagueId}
-                previewOnly={previewOnly}
                 myManagerId={myManagerId}
+                isPlayerLocked={selectedPlayerModal && isPlayerLocked ? isPlayerLocked(selectedPlayerModal) : false}
                 ownership={selectedPlayerModal ? ownerships.find(o => o.player_id === selectedPlayerModal.player_id) : null}
                 leagueStatus={leagueStatus}
                 tradeEndDate={tradeEndDate}

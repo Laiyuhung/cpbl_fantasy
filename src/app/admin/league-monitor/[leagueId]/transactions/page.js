@@ -236,7 +236,7 @@ export default function AdminTransactionsPage() {
                                                                 )}
                                                             </div>
                                                             <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 tracking-tight mt-0.5">
-                                                                {item.transaction_type === 'DROP' || item.transaction_type === 'WAIVER DROP' ? '釋出至 Waiver' :
+                                                                {item.transaction_type === 'DROP' || item.transaction_type === 'WAIVER DROP' ? 'Drop 至 Waiver' :
                                                                     item.transaction_type === 'ADD' ? '來自 FA' :
                                                                         item.transaction_type === 'WAIVER ADD' ? '來自 Waiver' : ''}
                                                             </span>
@@ -396,7 +396,7 @@ export default function AdminTransactionsPage() {
                                                                                             {claim.drop_player?.name}
                                                                                         </span>
                                                                                         <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 tracking-tight mt-0.5">
-                                                                                            條件放棄
+                                                                                            條件 Drop
                                                                                         </span>
                                                                                     </div>
                                                                                 </div>
@@ -488,7 +488,7 @@ export default function AdminTransactionsPage() {
                                                                                 {claim.drop_player?.name}
                                                                             </span>
                                                                             <span className="text-[10px] font-bold text-slate-500 dark:text-slate-400 tracking-tight mt-0.5">
-                                                                                條件放棄
+                                                                                條件 Drop
                                                                             </span>
                                                                         </div>
                                                                     </div>
