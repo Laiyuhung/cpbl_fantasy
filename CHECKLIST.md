@@ -376,6 +376,8 @@ ollback_scoring_views.sql`
 - [x] 延賽／雨延：官網狀態含「延賽、取消、不比賽、雨天」→ 停止；開賽後 40 分鐘比分／局數／出局／球數都沒變 → 降成每 15 分（超過 150 分鐘每 30 分）；PDF 說明：下載資料夾 `cpbl-live-sync-flow.pdf`
 - [x] 先發打序自動登錄（`src/lib/lineupSync.js`）：賽前 40 分到開賽後 10 分，依「場次」對應（雙重賽分開）；已登錄且官網沒更動不覆寫、官網有更動才覆寫；後台打序頁改成先選場次。用真實資料比對 810 個球隊場次：0 對不到、708 一致、9 筆差異（6 筆手動錯誤、3 筆 1–2／3–4 棒對調）。**待執行 `20270101_lineup_by_game_and_progress.sql`**
 - [x] 球員「設為自由球員」（無下家）：後台球員管理雙擊球隊欄 → 轉隊視窗的紅色按鈕，按下去即日起生效、不能撤銷（要簽進球隊用「轉隊」）；球隊篩選（聯盟球員頁、選秀頁、後台球員管理、數據核對）新增「自由球員（無球隊）」。SQL 交易＋ROLLBACK 驗證 19 項全過。**待執行 `20270102_player_release.sql`**（rollback_player_release.sql 可還原）
+- [x] 通知系統（站內通知＋Web Push 推播＋加到主畫面教學）：資料庫觸發器自動產生（球員異動 transactions、交易 pending_trade、我的 Waiver 結果 waiver_claims、公開加入申請），不用改任何 API；導覽列 🔔 未讀數、`/notifications`（列表、已讀、清除、種類篩選）與設定（4 種開關、靜音聯盟、推播總開關、本機裝置開關、測試通知）、`/notifications/guide` 教學（iPhone／Android／電腦、常見問題）；PWA：manifest、圖示、Service Worker（只做推播，不快取）。SQL 交易＋ROLLBACK 驗證 21 項、推播流程邏輯 7 項全過。**待做：執行 `20270103_notifications.sql`；Vercel 加環境變數 `VAPID_PUBLIC_KEY`、`NEXT_PUBLIC_VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`（值在 .env.local）；部署後用真實手機測：加到主畫面 → 開啟推播 → 測試通知 → 互相加退球員／提交易看是否跳通知**
+- [ ] 通知還沒做的種類：選秀輪到你了、陣容即將鎖定提醒、聯盟公告／邀請（資料庫已有 `notify_one`／`notify_league_members` 可直接呼叫）；通知頁沒有登入狀態下的真實畫面驗證（瀏覽器工具未安裝）
 - [ ] 玩家端（starting-status、陣容頁）雙重賽仍以日期合併，要分場顯示再做
 - [ ] 執行 `supabase/migrations/20261231_cpbl_live_sync.sql` → 後台打開開關 → 用「試算」「立即執行一輪」實測 → 春訓實跑一整天
 

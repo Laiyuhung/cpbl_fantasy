@@ -35,7 +35,7 @@ const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
 const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const MAINT_ALLOWED_PAGES = new Set(['/maintenance', '/login'])
 // /api/cron/cpbl-ingest：排程用，自己用 CPBL_INGEST_SECRET 把關；維護期間也要能繼續抓比賽數據
-const MAINT_ALLOWED_API = new Set(['/api/login', '/api/logout', '/api/username', '/api/announcements', '/api/cron/cpbl-ingest'])
+const MAINT_ALLOWED_API = new Set(['/api/login', '/api/logout', '/api/username', '/api/announcements', '/api/cron/cpbl-ingest', '/api/cron/notify-push'])
 let maintCache = { at: 0, on: false }
 const adminCache = new Map()
 
@@ -119,5 +119,5 @@ export async function middleware(request) {
 export const config = {
   // 所有頁面與 API 都要經過 session 檢查；跳過 Next.js 的靜態資源與球員照片（/photo/）。
   // 照片隱私：網站已不再顯示球員照片（頭像改用球衣／球隊色，見 components/PlayerAvatar.js），所以不需要在這裡攔截照片請求。
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|photo/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|photo/|sw.js|manifest.webmanifest|icons/).*)'],
 }

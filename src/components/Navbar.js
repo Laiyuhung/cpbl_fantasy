@@ -12,6 +12,7 @@ import { getCreateLeagueDisabled } from '@/lib/systemSettingsClient'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/usernameClient'
 import { getRoleLabel } from '@/lib/roles'
 import ThemeToggle from '@/components/ThemeToggle'
+import NotificationBell from '@/components/NotificationBell'
 
 // 聯盟狀態點（只用來快速分辨進行中與否）
 const STATUS_DOT = {
@@ -364,6 +365,7 @@ export default function Navbar() {
             </div>
           )}
           <div className={`flex items-center gap-1 ${rail ? 'flex-col' : ''}`}>
+            <NotificationBell className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
             <ThemeToggle className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
             {desktop && (
               <button
@@ -450,6 +452,7 @@ export default function Navbar() {
           <span className="text-sm font-black tracking-wider">CPBL FANTASY</span>
         </a>
         <div className="flex items-center gap-1">
+          <NotificationBell className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
           <ThemeToggle className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors" />
           <button onClick={() => setMobileOpen(true)} aria-label="開啟選單" className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-white/10 transition-colors">
             <Icon d={ICONS.menu} className="w-6 h-6" />

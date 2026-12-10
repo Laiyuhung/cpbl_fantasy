@@ -38,6 +38,7 @@ export default function GuardLayout({ children }) {
       '/reset-password',
       '/unlock-login',
       '/maintenance',
+      '/notifications/guide',
     ]
 
     const pathIsProfile = pathname === '/profile'

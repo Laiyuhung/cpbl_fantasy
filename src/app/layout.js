@@ -2,11 +2,18 @@ import './globals.css'
 import GuardLayout from './guard'
 import NoticeHost from '@/components/NoticeHost'
 import { SpeedInsights } from '@vercel/speed-insights/next'
+import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 
 export const metadata = {
   title: 'CPBL Fantasy',
   description: 'Fantasy baseball game for CPBL',
+  manifest: '/manifest.webmanifest',
+  applicationName: 'CPBL Fantasy',
+  appleWebApp: { capable: true, title: 'CPBL Fantasy', statusBarStyle: 'black-translucent' },
+  icons: { icon: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }] },
 }
+
+export const viewport = { themeColor: '#0f172a' }
 
 export default function RootLayout({ children }) {
   return (
@@ -21,6 +28,7 @@ export default function RootLayout({ children }) {
           {children}
         </GuardLayout>
         <NoticeHost />
+        <ServiceWorkerRegister />
         <SpeedInsights />
       </body>
     </html>
