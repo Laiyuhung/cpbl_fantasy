@@ -51,6 +51,14 @@ export async function enablePush(vapidPublicKey) {
   }
 }
 
+/** 訂閱網址的雜湊（和伺服器 prefs API 的 hash 同一算法），用來在裝置清單裡認出「這台」。 */
+export async function endpointHash(endpoint) {
+  try {
+    const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(endpoint))
+    return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 16)
+  } catch { return null }
+}
+
 export async function disablePush() {
   try {
     const sub = await currentSubscription()

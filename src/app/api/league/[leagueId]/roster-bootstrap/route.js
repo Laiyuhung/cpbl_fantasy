@@ -302,6 +302,8 @@ async function getWeeklyIp(leagueId, managerId, date) {
     addCount: addRes.count || 0,
     weeklyAddLimit,
     weeklyAddWeek: formatDateRange(weekData.week_start, weekData.week_end),
+    weekStart: weekData.week_start,
+    weekEnd: weekData.week_end,
   };
 }
 
@@ -635,7 +637,7 @@ export async function GET(request, { params }) {
     const [roster, startingStatus, weeklyIp, playersBootstrap, dailyStats, transactionsBootstrap, slimExtras, slimPercentageMap] = await Promise.all([
       getRosterForManager(leagueId, managerId, initialSelectedDate),
       getStartingStatus(initialSelectedDate),
-      getWeeklyIp(leagueId, managerId, initialSelectedDate),
+      getWeeklyIp(leagueId, managerId, getTaiwanDateString()), // 每週額度永遠是「台灣今天」所在的那一週
       slim ? Promise.resolve(null) : getPlayersBootstrap(),
       getPlayerRosterAndStats(leagueId, initialSelectedDate),
       slim ? Promise.resolve(null) : getTransactionsBootstrap(leagueId, managerId),
@@ -671,6 +673,7 @@ export async function GET(request, { params }) {
       weeklyAddCount: weeklyIp.addCount,
       weeklyAddLimit: weeklyIp.weeklyAddLimit,
       weeklyAddWeek: weeklyIp.weeklyAddWeek,
+      weeklyWeek: weeklyIp.weekNumber ? { number: weeklyIp.weekNumber, start: weeklyIp.weekStart, end: weeklyIp.weekEnd } : null,
       playerStats: { batter: batterStatMap, pitcher: pitcherStatMap },
       // 精簡版：同一份資料不重複送，前端用 playerStats 當 dailyStatsForTotals
       ...(slim ? {} : { dailyStatsForTotals: { batter: batterStatMap, pitcher: pitcherStatMap } }),

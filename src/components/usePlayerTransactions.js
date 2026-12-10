@@ -613,8 +613,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       )}
 
       {showAddDropModal && pendingAddPlayer && (
-        <div className="fixed inset-0 z-[100000] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4">
-          <div className="w-full max-w-lg overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl">
+        <div className="fixed inset-0 z-[100000] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-4">
+          <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900">
             <div className="flex items-center justify-between border-b border-red-200 bg-red-50 px-6 py-4 dark:border-red-500/30 dark:bg-red-500/10">
               <h3 className="flex items-center gap-2 text-lg font-black text-slate-900 dark:text-white">⚠️ 已達上限</h3>
               <button onClick={() => setShowAddDropModal(false)} className="text-2xl font-bold leading-none text-slate-400 hover:text-slate-700 dark:hover:text-white" aria-label="關閉">×</button>

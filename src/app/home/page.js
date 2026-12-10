@@ -28,7 +28,7 @@ const WEEKDAYS = ['日', '一', '二', '三', '四', '五', '六'];
 
 const cardClass = 'bg-white border-slate-200 dark:bg-slate-900/70 dark:border-slate-800 border rounded-2xl';
 const primaryButtonClass = 'bg-cyan-500 hover:bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/25';
-const disabledButtonClass = 'bg-white/10 text-white/40 cursor-not-allowed';
+const disabledButtonClass = 'bg-black/5 text-slate-400 cursor-not-allowed dark:bg-white/10 dark:text-white/40';
 
 // 對戰結果：過去週次是「獲勝／落敗」，進行中是「領先／落後」
 function getMatchupVerdict(matchup) {
@@ -64,10 +64,10 @@ function SectionHeading({ children, count }) {
 
 function StatTile({ label, value, hint }) {
   return (
-    <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3 backdrop-blur">
-      <div className="text-[11px] font-bold tracking-wider text-cyan-200/70">{label}</div>
-      <div className="mt-1 text-2xl font-black text-white tabular-nums leading-none whitespace-nowrap">{value}</div>
-      {hint && <div className="mt-1 text-[11px] text-white/50">{hint}</div>}
+    <div className="rounded-xl bg-white/60 border border-beige-300 px-4 py-3 backdrop-blur dark:bg-white/5 dark:border-white/10">
+      <div className="text-[11px] font-bold tracking-wider text-cyan-800/80 dark:text-cyan-200/70">{label}</div>
+      <div className="mt-1 text-2xl font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap">{value}</div>
+      {hint && <div className="mt-1 text-[11px] text-slate-500 dark:text-white/50">{hint}</div>}
     </div>
   );
 }
@@ -197,7 +197,7 @@ function LinkCard({ href, title, subtitle, icon, external = true }) {
 // 主視覺右側的棒球場內野線稿
 function DiamondArt() {
   return (
-    <svg className="pointer-events-none absolute -right-10 -bottom-16 w-[340px] h-[340px] text-cyan-300/10" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
+    <svg className="pointer-events-none absolute -right-10 -bottom-16 w-[340px] h-[340px] text-cyan-700/10 dark:text-cyan-300/10" viewBox="0 0 200 200" fill="none" stroke="currentColor" strokeWidth="1.5">
       <path d="M100 20 L180 100 L100 180 L20 100 Z" />
       <path d="M100 55 L145 100 L100 145 L55 100 Z" />
       <circle cx="100" cy="100" r="9" />
@@ -293,9 +293,9 @@ export default function HomePage() {
       <div className="relative max-w-[1500px] mx-auto px-4 sm:px-8 py-5 sm:py-8">
         {!loading && <AnnouncementBanner initialAnnouncements={announcements} />}
 
-        {/* ── 主視覺：兩種主題下都是深色的「轉播面板」── */}
-        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-slate-900 via-slate-900 to-cyan-950 border border-slate-800 shadow-xl shadow-slate-900/20 mb-8">
-          <div className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-cyan-500/20 blur-3xl"></div>
+        {/* ── 主視覺：淺色模式是米色、深色模式是深色的「轉播面板」── */}
+        <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-beige-200 via-beige-100 to-beige-50 border border-beige-300 shadow-xl shadow-amber-900/10 dark:from-slate-900 dark:via-slate-900 dark:to-cyan-950 dark:border-slate-800 dark:shadow-slate-900/20 mb-8">
+          <div className="pointer-events-none absolute -top-24 -left-16 w-80 h-80 rounded-full bg-cyan-400/10 dark:bg-cyan-500/20 blur-3xl"></div>
           <DiamondArt />
 
           <div className="relative p-6 sm:p-9">
@@ -305,25 +305,25 @@ export default function HomePage() {
               </div>
             ) : isGuest ? (
               <div className="max-w-2xl">
-                <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">CPBL FANTASY</p>
-                <h1 className="mt-3 text-3xl sm:text-5xl font-black text-white leading-tight">
-                  打造你的<span className="text-cyan-300">中職夢幻球隊</span>
+                <p className="text-xs font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300">CPBL FANTASY</p>
+                <h1 className="mt-3 text-3xl sm:text-5xl font-black text-slate-900 dark:text-white leading-tight">
+                  打造你的<span className="text-cyan-700 dark:text-cyan-300">中職夢幻球隊</span>
                 </h1>
-                <p className="mt-4 text-sm sm:text-base text-slate-300 leading-relaxed">
+                <p className="mt-4 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
                   選秀、排陣容、交易、搶 waiver。用中華職棒的真實比賽數據，跟朋友打一整季。
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/register" className={`font-bold py-2.5 px-6 rounded-xl transition-all ${primaryButtonClass}`}>
                     免費註冊
                   </Link>
-                  <Link href="/login" className="font-bold py-2.5 px-6 rounded-xl transition-all bg-white/10 hover:bg-white/15 text-white border border-white/15">
+                  <Link href="/login" className="font-bold py-2.5 px-6 rounded-xl transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
                     登入
                   </Link>
                 </div>
-                <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-300">
+                <ul className="mt-7 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600 dark:text-slate-300">
                   {['即時線上選秀', '每日排先發', '每週對戰計分', '聯盟自訂規則'].map(item => (
                     <li key={item} className="flex items-center gap-2">
-                      <svg className="w-4 h-4 text-cyan-300" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
+                      <svg className="w-4 h-4 text-cyan-700 dark:text-cyan-300" fill="none" stroke="currentColor" strokeWidth={3} viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
                       </svg>
                       {item}
@@ -334,11 +334,11 @@ export default function HomePage() {
             ) : (
               <div className="flex flex-col lg:flex-row lg:items-end lg:justify-between gap-6">
                 <div className="min-w-0">
-                  <p className="text-xs font-bold tracking-[0.2em] text-cyan-300">{todayLabel}</p>
-                  <h1 className="mt-2 text-3xl sm:text-4xl font-black text-white truncate">
+                  <p className="text-xs font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300">{todayLabel}</p>
+                  <h1 className="mt-2 text-3xl sm:text-4xl font-black text-slate-900 dark:text-white truncate">
                     嗨，{userName || '玩家'}
                   </h1>
-                  <p className="mt-2 text-sm text-slate-300">
+                  <p className="mt-2 text-sm text-slate-600 dark:text-slate-300">
                     {leagues.length === 0
                       ? '你還沒有加入任何聯盟。'
                       : activeCount > 0
@@ -358,12 +358,12 @@ export default function HomePage() {
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" /></svg>
                           建立新聯盟
                         </Link>
-                        <Link href="/public_league" className="flex items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all bg-white/10 hover:bg-white/15 text-white border border-white/15">
+                        <Link href="/public_league" className="flex items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
                           加入公開聯盟
                         </Link>
                       </>
                     ) : (
-                      <span className="text-xs text-slate-400 bg-white/5 border border-white/10 rounded-lg px-3 py-1.5">本季聯盟建立期間已結束</span>
+                      <span className="text-xs text-slate-600 dark:text-slate-400 bg-white/50 dark:bg-white/5 border border-beige-300 dark:border-white/10 rounded-lg px-3 py-1.5">本季聯盟建立期間已結束</span>
                     )}
                   </div>
                 </div>

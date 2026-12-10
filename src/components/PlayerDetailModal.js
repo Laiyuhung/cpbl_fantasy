@@ -233,7 +233,12 @@ export default function PlayerDetailModal({
             default: return player.team || 'FA';
         }
     })();
-    const positionStr = player.position_list || player.position || (isPitcher ? 'P' : 'Util');
+    // 守位只列出「這個聯盟有設的位置」（roster_positions 數量 > 0，且不含 NA）；讀取中先不顯示，避免先閃出聯盟沒有的守位
+    const rawPositionStr = player.position_list || player.position || (isPitcher ? 'P' : 'Util');
+    const leaguePositions = detail?.settings?.roster_positions;
+    const positionStr = leaguePositions
+        ? (rawPositionStr.split(',').map((p) => p.trim()).filter((p) => p && p !== 'NA' && Number(leaguePositions[p]) > 0).join(', ') || '—')
+        : (loading ? '…' : rawPositionStr);
 
 
     // 今日比賽資訊（標頭用）
@@ -630,10 +635,10 @@ export default function PlayerDetailModal({
     if (typeof document === 'undefined') return null;
 
     return createPortal(
-        <div className="fixed inset-0 z-[1000] flex items-end justify-center p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true">
+        <div className="fixed inset-0 z-[1000] flex items-center justify-center p-3 sm:p-4" role="dialog" aria-modal="true">
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
 
-            <div className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl">
+            <div className="relative flex max-h-[88vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 dark:border-white/10 bg-white dark:bg-slate-900 shadow-2xl">
                 {/* 標頭：淺色是米色、深色維持深色 */}
                 <div className="relative shrink-0 border-b border-beige-300 bg-beige-200 px-4 py-4 text-slate-900 dark:border-transparent dark:bg-slate-950 dark:text-white sm:px-6 sm:py-5">
                     <div className="pointer-events-none absolute -top-16 right-0 h-48 w-48 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
@@ -672,17 +677,17 @@ export default function PlayerDetailModal({
                 </div>
 
                 {/* 內容 */}
-                <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                    <div className="mb-4 inline-flex rounded-xl bg-slate-100 dark:bg-white/5 p-1">
+                <div className="min-h-[46vh] flex-1 overflow-y-auto p-4 sm:min-h-0 sm:p-6">
+                    <div className="mb-4 flex w-full rounded-xl bg-slate-100 p-1 dark:bg-white/5 sm:inline-flex sm:w-auto">
                         {[
                             { key: 'split', label: '分段數據' },
-                            { key: 'recent', label: `近期比賽（${isPitcher ? 8 : 10}）` },
+                            { key: 'recent', label: <>近期比賽<span className="hidden sm:inline">（{isPitcher ? 8 : 10}）</span></> }, // 手機版不顯示場數
                             { key: 'ownership', label: '持有區間' },
                         ].map((tab) => (
                             <button
                                 key={tab.key}
                                 onClick={() => setActiveTab(tab.key)}
-                                className={`rounded-lg px-4 py-1.5 text-sm font-bold transition-colors ${activeTab === tab.key
+                                className={`flex-1 rounded-lg px-3 py-1.5 text-sm font-bold transition-colors sm:flex-none sm:px-4 ${activeTab === tab.key
                                     ? 'bg-cyan-500 text-slate-950 shadow'
                                     : 'text-slate-600 dark:text-slate-300 hover:bg-white dark:hover:bg-white/10'
                                     }`}

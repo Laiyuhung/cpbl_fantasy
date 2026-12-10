@@ -51,7 +51,9 @@ export async function POST(request) {
     return NextResponse.json({ success: true })
   }
   if (action === 'delete') {
-    let q = supabase.from('notifications').delete().eq('manager_id', userId)
+    // 今天的「測試通知」不能刪：每天測試次數是用它們來數的，刪掉就能重置額度
+    const dayStart = new Date(`${new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00+08:00`).toISOString()
+    let q = supabase.from('notifications').delete().eq('manager_id', userId).or(`kind.neq.system,title.neq.測試通知,created_at.lt.${dayStart}`)
     if (all) q = q.not('read_at', 'is', null)
     else if (idList.length) q = q.in('id', idList)
     else return NextResponse.json({ success: false, error: '沒有指定通知' }, { status: 400 })

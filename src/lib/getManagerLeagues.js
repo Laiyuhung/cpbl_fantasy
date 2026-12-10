@@ -1,3 +1,6 @@
+import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { getTaiwanDateString } from '@/lib/taiwanDate';
+
 export async function getManagerLeagues(supabase, userId) {
   const { data: leagueMembers, error: membersError } = await supabase
     .from('league_members')
@@ -40,35 +43,15 @@ export async function getManagerLeagues(supabase, userId) {
 
       if (standing) stats = standing;
 
-      const now = new Date();
-      const taiwanTime = new Date(now.getTime() + (8 * 60 * 60 * 1000));
-
       const { data: schedule } = await supabase
         .from('league_schedule')
         .select('week_number, week_start, week_end')
         .eq('league_id', leagueId)
         .order('week_number', { ascending: true });
 
-      let currentWeekNumber = 1;
-      if (schedule && schedule.length > 0) {
-        const getDateInTaiwan = (dateStr) => new Date(new Date(dateStr).getTime() + (8 * 60 * 60 * 1000));
-        const firstWeekStart = getDateInTaiwan(schedule[0].week_start);
-        const lastWeekEnd = getDateInTaiwan(schedule[schedule.length - 1].week_end);
-
-        if (taiwanTime < firstWeekStart) {
-          currentWeekNumber = 1;
-        } else if (taiwanTime > lastWeekEnd) {
-          currentWeekNumber = schedule[schedule.length - 1].week_number;
-        } else {
-          const current = schedule.find((w) => {
-            const start = getDateInTaiwan(w.week_start);
-            const end = getDateInTaiwan(w.week_end);
-            end.setUTCHours(23, 59, 59, 999);
-            return taiwanTime >= start && taiwanTime <= end;
-          });
-          if (current) currentWeekNumber = current.week_number;
-        }
-      }
+      // 週次與「是否已過」一律用台灣日期字串比對（week_start／week_end 是日期，不要再轉成時間加 8 小時，否則每週開始當天 00:00–08:00 會對不到任何一週）
+      const taiwanToday = getTaiwanDateString();
+      const currentWeekNumber = getCurrentWeekFromSchedule(schedule);
 
       const { data: userMatchups } = await supabase
         .from('league_matchups')
@@ -138,7 +121,7 @@ export async function getManagerLeagues(supabase, userId) {
 
         const matchupWeekSchedule = schedule?.find((w) => w.week_number === targetMatchupData.week_number);
         const isPastWeek = matchupWeekSchedule
-          ? taiwanTime > new Date(new Date(matchupWeekSchedule.week_end).getTime() + (8 * 60 * 60 * 1000) + (24 * 60 * 60 * 1000 - 1))
+          ? taiwanToday > String(matchupWeekSchedule.week_end).slice(0, 10)
           : false;
 
         currentMatchup = {

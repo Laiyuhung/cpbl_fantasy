@@ -854,8 +854,8 @@ export default function PlayerManagePage() {
 
       {/* Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center sm:p-4">
-          <div className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-2xl bg-white p-5 dark:bg-slate-900 sm:rounded-lg sm:p-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-3 sm:p-4">
+          <div className="max-h-[88vh] w-full max-w-md overflow-y-auto rounded-2xl bg-white p-5 dark:bg-slate-900 sm:rounded-lg sm:p-8">
             <h2 className="text-xl font-bold mb-4 sm:text-2xl sm:mb-6">
               {editingPlayer ? '編輯球員' : '新增球員'}
             </h2>

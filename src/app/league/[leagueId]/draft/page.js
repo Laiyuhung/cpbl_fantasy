@@ -1300,8 +1300,8 @@ export default function DraftPage() {
     const statusLabel = STATUS_LABELS[leagueStatus] || leagueStatus;
 
     const renderModalShell = (title, onClose, children) => (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={onClose}>
-            <div className={`${CARD} flex max-h-[85vh] w-full max-w-lg flex-col rounded-b-none p-5 sm:rounded-b-2xl`} onClick={(e) => e.stopPropagation()}>
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-4" onClick={onClose}>
+            <div className={`${CARD} flex max-h-[85vh] w-full max-w-lg flex-col p-5`} onClick={(e) => e.stopPropagation()}>
                 <h3 className="mb-4 text-lg font-black text-slate-900 dark:text-white">{title}</h3>
                 {children}
             </div>

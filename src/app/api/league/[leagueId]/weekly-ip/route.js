@@ -93,6 +93,8 @@ export async function GET(request, { params }) {
             success: true,
             ip: boxscoreIp ?? statsData?.p_ip ?? 0,
             weekNumber: weekData.week_number,
+            weekStart: weekData.week_start,
+            weekEnd: weekData.week_end,
             addCount: addCount || 0
         });
 

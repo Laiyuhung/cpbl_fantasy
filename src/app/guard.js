@@ -12,7 +12,9 @@ export default function GuardLayout({ children }) {
   const router = useRouter()
   const [isReady, setIsReady] = useState(false)
   const [isLoggedIn, setIsLoggedIn] = useState(false)
-  const redirectingRef = useRef(false)
+  // 記下「正在從哪一頁導走」：只用來避免同一頁重複導向。以前是 true／false 旗標，導向過一次就永遠是 true，
+  // 之後每次換頁都直接跳過登入判斷，側欄就依舊狀態消失（例如先被導去登入頁、登入後站內換頁，側欄只剩首頁有）。
+  const redirectingRef = useRef(null)
 
   const [emailVerified, setEmailVerified] = useState(true)
   const [isRestricted, setIsRestricted] = useState(false)
@@ -20,9 +22,17 @@ export default function GuardLayout({ children }) {
   // 每一頁都套用使用者選的深／淺色主題（不只登入頁）
   useTheme()
 
+  // 登入／登出當下立刻同步「有沒有登入」，側欄才不用等到下一次換頁才出現或消失
   useEffect(() => {
-    // 避免重複重定向
-    if (redirectingRef.current) return
+    const sync = () => setIsLoggedIn(document.cookie.includes('user_id='))
+    window.addEventListener('auth-changed', sync)
+    return () => window.removeEventListener('auth-changed', sync)
+  }, [])
+
+  useEffect(() => {
+    // 避免同一頁重複重定向；換到別頁（pathname 變了）就要重新判斷
+    if (redirectingRef.current === pathname) return
+    redirectingRef.current = null
 
     const loggedIn = document.cookie.includes('user_id=')
     setIsLoggedIn(loggedIn)
@@ -46,11 +56,11 @@ export default function GuardLayout({ children }) {
     const isPublicPage = publicPages.includes(pathname) || pathname.match(/^\/league\/[^\/]+\/join$/)
 
     if (!loggedIn && !isPublicPage) {
-      redirectingRef.current = true
+      redirectingRef.current = pathname
       router.push('/login')
       return;
     } else if (loggedIn && pathname === '/login') {
-      redirectingRef.current = true
+      redirectingRef.current = pathname
       router.push('/home')
       return;
     }

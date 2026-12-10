@@ -16,8 +16,8 @@ import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import useBoxRealtime from '@/lib/useBoxRealtime';
-import BoxModeBar from '@/components/BoxModeBar';
+import useBoxPolling from '@/lib/useBoxPolling';
+import BoxModeBar, { BoxToggleButton } from '@/components/BoxModeBar';
 import { applyBoxToMatchups, buildTodayDelta } from '@/lib/matchupBoxDelta';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
@@ -84,8 +84,16 @@ export default function RosterPage() {
     // Stats State
     const [timeWindow, setTimeWindow] = useState('Today');
     const [totalsLoading, setTotalsLoading] = useState(false); // 下方「打者／投手合計」讀取中：先顯示載入佔位，不要先閃 0
+    const [isMobile, setIsMobile] = useState(false); // 手機版版面（< 640px）：NA／BN 與即時數據開關放在頁首卡片
+    useEffect(() => {
+        const mq = window.matchMedia('(max-width: 639px)');
+        const on = () => setIsMobile(mq.matches);
+        on();
+        mq.addEventListener('change', on);
+        return () => mq.removeEventListener('change', on);
+    }, []);
     const [useBoxscore, setUseBoxscore] = useState(false); // 即時數據模式：今天的數據、合計、本週 IP 改用爬官網的 cpbl_game_boxscores 計算
-    const { tick: boxTick, status: boxRtStatus, lastAt: boxLastAt } = useBoxRealtime(useBoxscore); // 即時數據模式：資料庫有新爬取資料時才重抓
+    const { tick: boxTick, status: boxRtStatus, lastAt: boxLastAt, intervalSec: boxIntervalSec, phase: boxPhase } = useBoxPolling(useBoxscore); // 即時數據模式：依後台爬取頻率主動重抓（資料庫有新資料才重抓）
     const [weekMatchup, setWeekMatchup] = useState(undefined); // 頁首「本週對戰」：undefined 讀取中、null 無比賽、物件＝{ matchup, settings, week }
     const [weekTodayBox, setWeekTodayBox] = useState(null); // 即時數據模式：今天的先發／官網資料／已登錄成績（和對戰頁同一支 API）
     const [statsLoading, setStatsLoading] = useState(false); // 數據（換日期／區間後重新抓）讀取中：數據格先顯示載入佔位，不要先閃一排「-」
@@ -162,6 +170,7 @@ export default function RosterPage() {
 
     // Weekly IP & Add Limit State
     const [weeklyIP, setWeeklyIP] = useState(null);
+    const [weeklyWeek, setWeeklyWeek] = useState(undefined); // IP、Add 屬於哪一週：undefined 讀取中、null 今天不在任何一週、物件＝{ number, start, end }
     const [minIPRequired, setMinIPRequired] = useState(null);
     const [weeklyAddCount, setWeeklyAddCount] = useState(0);
     const [maxAcquisitions, setMaxAcquisitions] = useState(null);
@@ -451,6 +460,7 @@ export default function RosterPage() {
 
                 if (payload.weeklyIP !== undefined || payload.weeklyAddCount !== undefined || payload.weeklyAddLimit !== undefined) {
                     setWeeklyIP(payload.weeklyIP ?? null);
+                    if (payload.weeklyWeek !== undefined) setWeeklyWeek(payload.weeklyWeek);
                     setWeeklyAddCount(payload.weeklyAddCount ?? 0);
                     if (payload.weeklyAddLimit !== undefined) {
                         setMaxAcquisitions(payload.weeklyAddLimit ?? null);
@@ -560,7 +570,7 @@ export default function RosterPage() {
 
     // Fetch Weekly IP & Add Count
     useEffect(() => {
-        if (!myManagerId || !leagueId || !selectedDate) return;
+        if (!myManagerId || !leagueId) return;
 
         if (!bootstrapReady) return;
 
@@ -571,10 +581,11 @@ export default function RosterPage() {
 
         const fetchWeeklyIP = async () => {
             try {
-                const res = await fetch(`/api/league/${leagueId}/weekly-ip?manager_id=${myManagerId}&date=${selectedDate}${useBoxscore ? '&source=boxscore' : ''}`);
+                const res = await fetch(`/api/league/${leagueId}/weekly-ip?manager_id=${myManagerId}&date=${getTodayTW()}${useBoxscore ? '&source=boxscore' : ''}`);
                 const data = await res.json();
                 if (data.success) {
                     setWeeklyIP(data.ip);
+                    setWeeklyWeek(data.weekNumber ? { number: data.weekNumber, start: data.weekStart, end: data.weekEnd } : null);
                     setWeeklyAddCount(data.addCount || 0);
                     if (data.weeklyAddLimit !== undefined) {
                         setMaxAcquisitions(data.weeklyAddLimit ?? null);
@@ -583,7 +594,7 @@ export default function RosterPage() {
             } catch (e) { console.error('Failed to fetch weekly IP:', e); }
         };
         fetchWeeklyIP();
-    }, [leagueId, myManagerId, selectedDate, bootstrapReady, useBoxscore, boxTick]);
+    }, [leagueId, myManagerId, bootstrapReady, useBoxscore, boxTick]);
 
     // 頁首「本週對戰」：選到的日期所屬那一週、自己那一場（輕量 API，只回自己的對戰）
     useEffect(() => {
@@ -2030,6 +2041,21 @@ export default function RosterPage() {
 
     const modalShell = 'relative w-full rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900';
 
+    // NA／BN 使用量（所選日期的陣容）：x / y。手機版放在頁首卡片裡，桌機版維持在工具列下方（只會渲染其中一處）
+    const renderSlotUsage = () => (
+        <div className="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
+            {[
+                            { key: 'NA', label: 'NA', used: roster.filter(p => ['NA', 'MINOR'].includes(String(p.position || '').toUpperCase())).length, limit: getNaLimit(rosterPositionsConfig), tone: 'border-red-400/50 bg-red-500/10 text-red-700 dark:text-red-300' },
+                            { key: 'BN', label: 'BN', used: roster.filter(p => p.position === 'BN').length, limit: parseInt(rosterPositionsConfig?.BN, 10) || 0, tone: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200' },
+                        ].filter(slot => slot.limit > 0).map(slot => (
+                            <span key={slot.key} data-testid={`slot-usage-${slot.key}`} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold max-sm:h-7 max-sm:px-2.5 max-sm:py-0 max-sm:text-[11px] max-sm:leading-none ${slot.tone} ${slot.used > slot.limit ? 'ring-1 ring-red-500' : ''}`}>
+                                {slot.label}
+                                <span className="font-mono leading-none">{slot.used} / {slot.limit}</span>
+                            </span>
+                        ))}
+        </div>
+    );
+
     return (
         <div className="relative">
             {/* 更新中的遮罩 */}
@@ -2053,32 +2079,32 @@ export default function RosterPage() {
                 onClose={() => setNotification(null)}
             />
 
-            <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
+            <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8 max-sm:space-y-2 max-sm:px-3 max-sm:py-2">
                 {archived && (
                     <div data-testid="archived-roster-notice" className="rounded-2xl border border-amber-300/60 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-400/30 dark:bg-amber-500/10 dark:text-amber-200">
                         <b>這是已結束的賽季。</b>只保留最後一天的陣容，其他日期沒有每日陣容明細（戰績、對戰分數、異動都完整保留）。
                     </div>
                 )}
                 {/* 頁首：淺色米色、深色維持深底 */}
-                <div className="relative overflow-hidden rounded-3xl border border-beige-300 bg-beige-100 p-5 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:shadow-xl sm:p-7">
+                <div className="relative overflow-hidden rounded-3xl border border-beige-300 bg-beige-100 p-5 text-slate-900 shadow-sm dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:shadow-xl sm:p-7 max-sm:rounded-2xl max-sm:p-3">
                     <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
-                    <div className="relative flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-                        <div>
-                            <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300">ROSTER</div>
-                            <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-4xl">我的陣容</h1>
-                            <div className="mt-3 flex flex-wrap items-center gap-2">
-                                <span className="rounded-full border border-beige-300 bg-beige-200 px-3 py-1 font-mono text-xs font-bold dark:border-white/15 dark:bg-white/10">{selectedDate || date}</span>
-                                {isTodaySelected && <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300">今天</span>}
+                    <div className="relative flex flex-col gap-4 max-sm:gap-2 sm:flex-row sm:items-end sm:justify-between">
+                        <div className="max-sm:hidden">
+                            <div className="text-[11px] font-bold tracking-[0.2em] text-cyan-700 dark:text-cyan-300 max-sm:hidden">ROSTER</div>
+                            <h1 className="mt-1 text-2xl font-black tracking-tight sm:text-4xl max-sm:mt-0 max-sm:text-xl">我的陣容</h1>
+                            <div className="mt-3 flex flex-wrap items-center gap-2 max-sm:mt-0">
+                                <span className="rounded-full border border-beige-300 bg-beige-200 px-3 py-1 font-mono text-xs font-bold dark:border-white/15 dark:bg-white/10 max-sm:hidden">{selectedDate || date}</span>
+                                {isTodaySelected && <span className="rounded-full border border-emerald-500/40 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300 max-sm:hidden">今天</span>}
                                 {leagueStatus && leagueStatus !== 'unknown' && (
-                                    <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200">{STATUS_LABELS[leagueStatus] || leagueStatus}</span>
+                                    <span className="rounded-full border border-cyan-500/40 bg-cyan-500/15 px-3 py-1 text-xs font-bold text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200 max-sm:hidden">{STATUS_LABELS[leagueStatus] || leagueStatus}</span>
                                 )}
                             </div>
                         </div>
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2 max-sm:gap-1.5">
                             {weekMatchup !== undefined && (
-                                <span data-testid="roster-matchup" title={shownWeekMatchup ? `第 ${weekMatchup.week.week_number} 週對戰${shownWeekMatchup.box_adjusted ? '（已加入今天的即時數據）' : '（資料庫比分，每小時更新）'}` : '本週沒有你的對戰'} className="flex max-w-full items-center gap-2 rounded-xl border border-beige-300 bg-beige-200 px-3 py-2 text-xs font-bold text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100">
+                                <span data-testid="roster-matchup" title={shownWeekMatchup ? `第 ${weekMatchup.week.week_number} 週對戰${shownWeekMatchup.box_adjusted ? '（已加入今天的即時數據）' : '（資料庫比分，每小時更新）'}` : '本週沒有你的對戰'} className="flex max-w-full items-center gap-2 rounded-xl border border-beige-300 bg-beige-200 px-3 py-2 text-xs font-bold text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100 max-sm:w-full max-sm:px-2.5 max-sm:py-1.5">
                                     {shownWeekMatchup ? (
-                                        <span className="flex min-w-0 flex-col gap-0.5">
+                                        <span className="flex min-w-0 flex-col gap-0.5 max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:gap-2">
                                             <span className="flex min-w-0 items-center gap-1.5">
                                                 <span className="shrink-0 text-slate-500 dark:text-slate-400">本週對戰 vs</span>
                                                 <span className="max-w-[9rem] truncate" title={shownWeekMatchup.oppName}>{shownWeekMatchup.oppName}</span>
@@ -2088,26 +2114,46 @@ export default function RosterPage() {
 ) : <span className="text-slate-500 dark:text-slate-400">本週無比賽</span>}
                                 </span>
                             )}
-                            {minIPRequired !== null && weeklyIP !== null && (
-                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyIP < minIPRequired ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="本週投球局數 / 最低要求">
+                            <div className="flex flex-col gap-1.5 sm:items-end max-sm:w-full max-sm:flex-row max-sm:items-center max-sm:justify-between max-sm:gap-2">
+                            {/* IP、Add 是「每週」的額度：永遠是台灣今天所在的那一週（不跟著選到的日期變），在這上面標示是哪一週 */}
+                            {weeklyWeek ? (
+                                <span data-testid="roster-week-label" className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                                    <span className="mr-1.5 rounded-full bg-cyan-500/15 px-2 py-0.5 text-cyan-800 dark:text-cyan-300">本週</span>
+                                    第 {weeklyWeek.number} 週・{String(weeklyWeek.start || '').slice(5).replace('-', '/')}–{String(weeklyWeek.end || '').slice(5).replace('-', '/')}
+                                </span>
+                            ) : weeklyWeek === null ? (
+                                <span data-testid="roster-week-label" className="text-[11px] font-bold text-slate-500 dark:text-slate-400">目前不在賽季中（今天沒有對應的週次）</span>
+                            ) : null}
+                            <div className="flex flex-wrap items-center gap-2">
+                            {weeklyWeek && minIPRequired !== null && weeklyIP !== null && (
+                                <span className={`rounded-xl px-3 py-2 text-xs font-bold max-sm:px-2.5 max-sm:py-1 ${weeklyIP < minIPRequired ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="這一週的投球局數 / 每週最低要求">
                                     IP <span className="ml-1 font-mono text-sm">{weeklyIP}/{minIPRequired}</span>
                                 </span>
                             )}
-                            {maxAcquisitions !== null && (
-                                <span className={`rounded-xl px-3 py-2 text-xs font-bold ${weeklyAddCount >= maxAcquisitions ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="本週 Add 次數 / 上限">
+                            {weeklyWeek && maxAcquisitions !== null && (
+                                <span className={`rounded-xl px-3 py-2 text-xs font-bold max-sm:px-2.5 max-sm:py-1 ${weeklyAddCount >= maxAcquisitions ? 'bg-red-600 text-white' : 'border border-beige-300 bg-beige-200 text-slate-800 dark:border-white/15 dark:bg-white/10 dark:text-slate-100'}`} title="這一週的 Add 次數 / 上限">
                                     ADD <span className="ml-1 font-mono text-sm">{weeklyAddCount}/{maxAcquisitions}</span>
                                 </span>
                             )}
+                            </div>
+                            </div>
                         </div>
                     </div>
+                    {/* 手機版：本週、第 N 週下面一排——NA／BN 在左、即時數據開關在右 */}
+                    {isMobile && (
+                        <div className="relative mt-2 flex items-center justify-between gap-2">
+                            {renderSlotUsage()}
+                            <BoxToggleButton active={useBoxscore} onToggle={() => setUseBoxscore((v) => !v)} loading={statsLoading || totalsLoading} />
+                        </div>
+                    )}
                 </div>
 
-                {/* 即時數據：開關、Realtime 連線狀態、上次更新時間 */}
-                <BoxModeBar active={useBoxscore} onToggle={() => setUseBoxscore((v) => !v)} status={boxRtStatus} lastAt={boxLastAt} loading={statsLoading || totalsLoading} />
+                {/* 即時數據：開關、更新方式（依爬取頻率主動重抓）、上次更新時間 */}
+                <BoxModeBar externalToggle active={useBoxscore} onToggle={() => setUseBoxscore((v) => !v)} status={boxRtStatus} lastAt={boxLastAt} intervalSec={boxIntervalSec} phase={boxPhase} loading={statsLoading || totalsLoading} />
 
                 {/* 工具列：日期、數據區間、功能按鈕 */}
-                <div className={`${CARD} flex flex-col gap-3 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-center lg:justify-between`}>
-                    <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+                <div className={`${CARD} flex flex-col gap-3 p-3 shadow-sm sm:p-4 lg:flex-row lg:items-center lg:justify-between max-sm:gap-2 max-sm:p-2`}>
+                    <div className="flex flex-wrap items-center gap-2 sm:gap-3 max-sm:flex-nowrap max-sm:justify-between">
                         {/* 日期選擇 */}
                         <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-slate-50 p-1 dark:border-white/10 dark:bg-slate-800/80">
                             <button
@@ -2142,11 +2188,11 @@ export default function RosterPage() {
                                     <svg className="h-4 w-4 text-cyan-600 dark:text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                     </svg>
-                                    <span className="min-w-[88px] text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:min-w-[100px] sm:text-sm">
+                                    <span className="min-w-[88px] whitespace-nowrap text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:min-w-[100px] sm:text-sm max-sm:min-w-0">
                                         {selectedDate || date}
                                     </span>
                                     {isTodaySelected && (
-                                        <span className="rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">今天</span>
+                                        <span className="shrink-0 whitespace-nowrap rounded-full border border-emerald-500/30 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">今天</span>
                                     )}
                                 </button>
 
@@ -2245,7 +2291,7 @@ export default function RosterPage() {
 
                         {/* 數據區間 */}
                         <label className="flex items-center gap-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                            數據區間
+                            <span className="max-sm:hidden">數據區間</span>
                             <Dropdown
                                 value={timeWindow}
                                 onChange={(e) => setTimeWindow(e.target.value)}
@@ -2259,7 +2305,7 @@ export default function RosterPage() {
 
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2 max-sm:-mx-0.5 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:px-0.5 max-sm:pb-0.5 max-sm:[&>button]:shrink-0 max-sm:[&>button]:whitespace-nowrap max-sm:[scrollbar-width:none]">
                         {!isTradeDeadlinePassed() && (
                             <button
                                 onClick={() => !eliminatedNow && setShowMyTradesModal(true)}
@@ -2301,19 +2347,7 @@ export default function RosterPage() {
                     </div>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
-                    {/* NA／BN 使用量（所選日期的陣容）：x / y 已使用 */}
-                    {[
-                        { key: 'NA', label: 'NA', used: roster.filter(p => ['NA', 'MINOR'].includes(String(p.position || '').toUpperCase())).length, limit: getNaLimit(rosterPositionsConfig), tone: 'border-red-400/50 bg-red-500/10 text-red-700 dark:text-red-300' },
-                        { key: 'BN', label: 'BN', used: roster.filter(p => p.position === 'BN').length, limit: parseInt(rosterPositionsConfig?.BN, 10) || 0, tone: 'border-slate-300 bg-slate-100 text-slate-700 dark:border-white/15 dark:bg-white/5 dark:text-slate-200' },
-                    ].filter(slot => slot.limit > 0).map(slot => (
-                        <span key={slot.key} data-testid={`slot-usage-${slot.key}`} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-xs font-bold ${slot.tone} ${slot.used > slot.limit ? 'ring-1 ring-red-500' : ''}`}>
-                            {slot.label}
-                            <span className="font-mono">{slot.used} / {slot.limit}</span>
-                            已使用
-                        </span>
-                    ))}
-                </div>
+                {!isMobile && renderSlotUsage()}
 
                 {/* 當天各項數據合計（依所選日期，與數據區間無關） */}
                 <div className={`${CARD} space-y-3 p-3 shadow-sm sm:p-4`}>

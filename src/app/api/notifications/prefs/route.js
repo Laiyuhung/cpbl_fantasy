@@ -2,9 +2,12 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { getSessionUserId } from '@/lib/auth'
 import { friendlyError } from '@/lib/apiError'
+import { createHash } from 'node:crypto'
+import { deviceLabel } from '@/lib/deviceLabel'
 
 // 通知偏好（只能改自己的）
-//   GET → { prefs: { trade, waiver, move, league, push_enabled, muted_league_ids }, leagues: [{ league_id, league_name }], devices: 訂閱裝置數, vapid_public_key, push_ready }
+//   GET → { prefs: { trade, waiver, move, league, push_enabled, muted_league_ids }, leagues: [{ league_id, league_name }], devices: 訂閱裝置數,
+//          device_list: [{ id, label, hash, created_at, last_ok_at }]（hash＝訂閱網址的雜湊，前端用來認出「這台」；不回傳網址與金鑰）, vapid_public_key, push_ready }
 //   PUT { trade?, waiver?, move?, league?, push_enabled?, muted_league_ids? }
 const DEFAULTS = { trade: true, waiver: true, move: true, league: true, push_enabled: true, muted_league_ids: [] }
 const BOOLS = ['trade', 'waiver', 'move', 'league', 'push_enabled']
@@ -12,10 +15,10 @@ const BOOLS = ['trade', 'waiver', 'move', 'league', 'push_enabled']
 export async function GET() {
   const userId = await getSessionUserId()
   if (!userId) return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 })
-  const [{ data: prefs, error }, { data: mem }, { count }] = await Promise.all([
+  const [{ data: prefs, error }, { data: mem }, { data: subs }] = await Promise.all([
     supabase.from('notification_prefs').select('*').eq('manager_id', userId).maybeSingle(),
     supabase.from('league_members').select('league_id').eq('manager_id', userId),
-    supabase.from('push_subscriptions').select('id', { count: 'exact', head: true }).eq('manager_id', userId),
+    supabase.from('push_subscriptions').select('id, endpoint, user_agent, created_at, last_ok_at').eq('manager_id', userId).order('created_at', { ascending: true }),
   ])
   if (error) return NextResponse.json({ success: false, error: friendlyError(error, '讀取設定失敗') }, { status: 500 })
   const lids = (mem || []).map((m) => m.league_id)
@@ -28,7 +31,8 @@ export async function GET() {
     success: true,
     prefs: { ...DEFAULTS, ...(prefs || {}) },
     leagues,
-    devices: count || 0,
+    devices: (subs || []).length,
+    device_list: (subs || []).map((s) => ({ id: s.id, label: deviceLabel(s.user_agent, s.endpoint), hash: createHash('sha256').update(s.endpoint).digest('hex').slice(0, 16), created_at: s.created_at, last_ok_at: s.last_ok_at })),
     vapid_public_key: process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY || null,
     push_ready: !!(process.env.VAPID_PRIVATE_KEY && (process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY || process.env.VAPID_PUBLIC_KEY)),
   })

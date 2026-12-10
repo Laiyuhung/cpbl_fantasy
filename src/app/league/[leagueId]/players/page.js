@@ -1329,8 +1329,8 @@ export default function PlayersPage() {
     const isValid = myViolations.length === 0 && theirViolations.length === 0;
 
     return (
-      <div className="fixed inset-0 z-[100005] flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => setShowTradeModal(false)}>
-        <div className={`relative flex max-h-[92vh] w-full ${tradeStep === 2 ? 'max-w-5xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl`} onClick={(e) => e.stopPropagation()}>
+      <div className="fixed inset-0 z-[100005] flex items-center justify-center bg-black/60 p-3 backdrop-blur-sm sm:p-4" onClick={() => setShowTradeModal(false)}>
+        <div className={`relative flex max-h-[88vh] w-full ${tradeStep === 2 ? 'max-w-5xl' : 'max-w-2xl'} flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900`} onClick={(e) => e.stopPropagation()}>
           <div className="flex shrink-0 items-center justify-between border-b border-beige-300 bg-beige-200 px-4 py-4 text-slate-900 dark:border-transparent dark:bg-slate-950 dark:text-white sm:px-6">
             <h2 className="flex items-center gap-2 text-lg font-black sm:text-xl">
               <span className="text-2xl text-cyan-600 dark:text-cyan-300">⇌</span> 交易提案

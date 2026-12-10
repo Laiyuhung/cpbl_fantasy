@@ -6,36 +6,49 @@ import { detectEnv } from '@/lib/pushClient'
 // 教學：把網站加到主畫面（捷徑）並開啟推播通知。不需要登入就能看。
 const PLATFORMS = [
   {
-    id: 'ios', label: 'iPhone／iPad', note: '一定要用 Safari 操作，而且需要 iOS 16.4 以上。iPhone 一定要先加到主畫面才收得到推播。',
+    id: 'ios', label: 'iPhone／iPad', note: '建議用 Safari 操作（最穩），而且需要 iOS 16.4 以上。iPhone 一定要先加到主畫面才收得到推播；加好之後手機鎖屏、休眠、App 沒打開也收得到。',
     steps: [
-      '用 Safari 開啟 cpblfantasy.vercel.app 並登入（Chrome 等其他瀏覽器在 iPhone 上不能加到主畫面）。',
+      '用 Safari 開啟 cpblfantasy.vercel.app 並登入。任何一個 Safari 分頁都可以（一般分頁、分頁群組裡的分頁都行）。',
       '點螢幕下方中間的「分享」按鈕（方框加向上箭頭）。',
       '往下滑，點「加入主畫面」。',
       '名稱保持 CPBL Fantasy，點右上角「加入」。',
-      '回到手機桌面，點剛剛出現的 ⚾ 圖示開啟（以後都從這個圖示進來；從 Safari 進來不能開推播）。',
+      '回到手機桌面，點剛剛出現的 ⚾ 圖示開啟（以後都從這個圖示進來；從 Safari 進來不能開推播）。這個圖示是獨立的 App 視窗，登入狀態和 Safari 分開，第一次開啟要再登入一次；之後不管你是在哪個頁面加入的，都會從網站首頁（/home）開始。',
       '在 App 裡點左側／上方的 🔔 → 上方「設定」→「開啟推播」，跳出視窗時選「允許」。',
       '按「送一則測試通知」，幾秒內手機會跳出通知就成功了。',
     ],
-  },
-  {
-    id: 'android', label: 'Android', note: 'Chrome、Samsung Internet、Edge 都可以；不一定要加到主畫面也能收通知，但加了比較像 App。',
-    steps: [
-      '用 Chrome 開啟 cpblfantasy.vercel.app 並登入。',
-      '點右上角「⋮」選單。',
-      '點「安裝應用程式」或「加到主畫面」（不同版本字樣不同），再點「安裝」。',
-      '桌面（或應用程式列表）會出現 ⚾ CPBL Fantasy 圖示，點它開啟。',
-      '點 🔔 → 上方「設定」→「開啟推播」，跳出權限視窗時選「允許」。',
-      '按「送一則測試通知」確認收得到。',
+    warnings: [
+      '「無痕分頁」不能加入主畫面，也收不到推播，請切到一般分頁。',
+      '從 LINE、Facebook、Instagram 等 App 內建瀏覽器打開的連結不行，請先點「在 Safari 中開啟」。',
     ],
   },
   {
-    id: 'desktop', label: '電腦（Chrome／Edge）', note: '不加捷徑也能收通知，但瀏覽器要開著（可以縮小在背景）；安裝成應用程式後有自己的視窗，比較不會被關掉。',
+    id: 'android', label: 'Android', note: 'Chrome、Samsung Internet、Edge 都可以；不一定要加到主畫面也能收通知，但加了比較像 App。加好、開啟推播之後，手機鎖屏、休眠、App 沒打開也收得到（少數品牌的省電功能會延遲，見下方常見問題）。',
     steps: [
-      '用 Chrome 或 Edge 開啟 cpblfantasy.vercel.app 並登入。',
+      '用 Chrome 開啟 cpblfantasy.vercel.app 並登入。任何一個分頁都可以。',
+      '點右上角「⋮」選單。',
+      '點「安裝應用程式」或「加到主畫面」（不同版本字樣不同），再點「安裝」。',
+      '桌面（或應用程式列表）會出現 ⚾ CPBL Fantasy 圖示，點它開啟。（登入狀態通常會沿用 Chrome 的；如果被要求再登入，登入一次即可。不管在哪個頁面安裝，都會從網站首頁 /home 開始。）',
+      '點 🔔 → 上方「設定」→「開啟推播」，跳出權限視窗時選「允許」。',
+      '按「送一則測試通知」確認收得到。',
+    ],
+    warnings: [
+      '「無痕分頁」不能安裝，也收不到推播，請切到一般分頁。',
+      '從 LINE、Facebook 等 App 內建瀏覽器打開的連結不行，請先改用 Chrome 開啟。',
+    ],
+  },
+  {
+    id: 'desktop', label: '電腦（Chrome／Edge）', note: 'Windows、Mac、Linux 都適用，支援 Chrome、Edge、Firefox（Mac 另可用 Safari）。不加捷徑也能收通知，但瀏覽器要開著（可以縮小在背景）；整個關掉就收不到。安裝成應用程式後有自己的視窗，比較不會被誤關。',
+    steps: [
+      '用 Chrome、Edge 或 Firefox 開啟 cpblfantasy.vercel.app 並登入。',
       '（選用）網址列右側會出現「安裝」圖示（螢幕加向下箭頭），點它再按「安裝」，桌面就會有捷徑，之後直接開啟。',
       '點導覽列的 🔔 → 上方「設定」→「開啟推播」，網址列旁跳出視窗時選「允許」。',
-      '按「送一則測試通知」，右下角（Mac 是右上角）會跳出通知。',
-      'Mac 的 Safari 也支援：選單「檔案 → 加入 Dock」，再照上面步驟開啟推播。',
+      '按「送一則測試通知」，Windows 在右下角、Mac 在右上角會跳出通知；Linux 依桌面環境（GNOME、KDE 等）顯示在畫面上方或右上角，要確認系統的「勿擾」沒開。',
+      'Mac 的 Safari 也支援：選單「檔案 → 加入 Dock」，再照上面步驟開啟推播。Firefox 的桌面版不能「安裝」成應用程式，但開著瀏覽器同樣能收推播。',
+    ],
+    warnings: [
+      '無痕／私密視窗不能收推播，請用一般視窗。',
+      'Windows 若沒有跳出通知：到「設定 → 系統 → 通知」確認瀏覽器的通知有開，並關掉「專注輔助」。',
+      'Mac 若沒有跳出通知：到「系統設定 → 通知」找到你的瀏覽器，打開「允許通知」並關掉「專注模式」。',
     ],
   },
 ]
@@ -87,6 +100,12 @@ export default function NotificationGuidePage() {
             </li>
           ))}
         </ol>
+        {p.warnings?.length > 0 && (
+          <div data-testid="guide-warnings" className="mx-5 mb-5 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-200">
+            <p className="font-black">⚠️ 注意</p>
+            <ul className="mt-1.5 list-disc space-y-1 pl-5">{p.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+          </div>
+        )}
       </section>
 
       <section className={`${card} mt-5`}>

@@ -6,8 +6,12 @@ import { pushConfigured, pushNotification } from '@/lib/push'
 
 // 推播訂閱（只能操作自己的）
 //   POST   { subscription: PushSubscription JSON, user_agent? }   登記這台裝置（由使用者按按鈕觸發）
-//   POST   { test: true }                                          立刻送一則測試通知到自己的所有裝置
+//   POST   { test: true }                                          立刻送一則測試通知到自己的所有裝置（每人每天最多 TEST_DAILY_LIMIT 次，以台灣日期計，超過回 429）
 //   DELETE { endpoint }                                            取消這台裝置的訂閱
+//   DELETE { id }                                                  移除帳號下的某一台裝置（設定頁的裝置清單用；只能移除自己的）
+const TEST_DAILY_LIMIT = 50
+const TEST_TITLE = '測試通知'
+
 export async function POST(request) {
   const userId = await getSessionUserId()
   if (!userId) return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 })
@@ -18,10 +22,14 @@ export async function POST(request) {
   if (body?.test) {
     const { data: subs } = await supabase.from('push_subscriptions').select('id, manager_id, endpoint, p256dh, auth').eq('manager_id', userId)
     if (!subs?.length) return NextResponse.json({ success: false, error: '這個帳號還沒有任何裝置開啟推播' }, { status: 400 })
-    const { data: n, error } = await supabase.from('notifications').insert({ manager_id: userId, kind: 'system', title: '測試通知', body: '看到這則代表推播設定成功 🎉', link: '/notifications', pushed_at: new Date().toISOString() }).select('id, kind, title, body, link').single()
+    // 每天限量：數今天（台灣時間 00:00 起）已經送出的測試通知
+    const dayStart = new Date(`${new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00+08:00`).toISOString()
+    const { count: usedToday } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('manager_id', userId).eq('kind', 'system').eq('title', TEST_TITLE).gte('created_at', dayStart)
+    if ((usedToday || 0) >= TEST_DAILY_LIMIT) return NextResponse.json({ success: false, limited: true, error: `今天的測試通知已達上限（${TEST_DAILY_LIMIT} 次），請明天再試` }, { status: 429 })
+    const { data: n, error } = await supabase.from('notifications').insert({ manager_id: userId, kind: 'system', title: TEST_TITLE, body: '看到這則代表推播設定成功 🎉', link: '/notifications', pushed_at: new Date().toISOString() }).select('id, kind, title, body, link').single()
     if (error) return NextResponse.json({ success: false, error: friendlyError(error, '送出失敗') }, { status: 500 })
     const sent = await pushNotification(supabase, n, subs)
-    return NextResponse.json({ success: true, sent, devices: subs.length })
+    return NextResponse.json({ success: true, sent, devices: subs.length, remaining: Math.max(0, TEST_DAILY_LIMIT - (usedToday || 0) - 1) })
   }
 
   const sub = body?.subscription
@@ -43,8 +51,10 @@ export async function DELETE(request) {
   if (!userId) return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 })
   let body
   try { body = await request.json() } catch { return NextResponse.json({ success: false, error: '格式不正確' }, { status: 400 }) }
-  if (!body?.endpoint) return NextResponse.json({ success: false, error: '缺少 endpoint' }, { status: 400 })
-  const { error } = await supabase.from('push_subscriptions').delete().eq('manager_id', userId).eq('endpoint', body.endpoint)
+  if (!body?.endpoint && !body?.id) return NextResponse.json({ success: false, error: '缺少 endpoint 或 id' }, { status: 400 })
+  let q = supabase.from('push_subscriptions').delete().eq('manager_id', userId)
+  q = body.id ? q.eq('id', String(body.id)) : q.eq('endpoint', body.endpoint)
+  const { error } = await q
   if (error) return NextResponse.json({ success: false, error: friendlyError(error, '取消失敗') }, { status: 500 })
   return NextResponse.json({ success: true })
 }

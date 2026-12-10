@@ -7,7 +7,7 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
-import useBoxRealtime from '@/lib/useBoxRealtime';
+import useBoxPolling from '@/lib/useBoxPolling';
 import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/matchupBoxDelta';
 
@@ -78,7 +78,7 @@ export default function MatchupsPage() {
     const todayStr = twToday();
     const weekIncludesToday = !!weekMeta && String(weekMeta.week_start).slice(0, 10) <= todayStr && todayStr <= String(weekMeta.week_end).slice(0, 10);
     const boxActive = useBox && weekIncludesToday && !archived;
-    const { tick: boxTick, status: boxRtStatus, lastAt: boxLastAt } = useBoxRealtime(boxActive); // 資料庫有新爬取資料才重抓今天的官網數據
+    const { tick: boxTick, status: boxRtStatus, lastAt: boxLastAt, intervalSec: boxIntervalSec, phase: boxPhase } = useBoxPolling(boxActive); // 依後台爬取頻率主動重抓今天的官網數據
     useEffect(() => {
         if (!useBox || !weekIncludesToday || archived || !leagueId) return;
         let cancelled = false;
@@ -604,6 +604,8 @@ export default function MatchupsPage() {
                 loading={todayBoxLoading}
                 status={boxRtStatus}
                 lastAt={boxLastAt}
+                intervalSec={boxIntervalSec}
+                phase={boxPhase}
                
             />
 

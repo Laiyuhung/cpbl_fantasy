@@ -30,7 +30,7 @@ export async function GET(request, { params }) {
     const settled = await Promise.allSettled([
       supabaseAdmin
         .from('league_settings')
-        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
+        .select('scoring_type, batter_stat_categories, pitcher_stat_categories, roster_positions')
         .eq('league_id', leagueId)
         .single(),
       getPlayerStats(new Request(`${origin}/api/playerStats/player/${playerId}?${statsQuery}`), { params: Promise.resolve({ playerId }) }).then((r) => r.json()),
@@ -52,6 +52,7 @@ export async function GET(request, { params }) {
             scoring_type: settings.scoring_type || '',
             batter_stat_categories: settings.batter_stat_categories || [],
             pitcher_stat_categories: settings.pitcher_stat_categories || [],
+            roster_positions: settings.roster_positions || null, // 標頭的守位只列出這個聯盟有的位置
           }
         : null,
       batting: stats?.batting || {},

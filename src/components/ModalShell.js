@@ -1,5 +1,5 @@
 'use client'
-// 彈出視窗共用外殼：掛在 body（不受父層 backdrop-filter 影響）、Esc 可關閉、手機從下方升起。
+// 彈出視窗共用外殼：掛在 body（不受父層 backdrop-filter 影響）、Esc 可關閉、手機也置中顯示。
 // 標頭永遠是深色（跟側邊欄一致），內容區跟隨深／淺色主題。
 import { useEffect } from 'react'
 import { createPortal } from 'react-dom'
@@ -29,9 +29,9 @@ export default function ModalShell({
   if (!isOpen || typeof document === 'undefined') return null
 
   return createPortal(
-    <div className={`fixed inset-0 ${zIndex} flex items-end justify-center p-0 sm:items-center sm:p-4`} role="dialog" aria-modal="true">
+    <div className={`fixed inset-0 ${zIndex} flex items-center justify-center p-3 sm:p-4`} role="dialog" aria-modal="true">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={onClose} />
-      <div className={`relative flex max-h-[92vh] w-full ${maxWidth} flex-col overflow-hidden rounded-t-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900 sm:rounded-3xl`}>
+      <div className={`relative flex max-h-[88vh] w-full ${maxWidth} flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-2xl dark:border-white/10 dark:bg-slate-900`}>
         <div className="relative shrink-0 border-b border-beige-300 bg-beige-200 px-5 py-4 text-slate-900 dark:border-transparent dark:bg-slate-950 dark:text-white">
           <div className="pointer-events-none absolute -top-16 right-0 h-40 w-40 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
           <div className="relative flex items-start justify-between gap-3">
