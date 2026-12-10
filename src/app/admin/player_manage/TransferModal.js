@@ -38,7 +38,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
       setInfo(data)
       // 預設生效日：今天；但有預約中的轉隊時，不能早於那一段的起始日，就預設為最早可選的那天
       const lastRow = (data.history || [])[(data.history || []).length - 1]
-      const min = lastRow && lastRow.start_date > '2000-01-01' ? nextDay(lastRow.start_date) : '2000-01-02'
+      const min = lastRow?.end_date && lastRow.end_date < data.today ? nextDay(lastRow.end_date) : lastRow && lastRow.start_date > '2000-01-01' ? nextDay(lastRow.start_date) : '2000-01-02'
       setDate((d) => d || (data.today >= min ? data.today : min))
     } catch (e) {
       setLoadError(errMsg(e))
@@ -48,15 +48,16 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
 
   const history = info?.history || []
   const last = history[history.length - 1] || null // 最近一段（目前或預約中）
-  const lastTeam = last?.team || player.team || ''
-  const minDate = last && last.start_date > '2000-01-01' ? nextDay(last.start_date) : '2000-01-02'
+  const released = !!info?.released // 目前是自由球員（已釋出）
+  const lastTeam = released ? '' : (last?.team || player.team || '')
+  const minDate = released ? nextDay(last.end_date) : last && last.start_date > '2000-01-01' ? nextDay(last.start_date) : '2000-01-02'
   const today = info?.today || ''
   const when = !date ? '' : date <= today ? (date === today ? '今天生效，球隊馬上換' : '過去的日期：球隊馬上換，過去那段時間的紀錄會補成新球隊') : `${fmt(date)} 才生效；在那之前仍然是${lastTeam}`
 
   const submit = async (e) => {
     e.preventDefault()
     setFormError('')
-    if (!team) return setFormError('請選擇新球隊')
+    if (!team) return setFormError(released ? '請選擇要簽進的球隊' : '請選擇新球隊')
     if (team === lastTeam) return setFormError(`這位球員${last?.start_date > today ? '（預約中）' : ''}已經是${team}`)
     if (!date) return setFormError('請選擇生效日')
     if (date < minDate) return setFormError(`生效日必須晚於目前這段的起始日（${fmt(last.start_date)}）。要改更早的日期，請先撤銷最近一次轉隊`)
@@ -86,10 +87,37 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
     } finally { setBusy(false) }
   }
 
-  const cancelLast = async () => {
+  const release = async () => {
+    setFormError('')
     const ok = await askConfirm({
-      title: '撤銷最近一次轉隊',
-      message: `撤銷「${last.team}（${fmt(last.start_date)} 起）」，這位球員會回到${history[history.length - 2]?.team || '上一支球隊'}。`,
+      title: `${player.name} 設為自由球員`,
+      message: `${lastTeam || '（無球隊）'} → 自由球員（無球隊），即日起生效。`,
+      items: [],
+      warning: '他從今天起沒有球隊、沒有比賽。聯盟內的持有關係不受影響。之後要簽進球隊，請用「轉隊」。',
+      confirmLabel: '設為自由球員', danger: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    try {
+      const res = await fetch('/api/admin/players/transfer', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ player_id: player.player_id, release: true, note }),
+      })
+      const data = await res.json()
+      if (!res.ok || !data.success) throw new Error(data.error || '設定失敗')
+      showToast('已設為自由球員')
+      onChanged()
+      onClose()
+    } catch (err) {
+      showNotice(errMsg(err), { title: '設為自由球員失敗' })
+    } finally { setBusy(false) }
+  }
+
+  const cancelLast = async () => {
+    const wasRelease = !!last?.end_date
+    const ok = await askConfirm({
+      title: wasRelease ? '撤銷「設為自由球員」' : '撤銷最近一次轉隊',
+      message: wasRelease ? `撤銷後，${last.team} 的紀錄恢復為目前所屬球隊。` : `撤銷「${last.team}（${fmt(last.start_date)} 起）」，這位球員會回到${history[history.length - 2]?.team || '上一支球隊'}。`,
       items: [],
       warning: last.start_date <= today ? '這次轉隊已經生效，撤銷後，生效日之後的每日數據、陣容、賽程會改回依原球隊顯示。' : null,
       confirmLabel: '撤銷', danger: true,
@@ -109,15 +137,15 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
   }
 
   return (
-    <ModalShell isOpen onClose={onClose} title={`轉隊：${player.name}`} subtitle={`目前球隊：${player.team || '（無球隊）'}${last?.start_date > today ? `　→ ${last.team}（${fmt(last.start_date)} 起）` : ''}`} maxWidth="max-w-lg" zIndex="z-[100040]"
+    <ModalShell isOpen onClose={onClose} title={`轉隊：${player.name}`} subtitle={`目前球隊：${player.team || '（自由球員・無球隊）'}${info?.release_scheduled ? `　→ 自由球員（${fmt(nextDay(info.release_scheduled))} 起）` : ''}${last?.start_date > today ? `　→ ${last.team}（${fmt(last.start_date)} 起）` : ''}`} maxWidth="max-w-lg" zIndex="z-[100040]"
       footer={
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {info?.can_cancel
+          {info?.can_cancel && !last?.end_date
             ? <button type="button" data-testid="transfer-cancel-last" onClick={cancelLast} disabled={busy} className={DANGER_BTN}>撤銷最近一次轉隊</button>
             : <span />}
           <div className="flex gap-2">
             <button type="button" onClick={onClose} className={MODAL_GHOST_BTN}>關閉</button>
-            <button type="submit" form="transfer-form" data-testid="transfer-submit" disabled={busy || !info} className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : '登錄轉隊'}</button>
+            <button type="submit" form="transfer-form" data-testid="transfer-submit" disabled={busy || !info} className={MODAL_PRIMARY_BTN}>{busy ? '處理中…' : released ? '簽進球隊' : '登錄轉隊'}</button>
           </div>
         </div>
       }
@@ -127,7 +155,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
         <form id="transfer-form" onSubmit={submit} noValidate className="space-y-3">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
-              <label className={LABEL} htmlFor="transfer-team">新球隊</label>
+              <label className={LABEL} htmlFor="transfer-team">{released ? '簽進球隊' : '新球隊'}</label>
               <Dropdown id="transfer-team" data-testid="transfer-team" value={team} onChange={(e) => { setTeam(e.target.value); setFormError('') }} className={INPUT}>
                 <option value="">選擇球隊</option>
                 {TEAMS.filter((t) => t !== lastTeam).map((t) => <option key={t} value={t}>{t}</option>)}
@@ -138,6 +166,9 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
               <input id="transfer-date" data-testid="transfer-date" type="date" min={minDate} value={date} onChange={(e) => { setDate(e.target.value); setFormError('') }} className={INPUT} />
             </div>
           </div>
+          {!released && !info?.release_scheduled && (
+            <button type="button" data-testid="transfer-release" onClick={release} disabled={busy || !info} className={DANGER_BTN}>設為自由球員（無球隊）</button>
+          )}
           <p data-testid="transfer-when" className="min-h-[1.25rem] text-xs text-slate-500 dark:text-slate-400">{when}</p>
           <div>
             <label className={LABEL} htmlFor="transfer-note">備註（選填）</label>

@@ -28,7 +28,7 @@ const SCHEDULE_COLS = 'date, game_no, time, is_postponed, major_game, stage, awa
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 export const twDate = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10)
-const keyOf = (season, kind, no) => `${season}-${kind}-${no}`
+export const keyOf = (season, kind, no) => `${season}-${kind}-${no}`
 const isBlockError = (e) => /轉回首頁|驗證 token|來源被擋|HTTP (403|429|503)|Scrape\.do 拒絕請求|Scrape\.do 速率/.test(String(e?.message || e))
 const isNotFound = (e) => /找不到這場比賽/.test(String(e?.message || e))
 
@@ -106,13 +106,22 @@ export async function selectBackfillGames(supabase, { from = '2026-01-01', to = 
 }
 
 // ── 抓取並存進資料庫 ────────────────────────────────────
-async function saveOk(supabase, g, data, prevCount, now) {
-  const { error } = await supabase.from(BOXES).upsert({
+// 進度指紋：比分、局數、出局、球數、壘包有任何變動就會不一樣。連續很久都一樣＝比賽暫停或停擺（雨延、保留…），即時同步據此降低頻率
+export const progressSig = (d) => { const s = d?.situation || {}; const b = s.bases || {}; return [d?.status, d?.away?.runs, d?.home?.runs, s.inning, s.half, s.outs, s.balls, s.strikes, s.pitchCount, b.first ? 1 : 0, b.second ? 1 : 0, b.third ? 1 : 0].join('|') }
+export const isMissingColumn = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .*(does not exist|schema cache)/i.test(String(e.message || '')))
+let progressCols = true // 資料表還沒有進度欄位（20270101 還沒執行）時自動退回舊寫法，不影響原本的抓取
+async function saveOk(supabase, g, data, prev, now) {
+  const sig = progressSig(data)
+  const row = {
     season: g.season, kind_code: g.kindCode, game_no: g.gameNo, game_date: g.date,
     status: data.status, status_text: data.statusText, finished: !!data.finished, data,
-    fetch_count: prevCount + 1, fetched_at: now.toISOString(), finished_at: data.finished ? now.toISOString() : null,
+    // finished_at＝第一次看到「已結束」的時間（賽後繼續更新時不能被往後推，賽後窗口才算得準）
+    fetch_count: prev.count + 1, fetched_at: now.toISOString(), finished_at: data.finished ? (prev.finishedAt || now.toISOString()) : null,
     last_error: null, last_error_at: null,
-  })
+  }
+  const withProgress = { ...row, progress_sig: sig, progress_at: prev.progressSig === sig && prev.progressAt ? prev.progressAt : now.toISOString() }
+  let { error } = await supabase.from(BOXES).upsert(progressCols ? withProgress : row)
+  if (error && progressCols && isMissingColumn(error)) { progressCols = false; ({ error } = await supabase.from(BOXES).upsert(row)) }
   if (error) throw error
 }
 async function saveError(supabase, g, message, now) {
@@ -123,9 +132,11 @@ async function fetchCounts(supabase, games) {
   const seasons = [...new Set(games.map((g) => g.season))]
   const map = new Map()
   for (const season of seasons) {
-    const { data, error } = await supabase.from(BOXES).select('kind_code, game_no, fetch_count').eq('season', season).in('game_no', games.filter((g) => g.season === season).map((g) => g.gameNo))
+    const q = (cols) => supabase.from(BOXES).select(cols).eq('season', season).in('game_no', games.filter((g) => g.season === season).map((g) => g.gameNo))
+    let { data, error } = await q(progressCols ? 'kind_code, game_no, fetch_count, finished_at, progress_sig, progress_at' : 'kind_code, game_no, fetch_count, finished_at')
+    if (error && progressCols && isMissingColumn(error)) { progressCols = false; ({ data, error } = await q('kind_code, game_no, fetch_count, finished_at')) }
     if (error) throw error
-    for (const r of data || []) map.set(keyOf(season, r.kind_code, r.game_no), r.fetch_count || 0)
+    for (const r of data || []) map.set(keyOf(season, r.kind_code, r.game_no), { count: r.fetch_count || 0, finishedAt: r.finished_at || null, progressSig: r.progress_sig || null, progressAt: r.progress_at || null })
   }
   return map
 }
@@ -177,7 +188,7 @@ export async function ingestGames(supabase, games, opts = {}) {
     try {
       if (batch && batch[i].error) throw batch[i].error
       const data = batch ? batch[i].data : await o.fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
-      await saveOk(supabase, g, data, counts.get(key) || 0, o.now)
+      await saveOk(supabase, g, data, counts.get(key) || { count: 0, finishedAt: null, progressSig: null, progressAt: null }, o.now)
       result.processed.push(key)
       if (data.finished) result.finished.push(key)
       o.log(`✓ ${key} ${data.away.teamName} ${data.away.runs}-${data.home.runs} ${data.home.teamName}（${data.statusText}）`)

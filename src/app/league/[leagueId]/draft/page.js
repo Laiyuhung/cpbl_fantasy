@@ -27,8 +27,8 @@ const TEAM_TONE = {
     '味全龍': 'text-red-600 dark:text-red-400 border-red-500/40',
     '台鋼雄鷹': 'text-green-600 dark:text-green-400 border-green-500/40',
 };
-const getTeamAbbr = (team) => TEAM_ABBR[team] || team?.substring(0, 2) || '-';
-const getTeamColor = (team) => TEAM_TONE[team] || 'text-slate-500 dark:text-slate-400 border-beige-400 dark:border-slate-600';
+const getTeamAbbr = (team) => TEAM_ABBR[team] || team?.substring(0, 2) || 'FA';
+const getTeamColor = (team) => TEAM_TONE[team] || (!team ? 'text-lime-500 dark:text-lime-400 border-transparent' : null) || 'text-slate-500 dark:text-slate-400 border-beige-400 dark:border-slate-600';
 
 const CARD = 'rounded-2xl border border-beige-300/70 dark:border-white/10 bg-beige-100 dark:bg-slate-900/70 shadow-[0_1px_3px_rgba(120,90,40,0.10),0_10px_28px_-14px_rgba(120,90,40,0.28)] dark:shadow-sm';
 const SELECT_CLS = 'rounded-lg border border-beige-400 dark:border-white/10 bg-beige-100 dark:bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-800 dark:text-slate-100 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 shrink-0';
@@ -824,7 +824,7 @@ export default function DraftPage() {
                 if (!posList.split(', ').includes(filterPos)) return false;
             }
 
-            if (filterTeam !== 'All' && p.team !== filterTeam) return false;
+            if (filterTeam !== 'All' && (filterTeam === 'FA' ? !!p.team : p.team !== filterTeam)) return false;
 
             if (filterIdentity !== 'All') {
                 const isForeigner = p.identity?.toLowerCase() === 'foreigner';
@@ -1544,6 +1544,7 @@ export default function DraftPage() {
                                 <Dropdown className={SELECT_CLS} value={filterTeam} onChange={e => setFilterTeam(e.target.value)}>
                                     <option value="All">所有球隊</option>
                                     {['中信兄弟', '統一獅', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'].map(t => <option key={t} value={t}>{t}</option>)}
+                                    <option value="FA">自由球員（無球隊）</option>
                                 </Dropdown>
                                 <Dropdown className={SELECT_CLS} value={filterPos} onChange={e => setFilterPos(e.target.value)}>
                                     <option value="All">所有守位</option>

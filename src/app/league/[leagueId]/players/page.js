@@ -741,7 +741,7 @@ export default function PlayersPage() {
         player.identity?.toLowerCase() === filterIdentity.toLowerCase();
 
       // Team filter
-      const matchesTeam = filterTeam === 'all' || player.team === filterTeam;
+      const matchesTeam = filterTeam === 'all' || (filterTeam === 'FA' ? !player.team : player.team === filterTeam);
 
       // Position filter (check if player has the selected position)
       let matchesPosition = true;
@@ -907,7 +907,7 @@ export default function PlayersPage() {
       case '中信兄弟': return 'B';
       case '味全龍': return 'W';
       case '台鋼雄鷹': return 'TSG';
-      default: return team;
+      default: return team || 'FA';
     }
   };
 
@@ -926,7 +926,7 @@ export default function PlayersPage() {
       case '中信兄弟':
         return 'text-yellow-600 dark:text-yellow-400';
       default:
-        return 'text-slate-500 dark:text-slate-400';
+        return !team ? 'text-lime-500 dark:text-lime-400' : 'text-slate-500 dark:text-slate-400';
     }
   };
 
@@ -1550,7 +1550,7 @@ export default function PlayersPage() {
                 >
                   {player.name || '未知'}
                 </span>
-                <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{player.team ? getTeamAbbr(player.team) : ''}</span>
+                <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{getTeamAbbr(player.team)}</span>
                 <span className="text-xs text-slate-500 dark:text-slate-400">{filterPositions(player)}</span>
                 {renderStatusTag(player)}
               </div>
@@ -1604,7 +1604,7 @@ export default function PlayersPage() {
               >
                 {player.name || '未知'}
               </span>
-              <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{player.team ? getTeamAbbr(player.team) : ''}</span>
+              <span className={`text-xs font-bold ${getTeamColor(player.team)}`}>{getTeamAbbr(player.team)}</span>
             </div>
             <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-1">
               <span className="text-xs text-slate-500 dark:text-slate-400">{filterPositions(player)}</span>
@@ -1824,6 +1824,7 @@ export default function PlayersPage() {
               <option value="中信兄弟">中信兄弟</option>
               <option value="味全龍">味全龍</option>
               <option value="台鋼雄鷹">台鋼雄鷹</option>
+              <option value="FA">自由球員（無球隊）</option>
             </Dropdown>
 
             <Dropdown value={filterPosition} onChange={(e) => setFilterPosition(e.target.value)} className={selectCls}>

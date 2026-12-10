@@ -155,7 +155,7 @@ export default function LeagueSettingsPage() {
       case '中信兄弟': return 'B';
       case '味全龍': return 'W';
       case '台鋼雄鷹': return 'TSG';
-      default: return team;
+      default: return team || 'FA';
     }
   };
 
@@ -174,7 +174,7 @@ export default function LeagueSettingsPage() {
       case '中信兄弟':
         return 'text-yellow-400';
       default:
-        return 'text-slate-400';
+        return !team ? 'text-lime-500 dark:text-lime-400' : 'text-slate-400';
     }
   };
 
@@ -1123,7 +1123,7 @@ export default function LeagueSettingsPage() {
                                     <div className="flex flex-wrap items-center gap-2">
                                       <span className="text-base font-bold text-slate-900 dark:text-white">{item.player?.name}</span>
                                       <span className="text-sm text-slate-500 dark:text-slate-400">{filterPositions(item.player)}</span>
-                                      <span className={`rounded border border-current/20 px-1.5 py-0.5 text-[10px] font-bold leading-none ${getTeamColor(item.player?.team)}`}>
+                                      <span className={`${item.player?.team ? 'rounded border border-current/20 px-1.5 py-0.5' : ''} text-[10px] font-bold leading-none ${getTeamColor(item.player?.team)}`}>
                                         {getTeamAbbr(item.player?.team)}
                                       </span>
                                       {item.player?.identity?.toLowerCase() === 'foreigner' && (

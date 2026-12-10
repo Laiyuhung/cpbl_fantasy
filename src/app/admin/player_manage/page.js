@@ -193,7 +193,7 @@ export default function PlayerManagePage() {
 
     // 隊伍篩選
     if (teamFilter) {
-      filtered = filtered.filter(player => player.team === teamFilter)
+      filtered = filtered.filter(player => teamFilter === 'FA' ? !player.team : player.team === teamFilter)
     }
 
     // 類型篩選 (batter/pitcher)
@@ -597,6 +597,7 @@ export default function PlayerManagePage() {
                 <option value="富邦悍將">富邦悍將</option>
                 <option value="味全龍">味全龍</option>
                 <option value="台鋼雄鷹">台鋼雄鷹</option>
+                <option value="FA">自由球員（無球隊）</option>
               </Dropdown>
             </div>
             <div>
@@ -689,7 +690,7 @@ export default function PlayerManagePage() {
               {players.map((player) => {
                 const registered = registeredPlayerIds.has(player.player_id)
                 const major = majorPlayerIds.has(player.player_id)
-                const sub = [player.team || '無球隊', player.english_last_name ? player.english_last_name.toUpperCase() : null, player.original_name].filter(Boolean).join('・')
+                const sub = [player.team || '自由球員', player.english_last_name ? player.english_last_name.toUpperCase() : null, player.original_name].filter(Boolean).join('・')
                 const pending = pendingText(player)
                 return (
                   <div key={player.player_id} data-testid="player-card" className="rounded-xl border border-slate-200 bg-white/90 p-4 shadow-sm dark:border-white/10 dark:bg-slate-900/70">
@@ -758,7 +759,7 @@ export default function PlayerManagePage() {
                         onSave={(v) => saveInline(player, 'name', v)} />
                       <td data-testid="cell-team" className={`${TD} text-slate-500 dark:text-slate-400`} onDoubleClick={() => changeTeam(player)} title="點兩下更改球隊（會先問是「轉隊」還是「更改初始球隊」）">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span>{player.team || '-'}</span>
+                          <span>{player.team || '自由球員'}</span>
                           {player.pending_transfers?.length > 0 && <span data-testid="pending-transfer" className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 dark:bg-amber-500/15 dark:text-amber-300">{pendingText(player)}</span>}
                           <button type="button" data-testid="open-transfer" onClick={() => setTransferPlayer(player)} className="rounded-md border border-slate-300 px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:text-slate-300 dark:hover:bg-white/10">轉隊紀錄</button>
                         </div>

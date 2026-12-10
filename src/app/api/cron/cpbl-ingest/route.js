@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { ingestToday, ingestBackfill } from '@/lib/cpblIngest'
+import { runLiveTick } from '@/lib/cpblLiveSync'
 import { friendlyError } from '@/lib/apiError'
 
 // 排程入口（每 5 分鐘呼叫一次）：把「今天、已過開賽時間、資料庫顯示還沒結束」的比賽從官網抓進資料庫。
 //   GET /api/cron/cpbl-ingest                       Header：Authorization: Bearer <CPBL_INGEST_SECRET>
 //   GET /api/cron/cpbl-ingest?mode=backfill&limit=1  補歷史：已打完但資料庫還沒有的比賽（最多 5 場，預設 1）
+//   GET /api/cron/cpbl-ingest?mode=live             即時同步：每分鐘由資料庫排程（cpbl_live_tick）呼叫，依後台設定與各場階段決定抓誰（見 cpblLiveSync.js）
 //   加 &dry=1 只列出會抓哪些、不打官網
 //   · 不是公開 API：沒帶或帶錯 secret 一律 401（沒設定 CPBL_INGEST_SECRET 時也一律 401，不會變成人人可打）
 //   · 抓取是在「呼叫這個網址的那台伺服器」上執行，官網看到的就是那台的 IP。官網會擋機房 IP 的話，改用
@@ -21,6 +23,10 @@ export async function GET(request) {
   try {
     const q = new URL(request.url).searchParams
     const dryRun = q.get('dry') === '1'
+    if (q.get('mode') === 'live') {
+      const result = await runLiveTick(supabaseAdmin, { trigger: 'cron', dryRun })
+      return NextResponse.json({ success: result.status !== 'error', ...result })
+    }
     const result = q.get('mode') === 'backfill'
       ? await ingestBackfill(supabaseAdmin, { limit: Math.min(5, Math.max(1, Number(q.get('limit')) || 1)), delayMs: 4000, dryRun })
       : await ingestToday(supabaseAdmin, { maxGames: 5, delayMs: 4000, concurrency: 3, dryRun })

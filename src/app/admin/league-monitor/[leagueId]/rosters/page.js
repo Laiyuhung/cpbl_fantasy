@@ -14,7 +14,7 @@ function toAbbr(team) {
         case '中信兄弟': return 'B';
         case '味全龍': return 'W';
         case '台鋼雄鷹': return 'TSG';
-        default: return team || '';
+        default: return team || 'FA';
     }
 }
 
@@ -240,7 +240,7 @@ export default function AdminLeagueRostersPage() {
             case '味全龍': return 'text-red-600 dark:text-red-400';
             case '樂天桃猿': return 'text-rose-600 dark:text-rose-400';
             case '中信兄弟': return 'text-yellow-600 dark:text-yellow-400';
-            default: return 'text-slate-500 dark:text-slate-400';
+            default: return !team ? 'text-lime-500 dark:text-lime-400' : 'text-slate-500 dark:text-slate-400';
         }
     };
 

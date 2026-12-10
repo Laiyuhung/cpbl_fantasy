@@ -27,6 +27,12 @@ const ADMIN_CARDS = [
     "desc": "列出兩張賽程表的全部比賽（一軍／二軍／春訓），查看官網即時數據"
   },
   {
+    "href": "/admin/live-sync",
+    "icon": "M13 10V3L4 14h7v7l9-11h-7z",
+    "title": "即時同步監控",
+    "desc": "比賽中自動抓官網數據：開關、頻率、Scrape.do 額度與執行紀錄"
+  },
+  {
     "href": "/admin/schedule-weeks",
     "icon": "M4 6h16M4 10h16M4 14h16M4 18h16",
     "title": "週次管理",

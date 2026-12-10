@@ -475,7 +475,7 @@ export default function StatsVerifyPage() {
 
                             {/* Team Tabs */}
                             <div className="flex flex-wrap gap-1 mb-3">
-                                {['all', '統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'].map(t => (
+                                {['all', '統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹', 'FA'].map(t => (
                                     <button
                                         key={t}
                                         onClick={() => setFilterTeam(t)}
@@ -483,7 +483,7 @@ export default function StatsVerifyPage() {
                                             ? 'bg-cyan-500/40 text-cyan-700 dark:text-cyan-200 border border-cyan-400/50'
                                             : 'bg-slate-100 dark:bg-slate-700/30 text-slate-500 dark:text-slate-400 border border-transparent hover:text-slate-900 dark:hover:text-white'}`}
                                     >
-                                        {t === 'all' ? '全部' : t}
+                                        {t === 'all' ? '全部' : t === 'FA' ? '自由球員' : t}
                                     </button>
                                 ))}
                             </div>
@@ -526,7 +526,7 @@ export default function StatsVerifyPage() {
                                     const term = searchTerm.toLowerCase()
                                     filtered = filtered.filter(p => p.name.toLowerCase().includes(term))
                                 }
-                                if (filterTeam !== 'all') filtered = filtered.filter(p => p.team === filterTeam)
+                                if (filterTeam !== 'all') filtered = filtered.filter(p => filterTeam === 'FA' ? !p.team : p.team === filterTeam)
                                 if (filterType !== 'all') filtered = filtered.filter(p => p.batter_or_pitcher === filterType)
                                 if (showOnlyUnchecked) filtered = filtered.filter(p => !verifiedMap[p.player_id])
 

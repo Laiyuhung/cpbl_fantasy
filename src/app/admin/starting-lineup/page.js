@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
@@ -60,6 +60,11 @@ export default function StartingLineupPage() {
 
     // Lineup State: { team: [ { batting_no: 1, name: '' }, ... ] }
     const [selectedTeam, setSelectedTeam] = useState(TEAMS[0])
+    // 先發打序依「場次」登錄：同一天同一隊打兩場（雙重賽）也不會互相覆蓋
+    const [lineupGames, setLineupGames] = useState([])
+    const [selectedGame, setSelectedGame] = useState(null)
+    const lineupReq = useRef(0) // 只採用最後一次請求的結果（換日期／換場次連續觸發時避免舊結果蓋掉新的）
+    const [lineupSources, setLineupSources] = useState({}) // team → 'manual' | 'auto'（自動登錄的會標示）
     const [lineups, setLineups] = useState(() => {
         const init = {}
         TEAMS.forEach(t => {
@@ -114,7 +119,10 @@ export default function StartingLineupPage() {
     useEffect(() => {
         if (!isAdmin || !selectedLineupDate) return
         fetchLineups()
-    }, [isAdmin, selectedLineupDate])
+    }, [isAdmin, selectedLineupDate, selectedGame])
+
+    // 換日期：場次重新選
+    useEffect(() => { setSelectedGame(null); setLineupGames([]) }, [selectedLineupDate])
 
     useEffect(() => {
         if (!isAdmin) return
@@ -192,9 +200,16 @@ export default function StartingLineupPage() {
 
     const fetchLineups = async () => {
         setLoadingLineups(true)
+        const myReq = ++lineupReq.current
         try {
-            const lineupRes = await fetch(`/api/admin/starting-lineup?date=${selectedLineupDate}`)
+            const lineupRes = await fetch(`/api/admin/starting-lineup?date=${selectedLineupDate}${selectedGame ? `&game_no=${selectedGame}` : ''}`)
             const lineupData = await lineupRes.json()
+            if (myReq !== lineupReq.current) return
+            if (lineupData.success && Array.isArray(lineupData.games)) {
+                setLineupGames(lineupData.games)
+                // 還沒選場次：預設第一場（選了之後會因為 selectedGame 改變重新載入）
+                if (!selectedGame && lineupData.games.length > 0) { setSelectedGame(lineupData.games[0].game_no); return }
+            }
 
             // Reset lineups
             const newLineups = {}
@@ -209,6 +224,9 @@ export default function StartingLineupPage() {
                 })
             }
             setLineups(newLineups)
+            const src = {}
+            ;(lineupData.data || []).forEach(l => { if (l.source === 'auto') src[l.team] = 'auto'; else if (!src[l.team]) src[l.team] = 'manual' })
+            setLineupSources(src)
         } catch (err) {
             console.error('Lineup fetch error:', err)
         } finally {
@@ -318,6 +336,7 @@ export default function StartingLineupPage() {
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                     date: selectedLineupDate,
+                    game_no: selectedGame,
                     team,
                     lineup: resolvedLineup
                 })
@@ -341,7 +360,7 @@ export default function StartingLineupPage() {
         setLoading(true)
         let totalInserted = 0
         try {
-            for (const team of TEAMS) {
+            for (const team of gameTeams) {
                 const hasData = lineups[team].some(l => l.name.trim())
                 if (!hasData) continue
 
@@ -366,6 +385,7 @@ export default function StartingLineupPage() {
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         date: selectedLineupDate,
+                        game_no: selectedGame,
                         team,
                         lineup: resolvedLineup
                     })
@@ -381,6 +401,11 @@ export default function StartingLineupPage() {
             setLoading(false)
         }
     }
+
+    // 這一場的兩隊（還沒載入場次或當天沒有一軍比賽時，退回六隊都能選）
+    const gameObj = lineupGames.find(g => g.game_no === selectedGame) || null
+    const gameTeams = gameObj ? [gameObj.away, gameObj.home].filter(t => TEAMS.includes(t)) : TEAMS
+    useEffect(() => { if (!gameTeams.includes(selectedTeam)) setSelectedTeam(gameTeams[0] || TEAMS[0]) }, [selectedGame, lineupGames]) // eslint-disable-line react-hooks/exhaustive-deps
 
     // Handlers
     const updatePitcher = (team, field, value) => {
@@ -587,9 +612,23 @@ export default function StartingLineupPage() {
                         </button>
                     </div>
 
+                    {/* 場次：同一天同一隊打兩場時各自登錄 */}
+                    {lineupGames.length > 0 ? (
+                        <div data-testid="game-picker" className="flex flex-wrap gap-2 mb-4">
+                            {lineupGames.map(g => (
+                                <button key={g.game_no} data-testid="game-chip" onClick={() => setSelectedGame(g.game_no)}
+                                    className={`px-3 py-2 rounded-lg text-xs font-semibold border transition-all ${selectedGame === g.game_no ? 'bg-cyan-500 text-slate-950 border-cyan-500' : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:border-cyan-400'}`}>
+                                    #{g.game_no}　{g.away} @ {g.home}{g.time ? `　${new Date(g.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })}` : ''}
+                                </button>
+                            ))}
+                        </div>
+                    ) : (
+                        <div className="mb-4 text-xs text-slate-500 dark:text-slate-400">這天沒有一軍比賽（賽程表查無）。</div>
+                    )}
+
                     {/* Team Tabs */}
                     <div className="flex flex-wrap gap-2 mb-6">
-                        {TEAMS.map(team => {
+                        {gameTeams.map(team => {
                             const hasData = lineups[team]?.some(l => l.name.trim())
                             return (
                                 <button
@@ -602,6 +641,7 @@ export default function StartingLineupPage() {
                                 >
                                     {team}
                                     {hasData && <span className="ml-1.5 w-2 h-2 inline-block rounded-full bg-green-400"></span>}
+                                    {lineupSources[team] === 'auto' && <span className="ml-1.5 rounded bg-cyan-500/15 px-1 text-[10px] font-bold text-cyan-600 dark:text-cyan-300" title="由官網 box 自動登錄">自動</span>}
                                 </button>
                             )
                         })}

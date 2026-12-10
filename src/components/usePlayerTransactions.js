@@ -20,7 +20,7 @@ const modalShell = 'fixed inset-0 z-[100000] flex items-center justify-center bg
 const modalCard = 'w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-white/10 dark:bg-slate-900'
 const ghostBtn = 'flex-1 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10'
 
-const getTeamAbbr = (team) => ({ '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' }[team] || team)
+const getTeamAbbr = (team) => ({ '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' }[team] || team || 'FA')
 const getTeamColor = (team) => ({
   '統一獅': 'text-orange-500 dark:text-orange-400',
   '富邦悍將': 'text-blue-600 dark:text-blue-400',
@@ -28,7 +28,7 @@ const getTeamColor = (team) => ({
   '味全龍': 'text-red-600 dark:text-red-400',
   '樂天桃猿': 'text-rose-600 dark:text-rose-400',
   '中信兄弟': 'text-yellow-600 dark:text-yellow-400',
-}[team] || 'text-slate-500 dark:text-slate-400')
+}[team] || (team ? 'text-slate-500 dark:text-slate-400' : 'text-lime-500 dark:text-lime-400'))
 
 const getJson = async (url) => {
   const res = await fetch(url)

@@ -13,10 +13,12 @@ let applyAt = 0
 /** 某位球員在 date 那天所屬的球隊：依轉隊紀錄（含起訖日），沒有紀錄就用 fallbackTeam。 */
 export function pickTeamOn(historyRows, date, fallbackTeam) {
   if (!historyRows || historyRows.length === 0 || !date) return fallbackTeam
-  const hit = historyRows
-    .filter((h) => h.start_date <= date && (!h.end_date || h.end_date >= date))
+  // 那天（含）以前最近的一段：還在期間內 → 那隊；已結束（之後被釋出、還沒簽新隊）→ 自由球員（null）；完全沒有更早的紀錄才用 fallback
+  const latest = historyRows
+    .filter((h) => h.start_date <= date)
     .sort((a, b) => (a.start_date < b.start_date ? 1 : -1))[0]
-  return hit ? hit.team : fallbackTeam
+  if (!latest) return fallbackTeam
+  return !latest.end_date || latest.end_date >= date ? latest.team : null
 }
 
 /** 台灣時間「今天」（YYYY-MM-DD）。 */
