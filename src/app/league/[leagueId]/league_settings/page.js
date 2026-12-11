@@ -962,6 +962,7 @@ export default function LeagueSettingsPage() {
             </>
           )}
           <InfoRow label={fieldLabel('Max Teams')} value={leagueSettings.max_teams} />
+          <InfoRow label={fieldLabel('Make League Publicly Viewable')} value={show('Make League Publicly Viewable', leagueSettings.make_league_publicly_viewable || 'No')} />
           <InfoRow label={fieldLabel('Public Join Approval')} value={show('Public Join Approval', leagueSettings.public_join_requires_approval)} />
           <InfoRow label={fieldLabel('Invite Permissions')} value={show('Invite Permissions', leagueSettings.invite_permissions)} />
         </SettingsCard>
@@ -1020,7 +1021,6 @@ export default function LeagueSettingsPage() {
             <StatTile label={fieldLabel('Playoff/ranking Tie-Breaker')} value={show('Playoff/ranking Tie-Breaker', leagueSettings.playoff_tie_breaker)} />
             <StatTile label={fieldLabel('Playoff Reseeding')} value={noPlayoffs ? '不適用（無季後賽）' : show('Playoff Reseeding', leagueSettings.playoff_reseeding)} />
             <StatTile label={fieldLabel('Lock Eliminated Teams')} value={noPlayoffs ? '不適用（無季後賽）' : show('Lock Eliminated Teams', leagueSettings.lock_eliminated_teams)} />
-            <StatTile label={fieldLabel('Make League Publicly Viewable')} value={show('Make League Publicly Viewable', leagueSettings.make_league_publicly_viewable || 'No')} />
           </div>
         </SettingsCard>
       </div>

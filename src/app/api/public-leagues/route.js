@@ -69,6 +69,21 @@ export async function GET() {
             memberCountMap[m.league_id] = (memberCountMap[m.league_id] || 0) + 1;
         });
 
+        // 邀請中的人先占席位（有人被邀請但還沒回覆時，這些席位不開放給公開加入）
+        const reservedMap = {};
+        const { data: inviteRows, error: inviteError } = await supabase
+            .from('league_invites')
+            .select('league_id, manager_id')
+            .eq('status', 'pending')
+            .in('league_id', leagueIds);
+        if (!inviteError) {
+            const { data: allMembers } = await supabase.from('league_members').select('league_id, manager_id').in('league_id', leagueIds);
+            const inLeague = new Set((allMembers || []).map(m => `${m.league_id}:${m.manager_id}`));
+            (inviteRows || []).forEach(r => {
+                if (!inLeague.has(`${r.league_id}:${r.manager_id}`)) reservedMap[r.league_id] = (reservedMap[r.league_id] || 0) + 1;
+            });
+        }
+
         // Step 5: Filter and build final list
         const now = new Date();
         const eligibleLeagues = publicLeagues.filter(league => {
@@ -80,7 +95,7 @@ export async function GET() {
 
             // Must NOT be full
             const currentMembers = memberCountMap[league.league_id] || 0;
-            if (currentMembers >= league.max_teams) return false;
+            if (currentMembers + (reservedMap[league.league_id] || 0) >= league.max_teams) return false;
 
             // Must have future draft time (or no draft time set yet)
             if (league.live_draft_time && new Date(league.live_draft_time) < now) return false;

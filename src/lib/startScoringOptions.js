@@ -11,6 +11,10 @@ export const START_OPTION_WEEKS = 4
 export const PLAYOFF_START_CANDIDATES = 7 // 季後賽開始日可選：對戰週倒數第 7 週到倒數第 1 週
 export const DEFAULT_PLAYOFFS = '4 teams - 2 weeks'
 export const TEST_SEASON_LABEL = 'SIM'
+// 測試日期已停用：建立／編輯／續開都只用真正的賽季日期（資料庫裡的 SIM 資料不用刪）。
+// 要再用測試日期時，把環境變數 ENABLE_SIM_DATES 設成 1（或把這個改成 true）。
+const simDatesEnabled = () => process.env.ENABLE_SIM_DATES === '1'
+const SIM_WEEK_ID_MIN = 9001 // 舊表 schedule_date 裡模擬週次的編號（9001 起）
 
 const taiwanToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
 
@@ -54,6 +58,7 @@ export async function loadStartScoringOptions(supabase, today = taiwanToday()) {
     bySeason.get(r.season).push(r)
   }
   const isTestSeason = (s) => bySeason.get(s).every((w) => w.label === TEST_SEASON_LABEL)
+  if (!simDatesEnabled()) for (const s of [...bySeason.keys()]) if (isTestSeason(s)) bySeason.delete(s)
   // 測試賽季排前面（優先），其餘由早到晚
   const seasons = [...bySeason.keys()].sort((a, b) => (Number(isTestSeason(b)) - Number(isTestSeason(a))) || a - b)
   const firstWeeks = (s) => bySeason.get(s).slice(0, START_OPTION_WEEKS)
@@ -106,9 +111,10 @@ export async function loadPreviewWeeks(supabase) {
   ])
   if (oldRes.error) throw oldRes.error
   if (newRes.error) throw newRes.error
+  const sim = simDatesEnabled()
   const fresh = (newRes.data || []).filter((r) => r.label !== TEST_SEASON_LABEL).map(({ week_id, week_start, week_end }) => ({ week_id, week_start, week_end }))
   // legacy：舊表的週。舊表的 week_id 23 是「補賽保留週」（預覽排季後賽時要跳過）；schedule_week 的週次編號是單純的順序，第 23 週是一般的一週
-  return [...(oldRes.data || []).map((r) => ({ ...r, legacy: true })), ...fresh]
+  return [...(oldRes.data || []).filter((r) => sim || Number(r.week_id) < SIM_WEEK_ID_MIN).map((r) => ({ ...r, legacy: true })), ...fresh]
 }
 
 /**

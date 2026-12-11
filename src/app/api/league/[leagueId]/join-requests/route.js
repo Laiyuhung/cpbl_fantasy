@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
 import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId } from '@/lib/auth'
-import { checkLeagueJoinable, insertLeagueMember, settleStaleJoinRequests } from '@/lib/leagueJoin'
+import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/leagueJoin'
 
-// 公開加入的審核：聯盟的管理員與共同管理員（所有管理員）都可以看申請、核准或拒絕。
+// 加入審核：聯盟的管理員與共同管理員（所有管理員）都可以看申請、核准或拒絕。
 // 網站管理員（admin 資料表）也可以代為審核。
 async function requireReviewer(leagueId) {
   const auth = await requireLeagueRole(leagueId, LEAGUE_ADMIN_ROLES)
@@ -22,13 +22,15 @@ export async function GET(_request, { params }) {
   if (auth.errorResponse) return auth.errorResponse
 
   await settleStaleJoinRequests(leagueId)
+  const { data: ls } = await supabaseAdmin.from('league_settings').select('public_join_requires_approval').eq('league_id', leagueId).maybeSingle()
+  const requiresApproval = ls?.public_join_requires_approval === 'Yes'
   const { data, error } = await supabaseAdmin
     .from('league_join_requests').select('id, manager_id, created_at').eq('league_id', leagueId).eq('status', 'pending').order('created_at', { ascending: true })
-  if (error) return NextResponse.json({ success: true, requests: [], unavailable: true }) // 資料表還沒建（SQL 未執行）：當作沒有申請
+  if (error) return NextResponse.json({ success: true, requests: [], unavailable: true, requires_approval: requiresApproval }) // 資料表還沒建（SQL 未執行）：當作沒有申請
   const ids = (data || []).map((r) => r.manager_id)
   const { data: managers } = ids.length ? await supabaseAdmin.from('managers').select('manager_id, name').in('manager_id', ids) : { data: [] }
   const nameBy = Object.fromEntries((managers || []).map((m) => [m.manager_id, m.name]))
-  return NextResponse.json({ success: true, requests: (data || []).map((r) => ({ ...r, name: nameBy[r.manager_id] || '—' })) })
+  return NextResponse.json({ success: true, requests: (data || []).map((r) => ({ ...r, name: nameBy[r.manager_id] || '—' })), requires_approval: requiresApproval })
 }
 
 // body: { request_id, action: 'approve' | 'reject' }
@@ -64,9 +66,10 @@ export async function POST(request, { params }) {
     if (joinable.error) { await undo(); return NextResponse.json({ success: false, error: joinable.error }, { status: joinable.status }) }
     // 已經是成員了（例如又用邀請連結加入）：申請視為完成，不用再寫入
     if (!joinable.memberIds.includes(req.manager_id)) {
-      if (joinable.memberIds.length >= joinable.settings.max_teams) {
+      const seat = checkSeatFor(joinable, req.manager_id)
+      if (!seat.ok) {
         await undo()
-        return NextResponse.json({ success: false, error: '聯盟名額已滿，無法核准' }, { status: 400 })
+        return NextResponse.json({ success: false, error: `${seat.error}，無法核准` }, { status: seat.status })
       }
       const inserted = await insertLeagueMember(leagueId, req.manager_id)
       if (inserted.error) { await undo(); return NextResponse.json({ success: false, error: inserted.error }, { status: inserted.status }) }

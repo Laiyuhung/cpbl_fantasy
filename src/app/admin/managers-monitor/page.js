@@ -2,6 +2,7 @@
 
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
 import { useRouter } from 'next/navigation';
 
 const defaultSummary = {
@@ -18,6 +19,7 @@ const defaultSummary = {
 export default function ManagersMonitorPage() {
   const router = useRouter();
   const [loading, setLoading] = useState(true);
+  const [accessDenied, setAccessDenied] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [rows, setRows] = useState([]);
@@ -37,8 +39,7 @@ export default function ManagersMonitorPage() {
     try {
       const res = await fetch('/api/admin/managers');
       if (res.status === 401 || res.status === 403) {
-        alert('你沒有管理員權限');
-        router.push('/home');
+        setAccessDenied(true);
         return;
       }
 
@@ -60,7 +61,7 @@ export default function ManagersMonitorPage() {
         setLoading(false);
       }
     }
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     fetchManagers();
@@ -92,6 +93,8 @@ export default function ManagersMonitorPage() {
     if (!value) return '-';
     return new Date(value).toLocaleString('zh-TW', { hour12: false });
   };
+
+  if (accessDenied) return <AdminAccessDenied />;
 
   if (loading) {
     return (

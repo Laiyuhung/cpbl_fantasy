@@ -3,54 +3,7 @@ import supabase from '@/lib/supabaseServer'
 
 import { requireSiteAdmin } from '@/lib/auth'
 import { friendlyError } from '@/lib/apiError'
-/**
- * 中文 action → enum_transaction_type 對應表
- */
-const ACTION_MAP = {
-    '新註冊': 'NEW_REGISTRATION',
-    '升一軍': 'PROMOTION',
-    '降二軍': 'DEMOTION',
-    '註冊註銷': 'DEREGISTERED',
-    '除役': 'DEREGISTERED',
-}
-
-const TEAM_VARIANTS = {
-    '統一獅': ['統一7-ELEVEn獅', '統一7-eleven獅', '統一7-11獅'],
-}
-
-function normalizeTeam(rawTeam) {
-    if (!rawTeam) return rawTeam
-    for (const [canonical, variants] of Object.entries(TEAM_VARIANTS)) {
-        for (const variant of variants) {
-            if (rawTeam.includes(variant)) return canonical
-        }
-    }
-    return rawTeam
-}
-
-function mapAction(rawAction) {
-    if (!rawAction) return null
-    if (ACTION_MAP[rawAction]) return ACTION_MAP[rawAction]
-    for (const [key, val] of Object.entries(ACTION_MAP)) {
-        if (rawAction.includes(key)) return val
-    }
-    const upper = rawAction.toUpperCase()
-    const validEnums = ['NEW_REGISTRATION', 'PROMOTION', 'DEMOTION', 'DEREGISTERED']
-    if (validEnums.includes(upper)) return upper
-    return null
-}
-
-/** 轉換日期 2026/3/31 → 2026-03-31 */
-function parseDate(raw) {
-    if (!raw) return null
-    const cleaned = raw.replace(/\//g, '-')
-    const parts = cleaned.split('-')
-    if (parts.length === 3) {
-        const [y, m, d] = parts
-        return `${y}-${m.padStart(2, '0')}-${d.padStart(2, '0')}`
-    }
-    return cleaned
-}
+import { normalizeTeam, mapAction, parseDate } from '@/lib/cpblTransSync'
 
 export async function GET(req) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

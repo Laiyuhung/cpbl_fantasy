@@ -23,7 +23,40 @@ export async function checkLeagueJoinable(leagueId) {
     .from('league_members').select('manager_id').eq('league_id', leagueId)
   if (membersError) return { error: '讀取聯盟成員失敗', status: 500 }
 
-  return { settings, memberIds: (members || []).map((m) => m.manager_id) }
+  const memberIds = (members || []).map((m) => m.manager_id)
+  return { settings, memberIds, reservedIds: await loadReservedIds(leagueId, memberIds) }
+}
+
+/**
+ * 被「邀請中」預留的席位：有待處理邀請、而且還不是成員的人。邀請一發出就先占一個席位，
+ * 這樣名額快滿時，其他人（邀請碼、公開加入、核准申請）才不會把被邀請的人擠掉。
+ * 邀請資料表還沒建（SQL 未執行）或讀取失敗時當作沒有預留。
+ */
+export async function loadReservedIds(leagueId, memberIds = null) {
+  const { data, error } = await supabaseAdmin.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('status', 'pending')
+  if (error || !data) return []
+  let inLeague = memberIds
+  if (!inLeague) {
+    const { data: members } = await supabaseAdmin.from('league_members').select('manager_id').eq('league_id', leagueId)
+    inLeague = (members || []).map((m) => m.manager_id)
+  }
+  const have = new Set(inLeague)
+  return [...new Set(data.map((r) => r.manager_id))].filter((id) => !have.has(id))
+}
+
+/**
+ * 這個人現在能不能占一個席位？席位 = 成員 + 別人的待處理邀請；他自己有邀請的話，那個席位本來就是他的。
+ * 回傳 { ok: true } 或 { ok: false, error, status }（給 joinable 用，需要 memberIds、reservedIds、settings.max_teams）。
+ */
+export function checkSeatFor(joinable, managerId) {
+  const max = Number(joinable.settings?.max_teams) || 0
+  const members = joinable.memberIds.length
+  const others = (joinable.reservedIds || []).filter((id) => id !== managerId).length
+  if (members >= max) return { ok: false, error: '聯盟名額已滿', status: 400 }
+  if (members + others >= max) {
+    return { ok: false, error: `聯盟名額已被邀請中的玩家預留（${others} 位受邀的人還沒回覆）。請等對方回覆，或請管理員先取消邀請`, status: 400 }
+  }
+  return { ok: true }
 }
 
 /** 把人加進聯盟（呼叫前要先通過 checkLeagueJoinable、且確認還沒滿、不是成員） */

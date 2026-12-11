@@ -21,6 +21,8 @@ import DraftPanel from '@/components/overview/DraftPanel';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import DraftResetPanel from '@/components/overview/DraftResetPanel';
 import JoinRequestsPanel from '@/components/overview/JoinRequestsPanel';
+import InvitesPanel from '@/components/overview/InvitesPanel';
+import RenewBanner from '@/components/overview/RenewBanner';
 import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
@@ -102,15 +104,15 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
 
     if (isBye) {
       return (
-        <div className="rounded-2xl border px-3 py-3 border-white/10 bg-slate-950/40">
+        <div className="rounded-2xl border px-3 py-3 border-beige-300 bg-white dark:border-white/10 dark:bg-slate-950/40">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="inline-flex items-center rounded-full border border-red-400/30 bg-red-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-red-200">
+                <span className="inline-flex items-center rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-red-700 dark:border-red-400/30 dark:text-red-200">
                   輪空
                 </span>
               </div>
-              <div className="truncate text-sm font-black text-white">
+              <div className="truncate text-sm font-black text-slate-900 dark:text-white">
                 -
               </div>
             </div>
@@ -125,20 +127,20 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
     }
 
     return (
-      <div className="rounded-2xl border px-3 py-3 border-white/10 bg-slate-950/40">
+      <div className="rounded-2xl border px-3 py-3 border-beige-300 bg-white dark:border-white/10 dark:bg-slate-950/40">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="inline-flex items-center rounded-full border border-cyan-400/30 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-black tracking-[0.18em] text-cyan-200">
+              <span className="inline-flex items-center rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-black tracking-[0.18em] text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200">
                 第 {customSeed ?? '-'} 種子
               </span>
             </div>
-            <div className="truncate text-sm font-black text-white">
+            <div className="truncate text-sm font-black text-slate-900 dark:text-white">
               {getManagerName(managerId)}
             </div>
           </div>
           <div className="shrink-0 text-right">
-            <div className="mt-2 text-lg font-black text-cyan-300 tabular-nums">
+            <div className="mt-2 text-lg font-black text-cyan-700 dark:text-cyan-300 tabular-nums">
               {formatScore(score)}
             </div>
           </div>
@@ -148,7 +150,7 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
   };
 
   return (
-    <div className="mt-10 rounded-[2rem] border border-white/10 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 p-4 sm:p-6 shadow-xl">
+    <div className="mt-10 rounded-[2rem] border border-beige-300 bg-beige-100 p-4 sm:p-6 shadow-sm dark:border-white/10 dark:bg-gradient-to-br dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:shadow-xl">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
         <div className="flex items-start gap-4">
           <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 shadow-lg shadow-cyan-500/25">
@@ -158,12 +160,12 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-[0.16em]">季後賽對戰圖</h2>
-              <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${playoffReseeding === 'Yes' ? 'border-cyan-400/30 bg-cyan-500/10 text-cyan-200' : 'border-sky-400/30 bg-sky-500/10 text-sky-200'}`}>
+              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-[0.16em]">季後賽對戰圖</h2>
+              <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${playoffReseeding === 'Yes' ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200' : 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:border-sky-400/30 dark:text-sky-200'}`}>
                 {playoffReseeding === 'Yes' ? '重新排種' : '固定種子'}
               </span>
             </div>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.22em] text-white/40">
+            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-white/40">
               {currentWeekLabel || '對戰圖總覽'}
             </p>
           </div>
@@ -171,7 +173,7 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
       </div>
 
       {groupedBracketRows.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-white/10 bg-white/5 px-6 py-12 text-center text-sm text-white/45">
+        <div className="rounded-3xl border border-dashed border-beige-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-white/45">
           尚無季後賽對戰資料。
         </div>
       ) : (
@@ -180,9 +182,9 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
             const activeStage = String(currentWeekLabel || '').trim().toLowerCase();
 
             return (
-              <Card key={group.roundNumber} className="overflow-hidden border-white/10 bg-white/5 text-white shadow-[0_18px_50px_rgba(0,0,0,0.28)] backdrop-blur-md">
-                <CardHeader className="border-b border-white/10 bg-gradient-to-r from-white/5 to-transparent pb-4">
-                  <CardTitle className="text-lg font-black text-cyan-200 uppercase tracking-[0.18em]">
+              <Card key={group.roundNumber} className="overflow-hidden border-beige-300 bg-white text-slate-900 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:shadow-[0_18px_50px_rgba(0,0,0,0.28)] dark:backdrop-blur-md">
+                <CardHeader className="border-b border-beige-300 bg-beige-200/60 pb-4 dark:border-white/10 dark:bg-gradient-to-r dark:from-white/5 dark:to-transparent">
+                  <CardTitle className="text-lg font-black text-cyan-700 dark:text-cyan-200 uppercase tracking-[0.18em]">
                     {translateWeekLabel(group.rows.find(row => String(row.bracket_type || '').toLowerCase() !== 'bye')?.bracket_label) || `第 ${group.roundNumber} 輪`}
                   </CardTitle>
                 </CardHeader>
@@ -193,11 +195,11 @@ const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, p
                     const matchupRow = row.matchup_id ? matchupById.get(String(row.matchup_id)) || null : null;
 
                     return (
-                      <div key={row.id || row.matchup_id} className={`rounded-3xl border p-4 ${isBye ? 'border-amber-400/20 bg-amber-500/5' : 'border-white/10 bg-slate-950/50'}`}>
+                      <div key={row.id || row.matchup_id} className={`rounded-3xl border p-4 ${isBye ? 'border-amber-400/30 bg-amber-500/10 dark:border-amber-400/20 dark:bg-amber-500/5' : 'border-beige-300 bg-beige-100 dark:border-white/10 dark:bg-slate-950/50'}`}>
                         <div className="flex items-start justify-between gap-3 mb-4">
                           <div className="min-w-0">
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-white/70">
+                              <span className="inline-flex items-center rounded-full border border-beige-300 bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70">
                                 {translateWeekLabel(row.bracket_label) || `第 ${group.roundNumber} 輪`}
                               </span>
                             </div>
@@ -237,6 +239,7 @@ export default function LeaguePage() {
   const [eliminated, setEliminated] = useState([]);
   const [lockEliminatedTeams, setLockEliminatedTeams] = useState('No');
   const [loading, setLoading] = useState(true);
+  const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState('');
   const [leagueStatus, setLeagueStatus] = useState('');
   const [currentUserRole, setCurrentUserRole] = useState('');
@@ -465,16 +468,19 @@ export default function LeaguePage() {
   useEffect(() => {
     if (!leagueId) return;
 
+    const silent = reloadTick > 0; // 核准加入申請後的重新載入：不閃整頁載入畫面
     const fetchLeagueData = async () => {
-      setLoading(true);
-      setError('');
-      setBootstrapReady(false);
-      setBootstrapHasStandings(false);
-      setBootstrapHasTransactions(false);
-      setBootstrapHasWatched(false);
+      if (!silent) {
+        setLoading(true);
+        setError('');
+        setBootstrapReady(false);
+        setBootstrapHasStandings(false);
+        setBootstrapHasTransactions(false);
+        setBootstrapHasWatched(false);
+      }
 
       try {
-        const result = await getLeagueOverview(leagueId);
+        const result = await getLeagueOverview(leagueId, { forceRefresh: silent }); // 核准申請後要略過快取，才會看到新成員
         setIsAdmin(Boolean(result.user?.is_admin ?? result.user?.isAdmin ?? false));
 
         if (result.success) {
@@ -612,7 +618,7 @@ export default function LeaguePage() {
     };
 
     fetchLeagueData();
-  }, [leagueId]);
+  }, [leagueId, reloadTick]);
 
   useEffect(() => {
     if (!leagueId || !Array.isArray(playoffBrackets) || playoffBrackets.length === 0) {
@@ -1361,6 +1367,7 @@ export default function LeaguePage() {
             {/* 主要內容 */}
             <div className="flex-1 min-w-0 space-y-10">
               {leagueStatus === 'finished' && <HistoryLinkBanner leagueId={leagueId} />}
+              {leagueStatus === 'finished' && isLeagueAdmin && <RenewBanner leagueId={leagueId} />}
 
               {leagueStatus === 'finished' && (
                 <FinalStandingsCard
@@ -1544,7 +1551,8 @@ export default function LeaguePage() {
           />
         )}
 
-        {isLeagueAdmin && <JoinRequestsPanel leagueId={leagueId} />}
+        {isLeagueAdmin && <JoinRequestsPanel leagueId={leagueId} onMembersChanged={() => setReloadTick((n) => n + 1)} />}
+        {isLeagueAdmin && leagueStatus === 'pre-draft' && <InvitesPanel leagueId={leagueId} />}
 
         {draftResetNeeded && isLeagueAdmin && (
           <DraftResetPanel

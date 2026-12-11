@@ -1,5 +1,6 @@
 'use client';
 
+import DragScroll from '@/components/DragScroll';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -98,6 +99,8 @@ export default function DraftPage() {
     const lastConfirmRef = useRef(0);
     const [members, setMembers] = useState([]);
     const [onlineIds, setOnlineIds] = useState(() => new Set());
+    const [showTabMenu, setShowTabMenu] = useState(false); // 手機：右上角的分頁選單
+    const [showPresence, setShowPresence] = useState(false); // 手機：展開看每個人是否在線上
     // 數據區間（球員清單的數據與排名都依它計算）
     const [statWindow, setStatWindow] = useState(DRAFT_STAT_WINDOW);
     const [statsLoading, setStatsLoading] = useState(false);
@@ -240,7 +243,9 @@ export default function DraftPage() {
 
         if (!viewingManagerId && members.length > 0 && myManagerId) {
             // Default to first member who is NOT me, or just first member
-            const other = members.find(m => m.manager_id !== myManagerId);
+            // 手機版沒有「我的陣容」分頁，進聯盟陣容時預設看自己；桌機維持預設看別人
+            const isMobile = typeof window !== 'undefined' && window.matchMedia('(max-width: 1023px)').matches;
+            const other = isMobile ? members.find(m => m.manager_id === myManagerId) : members.find(m => m.manager_id !== myManagerId);
             if (other) setViewingManagerId(other.manager_id);
             else if (members.length > 0) setViewingManagerId(members[0].manager_id);
         }
@@ -1213,15 +1218,65 @@ export default function DraftPage() {
             );
         };
 
+        // 手機版：第一排 守位＋球員名，第二排各項數據（一行、可左右滑動）
+        const renderRowMobile = (slotKey) => {
+            const slotLabel = slotKey.replace(/\d+$/, '');
+            const assignment = findAssignment(slotKey);
+            const isBatter = assignment?.batter_or_pitcher !== 'pitcher';
+            const isBench = slotLabel === 'BN' || slotLabel === 'IL';
+            const slotTone = isBench
+                ? 'border-slate-300 bg-slate-200 text-slate-700 dark:border-slate-600 dark:bg-slate-700/60 dark:text-slate-200'
+                : 'border-cyan-500/40 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300';
+            return (
+                <div key={slotKey} className="flex flex-col gap-2 border-b border-slate-100 bg-white px-3 py-2.5 last:border-0 dark:border-white/5 dark:bg-slate-900">
+                    <div className="flex items-center gap-3">
+                        <span className={`flex h-9 w-12 shrink-0 items-center justify-center rounded-lg border text-xs font-black ${assignment ? slotTone : 'border-dashed border-slate-300 text-slate-400 dark:border-slate-700 dark:text-slate-500'}`}>{slotLabel}</span>
+                        {assignment ? (
+                            <>
+                                <PlayerAvatar player={assignment} size="h-10 w-10" textSize="text-xs" />
+                                <div className="min-w-0 flex-1">
+                                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                        {renderRankTag(assignment.player_id)}
+                                        <span className="truncate text-sm font-bold text-slate-900 dark:text-white">{assignment.name}</span>
+                                        <span className={`text-xs font-bold ${getTeamColor(assignment.team)}`}>{getTeamAbbr(assignment.team)}</span>
+                                        {isForeignPlayer(assignment) && <ForeignChip />}
+                                    </div>
+                                    <div className="mt-0.5 text-xs font-medium text-slate-700 dark:text-slate-400">{filterPositions(assignment)}</div>
+                                </div>
+                            </>
+                        ) : (
+                            <span className="text-sm font-bold italic text-slate-400 dark:text-slate-500">Empty</span>
+                        )}
+                    </div>
+                    {assignment && (
+                        <DragScroll className="scrollbar-hide -mx-3 overflow-x-auto px-3">
+                            <div className="flex">
+                                {catsFor(isBatter).map(cat => (
+                                    <div key={cat} className="flex w-14 shrink-0 flex-col items-center justify-center py-0.5" title={cat}>
+                                        <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500">{getStatAbbr(cat)}</span>
+                                        <span className={`font-mono text-sm font-bold ${isForcedCat(cat, isBatter) ? 'text-slate-400 dark:text-slate-500' : 'text-cyan-700 dark:text-cyan-300'}`}>{renderStat(getPlayerStat(assignment.player_id, cat), cat)}</span>
+                                    </div>
+                                ))}
+                            </div>
+                        </DragScroll>
+                    )}
+                </div>
+            );
+        };
+
         const renderGroup = (title, slots, isPitcher, tone) => {
             if (!slots || slots.length === 0) return null;
             const statCats = catsFor(!isPitcher);
             return (
                 <div className="mb-5" key={title}>
-                    <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
-                        <span className={`h-4 w-1 rounded-full ${tone}`} />{title}
+                    <h3 className="mb-2 flex items-center gap-2 text-base font-black text-slate-800 dark:text-slate-100 lg:text-sm">
+                        <span className={`h-5 w-1.5 rounded-full lg:h-4 lg:w-1 ${tone}`} />{title}
+                        <span className="text-xs font-semibold text-slate-400 dark:text-slate-500">{slots.filter(k => findAssignment(k)).length} 人</span>
                     </h3>
-                    <div className="min-w-[520px] rounded-xl border border-beige-300 dark:border-white/10">
+                    <div className="overflow-hidden rounded-xl border border-beige-300 bg-white dark:border-white/10 dark:bg-slate-900 lg:hidden">
+                        {slots.map(slotKey => renderRowMobile(slotKey))}
+                    </div>
+                    <div className="hidden min-w-[520px] rounded-xl border border-beige-300 dark:border-white/10 lg:block">
                         <div>
                             <div data-testid="roster-sticky-header" className="sticky -top-4 z-10 flex items-center gap-2 rounded-t-[11px] sm:-top-5 border-b border-beige-300 dark:border-white/10 bg-beige-200 dark:bg-slate-800 px-3 py-1.5 text-[10px] font-bold text-slate-600 dark:text-slate-300">
                                 <span className="w-11 shrink-0 text-center">位置</span>
@@ -1248,7 +1303,10 @@ export default function DraftPage() {
                     <h3 className="mb-2 flex items-center gap-2 text-sm font-black text-slate-800 dark:text-slate-100">
                         <span className="h-4 w-1 rounded-full bg-slate-400" />板凳
                     </h3>
-                    <div className="overflow-x-auto rounded-xl border border-beige-300 dark:border-white/10">
+                    <div className="overflow-hidden rounded-xl border border-beige-300 dark:border-white/10 lg:hidden">
+                        {slots.map(slotKey => renderRowMobile(slotKey))}
+                    </div>
+                    <div className="hidden overflow-x-auto rounded-xl border border-beige-300 dark:border-white/10 lg:block">
                         <div className="min-w-[520px]">{slots.map(slotKey => renderRow(slotKey, (b) => catsFor(b)))}</div>
                     </div>
                 </div>
@@ -1346,8 +1404,43 @@ export default function DraftPage() {
                         <div data-testid="conn-status" data-level={level} data-rt={rtStatus} className={`ml-auto flex items-center gap-2 rounded-full border px-3 py-1 text-[11px] font-bold ${tone}`}
                             title={`更新方式：${rtStatus === 'live' ? 'Realtime 推送為主，每 60 秒補查一次' : rtStatus === 'connecting' ? '連線中，暫時每 5 秒輪詢' : '推送中斷，改用每 5 秒輪詢'}；最近一次同步：${ago === null ? '尚未同步' : `${ago} 秒前、延遲 ${sync.ms} ms`}`}>
                             <span className={`h-2 w-2 rounded-full ${dot}`} />
-                            <span>更新方式：{label}</span>
+                            <span className="hidden sm:inline">更新方式：{label}</span><span className="sm:hidden">{level === 'ok' ? '即時' : level === 'warn' ? '輪詢' : '斷線'}</span>
                             {sync.ms !== null && sync.ok && browserOnline && <span className="hidden font-mono font-medium opacity-80 sm:inline">{sync.ms} ms</span>}
+                        </div>
+                    );
+                })()}
+                {/* 手機：分頁收在右上角 */}
+                {(() => {
+                    const MOBILE_TABS = [
+                        { key: 'players', label: '球員' },
+                        { key: 'queue', label: '願望清單', count: queue.length || null },
+                        { key: 'league_rosters', label: '聯盟陣容' },
+                        { key: 'results', label: '選秀結果' },
+                        { key: 'team_rank', label: '玩家排名' },
+                        { key: 'picks', label: '選秀紀錄' },
+                    ];
+                    const cur = MOBILE_TABS.find(t => t.key === mainTab) || MOBILE_TABS[0];
+                    return (
+                        <div className="relative shrink-0 lg:hidden">
+                            <button type="button" data-testid="mobile-tab-menu" onClick={() => setShowTabMenu(v => !v)} aria-expanded={showTabMenu}
+                                className="flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-black text-slate-950 shadow">
+                                {cur.label}
+                                <svg className={`h-3 w-3 transition-transform ${showTabMenu ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M19 9l-7 7-7-7" /></svg>
+                            </button>
+                            {showTabMenu && (
+                                <>
+                                    <div className="fixed inset-0 z-30" onClick={() => setShowTabMenu(false)} />
+                                    <div data-testid="mobile-tab-list" className="absolute right-0 top-full z-40 mt-1.5 w-40 overflow-hidden rounded-xl border border-beige-300 bg-white p-1 shadow-xl dark:border-white/10 dark:bg-slate-900">
+                                        {MOBILE_TABS.map(tab => (
+                                            <button key={tab.key} type="button" onClick={() => { setMainTab(tab.key); setShowTabMenu(false); }}
+                                                className={`flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-bold ${mainTab === tab.key ? 'bg-cyan-500 text-slate-950' : 'text-slate-700 hover:bg-beige-200 dark:text-slate-200 dark:hover:bg-white/10'}`}>
+                                                {tab.label}
+                                                {tab.count ? <span className="rounded-full bg-cyan-500/20 px-1.5 text-[10px] font-black leading-4 text-cyan-700 dark:text-cyan-300">{tab.count}</span> : null}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </>
+                            )}
                         </div>
                     );
                 })()}
@@ -1446,39 +1539,67 @@ export default function DraftPage() {
                 </div>
             </div>
 
-            {/* 上線狀態 */}
-            {members.length > 0 && (
-                <div data-testid="presence-bar" className="mb-2.5 flex shrink-0 items-center gap-1.5 overflow-x-auto scrollbar-hide">
-                    <span className="mr-0.5 shrink-0 text-[10px] font-bold text-slate-500">
-                        線上 {members.filter(m => onlineIds.has(m.manager_id)).length}/{members.length}
-                    </span>
-                    {members.map(m => {
-                        const online = onlineIds.has(m.manager_id);
-                        const isTurn = draftState?.currentPick?.manager_id === m.manager_id;
-                        return (
-                            <div key={m.manager_id} data-online={online ? '1' : '0'} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${online ? 'border-emerald-500/40 bg-emerald-500/10 text-slate-800 dark:text-slate-100' : 'border-beige-300 bg-slate-50 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500'} ${isTurn ? 'ring-1 ring-cyan-400/60' : ''}`}>
-                                <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]' : 'bg-slate-400/60'}`} />
-                                {m.nickname}{m.manager_id === myManagerId ? '（你）' : ''}
-                                {isTurn && <span className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-300">輪到</span>}
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
+            {/* 上線狀態：桌機一整排；手機收成一行摘要，點開才看每個人 */}
+            {members.length > 0 && (() => {
+                const onlineCount = members.filter(m => onlineIds.has(m.manager_id)).length;
+                const turnMember = members.find(m => m.manager_id === draftState?.currentPick?.manager_id);
+                return (
+                    <>
+                        <div className="mb-2.5 shrink-0 lg:hidden">
+                          <div className="flex items-stretch gap-1.5">
+                            <button type="button" data-testid="presence-toggle" onClick={() => setShowPresence(v => !v)}
+                                className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-beige-300 bg-beige-100 px-3 py-1.5 text-left text-xs font-bold text-slate-700 dark:border-white/10 dark:bg-white/5 dark:text-slate-200">
+                                <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]" />
+                                <span className="shrink-0">線上 {onlineCount}/{members.length}</span>
+                                {turnMember && !finished && <span className="min-w-0 flex-1 truncate text-[11px] font-semibold text-cyan-700 dark:text-cyan-300">輪到：{turnMember.nickname}{turnMember.manager_id === myManagerId ? '（你）' : ''}</span>}
+                                <svg className={`ml-auto h-3.5 w-3.5 shrink-0 text-slate-400 transition-transform ${showPresence ? 'rotate-180' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+                            </button>
+                            {foreignerLimit !== null && (
+                                <div data-testid="foreigner-chip-mobile" className={`flex shrink-0 items-center gap-1 rounded-xl border px-2.5 text-[11px] font-bold ${foreignerCount >= foreignerLimit ? 'border-red-500/40 bg-red-500/10' : 'border-beige-300 bg-beige-100 dark:border-white/10 dark:bg-white/5'}`}>
+                                    <span className="text-slate-500 dark:text-slate-400">外籍</span>
+                                    <span className={`text-xs font-black ${foreignerCount >= foreignerLimit ? 'text-red-500' : 'text-slate-900 dark:text-white'}`}>{foreignerCount}/{foreignerLimit}</span>
+                                    {foreignerCount >= foreignerLimit && <span className="text-[10px] font-black text-red-500">滿</span>}
+                                </div>
+                            )}
+                          </div>
+                            {showPresence && (
+                                <div className="mt-1.5 grid grid-cols-2 gap-1.5">
+                                    {members.map(m => {
+                                        const online = onlineIds.has(m.manager_id);
+                                        const isTurn = draftState?.currentPick?.manager_id === m.manager_id;
+                                        return (
+                                            <div key={m.manager_id} data-online={online ? '1' : '0'} className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[11px] font-bold ${online ? 'border-emerald-500/40 bg-emerald-500/10 text-slate-800 dark:text-slate-100' : 'border-beige-300 bg-slate-50 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500'} ${isTurn ? 'ring-1 ring-cyan-400/60' : ''}`}>
+                                                <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-emerald-500' : 'bg-slate-400/60'}`} />
+                                                <span className="min-w-0 flex-1 truncate">{m.nickname}{m.manager_id === myManagerId ? '（你）' : ''}</span>
+                                                {isTurn && <span className="shrink-0 text-[10px] font-semibold text-cyan-600 dark:text-cyan-300">輪到</span>}
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            )}
+                        </div>
+                        <div data-testid="presence-bar" className="mb-2.5 hidden shrink-0 items-center gap-1.5 overflow-x-auto scrollbar-hide lg:flex">
+                            <span className="mr-0.5 shrink-0 text-[10px] font-bold text-slate-500">
+                                線上 {onlineCount}/{members.length}
+                            </span>
+                            {members.map(m => {
+                                const online = onlineIds.has(m.manager_id);
+                                const isTurn = draftState?.currentPick?.manager_id === m.manager_id;
+                                return (
+                                    <div key={m.manager_id} data-online={online ? '1' : '0'} className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${online ? 'border-emerald-500/40 bg-emerald-500/10 text-slate-800 dark:text-slate-100' : 'border-beige-300 bg-slate-50 text-slate-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-500'} ${isTurn ? 'ring-1 ring-cyan-400/60' : ''}`}>
+                                        <span className={`h-2 w-2 rounded-full ${online ? 'bg-emerald-500 shadow-[0_0_6px_rgba(16,185,129,0.8)]' : 'bg-slate-400/60'}`} />
+                                        {m.nickname}{m.manager_id === myManagerId ? '（你）' : ''}
+                                        {isTurn && <span className="text-[10px] font-semibold text-cyan-600 dark:text-cyan-300">輪到</span>}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </>
+                );
+            })()}
 
             {/* 分頁 */}
-            <div className="mb-2.5 flex shrink-0 items-center justify-between gap-2">
-                <div className="lg:hidden min-w-0">
-                    {renderTabs([
-                        { key: 'players', label: '球員' },
-                        { key: 'roster', label: '我的陣容' },
-                        { key: 'queue', label: '願望清單' },
-                        { key: 'league_rosters', label: '聯盟陣容' },
-                        { key: 'results', label: '選秀結果' },
-                        { key: 'team_rank', label: '玩家排名' },
-                        { key: 'picks', label: '選秀紀錄' },
-                    ], mainTab, setMainTab, 'sm')}
-                </div>
+            <div className="mb-2.5 hidden shrink-0 items-center justify-between gap-2 lg:flex">
                 <div className="hidden lg:block">
                     {renderTabs([
                         { key: 'players', label: '球員' },
@@ -1490,7 +1611,7 @@ export default function DraftPage() {
                 </div>
 
                 {foreignerLimit !== null && (
-                    <div className="flex shrink-0 items-center gap-1.5 rounded-lg border border-beige-300 bg-beige-100 px-2.5 py-1 text-[11px] font-bold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
+                    <div className="hidden shrink-0 items-center gap-1.5 rounded-lg border border-beige-300 bg-beige-100 px-2.5 py-1 text-[11px] lg:flex font-bold text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">
                         <span>外籍球員</span>
                         <span className={`text-xs ${foreignerCount >= foreignerLimit ? 'text-red-500' : 'text-slate-900 dark:text-white'}`}>{foreignerCount}</span>
                         <span className="text-slate-400">/</span>
@@ -1759,8 +1880,8 @@ export default function DraftPage() {
             {/* 我的陣容：把選到的球員指定到守位 */}
             {mainTab === 'roster' && (
                 <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
-                    <div className="mb-1 flex items-center gap-3">
-                        <h2 className="text-lg font-black text-slate-900 dark:text-white">我的陣容（{draftRosterAssignments.length}）</h2>
+                    <div className="mb-1 flex flex-wrap items-center gap-x-3 gap-y-2">
+                        <h2 className="hidden text-lg font-black text-slate-900 dark:text-white lg:block">我的陣容（{draftRosterAssignments.length}）</h2>
                         <button onClick={() => setShowLegend(true)} className={`${ICON_BTN} px-2.5 py-1 text-[11px] font-bold`}>名詞說明</button>
                         {renderWindowSelect('roster-window')}
                     </div>
@@ -1773,9 +1894,9 @@ export default function DraftPage() {
             {/* 聯盟陣容：看其他玩家 */}
             {mainTab === 'league_rosters' && (
                 <div className={`${CARD} min-h-0 flex-1 overflow-auto p-4 sm:p-5`}>
-                    <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-                        <div className="flex flex-wrap items-center gap-2 lg:gap-4">
-                            <h2 className="text-lg font-black text-slate-900 dark:text-white">聯盟陣容</h2>
+                    <div className="mb-4 flex flex-col gap-2.5 lg:flex-row lg:items-center lg:justify-between lg:gap-3">
+                        <div className="order-2 flex flex-wrap items-center gap-2 lg:order-none lg:gap-4">
+                            <h2 className="hidden text-lg font-black text-slate-900 dark:text-white lg:block">聯盟陣容</h2>
                             <div className="hidden text-xs text-slate-500 lg:block">查看其他玩家的陣容指定</div>
                             {foreignerLimit !== null && (
                                 <div className="flex items-center gap-1.5 rounded-lg border border-beige-300 bg-beige-200/70 px-3 py-1 dark:border-white/10 dark:bg-white/5">
@@ -1789,7 +1910,7 @@ export default function DraftPage() {
                             {renderWindowSelect('league-roster-window')}
                         </div>
                         <Dropdown
-                            className={`${SELECT_CLS} w-full !py-2 !text-sm lg:w-auto lg:min-w-[200px]`}
+                            className={`${SELECT_CLS} order-1 w-full !py-2.5 !text-base font-bold lg:order-none lg:w-auto lg:min-w-[200px] lg:!py-2 lg:!text-sm lg:font-normal`}
                             value={viewingManagerId || ''}
                             onChange={(e) => setViewingManagerId(e.target.value)}
                         >

@@ -147,5 +147,26 @@ export async function getManagerLeagues(supabase, userId) {
     };
   }));
 
-  return enrichedLeagues;
+  // 續開過的舊聯盟：如果我也在新聯盟裡，側欄只留新的（舊的看歷史賽季就好）。
+  // renewed_from 欄位要執行 20270107 才有；還沒有時查詢會錯，直接略過。
+  let result = enrichedLeagues;
+  const ids = enrichedLeagues.map((l) => l.league_id);
+  if (ids.length > 1) {
+    const { data: renewedRows, error: renewedErr } = await supabase.from('league_settings').select('renewed_from').in('league_id', ids).not('renewed_from', 'is', null);
+    if (!renewedErr && renewedRows?.length) {
+      const superseded = new Set(renewedRows.map((r) => r.renewed_from));
+      result = enrichedLeagues.filter((l) => !superseded.has(l.league_id));
+    }
+  }
+
+  // 已結束、還沒續開的聯盟：標上賽季年度（例如 2026），免得跟之後續開的新賽季搞混
+  const finishedIds = result.filter((l) => l.status === 'finished').map((l) => l.league_id);
+  if (finishedIds.length > 0) {
+    const { data: lastWeeks } = await supabase.from('league_schedule').select('league_id, week_start').in('league_id', finishedIds).order('week_start', { ascending: false }).limit(5000);
+    const yearOf = new Map();
+    for (const w of lastWeeks || []) if (!yearOf.has(w.league_id)) yearOf.set(w.league_id, Number(String(w.week_start).slice(0, 4)));
+    result = result.map((l) => (yearOf.has(l.league_id) ? { ...l, season_year: yearOf.get(l.league_id) } : l));
+  }
+
+  return result;
 }

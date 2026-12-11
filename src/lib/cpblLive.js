@@ -243,6 +243,10 @@ async function viaScrapeDo(session, { url, method = 'GET', body, headers }) {
 }
 
 const newSession = () => Math.floor(Math.random() * 900000) + 1
+/** 其他頁面（例如升降登錄）也要走 Scrape.do 時用：同一個 session 同一個 IP；用量一樣累計在 getScrapeDoUsage()。 */
+export const scrapeDoFetch = (opts) => viaScrapeDo(opts.session ?? newSession(), opts)
+export const newScrapeDoSession = () => newSession()
+export const CPBL_ORIGIN = ORIGIN
 const pageUrlOf = ({ year, kindCode, gameSno }) => `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
 
 // 步驟 1：打開（任何一場的）box 頁拿驗證 token。token 與 cookie 綁在同一個 session，不綁場次，所以同一個 session 可以給很多場共用。

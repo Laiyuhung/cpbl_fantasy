@@ -5,9 +5,9 @@ import { Empty, Loading, Panel, fmtTime } from './ui'
 import { errMsg } from '@/lib/clientError'
 
 const TYPES = {
-  ADD: { label: '新增', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
+  ADD: { label: 'Add', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },
   DROP: { label: 'Drop', cls: 'bg-rose-100 text-rose-700 dark:bg-rose-500/15 dark:text-rose-300' },
-  'WAIVER ADD': { label: 'Waiver 新增', cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300' },
+  'WAIVER ADD': { label: 'Waiver Add', cls: 'bg-teal-100 text-teal-700 dark:bg-teal-500/15 dark:text-teal-300' },
   'WAIVER DROP': { label: 'Waiver Drop', cls: 'bg-orange-100 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300' },
   TRADE: { label: '交易', cls: 'bg-violet-100 text-violet-700 dark:bg-violet-500/15 dark:text-violet-300' },
 }
@@ -42,11 +42,11 @@ export default function TransactionsTab({ leagueId, data }) {
   const filtered = useMemo(() => {
     const kw = q.trim().toLowerCase()
     return state.rows.filter((e) => {
-      if (type !== 'ALL' && e.type !== type) return false
+      if (type !== 'ALL' && !(e.type === 'TRADE' && e.sides ? e.type === type : e.items.some((i) => i.type === type))) return false
       const managers = e.type === 'TRADE' && e.sides ? e.sides.map((s) => s.manager.manager_id) : [e.manager?.manager_id]
       if (manager && !managers.includes(manager)) return false
       if (kw) {
-        const names = e.type === 'TRADE' && e.sides ? e.sides.flatMap((s) => s.players.map((p) => p.name)) : [e.player?.name]
+        const names = e.type === 'TRADE' && e.sides ? e.sides.flatMap((s) => s.players.map((p) => p.name)) : e.items.map((i) => i.player?.name)
         if (!names.some((n) => String(n || '').toLowerCase().includes(kw))) return false
       }
       return true
@@ -59,7 +59,7 @@ export default function TransactionsTab({ leagueId, data }) {
   const shown = filtered.slice(0, limit)
   const chip = (active) => `rounded-full border px-3 py-1 text-xs font-bold transition-colors ${active ? 'border-cyan-500 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300' : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'}`
   return (
-    <Panel title="異動紀錄" description={`共 ${state.rows.length} 則（交易的雙方合併成一則）`} testid="transactions-panel"
+    <Panel title="異動紀錄" description={`共 ${state.rows.length} 則（交易的雙方、同時間的 Add 與 Drop 各合併成一則）`} testid="transactions-panel"
       right={<span className="text-xs text-slate-500 dark:text-slate-400" data-testid="tx-shown">符合 {filtered.length} 則</span>}>
       <div className="space-y-3 border-b border-slate-200 px-4 py-3 dark:border-white/10 sm:px-6">
         <div className="flex flex-wrap gap-2">
@@ -84,12 +84,21 @@ export default function TransactionsTab({ leagueId, data }) {
           </div>
           <ul className="divide-y divide-slate-100 dark:divide-white/5">
             {shown.map((e) => {
+              const isTrade = e.type === 'TRADE' && e.sides
               const meta = typeMeta(e.type)
               return (
                 <li key={e.id} data-testid="tx-row" data-type={e.type} className="px-4 py-3 odd:bg-white even:bg-slate-50 dark:odd:bg-transparent dark:even:bg-white/[0.09] sm:px-6">
                   <div className={`grid gap-x-4 gap-y-1.5 sm:items-start ${COLS}`}>
                     <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400 sm:pt-1">{fmtTime(e.time)}</span>
-                    <span><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-black ${meta.cls}`}>{meta.label}</span></span>
+                    {isTrade ? (
+                      <span><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-black ${meta.cls}`}>{meta.label}</span></span>
+                    ) : (
+                      <span className="flex flex-col gap-1.5">
+                        {e.items.map((i) => (
+                          <span key={i.id} className="flex min-h-[1.5rem] items-center"><span className={`inline-block rounded-md px-2 py-0.5 text-xs font-black ${typeMeta(i.type).cls}`}>{typeMeta(i.type).label}</span></span>
+                        ))}
+                      </span>
+                    )}
                     {e.type === 'TRADE' && e.sides ? (
                       <div className="grid min-w-0 gap-2 sm:col-span-2 sm:grid-cols-2">
                         {e.sides.map((s) => (
@@ -105,7 +114,11 @@ export default function TransactionsTab({ leagueId, data }) {
                     ) : (
                       <>
                         <div data-testid="tx-manager-cell" className="flex min-w-0 items-baseline text-sm"><span className={`${LABEL} shrink-0`}>玩家</span><span className="min-w-0 truncate font-bold text-slate-800 dark:text-slate-100" title={e.manager.nickname}>{e.manager.nickname}</span></div>
-                        <div data-testid="tx-player-cell" className="min-w-0 text-sm"><span className={LABEL}>球員</span><PlayerTag p={e.player} /></div>
+                        <div data-testid="tx-player-cell" className="flex min-w-0 flex-col gap-1.5 text-sm">
+                          {e.items.map((i) => (
+                            <div key={i.id} className="flex min-h-[1.5rem] min-w-0 items-center"><span className={LABEL}>球員</span><PlayerTag p={i.player} /></div>
+                          ))}
+                        </div>
                       </>
                     )}
                   </div>

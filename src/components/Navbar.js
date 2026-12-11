@@ -201,6 +201,7 @@ export default function Navbar() {
     clearUsernameCache()
     clearUser()
     localStorage.removeItem('user_id')
+    window.dispatchEvent(new Event('notifications-changed')) // 鈴鐺重新確認登入狀態（已登出就隱藏）
     router.push('/login')
   }
 
@@ -310,6 +311,7 @@ export default function Navbar() {
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className={`shrink-0 w-2 h-2 rounded-full ${STATUS_DOT[league.status] || 'bg-slate-500'}`}></span>
                           <span className="truncate font-semibold">{league.league_name}</span>
+                          {league.season_year && <span className="shrink-0 rounded border border-slate-300 px-1 text-[10px] font-bold text-slate-500 dark:border-slate-700 dark:text-slate-400">{league.season_year}</span>}
                         </span>
                         <Icon d={ICONS.chevron} className={`shrink-0 w-3.5 h-3.5 text-slate-500 transition-transform ${expanded ? 'rotate-90' : ''}`} />
                       </button>

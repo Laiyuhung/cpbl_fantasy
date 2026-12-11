@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
 import { useRouter } from 'next/navigation';
 
 export default function ScheduleDelayPage() {
   const router = useRouter();
   const [affectedWeek, setAffectedWeek] = useState('1');
+  const [accessDenied, setAccessDenied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
@@ -32,8 +34,7 @@ export default function ScheduleDelayPage() {
       const data = await res.json();
 
       if (res.status === 401 || res.status === 403) {
-        alert('你沒有網站管理員權限');
-        router.push('/home');
+        setAccessDenied(true);
         return;
       }
 
@@ -50,6 +51,8 @@ export default function ScheduleDelayPage() {
       setSubmitting(false);
     }
   };
+
+  if (accessDenied) return <AdminAccessDenied title="你沒有網站管理員權限" />;
 
   return (
     <div className="min-h-screen bg-gray-50 py-8">

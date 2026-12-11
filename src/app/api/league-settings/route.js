@@ -7,6 +7,8 @@ import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
 import { validateSeasonDates } from '@/lib/startScoringOptions';
 import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/tradeDeadline';
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
+import { loadReservedIds } from '@/lib/leagueJoin';
+import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/leagueRenew';
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -148,6 +150,9 @@ export async function POST(request) {
   try {
     const body = await request.json();
     const { settings, manager_id, categoryWeights, schedule: bodySchedule } = body;
+    // 續開聯盟：renew_from＝舊聯盟編號、invite_manager_ids＝要邀請的舊成員
+    const renewFrom = typeof body.renew_from === 'string' && body.renew_from ? body.renew_from : null;
+    const inviteIds = [...new Set(Array.isArray(body.invite_manager_ids) ? body.invite_manager_ids.filter((x) => typeof x === 'string') : [])];
 
     if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
       return NextResponse.json({ error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
@@ -200,8 +205,31 @@ export async function POST(request) {
       if (catError) return NextResponse.json({ error: catError }, { status: 400 });
     }
 
-    // 從額度帳本扣一點（原子操作；餘額不足會回 null）。後面建立失敗時會退回。
-    const { ledgerId, error: quotaError } = await consumeQuota(manager_id);
+    // 續開：必須是舊聯盟的管理員／共同管理員（或網站管理員）、舊聯盟已結束、還沒被續開過；邀請的人必須是舊聯盟的成員。
+    // 這些檢查都要在扣額度之前做，被擋下才不會白扣。
+    if (renewFrom) {
+      let allowed = await isLeagueAdminOf(renewFrom, manager_id);
+      const { data: siteAdminRow } = await supabase.from('admin').select('manager_id').eq('manager_id', manager_id).maybeSingle();
+      const isSiteAdmin = Boolean(siteAdminRow);
+      if (!allowed) allowed = isSiteAdmin;
+      if (!allowed) return NextResponse.json({ error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
+      const check = await checkRenewable(renewFrom, { isSiteAdmin });
+      if (!check.ok) return NextResponse.json({ error: check.error, reason: check.reason, renewed_to: check.renewed_to || null }, { status: check.status });
+      if (inviteIds.length > 0) {
+        const { data: oldMembers } = await supabase.from('league_members').select('manager_id').eq('league_id', renewFrom);
+        const oldSet = new Set((oldMembers || []).map((m) => m.manager_id));
+        if (inviteIds.some((id) => !oldSet.has(id) || id === manager_id)) {
+          return NextResponse.json({ error: '只能邀請舊聯盟的其他成員' }, { status: 400 });
+        }
+        const maxTeamsForInvite = parseInt(settings?.general?.['Max Teams']);
+        if (Number.isFinite(maxTeamsForInvite) && inviteIds.length + 1 > maxTeamsForInvite) {
+          return NextResponse.json({ error: `邀請的人數（加上你）超過隊伍數上限 ${maxTeamsForInvite}` }, { status: 400 });
+        }
+      }
+    }
+
+    // 從額度帳本扣一點（原子操作；餘額不足會回 null）。後面建立失敗時會退回。續開聯盟不扣額度。
+    const { ledgerId, error: quotaError } = renewFrom ? { ledgerId: null, error: null } : await consumeQuota(manager_id);
     if (quotaError) {
       console.error('Failed to consume quota:', quotaError);
       return NextResponse.json(
@@ -209,7 +237,7 @@ export async function POST(request) {
         { status: 500 }
       );
     }
-    if (!ledgerId) {
+    if (!renewFrom && !ledgerId) {
       return NextResponse.json(
         { error: '您的新增聯盟額度不足' },
         { status: 403 }
@@ -271,6 +299,7 @@ export async function POST(request) {
       make_league_publicly_viewable: settings.league['Make League Publicly Viewable'],
       invite_permissions: settings.league['Invite Permissions'],
       public_join_requires_approval: settings.league['Public Join Approval'] === 'Yes' ? 'Yes' : 'No',
+      ...(renewFrom ? { renewed_from: renewFrom } : {}),
     };
 
     // 插入到資料庫
@@ -281,10 +310,13 @@ export async function POST(request) {
 
     if (error) {
       console.error('Supabase error:', error);
-      await refundQuota(ledgerId, '建立聯盟失敗（寫入聯盟設定時出錯），退回額度');
+      if (ledgerId) await refundQuota(ledgerId, '建立聯盟失敗（寫入聯盟設定時出錯），退回額度');
       // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
       const slotError = draftSlotDbError(error);
       if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
+      if (renewFrom && isMissingSchema(error)) return NextResponse.json({ error: RENEW_SQL_HINT }, { status: 503 });
+      // 兩個人同時按續開：唯一索引會擋下第二個
+      if (renewFrom && error.code === '23505') return NextResponse.json({ error: '這個聯盟已經續開過了', reason: 'renewed' }, { status: 409 });
       return NextResponse.json(
         { error: '保存失敗', details: error.message },
         { status: 500 }
@@ -293,7 +325,7 @@ export async function POST(request) {
 
     // 建立預設狀態為 pre-draft
     const leagueId = data[0].league_id;
-    await attachQuotaToLeague(ledgerId, leagueId);
+    if (ledgerId) await attachQuotaToLeague(ledgerId, leagueId);
     const { error: statusError } = await supabase
       .from('league_statuses')
       .insert([{ league_id: leagueId, status: 'pre-draft' }]);
@@ -399,11 +431,28 @@ export async function POST(request) {
       }
     }
 
+    // 續開：把要邀請的人寫進邀請表（資料庫觸發器會自動通知對方）
+    let invited = 0;
+    let inviteError = null;
+    if (renewFrom && inviteIds.length > 0) {
+      const { error: invErr } = await supabase
+        .from('league_invites')
+        .insert(inviteIds.map((id) => ({ league_id: leagueId, manager_id: id, invited_by: manager_id })));
+      if (invErr) {
+        console.error('Failed to insert renew invites:', invErr);
+        inviteError = isMissingSchema(invErr) ? RENEW_SQL_HINT : '聯盟已建立，但邀請寄送失敗，請到聯盟頁重新邀請';
+      } else {
+        invited = inviteIds.length;
+      }
+    }
+
     return NextResponse.json({
       success: true,
-      message: '聯盟建立成功！',
+      message: renewFrom ? '聯盟續開成功！' : '聯盟建立成功！',
       league_id: leagueId,
       data: data[0],
+      invited,
+      inviteError,
     });
   } catch (error) {
     console.error('Server error:', error);
@@ -467,6 +516,16 @@ export async function PUT(request) {
         { error: `聯盟隊伍數上限不能少於目前的成員人數（目前有 ${count} 位成員）` },
         { status: 400 }
       );
+    }
+    // 邀請中的人也占席位：上限不能少於 成員 + 邀請中
+    if (!memberCountError && count !== null) {
+      const reserved = (await loadReservedIds(league_id)).length;
+      if (reserved > 0 && newMaxTeams < count + reserved) {
+        return NextResponse.json(
+          { error: `聯盟隊伍數上限不能少於 成員 + 邀請中 的人數（目前 ${count} 位成員 + ${reserved} 位邀請中）。請先取消邀請再調低` },
+          { status: 400 }
+        );
+      }
     }
 
     // 檢查 Scoring Type 是否改變

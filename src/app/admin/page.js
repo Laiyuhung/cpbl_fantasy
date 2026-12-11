@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import PageLoader from '@/components/PageLoader'
-import { FormHero } from '@/components/leagueForm/ui'
+import { FormHero, StateScreen } from '@/components/leagueForm/ui'
+import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { getUsernameInfo } from '@/lib/usernameClient'
 
 // 後台各功能入口
@@ -21,16 +22,10 @@ const ADMIN_CARDS = [
     "desc": "檢視與管理中職比賽賽程"
   },
   {
-    "href": "/admin/cpbl-box",
-    "icon": "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
-    "title": "官網比賽數據",
-    "desc": "列出兩張賽程表的全部比賽（一軍／二軍／春訓），查看官網即時數據"
-  },
-  {
-    "href": "/admin/live-sync",
+    "href": "/admin/cpbl-data",
     "icon": "M13 10V3L4 14h7v7l9-11h-7z",
-    "title": "即時同步監控",
-    "desc": "比賽中自動抓官網數據：開關、頻率、Scrape.do 額度與執行紀錄"
+    "title": "中職數據（即時同步／官網比賽）",
+    "desc": "即時同步監控（開關、頻率、額度、執行紀錄）與全季每場抓取狀況、查看官網數據、手動補抓"
   },
   {
     "href": "/admin/schedule-weeks",
@@ -51,12 +46,6 @@ const ADMIN_CARDS = [
     "desc": "批次登錄打擊與投球數據"
   },
   {
-    "href": "/admin/final-standings",
-    "icon": "M9 12l2 2 4-4M7.835 4.697a3.42 3.42 0 001.946-.806 3.42 3.42 0 014.438 0 3.42 3.42 0 001.946.806 3.42 3.42 0 013.138 3.138 3.42 3.42 0 00.806 1.946 3.42 3.42 0 010 4.438 3.42 3.42 0 00-.806 1.946 3.42 3.42 0 01-3.138 3.138 3.42 3.42 0 00-1.946.806 3.42 3.42 0 01-4.438 0 3.42 3.42 0 00-1.946-.806 3.42 3.42 0 01-3.138-3.138 3.42 3.42 0 00-.806-1.946 3.42 3.42 0 010-4.438 3.42 3.42 0 00.806-1.946 3.42 3.42 0 013.138-3.138z",
-    "title": "最終排名",
-    "desc": "管理各聯盟的最終排名"
-  },
-  {
     "href": "/admin/cpbl-transactions",
     "icon": "M7 16V4m0 0L3 8m4-4l4 4m6 0v12m0 0l4-4m-4 4l-4-4",
     "title": "中職升降登錄",
@@ -69,22 +58,10 @@ const ADMIN_CARDS = [
     "desc": "登錄每日先發投手與打序"
   },
   {
-    "href": "/admin/stats-verify",
-    "icon": "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4",
-    "title": "2025 數據核對",
-    "desc": "核對並登錄 2025 年球員打擊與投球數據"
-  },
-  {
     "href": "/admin/league-monitor",
     "icon": "M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z",
-    "title": "聯盟監控",
-    "desc": "查看所有聯盟的狀態、成員與設定"
-  },
-  {
-    "href": "/admin/playoff-schedule",
-    "icon": "M8 7V3m8 4V3M5 11h14M7 21h10a2 2 0 002-2v-6a2 2 0 00-2-2H7a2 2 0 00-2 2v6a2 2 0 002 2z",
-    "title": "季後賽賽程核准",
-    "desc": "預覽、調整並核准季後賽輪次，再寫入 league_matchups"
+    "title": "聯盟監控／最終排名",
+    "desc": "查看所有聯盟的狀態、成員與設定，並登錄聯盟的最終排名"
   },
   {
     "href": "/admin/managers-monitor",
@@ -103,18 +80,6 @@ const ADMIN_CARDS = [
     "icon": "M11 5.882A1 1 0 0111.894 5h4.212A2 2 0 0118 7v10a2 2 0 01-1.894 2h-4.212A1 1 0 0111 18.118l-4-2A1 1 0 016 15.236V8.764a1 1 0 011-1.882l4-2zM6 9v6",
     "title": "公告管理",
     "desc": "建立、編輯並發佈給所有使用者的系統公告"
-  },
-  {
-    "href": "/admin/maintenance",
-    "icon": "M12 9v2m0 4h.01M5.07 19h13.86c1.54 0 2.5-1.67 1.73-3L13.73 4c-.77-1.33-2.69-1.33-3.46 0L3.34 16c-.77 1.33.19 3 1.73 3z",
-    "title": "維護模式",
-    "desc": "開關維護模式，立即暫停一般使用者的存取"
-  },
-  {
-    "href": "/admin/notifications",
-    "icon": "M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9",
-    "title": "通知總開關",
-    "desc": "一鍵開關所有人的通知（站內通知與手機推播）"
   }
 ]
 
@@ -127,6 +92,15 @@ export default function AdminPage() {
   const [privacyLoading, setPrivacyLoading] = useState(false)
   const [createLeagueDisabled, setCreateLeagueDisabled] = useState(false)
   const [createLeagueLoading, setCreateLeagueLoading] = useState(false)
+  const [maintenanceOn, setMaintenanceOn] = useState(false)
+  const [maintenanceLoading, setMaintenanceLoading] = useState(false)
+  const [notificationsOn, setNotificationsOn] = useState(true)
+  const [notificationsLoading, setNotificationsLoading] = useState(false)
+  const [renewOn, setRenewOn] = useState(false)
+  const [confirmCfg, setConfirmCfg] = useState(null) // { title, text, okLabel, danger, onOk }
+  const [switchError, setSwitchError] = useState('')
+  const [accessError, setAccessError] = useState(null) // { title, text }：不是管理員／無法確認權限時顯示的畫面
+  const [renewLoading, setRenewLoading] = useState(false)
 
   useEffect(() => {
     checkAdminStatus()
@@ -137,8 +111,7 @@ export default function AdminPage() {
       const data = await getUsernameInfo()
 
       if (!(data?.is_admin ?? data?.isAdmin)) {
-        alert('你沒有管理員權限')
-        router.push('/home')
+        setAccessError({ title: '你沒有管理員權限', text: '這個頁面只有網站管理員能使用。如果你認為這是錯的，請聯絡網站管理員。' })
         return
       }
 
@@ -155,10 +128,18 @@ export default function AdminPage() {
       if (createLeagueData?.success) {
         setCreateLeagueDisabled(Boolean(createLeagueData.disabled))
       }
+
+      const [mRes, nRes, rRes] = await Promise.all([
+        fetch('/api/admin/maintenance').then((r) => r.json()).catch(() => null),
+        fetch('/api/admin/notifications-switch', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+        fetch('/api/admin/renew-switch', { cache: 'no-store' }).then((r) => r.json()).catch(() => null),
+      ])
+      if (rRes?.success) setRenewOn(Boolean(rRes.enabled))
+      if (mRes?.success) setMaintenanceOn(Boolean(mRes.underMaintenance))
+      if (nRes?.success) setNotificationsOn(nRes.enabled !== false)
     } catch (err) {
       console.error('Failed to check admin status:', err)
-      alert('無法確認權限')
-      router.push('/home')
+      setAccessError({ title: '無法確認權限', text: '暫時無法確認你的管理員身分，請重新整理頁面，或稍後再試。' })
     } finally {
       setLoading(false)
     }
@@ -168,6 +149,10 @@ export default function AdminPage() {
     return (
       <PageLoader text="載入中…" />
     )
+  }
+
+  if (accessError) {
+    return <StateScreen tone="red" title={accessError.title} text={accessError.text} actionLabel="回首頁" onAction={() => router.push('/home')} />
   }
 
   if (!isAdmin) {
@@ -190,7 +175,7 @@ export default function AdminPage() {
       setForceDefaultPlayerPhoto(Boolean(data.forceDefaultPlayerPhoto))
     } catch (err) {
       console.error('Failed to update photo privacy:', err)
-      alert('更新球員照片模式失敗')
+      setSwitchError('更新球員照片模式失敗，請稍後再試')
     } finally {
       setPrivacyLoading(false)
     }
@@ -212,38 +197,122 @@ export default function AdminPage() {
       setCreateLeagueDisabled(Boolean(data.disabled))
     } catch (err) {
       console.error('Failed to update create league lock:', err)
-      alert('更新建立聯盟開關失敗')
+      setSwitchError('更新建立聯盟開關失敗，請稍後再試')
     } finally {
       setCreateLeagueLoading(false)
     }
   }
 
+  const postSwitch = async (url, body, apply, setBusy, failMsg) => {
+    setBusy(true)
+    try {
+      const res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+      const data = await res.json()
+      if (!res.ok || !data?.success) throw new Error(data?.error || failMsg)
+      apply()
+    } catch (err) {
+      console.error(failMsg, err)
+      setSwitchError(`${failMsg}：${err.message || ''}`)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const handleToggleMaintenance = () => {
+    const next = !maintenanceOn
+    const run = () => postSwitch('/api/admin/maintenance', { enabled: next }, () => setMaintenanceOn(next), setMaintenanceLoading, '更新維護模式失敗')
+    if (!next) return run()
+    setConfirmCfg({ title: '開啟維護模式？', text: '開啟後，所有非管理員會被導向維護頁面、API 回 503；管理員仍可使用。', okLabel: '開啟維護模式', danger: true, onOk: run })
+  }
+
+  const handleToggleNotifications = () => {
+    const next = !notificationsOn
+    const run = () => postSwitch('/api/admin/notifications-switch', { enabled: next }, () => setNotificationsOn(next), setNotificationsLoading, '更新通知開關失敗')
+    if (next) return run()
+    setConfirmCfg({ title: '關閉所有人的通知？', text: '關閉期間不會產生任何新通知，也不會推播；已經有的通知仍可看，重新開啟後不補發。', okLabel: '關閉通知', danger: true, onOk: run })
+  }
+
+  const handleToggleRenew = () => {
+    const next = !renewOn
+    const run = () => postSwitch('/api/admin/renew-switch', { enabled: next }, () => setRenewOn(next), setRenewLoading, '更新續開開關失敗')
+    if (!next) return run()
+    setConfirmCfg({ title: '開放續開聯盟？', text: '開放後，已結束聯盟的管理員就能續開下一個賽季（會沿用設定並可邀請原玩家）。想先暫停時，可以隨時再關閉。', okLabel: '開放續開', onOk: run })
+  }
+
+  // checked＝滑桿往右（亮起來）；tone＝亮起來時的顏色（維護模式是警示色）；status＝右邊的狀態文字
   const switches = [
     {
       key: 'photo',
       title: '球員照片隱私模式',
       desc: '開啟後，所有頁面的球員照片都會換成預設頭像（姓氏＋球隊顏色），避免肖像權問題。',
-      on: forceDefaultPlayerPhoto,
+      checked: forceDefaultPlayerPhoto,
       loading: privacyLoading,
       onToggle: handleTogglePhotoPrivacy,
-      onLabel: '已開啟（點擊關閉）',
-      offLabel: '已關閉（點擊開啟）',
+      status: forceDefaultPlayerPhoto ? '已開啟' : '已關閉',
     },
     {
       key: 'create',
       title: '建立聯盟開關',
-      desc: '停用後，使用者無法進入建立聯盟頁，所有建立聯盟按鈕也會停用。',
-      on: createLeagueDisabled,
+      desc: '關閉後，使用者無法進入建立聯盟頁，所有建立聯盟按鈕也會停用。',
+      checked: !createLeagueDisabled,
       loading: createLeagueLoading,
       onToggle: handleToggleCreateLeague,
-      onLabel: '已停用建立（點擊恢復）',
-      offLabel: '開放建立中（點擊停用）',
+      status: createLeagueDisabled ? '已停用建立' : '開放建立中',
+    },
+    {
+      key: 'renew',
+      title: '續開聯盟開關',
+      desc: '預設關閉。開啟後，已結束聯盟的管理員才能續開下一個賽季（網站管理員不受限）；關閉時聯盟頁只顯示「尚未開放」。',
+      checked: renewOn,
+      loading: renewLoading,
+      onToggle: handleToggleRenew,
+      status: renewOn ? '開放續開中' : '尚未開放',
+    },
+    {
+      key: 'maintenance',
+      title: '維護模式',
+      desc: '開啟後，所有非管理員會被導向維護頁面、API 回 503；管理員仍可使用，最多 5 秒內生效。',
+      checked: maintenanceOn,
+      tone: 'danger',
+      loading: maintenanceLoading,
+      onToggle: handleToggleMaintenance,
+      status: maintenanceOn ? '維護中' : '運作中',
+    },
+    {
+      key: 'notifications',
+      title: '通知總開關',
+      desc: '關閉後，所有人都不會再產生新通知與推播（已有的通知仍可看）；重新開啟後不補發。',
+      checked: notificationsOn,
+      loading: notificationsLoading,
+      onToggle: handleToggleNotifications,
+      status: notificationsOn ? '通知運作中' : '通知已關閉',
     },
   ]
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8">
       <FormHero eyebrow="網站管理" title="後台管理" subtitle="管理系統設定與資料" />
+
+      {switchError && (
+        <div data-testid="switch-error" onClick={() => setSwitchError('')} className="mt-4 cursor-pointer rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-700 dark:border-red-500/40 dark:bg-red-500/10 dark:text-red-300">
+          {switchError}（點一下關閉）
+        </div>
+      )}
+
+      <ModalShell
+        isOpen={Boolean(confirmCfg)}
+        onClose={() => setConfirmCfg(null)}
+        title={confirmCfg?.title || ''}
+        maxWidth="max-w-md"
+        footer={confirmCfg && (
+          <div className="flex justify-end gap-2">
+            <button type="button" onClick={() => setConfirmCfg(null)} className={MODAL_GHOST_BTN}>取消</button>
+            <button type="button" data-testid="confirm-ok" onClick={() => { const f = confirmCfg.onOk; setConfirmCfg(null); f() }} className={confirmCfg.danger ? 'inline-flex items-center justify-center gap-2 rounded-xl bg-red-500 px-5 py-2 text-sm font-bold text-white shadow-lg shadow-red-500/20 transition-colors hover:bg-red-600' : MODAL_PRIMARY_BTN}>{confirmCfg.okLabel || '確定'}</button>
+          </div>
+        )}
+      >
+        <p data-testid="confirm-text" className="text-sm leading-relaxed text-slate-700 dark:text-slate-200">{confirmCfg?.text}</p>
+      </ModalShell>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
         {switches.map((sw) => (
@@ -253,13 +322,23 @@ export default function AdminPage() {
                 <h2 className="text-lg font-bold text-slate-900 dark:text-white">{sw.title}</h2>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{sw.desc}</p>
               </div>
-              <button
-                onClick={sw.onToggle}
-                disabled={sw.loading}
-                className={`shrink-0 rounded-lg px-4 py-2 text-sm font-bold text-white transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${sw.on ? 'bg-red-600 hover:bg-red-500' : 'bg-emerald-600 hover:bg-emerald-500'}`}
-              >
-                {sw.loading ? '更新中…' : sw.on ? sw.onLabel : sw.offLabel}
-              </button>
+              <div className="flex shrink-0 items-center gap-3">
+                <span className={`text-sm font-bold ${sw.checked ? (sw.tone === 'danger' ? 'text-red-600 dark:text-red-400' : 'text-emerald-600 dark:text-emerald-400') : 'text-slate-500 dark:text-slate-400'}`}>
+                  {sw.loading ? '更新中…' : sw.status}
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sw.checked}
+                  aria-label={sw.title}
+                  data-testid={`switch-${sw.key}`}
+                  onClick={sw.onToggle}
+                  disabled={sw.loading}
+                  className={`relative h-7 w-12 shrink-0 rounded-full transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${sw.checked ? (sw.tone === 'danger' ? 'bg-red-500' : 'bg-emerald-500') : 'bg-slate-300 dark:bg-slate-600'}`}
+                >
+                  <span className={`absolute left-0.5 top-0.5 h-6 w-6 rounded-full bg-white shadow transition-transform ${sw.checked ? 'translate-x-5' : ''}`} />
+                </button>
+              </div>
             </div>
           </div>
         ))}

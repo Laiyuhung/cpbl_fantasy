@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
@@ -42,6 +43,8 @@ function getTodayTW() {
 
 export default function StartingLineupPage() {
     const router = useRouter()
+
+    const [accessError, setAccessError] = useState(null)
 
     // Admin check
     const [isAdmin, setIsAdmin] = useState(false)
@@ -94,14 +97,12 @@ export default function StartingLineupPage() {
             try {
                 const data = await getUsernameInfo()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
-                    alert('你沒有管理員權限')
-                    router.push('/home')
+                    setAccessError({})
                     return
                 }
                 setIsAdmin(true)
             } catch {
-                alert('無法確認權限')
-                router.push('/home')
+                setAccessError({ title: '無法確認權限', text: '暫時無法確認你的管理員身分，請重新整理頁面，或稍後再試。' })
             } finally {
                 setCheckingAdmin(false)
             }
@@ -422,6 +423,8 @@ export default function StartingLineupPage() {
             return { ...prev, [team]: newLineup }
         })
     }
+
+    if (accessError) return <AdminAccessDenied {...accessError} />
 
     if (checkingAdmin) {
         return (

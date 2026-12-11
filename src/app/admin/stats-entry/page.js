@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/usernameClient'
@@ -78,6 +79,8 @@ export default function StatsEntryPage() {
     return null
   }
 
+  const [accessError, setAccessError] = useState(null)
+
   // Check admin status
   useEffect(() => {
     const checkAdminStatus = async () => {
@@ -85,16 +88,14 @@ export default function StatsEntryPage() {
         const data = await getUsernameInfo()
 
         if (!(data?.is_admin ?? data?.isAdmin)) {
-          alert('你沒有管理員權限')
-          router.push('/home')
+          setAccessError({})
           return
         }
 
         setIsAdmin(true)
       } catch (err) {
         console.error('Failed to check admin status:', err)
-        alert('檢查權限失敗')
-        router.push('/home')
+        setAccessError({ title: '無法確認權限', text: '暫時無法確認你的管理員身分，請重新整理頁面，或稍後再試。' })
       } finally {
         setCheckingAdmin(false)
       }
@@ -844,6 +845,8 @@ export default function StatsEntryPage() {
     if (key === 'whip') return formatStatDisplayValue(value, 'WHIP')
     return String(value)
   }
+
+  if (accessError) return <AdminAccessDenied {...accessError} />
 
   if (checkingAdmin) {
     return (

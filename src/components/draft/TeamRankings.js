@@ -1,6 +1,7 @@
 'use client';
 
 import Dropdown from '@/components/Dropdown'
+import DragScroll from '@/components/DragScroll'
 import { useEffect, useState } from 'react';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 
@@ -67,6 +68,23 @@ export default function TeamRankings({ leagueId, myManagerId, picksCount, defaul
         );
     };
 
+    // 手機：一格 = 項目縮寫＋分數＋名次
+    const mobileCell = (t, key, label) => {
+        const c = t.cells[key];
+        const allSame = c && teams.every((x) => x.cells[key]?.z === c.z);
+        return (
+            <div key={key} className="w-12 shrink-0 text-center" title={label}>
+                <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">{abbr(label)}</div>
+                {c ? (
+                    <>
+                        <div className="font-mono text-xs font-bold tabular-nums text-slate-800 dark:text-slate-100">{fmt(c.z)}</div>
+                        <div className={`text-[10px] font-black leading-none ${allSame ? 'text-slate-400' : c.rank === 1 ? 'text-amber-600 dark:text-amber-400' : c.rank === teams.length ? 'text-red-500/80' : 'text-slate-500 dark:text-slate-400'}`}>{allSame ? '—' : ordinal(c.rank)}</div>
+                    </>
+                ) : <div className="text-slate-400">-</div>}
+            </div>
+        );
+    };
+
     return (
         <div data-testid="team-rankings">
             <div className="mb-3 flex flex-wrap items-center gap-3">
@@ -88,8 +106,44 @@ export default function TeamRankings({ leagueId, myManagerId, picksCount, defaul
 
             {error && <div className="mb-3 rounded-lg border border-red-400/40 bg-red-500/10 px-3 py-2 text-sm text-red-600 dark:text-red-300">{error}</div>}
 
+            {/* 手機：每位玩家一張卡。第一排 名次＋名字＋總分，下面打者／投手各一行（可左右滑動） */}
             {teams.length > 0 && (
-                <div className="w-max min-w-full rounded-xl border border-beige-300 dark:border-white/10">
+                <ul className="space-y-2 lg:hidden">
+                    {teams.map((t) => {
+                        const mine = String(t.manager_id) === String(myManagerId);
+                        return (
+                            <li key={t.manager_id} data-testid="team-rank-card" className={`rounded-xl border px-3 py-2.5 ${mine ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-beige-300 bg-beige-100 dark:border-white/10 dark:bg-slate-900'}`}>
+                                <div className="flex items-center gap-2">
+                                    <span className={`inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-black ${t.rank === 1 ? 'bg-amber-400 text-slate-950' : 'bg-beige-300 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{t.rank}</span>
+                                    <div className="min-w-0 flex-1">
+                                        <div className="truncate text-sm font-black text-slate-900 dark:text-white">{t.nickname}{mine ? <span className="ml-1 text-[10px] font-bold text-emerald-600 dark:text-emerald-400">（你）</span> : null}</div>
+                                        <div className="text-[10px] text-slate-500 dark:text-slate-400">已選 {t.pick_count}・打 {t.bat_z.toFixed(1)}・投 {t.pitch_z.toFixed(1)}</div>
+                                    </div>
+                                    <div className="shrink-0 text-right">
+                                        <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">總分</div>
+                                        <div className="font-mono text-base font-black tabular-nums text-slate-900 dark:text-white">{fmt(t.total_z)}</div>
+                                    </div>
+                                </div>
+                                {batter.length > 0 && (
+                                    <div className="mt-2">
+                                        <div className="text-[10px] font-black text-cyan-700 dark:text-cyan-300">打者</div>
+                                        <DragScroll className="scrollbar-hide -mx-3 mt-0.5 flex gap-1 overflow-x-auto px-3">{batter.map((c) => mobileCell(t, `b:${c}`, c))}</DragScroll>
+                                    </div>
+                                )}
+                                {pitcher.length > 0 && (
+                                    <div className="mt-2">
+                                        <div className="text-[10px] font-black text-sky-700 dark:text-sky-300">投手</div>
+                                        <DragScroll className="scrollbar-hide -mx-3 mt-0.5 flex gap-1 overflow-x-auto px-3">{pitcher.map((c) => mobileCell(t, `p:${c}`, c))}</DragScroll>
+                                    </div>
+                                )}
+                            </li>
+                        );
+                    })}
+                </ul>
+            )}
+
+            {teams.length > 0 && (
+                <div className="hidden w-max min-w-full rounded-xl lg:block border border-beige-300 dark:border-white/10">
                     <table className="w-full min-w-max border-collapse text-left">
                         <thead>
                             <tr className="bg-beige-300/70 dark:bg-slate-800">

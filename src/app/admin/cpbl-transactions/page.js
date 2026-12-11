@@ -1,6 +1,8 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
+import TransAutoPanel from '@/components/admin/TransAutoPanel'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
@@ -61,21 +63,20 @@ export default function CpblTransactionsPage() {
     const [loadingDailyTransactions, setLoadingDailyTransactions] = useState(false)
     const [dailyTransactionsError, setDailyTransactionsError] = useState('')
     const [batchMode, setBatchMode] = useState(false)
+    const [accessError, setAccessError] = useState(null)
 
     useEffect(() => {
         const checkAdminStatus = async () => {
             try {
                 const data = await getUsernameInfo()
                 if (!(data?.is_admin ?? data?.isAdmin)) {
-                    alert('你沒有管理員權限')
-                    router.push('/home')
+                    setAccessError({})
                     return
                 }
                 setIsAdmin(true)
             } catch (err) {
                 console.error('Failed to check admin status:', err)
-                alert('無法確認權限')
-                router.push('/home')
+                setAccessError({ title: '無法確認權限', text: '暫時無法確認你的管理員身分，請重新整理頁面，或稍後再試。' })
             } finally {
                 setCheckingAdmin(false)
             }
@@ -226,6 +227,8 @@ export default function CpblTransactionsPage() {
         }
     }
 
+    if (accessError) return <AdminAccessDenied {...accessError} />
+
     if (checkingAdmin) {
         return (
             <div className="flex items-center justify-center min-h-[60vh]">
@@ -269,6 +272,8 @@ export default function CpblTransactionsPage() {
                         <span className="text-slate-500 text-xs">（不刪除當日資料，直接疊加，避免大量資料時 timeout）</span>
                     </div>
                 </div>
+
+                <TransAutoPanel />
 
                 {/* Message Modal */}
                 {message.text && (

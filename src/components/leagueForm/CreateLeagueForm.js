@@ -10,6 +10,8 @@ import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions'
 import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
 import { notify } from '@/lib/notice';
+import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
+import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/leagueFormMap';
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
@@ -338,9 +340,20 @@ export default function CreateLeagueForm({
   defaultPlayoffsStart = null, // 預設的季後賽開始日（沒給就用 playoffsStartOptions 的第一個）
   weekStarts = [], // 這個賽季全部對戰週的第一天（'YYYY-MM-DD'）：檢查季後賽＋準備週放不放得下
   closedAfter = null, // 例如 '2027-04-16'：超過這天就不能再建立；null 代表不設限
+  renew = null, // 續開聯盟：{ league_id, settings（舊聯盟的 league_settings 列）, categoryWeights, members }；null 就是一般建立
 }) {
   const router = useRouter();
-  const initialSettings = useMemo(() => buildInitialSettings(defaultStartScoring, defaultPlayoffsStart ?? playoffsStartOptions?.[0]), [defaultStartScoring, defaultPlayoffsStart, playoffsStartOptions]);
+  const initialSettings = useMemo(() => {
+    const base = buildInitialSettings(defaultStartScoring, defaultPlayoffsStart ?? playoffsStartOptions?.[0]);
+    if (!renew?.settings) return base;
+    // 續開：沿用舊聯盟的規則；新賽季的日期（開始計分、季後賽、交易截止）舊值還能用就沿用，否則用預設；選秀時間留空
+    return applyNewSeasonDates(
+      mapRowToFormSettings(renew.settings, base),
+      renew.settings,
+      { startScoring: startScoringOptions, playoffsStart: playoffsStartOptions, tradeDeadline: TRADE_DEADLINE_OPTIONS },
+      base,
+    );
+  }, [defaultStartScoring, defaultPlayoffsStart, playoffsStartOptions, startScoringOptions, renew]);
   const settingOptions = useMemo(() => ({ ...baseOptions, 'Start Scoring On': startScoringOptions, ...(playoffsStartOptions ? { 'Playoffs start': playoffsStartOptions } : {}) }), [startScoringOptions, playoffsStartOptions]);
   const [settings, setSettings] = useState(() => cloneSettings(initialSettings));
   const [isSaving, setIsSaving] = useState(false);
@@ -350,7 +363,14 @@ export default function CreateLeagueForm({
   const [scheduleData, setScheduleData] = useState([]);
   const [showSuccessAnimation, setShowSuccessAnimation] = useState(false);
   const [activeHelpKey, setActiveHelpKey] = useState(null);
-  const [categoryWeights, setCategoryWeights] = useState({ batter: {}, pitcher: {} });
+  const [categoryWeights, setCategoryWeights] = useState(() => (renew?.categoryWeights ? JSON.parse(JSON.stringify(renew.categoryWeights)) : { batter: {}, pitcher: {} }));
+  // 續開：邀請對象（舊聯盟除了自己以外的成員，預設全選）
+  const inviteCandidates = useMemo(() => {
+    if (!renew?.members) return [];
+    const myId = typeof document === 'undefined' ? null : document.cookie.split('; ').find((row) => row.startsWith('user_id='))?.split('=')[1];
+    return renew.members.filter((m) => m.manager_id !== myId);
+  }, [renew]);
+  const [inviteIds, setInviteIds] = useState(() => inviteCandidates.map((m) => m.manager_id));
   const [createLeagueDisabled, setCreateLeagueDisabled] = useState(false);
   const [quotaDisabled, setQuotaDisabled] = useState(false); // New state to track if quota-specific disabling is needed
   const [draftTimeConflicts, setDraftTimeConflicts] = useState([]);
@@ -387,7 +407,7 @@ export default function CreateLeagueForm({
         const data = await response.json();
 
         if (response.ok && data.success) {
-          if (data.quota <= 0) {
+          if (data.quota <= 0 && !renew) { // 續開聯盟不扣額度
             // Do NOT set setCreateLeagueDisabled(true) so users can stay on page
             setQuotaDisabled(true);
             setSaveMessage(
@@ -411,6 +431,7 @@ export default function CreateLeagueForm({
     };
 
     fetchUserQuota();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // 要穩定的函式身分：SchedulePreview 的 effect 會依賴它們，否則每次渲染都會重跑而無限更新
@@ -748,6 +769,9 @@ export default function CreateLeagueForm({
     }
     if (!settings.league['Make League Publicly Viewable']) errors.push('❌ Make League Publicly Viewable setting is required');
     if (!settings.league['Invite Permissions']) errors.push('❌ Invite Permissions setting is required');
+    if (renew && inviteIds.length + 1 > parseInt(settings.general['Max Teams'])) {
+      errors.push(`❌ 邀請的人數（加上你共 ${inviteIds.length + 1} 隊）超過隊伍數上限 ${settings.general['Max Teams']}`);
+    }
 
     // 積分制：每個計分項目的權重都要合法（-10～10、最多 1 位小數）
     if (hasWeightErrors()) errors.push('❌ Category weights must be between -10 and 10 (1 decimal place max)');
@@ -796,7 +820,8 @@ export default function CreateLeagueForm({
           settings,
           manager_id,
           categoryWeights: settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' ? categoryWeights : null,
-          schedule: scheduleData
+          schedule: scheduleData,
+          ...(renew ? { renew_from: renew.league_id, invite_manager_ids: inviteIds } : {}),
         }),
       });
 
@@ -854,13 +879,15 @@ export default function CreateLeagueForm({
 
   return (
     <>
-      {showSuccessAnimation && <SuccessOverlay title="聯盟建立成功！" text="正在前往你的聯盟頁面…" />}
+      {showSuccessAnimation && <SuccessOverlay title={renew ? '聯盟續開成功！' : '聯盟建立成功！'} text={renew && inviteIds.length > 0 ? `已通知 ${inviteIds.length} 位玩家，正在前往聯盟頁面…` : '正在前往你的聯盟頁面…'} />}
 
       <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
         <FormHero
-          eyebrow="建立聯盟"
-          title="建立新聯盟"
-          subtitle="設定聯盟的規則：選秀、陣容、計分與季後賽。建立後，部分設定在選秀後就不能再修改，請先確認。"
+          eyebrow={renew ? '續開聯盟' : '建立聯盟'}
+          title={renew ? `續開「${renew.settings?.league_name || '聯盟'}」` : '建立新聯盟'}
+          subtitle={renew
+            ? '規則已經帶入舊聯盟的設定，可以直接調整。新賽季的日期請確認，選秀時間要重新選；最後選擇要邀請誰回來。'
+            : '設定聯盟的規則：選秀、陣容、計分與季後賽。建立後，部分設定在選秀後就不能再修改，請先確認。'}
         />
 
         <div className="mt-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">
@@ -888,6 +915,8 @@ export default function CreateLeagueForm({
 
             <SchedulePreview settings={settings} onValidationChange={handleScheduleValidation} onScheduleChange={handleScheduleChange} />
 
+            {renew && <RenewInvitePicker members={inviteCandidates} selected={inviteIds} onChange={setInviteIds} maxTeams={parseInt(settings.general['Max Teams'])} />}
+
             <ActionBar
               messages={saveMessage ? (
                 <Notice tone={isSuccessMessage ? 'success' : 'error'} className="mb-3">
@@ -905,7 +934,7 @@ export default function CreateLeagueForm({
                 重設
               </button>
               <button type="button" onClick={handleSave} disabled={blocked} className={PRIMARY_BTN}>
-                {isSaving ? '建立中…' : '建立聯盟'}
+                {isSaving ? (renew ? '續開中…' : '建立中…') : (renew ? '續開聯盟' : '建立聯盟')}
               </button>
             </ActionBar>
           </div>

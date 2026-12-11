@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getUsernameInfo } from '@/lib/usernameClient'
 
+const MAX_TITLE = 80;
+const MAX_CONTENT = 5000;
+
 export default function AdminAnnouncementsPage() {
   const router = useRouter();
   const [isAdmin, setIsAdmin] = useState(false);
@@ -14,6 +17,7 @@ export default function AdminAnnouncementsPage() {
   const [saving, setSaving] = useState(false);
   const [deleting, setDeleting] = useState(null);
   const [message, setMessage] = useState('');
+  const [editingWasActive, setEditingWasActive] = useState(false);
   const [error, setError] = useState('');
 
   const [formData, setFormData] = useState({
@@ -75,6 +79,13 @@ export default function AdminAnnouncementsPage() {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
+    // 和後端同一組限制（後端才是真正擋的人）
+    if (!formData.title.trim() || !formData.content.trim()) { setError('請提供標題與內容'); return; }
+    if (formData.title.trim().length > MAX_TITLE) { setError(`標題最多 ${MAX_TITLE} 字`); return; }
+    if (formData.content.trim().length > MAX_CONTENT) { setError(`內容最多 ${MAX_CONTENT} 字`); return; }
+    // 新發佈（新公告直接發佈，或草稿改成發佈）會通知所有使用者
+    const willNotify = formData.is_active && !editingWasActive;
+    if (willNotify && !window.confirm('發佈後會對【所有使用者】發送站內通知與推播，確定要發佈嗎？')) return;
     setSaving(true);
     setMessage('');
     setError('');
@@ -102,6 +113,7 @@ export default function AdminAnnouncementsPage() {
         setMessage(data.message);
         setFormData({ title: '', content: '', is_active: true });
         setEditingId(null);
+        setEditingWasActive(false);
         setShowForm(false);
         loadAnnouncements(userId);
       } else {
@@ -117,6 +129,7 @@ export default function AdminAnnouncementsPage() {
 
   const handleEdit = (announcement) => {
     setEditingId(announcement.id);
+    setEditingWasActive(Boolean(announcement.is_active));
     setFormData({
       title: announcement.title,
       content: announcement.content,
@@ -161,6 +174,7 @@ export default function AdminAnnouncementsPage() {
   const handleCancel = () => {
     setShowForm(false);
     setEditingId(null);
+    setEditingWasActive(false);
     setFormData({ title: '', content: '', is_active: true });
   };
 
@@ -247,6 +261,7 @@ export default function AdminAnnouncementsPage() {
                   value={formData.title}
                   onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                   placeholder="輸入公告標題"
+                  maxLength={MAX_TITLE}
                   className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-200 dark:focus:border-cyan-500/30 focus:bg-slate-100 dark:focus:bg-slate-700/60"
                   required
                 />
@@ -260,6 +275,7 @@ export default function AdminAnnouncementsPage() {
                   value={formData.content}
                   onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                   placeholder="輸入公告內容"
+                  maxLength={MAX_CONTENT}
                   rows={6}
                   className="w-full px-4 py-3 bg-slate-100 dark:bg-slate-700/50 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-cyan-200 dark:focus:border-cyan-500/30 focus:bg-slate-100 dark:focus:bg-slate-700/60 resize-none"
                   required
@@ -278,6 +294,11 @@ export default function AdminAnnouncementsPage() {
                   立即發佈（設為啟用）
                 </label>
               </div>
+              <p className="-mt-3 text-xs text-slate-500 dark:text-slate-400">
+                {formData.is_active && !editingWasActive
+                  ? '發佈時會同時發站內通知與推播給所有使用者（通知總開關關閉時不發）。'
+                  : editingWasActive ? '這則公告已經發佈過，修改內容不會再次通知。' : '草稿不會通知，之後改成發佈時才會通知。'}
+              </p>
 
               <div className="flex gap-4">
                 <button

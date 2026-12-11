@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
 import { estimateStandings } from '@/lib/estimatedStandings';
+import DragScroll from '@/components/DragScroll';
 
 const BATTER_LOWER_BETTER = new Set(['cs', 'k', 'gidp']);
 const PITCHER_LOWER_BETTER = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
@@ -172,7 +173,7 @@ function getManagerLabel(member) {
 const PANEL = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70';
 const TH = 'whitespace-nowrap bg-slate-100 px-2 py-2.5 text-center text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:px-3';
 const STICKY_TH = 'sticky left-0 z-20 min-w-[130px] bg-slate-100 px-3 py-2.5 text-left text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400 sm:min-w-[170px]';
-const STICKY_TD = 'sticky left-0 z-10 bg-inherit px-3 py-2.5 text-sm font-bold text-slate-900 dark:text-white';
+const STICKY_TD = 'sticky left-0 z-10 bg-inherit px-2 sm:px-3 py-2.5 text-xs sm:text-sm font-bold text-slate-900 dark:text-white';
 // 兩色錯開列：固定欄用 bg-inherit 跟著整列的底色
 const ZEBRA_ROW = 'odd:bg-white even:bg-slate-50 dark:odd:bg-slate-900 dark:even:bg-slate-800 hover:!bg-cyan-50 dark:hover:!bg-cyan-500/10';
 
@@ -226,9 +227,39 @@ function StatTable({ title, description, categories: scoringCategories, managers
     return out;
   }, [categories, scoringCategories, managers, totalsByManager, type]);
 
+  const rankTone = (ranks, rank) => {
+    const allSame = !ranks || [...ranks.values()].every((r) => r === 1);
+    return allSame || !rank ? 'text-slate-300 dark:text-slate-600' : rank === 1 ? 'text-amber-600 dark:text-amber-400' : rank === managers.length ? 'text-red-500/80' : 'text-slate-500 dark:text-slate-400';
+  };
+
   return (
     <Panel title={title} description={description}>
-      <div className="overflow-x-auto">
+      {/* 手機：每位玩家一張卡，第一排名字、第二排各項數據 */}
+      <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
+        {managers.map((manager) => {
+          const totals = totalsByManager.get(String(manager.manager_id)) || makeEmptyAggregate();
+          return (
+            <li key={manager.manager_id} className="px-3 py-2.5">
+              <div className="truncate text-sm font-black text-slate-900 dark:text-white">{getManagerLabel(manager)}</div>
+              <DragScroll className="mt-1.5 -mx-3 flex gap-1 overflow-x-auto px-3 pb-1">
+                {categories.map((category) => {
+                  const ranks = rankByCategory[category];
+                  const rank = ranks?.get(String(manager.manager_id));
+                  const allSame = !ranks || [...ranks.values()].every((r) => r === 1);
+                  return (
+                    <div key={category} className="w-14 shrink-0 text-center">
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">{getCategoryAbbr(category)}</div>
+                      <div className="truncate font-mono text-xs text-slate-800 dark:text-slate-100">{formatCategoryValue(category, resolveCategoryValue(totals, category, type))}</div>
+                      {ranks && <div className={`text-[10px] font-black leading-none ${rankTone(ranks, rank)}`}>{allSame || !rank ? '—' : ordinal(rank)}</div>}
+                    </div>
+                  );
+                })}
+              </DragScroll>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-max border-collapse text-sm">
           <thead>
             <tr>
@@ -243,7 +274,7 @@ function StatTable({ title, description, categories: scoringCategories, managers
               const totals = totalsByManager.get(String(manager.manager_id)) || makeEmptyAggregate();
               return (
                 <tr key={manager.manager_id} className={ZEBRA_ROW}>
-                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
+                  <td className={STICKY_TD}><span className="block max-w-[5.5rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
                   {categories.map((category) => {
                     const ranks = rankByCategory[category];
                     const rank = ranks?.get(String(manager.manager_id));
@@ -286,7 +317,28 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
     : <span className="text-slate-400">—</span>;
   return (
     <Panel title="數據估計排名" description={`第 ${week} 週（例行賽）的數據${waitingWeek ? `（第 ${waitingWeek} 週還沒有數據）` : ''}，每位玩家逐項目對上其他所有玩家，和聯盟首頁的即時戰績比較`}>
-      <div className="overflow-x-auto">
+      {/* 手機：第一排 名次＋名字＋差距，第二排估計／即時數據 */}
+      <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
+        {estimate.rows.map((r) => {
+          const m = managerById.get(r.managerId);
+          return (
+            <li key={r.managerId} className="px-3 py-2.5">
+              <div className="flex items-center gap-2">
+                <span className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-black ${r.est.rank === 1 ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{r.est.rank}</span>
+                <span className="min-w-0 flex-1 truncate text-sm font-black text-slate-900 dark:text-white">{m ? getManagerLabel(m) : '未知'}</span>
+                <span className="shrink-0 text-xs"><Diff diff={r.diff} /></span>
+              </div>
+              <DragScroll className="mt-1.5 -mx-3 flex gap-1 overflow-x-auto px-3 pb-1 text-center">
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計</div><div className="font-mono text-xs font-bold text-slate-900 dark:text-white">{r.est.w}-{r.est.l}-{r.est.t}</div></div>
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.est.pct.toFixed(3)}</div></div>
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時{r.live ? ` #${r.live.rank}` : ''}</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.record : '—'}</div></div>
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.pct.toFixed(3) : '—'}</div></div>
+              </DragScroll>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-max border-collapse text-sm" data-testid="estimated-standings">
           <thead>
             <tr>
@@ -308,7 +360,7 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
                   <td className="px-2 py-2.5 text-center">
                     <span className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-sm font-black ${r.est.rank === 1 ? 'bg-amber-400 text-slate-950' : 'bg-slate-200 text-slate-700 dark:bg-white/10 dark:text-slate-200'}`}>{r.est.rank}</span>
                   </td>
-                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={m ? getManagerLabel(m) : ''}>{m ? getManagerLabel(m) : '未知'}</span></td>
+                  <td className={STICKY_TD}><span className="block max-w-[5.5rem] truncate sm:max-w-[14rem]" title={m ? getManagerLabel(m) : ''}>{m ? getManagerLabel(m) : '未知'}</span></td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:text-sm">{r.est.w}-{r.est.l}-{r.est.t}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.est.pct.toFixed(3)}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}</td>
@@ -328,7 +380,29 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
 function RecordTable({ title, description, categories, managers, recordsByManager, type }) {
   return (
     <Panel title={title} description={description}>
-      <div className="overflow-x-auto">
+      <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
+        {managers.map((manager) => {
+          const record = recordsByManager.get(String(manager.manager_id)) || {};
+          return (
+            <li key={manager.manager_id} className="px-3 py-2.5">
+              <div className="truncate text-sm font-black text-slate-900 dark:text-white">{getManagerLabel(manager)}</div>
+              <DragScroll className="mt-1.5 -mx-3 flex gap-1 overflow-x-auto px-3 pb-1">
+                {categories.map((category) => {
+                  const value = record[getCategoryRecordKey(type, category)] || { w: 0, l: 0, t: 0 };
+                  const tone = value.w > value.l ? 'text-emerald-600 dark:text-emerald-300' : value.w < value.l ? 'text-rose-600 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300';
+                  return (
+                    <div key={category} className="w-14 shrink-0 text-center">
+                      <div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">{getCategoryAbbr(category)}</div>
+                      <div className={`whitespace-nowrap font-mono text-[11px] font-bold ${tone}`}>{value.w}-{value.l}-{value.t}</div>
+                    </div>
+                  );
+                })}
+              </DragScroll>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-max border-collapse text-sm">
           <thead>
             <tr>
@@ -343,7 +417,7 @@ function RecordTable({ title, description, categories, managers, recordsByManage
               const record = recordsByManager.get(String(manager.manager_id)) || {};
               return (
                 <tr key={manager.manager_id} className={ZEBRA_ROW}>
-                  <td className={STICKY_TD}><span className="block max-w-[9rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
+                  <td className={STICKY_TD}><span className="block max-w-[5.5rem] truncate sm:max-w-[14rem]" title={getManagerLabel(manager)}>{getManagerLabel(manager)}</span></td>
                   {categories.map((category) => {
                     const value = record[getCategoryRecordKey(type, category)] || { w: 0, l: 0, t: 0 };
                     const tone = value.w > value.l ? 'text-emerald-600 dark:text-emerald-300' : value.w < value.l ? 'text-rose-600 dark:text-rose-300' : 'text-slate-600 dark:text-slate-300';
@@ -374,18 +448,52 @@ function AllCompletedWeeksBestWorst({ title, description, categories, weeklyBest
     );
   }
 
-  const cell = (entry, category, tone) => (
-    entry ? (
+  // 並列時每人一行；數值相同，只顯示一次
+  const cell = (list, category, tone) => (
+    list?.length ? (
       <div className="flex flex-col gap-0.5">
-        <span className="font-bold text-slate-900 dark:text-white">{entry.managerName}</span>
-        <span className={`text-xs ${tone}`}>{formatCategoryValue(category, entry.value)}（第 {entry.week} 週）</span>
+        <span className={`text-xs font-black ${tone}`}>{formatCategoryValue(category, list[0].value)}{list.length > 1 ? `（並列 ${list.length} 人）` : ''}</span>
+        {list.map((entry) => (
+          <span key={`${entry.manager.manager_id}-${entry.week}`} className="font-bold text-slate-900 dark:text-white">
+            {entry.managerName}<span className="ml-1.5 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-black text-slate-700 dark:bg-white/10 dark:text-slate-200">第 {entry.week} 週</span>
+          </span>
+        ))}
       </div>
     ) : <span className="text-slate-400">-</span>
   );
 
   return (
     <Panel title={title} description={description}>
-      <div className="overflow-x-auto">
+      <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
+        {categories.map((category) => {
+          const data = weeklyBestWorstByCategory[getCategoryRecordKey(type, category)];
+          if (!data) return null;
+          const block = (list, tone, label, bg) => (
+            <div className={`rounded-lg px-3 py-2 ${bg}`}>
+              <div className="flex items-baseline justify-between gap-2">
+                <span className={`text-xs font-black ${tone}`}>{label}{list?.length > 1 ? `（並列 ${list.length} 人）` : ''}</span>
+                {list?.length ? <span className={`font-mono text-sm font-black ${tone}`}>{formatCategoryValue(category, list[0].value)}</span> : null}
+              </div>
+              {list?.length ? list.map((entry) => (
+                <div key={`${entry.manager.manager_id}-${entry.week}`} className="mt-1 flex items-center justify-between gap-2">
+                  <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{entry.managerName}</span>
+                  <span className="shrink-0 rounded bg-white/70 px-1.5 py-0.5 text-[10px] font-black text-slate-700 dark:bg-white/10 dark:text-slate-200">第 {entry.week} 週</span>
+                </div>
+              )) : <div className="mt-1 text-slate-400">-</div>}
+            </div>
+          );
+          return (
+            <li key={category} className="px-3 py-2.5">
+              <div className="text-sm font-black text-slate-900 dark:text-white">{getCategoryAbbr(category)}</div>
+              <div className="mt-1.5 space-y-1.5">
+                {block(data.best, 'text-emerald-600 dark:text-emerald-300', '最佳', 'bg-emerald-50 dark:bg-emerald-500/10')}
+                {block(data.worst, 'text-rose-600 dark:text-rose-300', '最差', 'bg-rose-50 dark:bg-rose-500/10')}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="hidden overflow-x-auto sm:block">
         <table className="w-full min-w-max border-collapse text-sm">
           <thead>
             <tr>
@@ -401,8 +509,8 @@ function AllCompletedWeeksBestWorst({ title, description, categories, weeklyBest
               return (
                 <tr key={category} className={ZEBRA_ROW}>
                   <td className={STICKY_TD}>{getCategoryAbbr(category)}</td>
-                  <td className="min-w-[180px] px-3 py-3">{cell(data.best[0], category, 'text-emerald-600 dark:text-emerald-300')}</td>
-                  <td className="min-w-[180px] px-3 py-3">{cell(data.worst[0], category, 'text-rose-600 dark:text-rose-300')}</td>
+                  <td className="min-w-[180px] px-3 py-3">{cell(data.best, category, 'text-emerald-600 dark:text-emerald-300')}</td>
+                  <td className="min-w-[180px] px-3 py-3">{cell(data.worst, category, 'text-rose-600 dark:text-rose-300')}</td>
                 </tr>
               );
             })}
@@ -667,9 +775,10 @@ export default function RecordBookPage() {
       const isLower = isLowerBetter(category, type);
       entries.sort((a, b) => isLower ? a.value - b.value : b.value - a.value);
 
-      // 取最佳3个和最差3个
-      const best = entries.slice(0, 3);
-      const worst = entries.slice(-3).reverse();
+      // 最佳／最差：同值並列的全部列出（例如好幾位都是 0 支全壘打）
+      const same = (a, b) => Math.abs(a - b) < 1e-9;
+      const best = entries.filter((e) => same(e.value, entries[0].value));
+      const worst = entries.filter((e) => same(e.value, entries[entries.length - 1].value));
 
       result[recordKey] = { best, worst };
     });

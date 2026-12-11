@@ -115,6 +115,7 @@ function LeagueCard({ league }) {
         <div className="min-w-0">
           <h3 className="truncate text-base sm:text-lg font-black text-slate-900 group-hover:text-cyan-600 dark:text-white dark:group-hover:text-cyan-300 transition-colors">
             {league.league_name}
+            {league.season_year && <span className="ml-2 align-middle text-xs font-bold text-slate-400 dark:text-slate-500">{league.season_year}</span>}
           </h3>
           {league.role && (
             <span className={`inline-block mt-0.5 text-[11px] font-bold px-1.5 py-px rounded border ${ROLE_BADGE_CLASSES[league.role] || ROLE_BADGE_CLASSES.member}`}>

@@ -73,6 +73,22 @@ export async function GET(request) {
             .select('league_id, manager_id, nickname, role')
             .in('league_id', leagueIds);
 
+        // 邀請中的人先占席位：待處理邀請（對象還不是成員）要算進「已滿」的判斷
+        const { data: pendingInvites } = await supabase
+            .from('league_invites')
+            .select('league_id, manager_id')
+            .in('league_id', leagueIds)
+            .eq('status', 'pending');
+        const memberSet = new Set((allMembers || []).map(m => `${m.league_id}:${m.manager_id}`));
+        const pendingMap = {};
+        const seenInvite = new Set();
+        (pendingInvites || []).forEach(i => {
+            const key = `${i.league_id}:${i.manager_id}`;
+            if (memberSet.has(key) || seenInvite.has(key)) return;
+            seenInvite.add(key);
+            pendingMap[i.league_id] = (pendingMap[i.league_id] || 0) + 1;
+        });
+
         const memberCountMap = {};
         const commissionerMap = {};
         (allMembers || []).forEach(m => {
@@ -142,6 +158,7 @@ export async function GET(request) {
                 scoring_type: league.scoring_type,
                 max_teams: league.max_teams,
                 current_members: memberCountMap[league.league_id] || 0,
+                pending_invites: pendingMap[league.league_id] || 0,
                 commissioner: commissionerMap[league.league_id] || '-',
                 live_draft_time: league.live_draft_time,
                 start_scoring_on: league.start_scoring_on,

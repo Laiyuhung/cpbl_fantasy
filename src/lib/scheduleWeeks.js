@@ -108,3 +108,70 @@ export function suggestAddWeeks(matchupWeeks) {
   }
   return out
 }
+
+/** 預設「用掉哪一週」：預設賽制（4 隊 2 週）放得下的季後賽開始日的前一週（補賽準備週）。每個聯盟的準備週不同時，在視窗裡自己選。 */
+export function defaultConsumeWeekId(weeks, playoffWeeks = 2) {
+  const sorted = [...weeks].sort((a, b) => a.week_start.localeCompare(b.week_start))
+  return sorted[sorted.length - 2 - playoffWeeks]?.week_id ?? null
+}
+
+/**
+ * 「借下一週的日期並順延，用掉一週」（指定日期區間）：
+ *   fromWeekId：從哪一週開始要延長；consumeWeekId：用掉哪一週（通常是補賽準備週，每個聯盟不一樣，由管理員選）。
+ *   第 fromWeekId 週的結束日改成下一週的結束日（借下一週的日期），之後到「用掉的那一週」之前的每一週，改用「它的下一週」原本的日期
+ *   （W11 用 W12、W12 用 W13…），所以區間最後一週用到被用掉那一週的日期。被用掉的那一列移除，後面的週次編號往前補（日期不變）。
+ *   區間之後（季後賽等）完全不動。
+ * weeks：同賽季的對戰週。
+ * 回傳 { weeks（順延後全部，編號重排）, changes: [{ week_id（新編號）, from, to }], removed, renumbered: [{ from, to }] } 或 { error }。
+ */
+export function delayFromWeek(weeks, fromWeekId, { consumeWeekId } = {}) {
+  const sorted = [...weeks].sort((a, b) => a.week_start.localeCompare(b.week_start))
+  const idx = sorted.findIndex((w) => Number(w.week_id) === Number(fromWeekId))
+  if (idx < 0) return { error: `找不到第 ${fromWeekId} 週` }
+  const C = sorted.findIndex((w) => Number(w.week_id) === Number(consumeWeekId))
+  if (C < 0) return { error: '請選擇要用掉哪一週' }
+  if (C <= idx) return { error: '用掉的那一週必須在開始延長的那一週之後' }
+  const slots = sorted.map((w) => [w.week_start, w.week_end])
+  const next = slots.map((x) => [...x])
+  next[idx] = [slots[idx][0], slots[idx + 1][1]]
+  for (let k = idx + 1; k <= C - 1; k++) next[k] = [...slots[k + 1]]
+  const out = []
+  const changes = []
+  const renumbered = []
+  let newId = 0
+  sorted.forEach((w, k) => {
+    if (k === C) return // 用掉的那一週
+    newId += 1
+    out.push({ ...w, week_id: newId, week_start: next[k][0], week_end: next[k][1] })
+    if (next[k][0] !== slots[k][0] || next[k][1] !== slots[k][1]) changes.push({ week_id: newId, from: slots[k], to: next[k] })
+    if (Number(w.week_id) !== newId && k > C) renumbered.push({ from: Number(w.week_id), to: newId })
+  })
+  return { weeks: out, changes, removed: { week_id: Number(sorted[C].week_id), start: sorted[C].week_start, end: sorted[C].week_end }, renumbered }
+}
+
+// 把「全站週次表」的一次順延，套到某個已建立聯盟自己的賽程（league_schedule 的列：week_number / week_type / week_start / week_end）。
+//   · 開始延長的那一週：找聯盟裡日期與全站那一週（順延前）相同的那一週；
+//   · 被用掉的那一週：聯盟自己的補賽（預備）週 week_type = 'makeup'，每個聯盟不一樣，所以各自找；
+//   · 找不到或順序不對就回 { skip: '原因' }，不動這個聯盟。
+// 回傳 { fromWeek, consumeWeek, map:[{old_n,new_n,s,e}], changes, renumbered } ；map 是留下來的每一週「舊編號→新編號與日期」，給資料庫函式用。
+export function planLeagueDelay(leagueWeeks, origFrom) {
+  const rows = (leagueWeeks || []).map((w) => ({ ...w, week_id: Number(w.week_number) }))
+  if (rows.length === 0) return { skip: '沒有賽程資料' }
+  const same = (w) => w.week_start === origFrom.start && w.week_end === origFrom.end
+  const from = rows.find(same) || rows.find((w) => w.week_start === origFrom.start)
+  if (!from) return { skip: `賽程裡沒有 ${origFrom.start}～${origFrom.end} 這一週（可能開賽較晚或日期已被改過）` }
+  const consume = rows.find((w) => w.week_type === 'makeup')
+  if (!consume) return { skip: '這個聯盟沒有補賽（預備）週，請另外處理' }
+  if (from.week_id === consume.week_id) return { skip: '要延長的就是補賽週本身' }
+  if (consume.week_start < from.week_start) return { skip: '補賽週在要延長的那一週之前，這次順延影響不到它' }
+  const r = delayFromWeek(rows, from.week_id, { consumeWeekId: consume.week_id })
+  if (r.error) return { skip: r.error }
+  // r.weeks 依開始日排序、編號連續；對回舊編號（依同樣的開始日排序、略過被用掉的那一列）
+  const sortedOld = [...rows].sort((a, b) => a.week_start.localeCompare(b.week_start)).filter((w) => w.week_id !== consume.week_id)
+  const map = r.weeks.map((w, i) => ({ old_n: sortedOld[i].week_id, new_n: w.week_id, s: w.week_start, e: w.week_end }))
+  const changes = map
+    .map((m, i) => ({ m, o: sortedOld[i] }))
+    .filter(({ m, o }) => m.s !== o.week_start || m.e !== o.week_end)
+    .map(({ m, o }) => ({ week_number: m.new_n, from: [o.week_start, o.week_end], to: [m.s, m.e] }))
+  return { fromWeek: from.week_id, consumeWeek: consume.week_id, map, changes, renumbered: r.renumbered }
+}

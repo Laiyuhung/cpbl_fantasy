@@ -5,7 +5,7 @@ import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 
-const SELECT = 'rounded-lg border border-white/15 bg-slate-800 px-2.5 py-1.5 text-xs font-bold text-slate-100 focus:outline-none focus:ring-2 focus:ring-cyan-500/50'
+const SELECT = 'rounded-lg border border-beige-400 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100'
 
 export default function SeasonSwitcher({ season, isTest, tab }) {
   const router = useRouter()
@@ -30,7 +30,7 @@ export default function SeasonSwitcher({ season, isTest, tab }) {
 
   return (
     <div data-testid="season-switcher" className="flex flex-wrap items-center gap-2">
-      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-400">
+      <label className="flex items-center gap-1.5 text-xs font-bold text-slate-600 dark:text-slate-400">
         賽季
         <Dropdown data-testid="switch-season" value={String(season)} onChange={(e) => onSeason(e.target.value)} className={SELECT}>
           {seasons.map((s) => <option key={s.season} value={s.season}>{s.season}</option>)}

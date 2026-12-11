@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from 'react';
 import PlayerAvatar from '@/components/PlayerAvatar';
+import Dropdown from '@/components/Dropdown';
 
 // 選秀結果：依輪次（格子／列表）、依球隊（列表）。
 // picks：所有順位（含還沒選的），每筆 { pick_number, round_number, manager_id, player_id, player }。
@@ -72,23 +73,63 @@ export default function DraftResults({ picks, positions = {}, rosterPositions = 
 
     const listRow = (p, showManager = true, showRound = false) => {
         const isCurrent = p.pick_number === currentPickNumber && !p.player_id;
+        const mine = p.manager_id === myManagerId;
         return (
-            <div key={p.pick_number} className={`flex items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0 dark:border-white/5 ${p.manager_id === myManagerId ? 'bg-emerald-500/5' : ''} ${isCurrent ? 'bg-cyan-500/10' : ''}`}>
-                <span className="w-12 shrink-0 font-mono text-[11px] text-slate-500">{showRound ? `R${p.round_number}・` : ''}#{p.pick_number}</span>
-                {showManager && <span className="w-28 shrink-0 truncate text-xs font-bold text-slate-700 dark:text-slate-200">{nick(p.manager_id)}{p.manager_id === myManagerId ? '（你）' : ''}</span>}
-                {p.player_id ? (
-                    <>
-                        <PlayerAvatar player={{ ...p.player, player_id: p.player_id }} size="h-8 w-8" textSize="text-xs" />
-                        <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{p.player?.name}</span>
-                        <TeamChip team={p.player?.team} />
-                        <span data-testid="result-positions" className="max-w-[9rem] shrink-0 break-words text-right text-[11px] leading-tight text-slate-500 dark:text-slate-400">{posOf(p)}</span>
-                    </>
-                ) : (
-                    <span className={`text-xs italic ${isCurrent ? 'animate-pulse font-bold text-cyan-600 dark:text-cyan-300' : 'text-slate-400'}`}>{isCurrent ? '選秀中…' : '尚未選出'}</span>
-                )}
-            </div>
+            <React.Fragment key={p.pick_number}>
+                {/* 手機：第一排 順位＋球員名＋球隊，第二排 玩家／守位 */}
+                <div className={`border-b border-slate-100 px-3 py-2.5 last:border-0 dark:border-white/5 sm:hidden ${mine ? 'bg-emerald-500/5' : ''} ${isCurrent ? 'bg-cyan-500/10' : ''}`}>
+                    <div className="flex items-center gap-2">
+                        <span className="w-9 shrink-0 text-center font-mono text-[11px] font-bold leading-tight text-slate-500">{showRound ? <span className="block">R{p.round_number}</span> : null}#{p.pick_number}</span>
+                        {p.player_id ? (
+                            <>
+                                <PlayerAvatar player={{ ...p.player, player_id: p.player_id }} size="h-8 w-8" textSize="text-xs" />
+                                <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{p.player?.name}</span>
+                                <span className="shrink-0"><TeamChip team={p.player?.team} /></span>
+                            </>
+                        ) : (
+                            <span className={`text-xs italic ${isCurrent ? 'animate-pulse font-bold text-cyan-600 dark:text-cyan-300' : 'text-slate-400'}`}>{isCurrent ? '選秀中…' : '尚未選出'}</span>
+                        )}
+                    </div>
+                    {(showManager || p.player_id) && (
+                        <div className="mt-1 flex items-center gap-2 pl-11 text-[11px]">
+                            {showManager && <span className={`min-w-0 max-w-[55%] shrink-0 truncate font-bold ${mine ? 'text-emerald-600 dark:text-emerald-400' : 'text-slate-600 dark:text-slate-300'}`}>{nick(p.manager_id)}{mine ? '（你）' : ''}</span>}
+                            {p.player_id && <span data-testid="result-positions" className="min-w-0 flex-1 truncate text-slate-500 dark:text-slate-400">{posOf(p)}</span>}
+                        </div>
+                    )}
+                </div>
+                {/* 桌機／平板 */}
+                <div className={`hidden items-center gap-3 border-b border-slate-100 px-3 py-2 last:border-0 dark:border-white/5 sm:flex ${mine ? 'bg-emerald-500/5' : ''} ${isCurrent ? 'bg-cyan-500/10' : ''}`}>
+                    <span className="w-12 shrink-0 font-mono text-[11px] text-slate-500">{showRound ? `R${p.round_number}・` : ''}#{p.pick_number}</span>
+                    {showManager && <span className="w-28 shrink-0 truncate text-xs font-bold text-slate-700 dark:text-slate-200">{nick(p.manager_id)}{mine ? '（你）' : ''}</span>}
+                    {p.player_id ? (
+                        <>
+                            <PlayerAvatar player={{ ...p.player, player_id: p.player_id }} size="h-8 w-8" textSize="text-xs" />
+                            <span className="min-w-0 flex-1 truncate text-sm font-bold text-slate-900 dark:text-white">{p.player?.name}</span>
+                            <TeamChip team={p.player?.team} />
+                            <span data-testid="result-positions" className="max-w-[9rem] shrink-0 break-words text-right text-[11px] leading-tight text-slate-500 dark:text-slate-400">{posOf(p)}</span>
+                        </>
+                    ) : (
+                        <span className={`text-xs italic ${isCurrent ? 'animate-pulse font-bold text-cyan-600 dark:text-cyan-300' : 'text-slate-400'}`}>{isCurrent ? '選秀中…' : '尚未選出'}</span>
+                    )}
+                </div>
+            </React.Fragment>
         );
     };
+
+    const roundList = (
+        <div className="space-y-4">
+            {[...rounds.keys()].sort((a, b) => a - b).map(r => (
+                <div key={r}>
+                    <h3 data-testid="results-sticky-round" className="sticky -top-4 z-10 sm:-top-5 mb-1.5 flex items-center gap-2 bg-beige-100 py-1.5 text-sm font-black text-slate-800 dark:bg-slate-900 dark:text-slate-100">
+                        <span className="h-4 w-1 rounded-full bg-cyan-500" />第 {r} 輪
+                    </h3>
+                    <div className="overflow-hidden rounded-xl border border-beige-300 dark:border-white/10">
+                        {[...rounds.get(r)].sort((a, b) => a.pick_number - b.pick_number).map(p => listRow(p, true))}
+                    </div>
+                </div>
+            ))}
+        </div>
+    );
 
     return (
         <div data-testid="draft-results">
@@ -98,7 +139,7 @@ export default function DraftResults({ picks, positions = {}, rosterPositions = 
                 <div className="ml-auto flex rounded-lg border border-beige-300 bg-beige-300/60 p-0.5 dark:border-white/10 dark:bg-white/5">
                     {VIEWS.map(v => (
                         <button key={v.key} data-testid={`results-view-${v.key}`} onClick={() => setView(v.key)}
-                            className={`rounded-md px-3 py-1 text-xs font-bold transition-colors ${view === v.key ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
+                            className={`${v.key === 'round-grid' ? 'hidden sm:block' : ''} rounded-md px-3 py-1 text-xs font-bold transition-colors ${(view === v.key || (v.key === 'round-list' && view === 'round-grid')) ? 'max-sm:bg-cyan-500 max-sm:text-slate-950 max-sm:shadow' : ''} ${view === v.key ? 'bg-cyan-500 text-slate-950 shadow' : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white'}`}>
                             {v.label}
                         </button>
                     ))}
@@ -110,7 +151,9 @@ export default function DraftResults({ picks, positions = {}, rosterPositions = 
             ) : !(picks || []).length ? (
                 <div className="py-16 text-center text-sm text-slate-500">還沒有選秀順位</div>
             ) : view === 'round-grid' ? (
-                <div className="min-w-[640px] rounded-xl border border-beige-300 dark:border-white/10">
+                <>
+                <div className="sm:hidden">{roundList}</div>
+                <div className="hidden min-w-[640px] rounded-xl sm:block border border-beige-300 dark:border-white/10">
                     <table className="w-full border-collapse">
                         <thead className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             <tr>
@@ -133,26 +176,30 @@ export default function DraftResults({ picks, positions = {}, rosterPositions = 
                         </tbody>
                     </table>
                 </div>
+                </>
             ) : view === 'round-list' ? (
-                <div className="space-y-4">
-                    {[...rounds.keys()].sort((a, b) => a - b).map(r => (
-                        <div key={r}>
-                            <h3 data-testid="results-sticky-round" className="sticky -top-4 z-10 sm:-top-5 mb-1.5 flex items-center gap-2 bg-beige-100 py-1.5 text-sm font-black text-slate-800 dark:bg-slate-900 dark:text-slate-100">
-                                <span className="h-4 w-1 rounded-full bg-cyan-500" />第 {r} 輪
-                            </h3>
-                            <div className="overflow-hidden rounded-xl border border-beige-300 dark:border-white/10">
-                                {[...rounds.get(r)].sort((a, b) => a.pick_number - b.pick_number).map(p => listRow(p, true))}
-                            </div>
-                        </div>
-                    ))}
-                </div>
+                roundList
             ) : (
                 <div>
-                    <div data-testid="results-sticky-pills" className="sticky -top-4 z-10 sm:-top-5 mb-3 flex flex-wrap gap-1.5 bg-beige-100 py-1.5 dark:bg-slate-900">
+                    {/* 手機：下拉選單選玩家 */}
+                    <div data-testid="results-manager-select" className="mb-3 sm:hidden">
+                        <Dropdown
+                            value={activeManager || ''}
+                            onChange={(e) => setManagerId(e.target.value)}
+                            className="w-full rounded-xl border border-beige-400 bg-beige-100 px-3 py-2.5 text-base font-bold text-slate-800 outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 dark:border-white/10 dark:bg-slate-800/80 dark:text-slate-100"
+                        >
+                            {columns.map(id => (
+                                <option key={id} value={id}>
+                                    {nick(id)}{id === myManagerId ? '（你）' : ''}　{(byManager.get(id) || []).filter(p => p.player_id).length}/{(byManager.get(id) || []).length}
+                                </option>
+                            ))}
+                        </Dropdown>
+                    </div>
+                    <div data-testid="results-sticky-pills" className="scrollbar-hide sticky -top-4 z-10 sm:-top-5 mb-3 hidden gap-1.5 overflow-x-auto bg-beige-100 py-1.5 dark:bg-slate-900 sm:flex sm:flex-wrap">
                         {columns.map(id => (
                             <button key={id} data-testid="results-manager-pill" onClick={() => setManagerId(id)}
-                                className={`rounded-full border px-3 py-1 text-xs font-bold transition-colors ${activeManager === id ? 'border-cyan-500 bg-cyan-500 text-slate-950' : 'border-beige-300 bg-white text-slate-600 hover:bg-beige-200 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'}`}>
-                                {nick(id)}{id === myManagerId ? '（你）' : ''}
+                                className={`shrink-0 whitespace-nowrap rounded-full border px-3 py-1 text-xs font-bold transition-colors ${activeManager === id ? 'border-cyan-500 bg-cyan-500 text-slate-950' : 'border-beige-300 bg-white text-slate-600 hover:bg-beige-200 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'}`}>
+                                <span className="inline-block max-w-[7rem] truncate align-bottom">{nick(id)}{id === myManagerId ? '（你）' : ''}</span>
                                 <span className="ml-1 font-mono text-[10px] opacity-70">{(byManager.get(id) || []).filter(p => p.player_id).length}/{(byManager.get(id) || []).length}</span>
                             </button>
                         ))}

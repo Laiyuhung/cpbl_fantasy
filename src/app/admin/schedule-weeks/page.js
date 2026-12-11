@@ -7,11 +7,11 @@
 //   · 產生初稿與編輯都只改畫面上的草稿，按「儲存」才會寫入資料庫。
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import { errMsg } from '@/lib/clientError'
 import {
     WEEK_KIND_LABEL, ADD_RESET_DAYS,
-    validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate,
+    validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate, delayFromWeek, defaultConsumeWeekId,
 } from '@/lib/scheduleWeeks';
 
 const SEASONS = [2027, 2028, 2029, 2030];
@@ -88,7 +88,7 @@ export default function ScheduleWeeksAdmin() {
             )}
 
             <WeekSection kind="matchup" season={season} saved={saved.matchup} matchupSaved={saved.matchup} range={range} version={version} loading={loading}
-                onDirty={setKindDirty} notify={notify} onSaved={(json) => { setSaved({ matchup: json.matchup, add: json.add }); }} />
+                onDirty={setKindDirty} notify={notify} anyDirty={dirty.matchup || dirty.add} reload={load} onSaved={(json) => { setSaved({ matchup: json.matchup, add: json.add }); }} />
             <div className="h-8" />
             <WeekSection kind="add" season={season} saved={saved.add} matchupSaved={saved.matchup} range={range} version={version} loading={loading}
                 onDirty={setKindDirty} notify={notify} onSaved={(json) => { setSaved({ matchup: json.matchup, add: json.add }); }} />
@@ -96,10 +96,21 @@ export default function ScheduleWeeksAdmin() {
     );
 }
 
-function WeekSection({ kind, season, saved, matchupSaved, range, version, loading, onDirty, notify, onSaved }) {
+function leagueSummary(results) {
+    if (!results || results.length === 0) return '沒有一併改任何已建立的聯盟。';
+    const ok = results.filter((r) => r.ok);
+    const bad = results.filter((r) => !r.ok);
+    return `聯盟賽程：${ok.length} 個已順延${bad.length ? `；${bad.length} 個失敗（${bad.map((b) => `${b.name}：${b.error}`).join('；')}）` : ''}。`;
+}
+
+function WeekSection({ kind, season, saved, matchupSaved, range, version, loading, onDirty, notify, onSaved, anyDirty = false, reload = () => {} }) {
     const [rows, setRowsRaw] = useState([]);
     const [saving, setSaving] = useState(false);
     const [serverRowErrors, setServerRowErrors] = useState({});
+    const [delayPlan, setDelayPlan] = useState(null); // { week_id, changes, add_regenerated, add_removed }
+    const [delayBusy, setDelayBusy] = useState(false);
+    const [leaguePreview, setLeaguePreview] = useState({ loading: false, leagues: null, error: '' }); // 已建立聯盟的預覽（同一次 dry run）
+    const [pickedLeagues, setPickedLeagues] = useState([]);
 
     // 重新讀取後（或儲存成功後）把草稿重設成資料庫的內容
     useEffect(() => { setRowsRaw(saved.map(withKey)); setServerRowErrors({}); }, [version]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,6 +164,49 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
         }
     };
 
+    // 順延：第 N 週借下一週的結束日，後面全部往後推（W11 用 W12 的日期…）。先預覽，確認後才寫入資料庫。
+    const md = (d) => d.slice(5).replace('-', '/');
+    const weekText = (w) => `第 ${w.week_id} 週　${md(w.week_start)}～${md(w.week_end)}`;
+    const sortedSaved = [...saved].sort(byStart);
+    // 開窗：from 是按下去的那一週；全站週次表只是日曆，被用掉的永遠是最後一週（日期往前補、最後一列刪掉）。
+    // 每個聯盟自己的補賽週不同，由下方「已建立的聯盟」各自處理。
+    const lastWeekId = sortedSaved.length > 0 ? sortedSaved[sortedSaved.length - 1].week_id : '';
+    const openDelay = (weekId) => setDelayPlan({ from: weekId, consume: lastWeekId });
+    const delayResult = delayPlan ? delayFromWeek(saved, delayPlan.from, { consumeWeekId: delayPlan.consume }) : null;
+    // 全站日期選好後，向伺服器試算每個已建立聯盟（各用自己的補賽週）會怎麼改
+    const dFrom = delayPlan?.from;
+    const dConsume = delayPlan?.consume;
+    useEffect(() => {
+        if (dFrom === undefined || !dConsume) { setLeaguePreview({ loading: false, leagues: null, error: '' }); return undefined; }
+        let alive = true;
+        setLeaguePreview({ loading: true, leagues: null, error: '' });
+        fetch('/api/admin/schedule-weeks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ season, week_id: dFrom, consume_week_id: dConsume, dry: true }) })
+            .then((r) => r.json().then((j) => ({ ok: r.ok && j.success, j })))
+            .then(({ ok, j }) => {
+                if (!alive) return;
+                if (!ok) { setLeaguePreview({ loading: false, leagues: null, error: j.error || '試算失敗' }); return; }
+                setLeaguePreview({ loading: false, leagues: j.leagues || [], error: '' });
+                setPickedLeagues((j.leagues || []).filter((l) => !l.skip).map((l) => l.league_id));
+            })
+            .catch((e) => alive && setLeaguePreview({ loading: false, leagues: null, error: errMsg(e) }));
+        return () => { alive = false; };
+    }, [dFrom, dConsume, season]);
+    const applyDelay = async () => {
+        setDelayBusy(true);
+        try {
+            const res = await fetch('/api/admin/schedule-weeks', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ season, week_id: delayPlan.from, consume_week_id: delayPlan.consume, league_ids: pickedLeagues }) });
+            const json = await res.json();
+            if (!res.ok || !json.success) throw new Error(json.error || '順延失敗');
+            setDelayPlan(null);
+            await reload();
+            notify(`已順延：第 ${delayPlan.from} 週起共調整 ${json.changes.length} 週，用掉原第 ${json.removed.week_id} 週，區間之後的日期不動；異動週日期不變（${json.add_reassigned} 段改了所屬對戰週）。${leagueSummary(json.league_results)}`, (json.league_results || []).some((r) => !r.ok) ? 'err' : undefined);
+        } catch (e) {
+            notify(errMsg(e), 'err');
+        } finally {
+            setDelayBusy(false);
+        }
+    };
+
     const label = WEEK_KIND_LABEL[kind];
     const genLabel = kind === 'matchup' ? '從賽程產生初稿' : '從對戰週產生初稿';
     const totalDays = rows.reduce((n, r) => n + (isRealDate(r.week_start) && isRealDate(r.week_end) && r.week_end >= r.week_start ? daysBetween(r.week_start, r.week_end) : 0), 0);
@@ -187,6 +241,63 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
                 </ul>
             )}
 
+            <ModalShell
+                isOpen={Boolean(delayPlan)}
+                onClose={() => !delayBusy && setDelayPlan(null)}
+                title="順延賽程"
+                subtitle="選擇從哪一週開始延長；後面的日期往前補，最後一週刪除"
+                maxWidth="max-w-2xl"
+                footer={delayPlan && (
+                    <div className="flex justify-end gap-2">
+                        <button onClick={() => setDelayPlan(null)} disabled={delayBusy} className={MODAL_GHOST_BTN}>取消</button>
+                        <button onClick={applyDelay} disabled={delayBusy || !delayResult || Boolean(delayResult.error)} data-testid="delay-apply" className={MODAL_PRIMARY_BTN}>{delayBusy ? '套用中…' : '確認順延'}</button>
+                    </div>
+                )}
+            >
+                {delayPlan && (
+                    <div data-testid="delay-plan" className="space-y-4 text-sm">
+                        <div className="grid gap-3">
+                            <label className="block">
+                                <span className="mb-1 block text-xs font-bold text-slate-500 dark:text-slate-400">從哪一週開始延長（借下一週的結束日）</span>
+                                <Dropdown data-testid="delay-from" value={delayPlan.from} onChange={(e) => setDelayPlan((p) => ({ ...p, from: Number(e.target.value) }))} className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm dark:border-slate-600 dark:bg-slate-800">
+                                    {sortedSaved.slice(0, -1).map((w) => <option key={w.week_id} value={w.week_id}>{weekText(w)}</option>)}
+                                </Dropdown>
+                            </label>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">全站週次表只是日曆：這一週借下一週的結束日，後面每週改用下一週的日期，最後一週（{sortedSaved.length > 0 ? weekText(sortedSaved[sortedSaved.length - 1]) : ''}）被用掉、整列刪除。補賽（預備）週每個聯盟不同，下方已建立的聯盟會各自用自己的補賽週。</p>
+                        {delayResult?.error ? (
+                            <p data-testid="delay-error" className="font-medium text-red-600 dark:text-red-400">⚠ {delayResult.error}</p>
+                        ) : delayResult && (
+                            <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 dark:border-amber-500/40 dark:bg-amber-500/10">
+                                <div className="mb-2 font-bold text-amber-900 dark:text-amber-200">預覽：共 {delayResult.changes.length} 週的日期會改</div>
+                                <ul className="space-y-0.5 font-mono text-xs text-slate-700 dark:text-slate-200">
+                                    {delayResult.changes.map((c) => (
+                                        <li key={c.week_id}>第 {c.week_id} 週：{c.from[0]}～{c.from[1]}　→　<b>{c.to[0]}～{c.to[1]}</b></li>
+                                    ))}
+                                </ul>
+                                <p className="mt-2 text-xs text-slate-700 dark:text-slate-200">用掉：原第 {delayResult.removed.week_id} 週（{delayResult.removed.start}～{delayResult.removed.end}）。{delayResult.renumbered.length > 0 && <>之後的週次編號往前補：{delayResult.renumbered.map((x) => `第 ${x.from} 週→第 ${x.to} 週`).join('、')}（日期不變）。</>}</p>
+                            </div>
+                        )}
+                        <div data-testid="delay-leagues" className="rounded-xl border border-slate-200 p-3 dark:border-slate-700">
+                            <div className="mb-1 font-bold text-slate-800 dark:text-slate-100">一併順延已建立的聯盟</div>
+                            <p className="mb-2 text-xs text-slate-500 dark:text-slate-400">每個聯盟的補賽（預備）週不同，各自用自己的補賽週當被用掉的那一週；已經出結果或已開始的週不會被動。沒勾的聯盟不會改。</p>
+                            {leaguePreview.loading && <p className="text-xs text-slate-500">試算中…</p>}
+                            {leaguePreview.error && <p className="text-xs text-red-600 dark:text-red-400">⚠ {leaguePreview.error}</p>}
+                            {leaguePreview.leagues && leaguePreview.leagues.length === 0 && <p className="text-xs text-slate-500">這個賽季目前沒有已建立的聯盟。</p>}
+                            <ul className="space-y-1">
+                                {(leaguePreview.leagues || []).map((l) => (
+                                    <li key={l.league_id} data-testid="delay-league-row" className={`flex items-start gap-2 text-xs ${l.skip ? 'text-slate-400' : 'text-slate-700 dark:text-slate-200'}`}>
+                                        <input type="checkbox" className="mt-0.5" disabled={Boolean(l.skip)} checked={pickedLeagues.includes(l.league_id)} onChange={(e) => setPickedLeagues((ids) => (e.target.checked ? [...ids, l.league_id] : ids.filter((x) => x !== l.league_id)))} />
+                                        <span><b>{l.name}</b>{l.status ? `（${l.status}）` : ''}：{l.skip ? `不能改，${l.skip}` : `第 ${l.from_week} 週起延長，用掉第 ${l.consume_week} 週（補賽週），共 ${l.changes.length} 週日期會改`}</span>
+                                    </li>
+                                ))}
+                            </ul>
+                        </div>
+                        <p className="text-xs text-slate-500 dark:text-slate-400">異動週的日期不會動（只會把所屬對戰週改成現在涵蓋它的那一週）。</p>
+                    </div>
+                )}
+            </ModalShell>
+
             <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-700">
                 <table data-testid={`table-${kind}`} className="w-full min-w-[700px] text-sm">
                     <thead className="bg-slate-100 text-left text-xs font-bold text-slate-500 dark:bg-slate-800 dark:text-slate-400">
@@ -197,7 +308,7 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
                             <th className="w-16 px-2 py-2">天數</th>
                             <th className="px-2 py-2">名稱（選填）</th>
                             {kind === 'add' && <th className="w-28 px-2 py-2">所屬對戰週</th>}
-                            <th className="w-16 px-2 py-2" />
+                            <th className="w-28 px-2 py-2" />
                         </tr>
                     </thead>
                     <tbody>
@@ -234,7 +345,10 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
                                             </Dropdown>
                                         </td>
                                     )}
-                                    <td className="px-2 py-1.5 text-right align-top">
+                                    <td className="whitespace-nowrap px-2 py-1.5 text-right align-top">
+                                        {kind === 'matchup' && (
+                                            <button onClick={() => openDelay(r.week_id)} disabled={anyDirty || !saved.some((x) => Number(x.week_id) === Number(r.week_id))} data-testid="week-delay" title={anyDirty ? '請先儲存或放棄目前的修改' : '這一週借下一週的結束日，後面全部往後推'} className="mr-1 rounded-lg px-2 py-1.5 text-xs font-bold text-amber-700 hover:bg-amber-50 disabled:opacity-40 dark:text-amber-300 dark:hover:bg-amber-500/10">順延</button>
+                                        )}
                                         <button onClick={() => setRows((rs) => rs.filter((x) => x._k !== r._k))} data-testid="week-delete" className="rounded-lg px-2 py-1.5 text-xs font-bold text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20">刪除</button>
                                     </td>
                                 </tr>

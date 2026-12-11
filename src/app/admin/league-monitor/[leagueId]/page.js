@@ -4,6 +4,7 @@ import { optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { translateWeekLabel } from '@/components/overview/shared';
 import { useEffect, useState } from 'react';
+import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
 import { useParams, useRouter } from 'next/navigation';
 import StatName from '@/components/StatName';
 
@@ -13,9 +14,11 @@ export default function AdminLeagueOverviewPage() {
     const leagueId = params.leagueId;
 
     const [loading, setLoading] = useState(true);
+    const [accessDenied, setAccessDenied] = useState(false);
     const [error, setError] = useState('');
     const [league, setLeague] = useState(null);
     const [members, setMembers] = useState([]);
+    const [pendingInvites, setPendingInvites] = useState(0); // 邀請中的人先占席位
     const [schedule, setSchedule] = useState([]);
     const [status, setStatus] = useState('');
     const [categoryWeights, setCategoryWeights] = useState({ batter: {}, pitcher: {} });
@@ -28,14 +31,18 @@ export default function AdminLeagueOverviewPage() {
             try {
                 const res = await fetch(`/api/league/${leagueId}`);
                 if (res.status === 401 || res.status === 403) {
-                    alert('需要管理員權限');
-                    router.push('/admin');
+                    setAccessDenied(true);
                     return;
                 }
                 const data = await res.json();
                 if (data.success) {
                     setLeague(data.league);
                     setMembers(data.members || []);
+                    try {
+                        const ir = await fetch(`/api/league/${leagueId}/invites`);
+                        const idata = await ir.json();
+                        if (ir.ok && idata.success) setPendingInvites((idata.pending || []).length);
+                    } catch { /* 沒有邀請資料就不顯示 */ }
                     setSchedule(data.schedule || []);
                     setStatus(data.status || 'unknown');
 
@@ -109,6 +116,8 @@ export default function AdminLeagueOverviewPage() {
         return new Date(dateStr).toLocaleString('zh-TW', { year: 'numeric', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
     };
 
+    if (accessDenied) return <AdminAccessDenied title="需要管理員權限" backHref="/admin" backLabel="回後台" />;
+
     if (loading) {
         return (
             <div className="flex items-center justify-center py-24">
@@ -135,7 +144,7 @@ export default function AdminLeagueOverviewPage() {
         { label: '計分方式', value: <span className="inline-flex items-center gap-1.5">{optionLabel('Scoring Type', league.scoring_type) || '-'}<ScoringTypeInfo type={league.scoring_type} /></span> },
         { label: '選秀方式', value: optionLabel('Draft Type', league.draft_type) || '-' },
         { label: '選秀時間', value: formatDateTime(league.live_draft_time) },
-        { label: '隊伍數', value: `${members.length} / ${league.max_teams}` },
+        { label: '隊伍數', value: <span>{members.length} / {league.max_teams}{pendingInvites > 0 && <span className="ml-2 text-xs font-semibold text-amber-600 dark:text-amber-300">＋{pendingInvites} 位邀請中（先占席位）</span>}</span> },
         { label: '邀請權限', value: optionLabel('Invite Permissions', league.invite_permissions) || '-' },
         { label: '開始計分日', value: optionLabel('Start Scoring On', league.start_scoring_on) || '-' },
         { label: '季後賽', value: optionLabel('Playoffs', league.playoffs) || '-' },
