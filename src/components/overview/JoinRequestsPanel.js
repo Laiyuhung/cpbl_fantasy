@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
+import PlayerLink from '@/components/PlayerLink'
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
 
 // 加入審核面板（聯盟管理員／共同管理員看得到；一律顯示：不需審核／目前沒有申請／待審清單）
@@ -59,7 +60,7 @@ export default function JoinRequestsPanel({ leagueId, onMembersChanged }) {
         {requests.map((r) => (
           <li key={r.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2 dark:bg-white/5">
             <div className="min-w-0">
-              <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{r.name}</div>
+              <div className="truncate text-sm font-semibold text-slate-900 dark:text-white"><PlayerLink managerId={r.manager_id} name={r.name} /></div>
               <div className="text-xs text-slate-500">{new Date(r.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}</div>
             </div>
             <div className="flex shrink-0 gap-2">

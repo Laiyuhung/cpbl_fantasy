@@ -5,6 +5,7 @@ import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { pagedQuery } from '@/lib/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -30,6 +31,7 @@ async function buildPlayers(availableOnly, dateOverride = null) {
   const scheduleDateStr = dateOverride || todayStr;
 
   // 互不相依的查詢同時送出（原本是一個接一個，再加第二批）
+  const seesTest = await viewerSeesTestData() // 球員列表是全站性的：模擬賽季的假賽程只有網站管理員看得到
   const [
     { data: players, error },
     { data: batterPositions, error: batterError },
@@ -43,7 +45,7 @@ async function buildPlayers(availableOnly, dateOverride = null) {
     pagedQuery(() => supabase.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
     pagedQuery(() => supabase.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
     pagedQuery(() => supabase.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
-    supabase.from('cpbl_schedule').select('*').eq('date', scheduleDateStr).eq('major_game', true),
+    (() => { const q = supabase.from('cpbl_schedule').select('*').eq('date', scheduleDateStr).eq('major_game', true); return seesTest ? q : withoutSimSchedule(q) })(),
     // 球員持有率（排除 test_league，且排除 pre-draft / drafting now）：共用的 60 秒快取
     getRosterPercentageMap(supabase).catch(() => ({})),
     getTeamHistory(), // 轉隊紀錄（也會先把已到生效日的轉隊換到 player_list.team）

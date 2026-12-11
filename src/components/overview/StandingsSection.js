@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
+import PlayerLink from '@/components/PlayerLink';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
 
@@ -128,7 +129,7 @@ export default function StandingsSection({
                         <span className="shrink-0"><TeamAvatar name={team.nickname} highlight={isMe(team)} /></span>
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
-                            <span className="min-w-0 truncate" title={team.nickname}>{team.nickname}</span>
+                            <PlayerLink managerId={team.manager_id} name={ownerName(team.manager_id) || team.nickname} className="font-bold">{team.nickname}</PlayerLink>
                             {isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ownerName(team.manager_id)}</div>
@@ -154,7 +155,7 @@ export default function StandingsSection({
                 <div className="flex items-center gap-3">
                   <RankBadge rank={team.rank} />
                   <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white"><span className="min-w-0 truncate" title={team.nickname}>{team.nickname}</span>{isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
+                    <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white"><PlayerLink managerId={team.manager_id} name={ownerName(team.manager_id) || team.nickname} className="font-bold">{team.nickname}</PlayerLink>{isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
                     <div className="text-[11px] text-slate-500 dark:text-slate-400">
                       勝差 {gbOf(team)}・本週 Add 次數 {formatWeeklyAdds(team.manager_id)}・Waiver {team.waiver_rank || '—'}
                     </div>

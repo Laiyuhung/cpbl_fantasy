@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
 
 export async function GET(request) {
     const bootstrapAccess = request.headers.get('x-bootstrap-request');
@@ -34,6 +35,8 @@ export async function GET(request) {
             query = query.eq('date', today);
         }
 
+        // 模擬賽季的假賽程只有測試聯盟（帶 league_id）與網站管理員看得到
+        if (!(await viewerSeesTestData(searchParams.get('league_id')))) query = withoutSimSchedule(query);
         const { data, error } = await query;
 
         if (error) {

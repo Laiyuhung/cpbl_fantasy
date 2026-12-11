@@ -1,6 +1,7 @@
 'use client'
 // 聯盟邀請管理（聯盟管理員／共同管理員）：用註冊信箱或使用者 ID 邀請玩家、看已邀請未回覆的人、再提醒、取消邀請；續開的聯盟還能一鍵邀請上一季的其他成員。邀請會先占一個席位。
 import { useCallback, useEffect, useState } from 'react'
+import PlayerLink from '@/components/PlayerLink'
 
 export default function InvitesPanel({ leagueId }) {
   const [data, setData] = useState(null)
@@ -62,7 +63,7 @@ export default function InvitesPanel({ leagueId }) {
           {pending.map((i) => (
             <li key={i.id} className="flex items-center justify-between gap-3 rounded-xl bg-white/80 px-3 py-2 dark:bg-white/5">
               <div className="min-w-0">
-                <div className="truncate text-sm font-semibold text-slate-900 dark:text-white">{i.name}</div>
+                <div className="truncate text-sm font-semibold text-slate-900 dark:text-white"><PlayerLink managerId={i.manager_id} name={i.name} /></div>
                 <div className="text-xs text-slate-500">邀請於 {new Date(i.created_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}{i.invited_by_name ? `・${i.invited_by_name}` : ''}{i.last_reminded_at ? `・上次提醒 ${new Date(i.last_reminded_at).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' })}` : ''}</div>
               </div>
               <div className="flex shrink-0 gap-2">

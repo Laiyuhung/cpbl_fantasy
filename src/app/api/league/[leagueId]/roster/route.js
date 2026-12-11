@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { testDataFilters } from '@/lib/testData';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
@@ -112,6 +113,7 @@ export async function GET(request, { params }) {
         }
 
         // 4. 第一階段：陣容本身，以及不需要知道陣容內容的查詢，全部同時發出
+        const tdf = await testDataFilters(leagueId);
         const [
             { data: rosterData, error: rosterError },
             { data: scheduleData, error: scheduleError },
@@ -132,11 +134,11 @@ export async function GET(request, { params }) {
                 .eq('league_id', leagueId)
                 .eq('manager_id', managerId)
                 .eq('game_date', gameDateStr),
-            supabase
+            tdf.sched(supabase
                 .from('cpbl_schedule')
                 .select('*')
                 .eq('date', gameDateStr)
-                .eq('major_game', true),
+                .eq('major_game', true)),
             getRosterPercentageMap(supabase),
         ]);
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import crypto from 'crypto';
-import bcrypt from 'bcrypt';
+import bcrypt from 'bcryptjs';
 import { sendVerificationEmail } from '@/lib/email';
 
 const REGISTRATION_DISABLED = false;

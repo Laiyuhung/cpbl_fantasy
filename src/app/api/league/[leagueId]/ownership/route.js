@@ -1,4 +1,5 @@
 import { requireSelf } from '@/lib/auth';
+import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
@@ -588,12 +589,12 @@ export async function DELETE(req, { params }) {
       if (rosterPos && !['BN', 'NA'].includes(rosterPos.position)) {
         // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
         const dropTeamToday = teamOn(await getTeamHistory(), player_id, checkDateStr, dropPlayerInfo.team);
-        const { data: teamGame } = await supabase
+        const { data: teamGame } = await (await testDataFilters(leagueId)).sched(supabase
           .from('cpbl_schedule')
           .select('time, is_postponed')
           .eq('date', checkDateStr)
           .eq('major_game', true)
-          .or(`home.eq.${dropTeamToday},away.eq.${dropTeamToday}`)
+          .or(`home.eq.${dropTeamToday},away.eq.${dropTeamToday}`))
           .single();
 
         if (teamGame && teamGame.time && !teamGame.is_postponed) {

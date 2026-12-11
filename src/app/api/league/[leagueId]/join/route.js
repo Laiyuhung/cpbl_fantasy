@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { isValidInviteCode } from '@/lib/inviteCode';
 import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/leagueJoin';
+import { isTestLeague } from '@/lib/testData';
 
 // 加入聯盟有兩條路：
 //   ① 邀請連結（帶 code）：邀請碼每天（台灣日期）換一組；碼正確就直接加入，不需要審核。
@@ -40,7 +41,8 @@ export async function POST(request, { params }) {
     const { data: invite } = await supabaseAdmin.from('league_invites')
       .select('id').eq('league_id', leagueId).eq('manager_id', manager_id).eq('status', 'pending').maybeSingle();
     const viaInvite = Boolean(invite) || isValidInviteCode(leagueId, typeof code === 'string' ? code.trim() : '');
-    const isPublic = settings.make_league_publicly_viewable === 'Yes';
+    // 測試聯盟不開放公開加入，只能邀請（避免正式上線後有人誤闖）
+    const isPublic = settings.make_league_publicly_viewable === 'Yes' && !(await isTestLeague(leagueId));
     if (!viaInvite && !isPublic) {
       const hadCode = typeof code === 'string' && code.trim() !== '';
       return NextResponse.json({

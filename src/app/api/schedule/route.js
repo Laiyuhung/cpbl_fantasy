@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { friendlyError } from '@/lib/apiError'
+import { testDataFilters } from '@/lib/testData'
 
 export async function POST(req) {
   const { team, date } = await req.json()
@@ -11,11 +12,8 @@ export async function POST(req) {
     return NextResponse.json({ error: '缺少 team 或 date' }, { status: 400 })
   }
 
-  const { data, error } = await supabase
-    .from('cpbl_schedule')
-    .select('*')
-    .eq('date', date)
-    .or(`home.eq.${team},away.eq.${team}`)
+  const tdf = await testDataFilters()
+  const { data, error } = await tdf.sched(supabase.from('cpbl_schedule').select('*').eq('date', date).or(`home.eq.${team},away.eq.${team}`))
 
   if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
 

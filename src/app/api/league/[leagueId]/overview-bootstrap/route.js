@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
@@ -40,6 +41,7 @@ export async function GET(request, { params }) {
     const currentWeek = getCurrentWeekFromSchedule(payload.schedule);
 
     const todayDate = getTaiwanDateString();
+    const tdf = await testDataFilters(leagueId);
 
     const [managerRes, adminRes, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
       supabase
@@ -94,11 +96,11 @@ export async function GET(request, { params }) {
         .select('player_id')
         .eq('league_id', leagueId)
         .eq('manager_id', userId),
-      supabaseAdmin
+      tdf.sched(supabaseAdmin
         .from('cpbl_schedule')
         .select('*')
         .eq('date', todayDate)
-        .eq('major_game', true),
+        .eq('major_game', true)),
       supabaseAdmin
         .from('starting_lineup')
         .select('team, player_id, batting_no')

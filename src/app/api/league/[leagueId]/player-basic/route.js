@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { testDataFilters } from '@/lib/testData';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/auth';
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
@@ -29,8 +30,9 @@ export async function GET(request, { params }) {
 
     // 今日（台灣日期）一軍賽事：和球員頁、陣容頁同樣的格式；有轉隊的球員用「今天」所屬的球隊對賽程
     const today = getTaiwanDateString();
+    const f = await testDataFilters(leagueId);
     const [{ data: games }, history, pctMap] = await Promise.all([
-      supabaseAdmin.from('cpbl_schedule').select('*').eq('date', today).eq('major_game', true),
+      f.sched(supabaseAdmin.from('cpbl_schedule').select('*').eq('date', today).eq('major_game', true)),
       getTeamHistory().catch(() => null),
       getRosterPercentageMap(supabaseAdmin).catch(() => ({})),
     ]);

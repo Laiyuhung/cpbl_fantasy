@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { testDataFilters } from '@/lib/testData';
 import { requireLeagueMember } from '@/lib/auth';
 import supabase from '@/lib/supabaseServer';
 import { loadBoxscoreRows } from '@/lib/boxscoreRows';
@@ -24,12 +25,13 @@ export async function GET(request, { params }) {
     const dateParam = searchParams.get('date');
     const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : taiwanToday();
 
+    const f = await testDataFilters(leagueId);
     const [rosterRes, box, batRes, pitRes] = await Promise.all([
       supabase.from('league_roster_positions').select('manager_id, player_id, position')
         .eq('league_id', leagueId).eq('game_date', date).not('position', 'in', '(BN,IL,NA,SUSP)'),
       loadBoxscoreRows(date),
-      supabase.from('batting_stats').select(BAT_COLS).eq('is_major', true).eq('game_date', date),
-      supabase.from('pitching_stats').select(PIT_COLS).eq('is_major', true).eq('game_date', date),
+      f.stats(supabase.from('batting_stats').select(BAT_COLS).eq('is_major', true).eq('game_date', date)),
+      f.stats(supabase.from('pitching_stats').select(PIT_COLS).eq('is_major', true).eq('game_date', date)),
     ]);
     for (const r of [rosterRes, batRes, pitRes]) if (r.error) throw new Error(r.error.message);
 

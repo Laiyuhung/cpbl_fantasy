@@ -46,3 +46,8 @@ next-env.d.ts
 
 # 本機錄影與快照（演示用，體積大且可能含測試資料，不推上 GitHub）
 /demo-media/
+
+# Cloudflare
+.open-next
+.wrangler
+.dev.vars

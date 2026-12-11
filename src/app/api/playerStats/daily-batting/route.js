@@ -3,6 +3,7 @@ import supabase from '@/lib/supabaseServer'
 import { loadBoxscoreRows } from '@/lib/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints'
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData'
 
 const getTaiwanToday = () => {
   const now = new Date()
@@ -24,11 +25,13 @@ export async function POST(req) {
     if (source === 'boxscore') {
       rawData = (await loadBoxscoreRows(targetDate)).batting
     } else {
-      const { data, error } = await supabase
+      let q = supabase
         .from('batting_stats')
         .select('*')
         .eq('is_major', true)
         .eq('game_date', targetDate)
+      if (!(await viewerSeesTestData(leagueId))) q = withoutSimStats(q) // 模擬賽季的假成績只有測試聯盟與管理員看得到
+      const { data, error } = await q
       if (error) {
         return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
       }

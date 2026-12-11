@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
@@ -138,7 +139,7 @@ async function getRosterForManager(leagueId, managerId, gameDate) {
     rosterPlayerIds.length ? supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds) : emptyRows,
-    supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true),
+    (await testDataFilters(leagueId)).sched(supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true)),
   ]);
 
   const positionMap = {};
@@ -308,9 +309,10 @@ async function getWeeklyIp(leagueId, managerId, date) {
 }
 
 async function getPlayerRosterAndStats(leagueId, gameDate) {
+  const f = await testDataFilters(leagueId);
   const [batterStatsRes, pitcherStatsRes, leagueSettingsRes] = await Promise.all([
-    supabaseAdmin.from('batting_stats').select('*').eq('is_major', true).eq('game_date', gameDate),
-    supabaseAdmin.from('pitching_stats').select('*').eq('is_major', true).eq('game_date', gameDate),
+    f.stats(supabaseAdmin.from('batting_stats').select('*').eq('is_major', true).eq('game_date', gameDate)),
+    f.stats(supabaseAdmin.from('pitching_stats').select('*').eq('is_major', true).eq('game_date', gameDate)),
     supabaseAdmin.from('league_settings').select('scoring_type, batter_stat_categories, pitcher_stat_categories').eq('league_id', leagueId).single(),
   ]);
 

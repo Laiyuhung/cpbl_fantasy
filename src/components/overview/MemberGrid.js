@@ -1,6 +1,7 @@
 'use client'
 
 import { SectionHeading, TeamAvatar, EmptyState, SURFACE } from './shared'
+import PlayerLink from '@/components/PlayerLink'
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles'
 
 export default function MemberGrid({ members, maxTeams, myManagerId, inviteButton }) {
@@ -34,7 +35,7 @@ export default function MemberGrid({ members, maxTeams, myManagerId, inviteButto
                 <TeamAvatar name={member.nickname} highlight={isMe} size="lg" />
                 <div className="min-w-0 flex-1">
                   <div className="font-black text-slate-900 dark:text-white truncate">
-                    {member.nickname}
+                    <PlayerLink managerId={member.manager_id} name={member.managers?.name || member.nickname}>{member.nickname}</PlayerLink>
                     {isMe && <span className="ml-1.5 align-middle text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
                   </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{member.managers?.name || '—'}</div>

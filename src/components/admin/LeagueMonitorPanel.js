@@ -129,6 +129,25 @@ export default function LeagueMonitorPanel() {
         }
     };
 
+    // 標成／取消「測試聯盟」：不計入持有率、不出現在公開列表，模擬賽季假資料只有測試聯盟與管理員看得到
+    const toggleTest = async (league) => {
+        const next = !league.is_test;
+        setError('');
+        try {
+            const res = await fetch(`/api/admin/leagues/${league.league_id}/test-flag`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ is_test: next }),
+            });
+            if (res.status === 401 || res.status === 403) { setDenied(true); return; }
+            const data = await res.json();
+            if (!res.ok || !data.success) { setError(data.error || '更新測試聯盟標記失敗'); return; }
+            setLeagues(prev => prev.map(l => (l.league_id === league.league_id ? { ...l, is_test: next } : l)));
+        } catch {
+            setError('更新測試聯盟標記失敗');
+        }
+    };
+
     // Unique statuses for filter dropdown
     const allStatuses = [...new Set(leagues.map(l => l.status))].sort();
 
@@ -359,6 +378,15 @@ export default function LeagueMonitorPanel() {
                                                     <div className="text-[10px] text-slate-400 dark:text-slate-500 font-mono mt-0.5 truncate max-w-[200px]" title={league.league_id}>
                                                         {league.league_id.slice(0, 8)}...
                                                     </div>
+                                                    <button
+                                                        type="button"
+                                                        data-testid="toggle-test"
+                                                        onClick={() => toggleTest(league)}
+                                                        title={league.is_test ? '測試聯盟：不計入持有率、不出現在公開列表，只有成員與管理員看得到。點一下取消' : '點一下標成測試聯盟'}
+                                                        className={`mt-1 rounded-full border px-2 py-0.5 text-[10px] font-bold transition-colors ${league.is_test ? 'border-amber-400 bg-amber-100 text-amber-800 dark:border-amber-400/40 dark:bg-amber-500/15 dark:text-amber-200' : 'border-slate-300 text-slate-400 hover:border-amber-400 hover:text-amber-700 dark:border-white/15 dark:text-slate-500'}`}
+                                                    >
+                                                        {league.is_test ? '🧪 測試聯盟' : '標成測試'}
+                                                    </button>
                                                 </td>
 
                                                 {/* Status */}

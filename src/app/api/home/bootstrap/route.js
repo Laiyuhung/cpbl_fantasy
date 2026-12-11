@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/getManagerLeagues';
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
 
 const supabase = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL,
@@ -29,6 +30,7 @@ export async function GET() {
 
     const taiwanToday = getTaiwanDateString();
 
+    const seesTest = await viewerSeesTestData(); // 首頁沒有聯盟脈絡：只有網站管理員看得到模擬賽季的假賽程
     const [settingRes, announcementsRes, scheduleRes] = await Promise.all([
       supabaseAdmin
         .from('system_settings')
@@ -40,12 +42,15 @@ export async function GET() {
         .select('id, title, content, created_at, updated_at')
         .eq('is_active', true)
         .order('created_at', { ascending: false }),
-      supabaseAdmin
-        .from('cpbl_schedule')
-        .select('*')
-        .eq('major_game', true)
-        .eq('date', taiwanToday)
-        .order('game_no', { ascending: true }),
+      (() => {
+        const q = supabaseAdmin
+          .from('cpbl_schedule')
+          .select('*')
+          .eq('major_game', true)
+          .eq('date', taiwanToday)
+          .order('game_no', { ascending: true });
+        return seesTest ? q : withoutSimSchedule(q);
+      })(),
     ]);
 
     if (settingRes.error) {

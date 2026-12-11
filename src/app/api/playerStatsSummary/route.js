@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -10,7 +11,7 @@ function formatIP(outs) {
 
 export async function POST(req) {
   try {
-    const { type, from, to, playerNames } = await req.json()
+    const { type, from, to, playerNames, league_id: leagueId = null } = await req.json()
 
     console.log('📥 Summary 傳入:', { type, from, to, playerNames })  // ✅ 新增這行
 
@@ -19,13 +20,15 @@ export async function POST(req) {
     }
 
     if (type === 'batter') {
-      const { data, error } = await supabase
+      let bq = supabase
         .from('batting_stats')
         .select('*')
         .in('name', playerNames)
         .gte('game_date', from)
         .lte('game_date', to)
         .eq('is_major', true)
+      if (!(await viewerSeesTestData(leagueId))) bq = withoutSimStats(bq)
+      const { data, error } = await bq
 
       if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
 
@@ -65,13 +68,15 @@ export async function POST(req) {
     }
 
     if (type === 'pitcher') {
-      const { data, error } = await supabase
+      let pq = supabase
         .from('pitching_stats')
         .select('*')
         .in('name', playerNames)
         .gte('game_date', from)
         .lte('game_date', to)
         .eq('is_major', true)
+      if (!(await viewerSeesTestData(leagueId))) pq = withoutSimStats(pq)
+      const { data, error } = await pq
 
       if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
 

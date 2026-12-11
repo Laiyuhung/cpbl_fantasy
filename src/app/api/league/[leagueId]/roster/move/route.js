@@ -1,4 +1,5 @@
 import { requireSelf } from '@/lib/auth';
+import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseServer';
 import { getTaiwanDateString } from '@/lib/taiwanDate';
@@ -73,12 +74,12 @@ export async function POST(request, { params }) {
         // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
         const playerTeam = teamOn(await getTeamHistory(), playerId, todayStr, playerRes.data?.team);
         if (playerTeam && gameDate === todayStr) {
-            const { data: gameData } = await supabase
+            const { data: gameData } = await (await testDataFilters(leagueId)).sched(supabase
                 .from('cpbl_schedule')
                 .select('*')
                 .eq('major_game', true)
                 .or(`home.eq.${playerTeam},away.eq.${playerTeam}`)
-                .eq('date', gameDate)
+                .eq('date', gameDate))
                 .single();
 
             if (gameData) {

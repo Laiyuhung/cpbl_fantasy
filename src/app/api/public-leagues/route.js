@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js';
+import { getTestLeagueIds } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 
 const supabase = createClient(
@@ -19,11 +20,14 @@ export async function GET() {
             return NextResponse.json({ success: false, error: '讀取聯盟列表失敗' }, { status: 500 });
         }
 
-        if (!publicLeagues || publicLeagues.length === 0) {
+        // 測試聯盟不出現在公開聯盟列表
+        const testIds = await getTestLeagueIds();
+        const visibleLeagues = (publicLeagues || []).filter(l => !testIds.has(l.league_id));
+        if (visibleLeagues.length === 0) {
             return NextResponse.json({ success: true, leagues: [] });
         }
 
-        const leagueIds = publicLeagues.map(l => l.league_id);
+        const leagueIds = visibleLeagues.map(l => l.league_id);
 
         // Step 2: Get league statuses - only pre-draft
         const { data: statuses, error: statusError } = await supabase
@@ -86,7 +90,7 @@ export async function GET() {
 
         // Step 5: Filter and build final list
         const now = new Date();
-        const eligibleLeagues = publicLeagues.filter(league => {
+        const eligibleLeagues = visibleLeagues.filter(league => {
             // Must be pre-draft
             if (!preDraftLeagueIds.has(league.league_id)) return false;
 

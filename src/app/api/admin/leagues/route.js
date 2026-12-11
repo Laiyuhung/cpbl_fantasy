@@ -126,6 +126,9 @@ export async function GET(request) {
 
         const getDateInTaiwan = (dateStr) => new Date(new Date(dateStr).getTime() + (8 * 60 * 60 * 1000));
 
+        const { data: testRows } = await supabase.from('test_league').select('league_id');
+        const testIds = new Set((testRows || []).map(r => r.league_id));
+
         // 7. Build response
         const enrichedLeagues = leagues.map(league => {
             const schedule = scheduleMap[league.league_id] || [];
@@ -159,6 +162,7 @@ export async function GET(request) {
                 max_teams: league.max_teams,
                 current_members: memberCountMap[league.league_id] || 0,
                 pending_invites: pendingMap[league.league_id] || 0,
+                is_test: testIds.has(league.league_id),
                 commissioner: commissionerMap[league.league_id] || '-',
                 live_draft_time: league.live_draft_time,
                 start_scoring_on: league.start_scoring_on,

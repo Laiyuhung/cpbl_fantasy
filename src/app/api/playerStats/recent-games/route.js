@@ -5,6 +5,7 @@ import { getTeamHistory, teamOn, teamSegments } from '@/lib/playerTeams';
 import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/realLifeStatusHistory';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData';
 
 // Helper: parse W/L/SV/HLD from record string
 function parseRecord(record) {
@@ -195,6 +196,7 @@ export async function GET(request) {
         const teamHistory = await getTeamHistory();
         const segments = teamSegments(teamHistory, playerId, team);
         const teamOfGame = (date) => teamOn(teamHistory, playerId, date, team);
+        const seesTest = await viewerSeesTestData(leagueId); // 模擬賽季的假賽程與假成績只有測試聯盟與管理員看得到
         const playerGames = async ({ select, lte, gt, dates, ascending = false, limit = 50, notPostponed = false }) => {
             const parts = await Promise.all(segments.map(async (seg) => {
                 let q = supabaseAdmin.from('cpbl_schedule').select(select)
@@ -206,6 +208,7 @@ export async function GET(request) {
                 if (gt) q = q.gt('date', gt);
                 if (dates) q = q.in('date', dates);
                 if (notPostponed) q = q.or('is_postponed.is.null,is_postponed.eq.false');
+                if (!seesTest) q = withoutSimSchedule(q);
                 const { data, error } = await q.order('date', { ascending }).limit(limit);
                 if (error) throw error;
                 return (data || []).map((g) => ({ ...g, __team: seg.team }));
@@ -218,11 +221,13 @@ export async function GET(request) {
             const TARGET_GAMES = 8;
 
             // First get pitcher's recent games
-            const { data: pitchingGames, error: pitchingError } = await supabaseAdmin
+            let pq = supabaseAdmin
                 .from('pitching_stats')
                 .select('game_date, innings_pitched, batters_faced, pitches_thrown, hits_allowed, home_runs_allowed, walks, ibb, hbp, strikeouts, wild_pitches, balks, runs_allowed, earned_runs, errors, era, whip, record, position, complete_game, is_major')
                 .eq('player_id', playerId)
-                .eq('is_major', true)
+                .eq('is_major', true);
+            if (!seesTest) pq = withoutSimStats(pq);
+            const { data: pitchingGames, error: pitchingError } = await pq
                 .order('game_date', { ascending: false })
                 .limit(TARGET_GAMES);
 
@@ -352,12 +357,14 @@ export async function GET(request) {
 
         let battingMap = {};
         if (allGameDates.length > 0) {
-            const { data: battingGames, error: battingError } = await supabaseAdmin
+            let bq = supabaseAdmin
                 .from('batting_stats')
                 .select('game_date, at_bats, hits, rbis, runs, home_runs, stolen_bases, walks, strikeouts, double_plays, sacrifice_flies, hbp, is_major, caught_stealing, doubles, triples, avg, errors, sacrifice_bunts, ibb')
                 .eq('player_id', playerId)
                 .eq('is_major', true)
-                .in('game_date', allGameDates)
+                .in('game_date', allGameDates);
+            if (!seesTest) bq = withoutSimStats(bq);
+            const { data: battingGames, error: battingError } = await bq
                 .order('game_date', { ascending: false });
 
             if (battingError) {

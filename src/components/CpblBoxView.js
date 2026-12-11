@@ -137,7 +137,7 @@ export function CpblGameDetail({ game, withLive = true }) {
     const getJson = (u) => fetch(u).then((r) => r.json()).catch(() => null)
     Promise.all([
       withLive ? getJson(`/api/cpbl/live?year=${game.year}&kindCode=${game.kindCode}&gameSno=${game.gameNo}`) : null,
-      game.uuid ? getJson(`/api/cpbl/game-stats?uuid=${game.uuid}`) : null,
+      game.uuid ? getJson(`/api/cpbl/game-stats?uuid=${game.uuid}${(typeof window!=='undefined'&&window.location.pathname.match(/\/league\/([0-9a-f-]{36})/i))?'&league_id='+window.location.pathname.match(/\/league\/([0-9a-f-]{36})/i)[1]:''}`) : null,
     ]).then(([live, man]) => { if (!off) setSt({ loading: false, d: live?.success ? live : null, manual: man?.success ? man : null }) })
     return () => { off = true }
   }, [game.year, game.kindCode, game.gameNo, game.uuid, withLive])

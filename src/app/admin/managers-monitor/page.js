@@ -3,6 +3,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
+import PlayerLeaguesModal from '@/components/PlayerLeaguesModal';
 import { useRouter } from 'next/navigation';
 
 const defaultSummary = {
@@ -23,6 +24,7 @@ export default function ManagersMonitorPage() {
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState('');
   const [rows, setRows] = useState([]);
+  const [detailFor, setDetailFor] = useState(null); // 點名稱：看這位玩家參與的聯盟與成績
   const [summary, setSummary] = useState(defaultSummary);
   const [searchTerm, setSearchTerm] = useState('');
   const [verifiedFilter, setVerifiedFilter] = useState('all');
@@ -250,7 +252,7 @@ export default function ManagersMonitorPage() {
                 ) : (
                   filteredRows.map((row) => (
                     <tr key={row.manager_id} className="hover:bg-cyan-50/40 transition-colors">
-                      <td className="px-3 py-3 text-slate-900 dark:text-white font-medium max-w-[140px] truncate" title={row.name}>{row.name}</td>
+                      <td className="px-3 py-3 max-w-[140px]"><button type="button" data-testid="manager-name" onClick={() => setDetailFor({ id: row.manager_id, name: row.name })} className="block max-w-full truncate text-left font-medium text-cyan-700 underline-offset-2 hover:underline dark:text-cyan-300" title={`${row.name}：點擊看參與的聯盟與成績`}>{row.name}</button></td>
                       <td className="px-3 py-3 text-slate-700 dark:text-slate-200 max-w-[220px] truncate" title={row.email_address}>{row.email_masked}</td>
                       <td className="px-3 py-3 text-center">
                         <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold border ${row.email_verified ? 'bg-green-100 dark:bg-green-500/15 text-green-800 dark:text-green-300 border-green-300 dark:border-green-500/30' : 'bg-amber-100 dark:bg-amber-500/15 text-amber-800 dark:text-amber-300 border-amber-300 dark:border-amber-500/30'}`}>
@@ -284,6 +286,7 @@ export default function ManagersMonitorPage() {
           </div>
         </div>
       </div>
+      <PlayerLeaguesModal reveal manager={detailFor} onClose={() => setDetailFor(null)} />
     </div>
   );
 }

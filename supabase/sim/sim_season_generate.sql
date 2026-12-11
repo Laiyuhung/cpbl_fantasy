@@ -198,6 +198,9 @@ begin
     'No', 'Commissioner Only'
   ) returning league_id into v_league;
 
+  -- 標成測試聯盟：不計入球員持有率、不出現在公開聯盟列表，只有聯盟成員與網站管理員看得到
+  insert into public.test_league (league_id) values (v_league) on conflict do nothing;
+
   insert into public.league_statuses (league_id, status) values (v_league, 'pre-draft');
 
   -- 成員：你（Commissioner）＋4 位假玩家，剩 1 位子

@@ -431,3 +431,10 @@ ollback_scoring_views.sql`
 - [x] 選秀通知（新種類 `draft`，`supabase/migrations/20270112_draft_notify.sql`，**要先執行**，還原 `rollback_draft_notify.sql`）：選秀開始、或每一手被選走（含自動選人）時，資料庫觸發器通知「現在輪到的人」（含輪次、順位、每手時間）與「往後第 3 手的人」（再 3 手就輪到你，同順位只發一次，若同一人連續則不重複預告）；經過 `notify_one`（總開關、個別「選秀」開關、靜音聯盟都生效）；通知頁設定多一列「選秀」、篩選多「選秀」、教學頁補說明。已在可回復交易內驗證：第 1 手選走→第 2 順位收到輪到、第 5 順位收到預告；重複觸發不重發；關閉選秀開關的人收不到；選秀開始通知第 1 順位；SQL 可重複執行。**未執行 SQL 前，通知設定頁儲存會因缺少 draft 欄位而失敗**，上線順序：先跑 SQL 再部署
 - [x] 邀請通知強制送達（`supabase/migrations/20270113_invite_force_notify.sql`，**要先執行**，還原 `rollback_invite_force_notify.sql`）：`notify_one` 對 dedupe_key 以 `invite:`（邀請）、`invite-remind:`（再提醒）開頭的通知不看個別開關與靜音聯盟；管理員的全站通知總開關仍有效；邀請被接受／婉拒（給管理員）照舊遵守開關。再提醒的「沒送出」訊息改成只在總開關暫停時出現。已在可回復交易驗證 5 種情況
 - [x] 後台管理員監控「已滿」改算邀請中的人（`/api/admin/leagues` 回 `pending_invites`，聯盟列表顯示「+N 邀請中」、已滿判斷 = 成員 + 邀請中；聯盟詳細頁隊伍數旁顯示「＋N 位邀請中（先占席位）」）；只跑過 eslint，沒開頁面看
+
+## 測試資料隔離（測試聯盟 + 網站管理員才看得到）
+- [x] SIM1205、TEST0117(2027) 已加入 `test_league`（不計入球員持有率 roster%）；sim 產生器 SQL 會自動登記
+- [x] 模擬賽季假賽程／假成績：一般玩家看不到，網站管理員與測試聯盟（帶 league_id）看得到（cpbl-schedule、schedule/daily、daily-batting/pitching、playerStatsSummary、recent-games、home/bootstrap、playerslist）
+- [x] 測試聯盟不出現在公開聯盟列表，也不能公開加入
+- [x] 後台聯盟監控可切換「🧪 測試聯盟」旗標（POST /api/admin/leagues/[id]/test-flag，僅網站管理員）
+- 已知限制：以聯盟為範圍的讀取（roster-bootstrap、today-box、ownership 等）與 cpbl/game-stats 未過濾；sim 資料窗口到 2027-01 底
