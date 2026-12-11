@@ -3,6 +3,22 @@
   "name": "cpbl-fantasy",
   "main": ".open-next/worker.js",
   "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
-  "assets": { "directory": ".open-next/assets", "binding": "ASSETS" }
+  "compatibility_flags": [
+    "nodejs_compat",
+    "global_fetch_strictly_public"
+  ],
+  "assets": {
+    "directory": ".open-next/assets",
+    "binding": "ASSETS"
+  },
+  "keep_vars": true,
+  "vars": {
+    "NEXT_PUBLIC_SUPABASE_URL": "https://zhspfsaugffkxmqgqgib.supabase.co",
+    "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpoc3Bmc2F1Z2Zma3htcWdxZ2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDM3ODAyMjgsImV4cCI6MjA1OTM1NjIyOH0.YTX9kiYcDF9fowPL8AGC0vOZ4Pm1_LjnNYFXbHDX2hU",
+    "NEXT_PUBLIC_VAPID_PUBLIC_KEY": "BDBUT5so9Le1B28zhKTH7FHJYB9wqnNmh7AuedTL8YY32vJ3rAesegvEUTGigP99SwZaxZZmAtzr9uk5SO346QU",
+    "VAPID_PUBLIC_KEY": "BDBUT5so9Le1B28zhKTH7FHJYB9wqnNmh7AuedTL8YY32vJ3rAesegvEUTGigP99SwZaxZZmAtzr9uk5SO346QU",
+    "VAPID_SUBJECT": "mailto:admin@cpblfantasy.vercel.app",
+    "CPBL_FETCH_VIA": "scrapedo",
+    "NEXT_PUBLIC_BASE_URL": "https://cpblfantasy.vercel.app"
+  }
 }
