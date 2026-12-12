@@ -1,4 +1,4 @@
-import { requireSelf, requireLeagueRole } from '@/lib/auth';
+import { requireSelf, requireLeagueRole, isSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
@@ -204,11 +204,10 @@ export async function POST(request) {
     // 這些檢查都要在扣額度之前做，被擋下才不會白扣。
     if (renewFrom) {
       let allowed = await isLeagueAdminOf(renewFrom, manager_id);
-      const { data: siteAdminRow } = await supabase.from('admin').select('manager_id').eq('manager_id', manager_id).maybeSingle();
-      const isSiteAdmin = Boolean(siteAdminRow);
-      if (!allowed) allowed = isSiteAdmin;
+      const siteAdmin = await isSiteAdmin(manager_id).catch(() => false);
+      if (!allowed) allowed = siteAdmin;
       if (!allowed) return NextResponse.json({ error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
-      const check = await checkRenewable(renewFrom, { isSiteAdmin });
+      const check = await checkRenewable(renewFrom, { isSiteAdmin: siteAdmin });
       if (!check.ok) return NextResponse.json({ error: check.error, reason: check.reason, renewed_to: check.renewed_to || null }, { status: check.status });
       if (inviteIds.length > 0) {
         const { data: oldMembers } = await supabase.from('league_members').select('manager_id').eq('league_id', renewFrom);

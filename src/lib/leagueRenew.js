@@ -4,7 +4,7 @@
 //   · 資料表／欄位還沒建（SQL 20270107 未執行）時不丟錯，回傳 unavailable，畫面顯示提示。
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId } from '@/lib/auth'
+import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import { normalizeRosterPositions } from '@/lib/rosterSlots'
 
 export const RENEW_KEY = 'renew_enabled'
@@ -27,8 +27,7 @@ export async function requireLeagueAdminOrSite(leagueId) {
   if (!auth.errorResponse) return auth
   const userId = await getSessionUserId()
   if (userId) {
-    const { data: adminRow } = await supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle()
-    if (adminRow) return { userId, role: 'site-admin' }
+    if (await isSiteAdmin(userId).catch(() => false)) return { userId, role: 'site-admin' }
   }
   return auth
 }

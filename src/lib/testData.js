@@ -9,7 +9,7 @@
 //      · 假成績 batting_stats／pitching_stats：game_date 落在 2026-12-01～2027-01-31（休賽季，不會有真實比賽）
 //    全站性的讀取（球員列表、近期成績、賽程、首頁）只有網站管理員會讀到這些，其他人一律排除。
 import supabaseAdmin from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import { SIM_REMARK } from '@/lib/cpblScheduleTables'
 
 export const SIM_STATS_FROM = '2026-12-01'
@@ -36,8 +36,7 @@ export async function isTestLeague(leagueId) {
 export async function viewerIsSiteAdmin() {
   const userId = await getSessionUserId()
   if (!userId) return false
-  const { data } = await supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle()
-  return Boolean(data)
+  return isSiteAdmin(userId).catch(() => false)
 }
 
 /**

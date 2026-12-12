@@ -1,27 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/auth'
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
 
 const SETTING_KEY = 'disable_create_league';
 
 async function requireAdmin() {
-  const userId = await getSessionUserId()
-
-  if (!userId) {
-    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) };
-  }
-
-  const { data, error } = await supabaseAdmin
-    .from('admin')
-    .select('manager_id')
-    .eq('manager_id', userId)
-    .single();
-
-  if (error || !data) {
-    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
-  }
-
+  const { userId, errorResponse } = await requireSiteAdmin();
+  if (errorResponse) return { ok: false, response: errorResponse };
   return { ok: true, userId };
 }
 

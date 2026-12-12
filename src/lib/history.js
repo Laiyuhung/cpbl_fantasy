@@ -4,7 +4,7 @@
 //   · 誰能看：該聯盟的成員，或網站管理員（和現有聯盟頁的規則一致）。測試聯盟只有管理員在勾選「顯示測試聯盟」時才看得到。
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 
 const isMissingTable = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message || ''))
 const PAGE = 1000
@@ -84,13 +84,13 @@ export async function requireSeriesAccess(leagueId) {
   if (!UUID_RE.test(String(leagueId || ''))) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
   const { seriesId, leagues } = await loadSeriesLeagues(leagueId)
   if (!leagues.length) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
-  const [{ data: mine }, { data: adminRow }] = await Promise.all([
+  const [{ data: mine }, siteAdmin] = await Promise.all([
     supabaseAdmin.from('league_members').select('league_id').eq('manager_id', userId).in('league_id', leagues.map((l) => l.league_id)),
-    supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle(),
+    isSiteAdmin(userId).catch(() => false),
   ])
   const joined = new Set((mine || []).map((m) => m.league_id))
-  if (!joined.size && !adminRow) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }
-  return { userId, isSiteAdmin: Boolean(adminRow), seriesId, leagues, joinedSeasons: leagues.filter((l) => joined.has(l.league_id)).map((l) => l.season) }
+  if (!joined.size && !siteAdmin) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }
+  return { userId, isSiteAdmin: siteAdmin, seriesId, leagues, joinedSeasons: leagues.filter((l) => joined.has(l.league_id)).map((l) => l.season) }
 }
 
 /**
@@ -101,12 +101,12 @@ export async function requireHistoryLeague(leagueId) {
   const userId = await getSessionUserId()
   if (!userId) return { errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }) }
   if (!UUID_RE.test(String(leagueId || ''))) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
-  const [info, { data: member }, { data: adminRow }] = await Promise.all([
+  const [info, { data: member }, siteAdmin] = await Promise.all([
     getHistoryLeague(leagueId),
     supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle(),
-    supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle(),
+    isSiteAdmin(userId).catch(() => false),
   ])
   if (!info) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
-  if (!member && !adminRow) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }
-  return { userId, isSiteAdmin: Boolean(adminRow), role: member?.role || null, ...info }
+  if (!member && !siteAdmin) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }
+  return { userId, isSiteAdmin: siteAdmin, role: member?.role || null, ...info }
 }

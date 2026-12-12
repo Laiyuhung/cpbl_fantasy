@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin';
 import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/getManagerLeagues';
@@ -76,17 +76,13 @@ export async function GET() {
       return NextResponse.json(payload);
     }
 
-    const [managerRes, adminRes, leagues] = await Promise.all([
+    const [managerRes, siteAdmin, leagues] = await Promise.all([
       supabase
         .from('managers')
         .select('name, email_verified')
         .eq('manager_id', userId)
         .single(),
-      supabase
-        .from('admin')
-        .select('manager_id')
-        .eq('manager_id', userId)
-        .maybeSingle(),
+      isSiteAdmin(userId),
       getManagerLeagues(supabase, userId),
     ]);
 
@@ -94,16 +90,12 @@ export async function GET() {
       return NextResponse.json({ success: false, error: '找不到這位使用者' }, { status: 404 });
     }
 
-    if (adminRes.error) {
-      return NextResponse.json({ success: false, error: friendlyError(adminRes.error) }, { status: 500 });
-    }
-
     payload.user = {
       userId,
       name: managerRes.data.name,
       email_verified: managerRes.data.email_verified,
-      is_admin: Boolean(adminRes.data),
-      isAdmin: Boolean(adminRes.data),
+      is_admin: siteAdmin,
+      isAdmin: siteAdmin,
     };
     payload.leagues = leagues || [];
 

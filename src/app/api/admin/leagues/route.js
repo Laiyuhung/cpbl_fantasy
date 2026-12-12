@@ -1,6 +1,6 @@
 import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/auth'
 
 const ALLOWED_STATUSES = [
     'pre-draft',
@@ -12,23 +12,9 @@ const ALLOWED_STATUSES = [
 ];
 
 async function requireAdmin() {
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-        return { ok: false, response: NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 }) };
-    }
-
-    const { data: adminRecord, error: adminError } = await supabase
-        .from('admin')
-        .select('manager_id')
-        .eq('manager_id', userId)
-        .single();
-
-    if (adminError || !adminRecord) {
-        return { ok: false, response: NextResponse.json({ error: '沒有權限' }, { status: 403 }) };
-    }
-
-    return { ok: true, userId };
+  const { userId, errorResponse } = await requireSiteAdmin();
+  if (errorResponse) return { ok: false, response: errorResponse };
+  return { ok: true, userId };
 }
 
 export async function GET(request) {

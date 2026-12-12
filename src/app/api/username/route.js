@@ -1,4 +1,4 @@
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin'
 
 async function getUsernamePayload() {
@@ -8,17 +8,13 @@ async function getUsernamePayload() {
     return Response.json({ error: '未登入' }, { status: 401 })
   }
 
-  const [managerRes, adminRes] = await Promise.all([
+  const [managerRes, adminCheck] = await Promise.all([
     supabase
       .from('managers')
       .select('name, email_verified, must_change_password')
       .eq('manager_id', user_id)
       .single(),
-    supabase
-      .from('admin')
-      .select('manager_id')
-      .eq('manager_id', user_id)
-      .maybeSingle(),
+    isSiteAdmin(user_id).then((v) => ({ v }), (error) => ({ error })),
   ])
 
   const { data, error } = managerRes
@@ -27,12 +23,11 @@ async function getUsernamePayload() {
     return Response.json({ error: '找不到帳號' }, { status: 404 })
   }
 
-  const { data: adminData, error: adminError } = adminRes
-  if (adminError) {
+  if (adminCheck.error) {
     return Response.json({ error: '權限檢查失敗' }, { status: 500 })
   }
 
-  const is_admin = !!adminData
+  const is_admin = adminCheck.v
 
   return Response.json({
     name: data.name,

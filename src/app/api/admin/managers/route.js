@@ -1,6 +1,6 @@
 import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/auth'
 
 function maskEmail(email) {
   if (!email || !email.includes('@')) return email || '-';
@@ -11,21 +11,8 @@ function maskEmail(email) {
 
 export async function GET() {
   try {
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 });
-    }
-
-    const { data: adminRecord, error: adminError } = await supabase
-      .from('admin')
-      .select('manager_id')
-      .eq('manager_id', userId)
-      .single();
-
-    if (adminError || !adminRecord) {
-      return NextResponse.json({ error: '沒有權限' }, { status: 403 });
-    }
+    const { userId: userId, errorResponse: adminErr } = await requireSiteAdmin();
+    if (adminErr) return adminErr;
 
     // PostgREST 單次最多回 1000 筆，managers 已超過，所以分頁讀完（排序加 manager_id 讓分頁穩定）
     const managers = [];

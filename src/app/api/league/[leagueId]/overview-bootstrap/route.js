@@ -1,7 +1,7 @@
 import supabase from '@/lib/supabaseAdmin';
 import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import supabaseAdmin from '@/lib/supabaseAdmin';
@@ -38,17 +38,13 @@ export async function GET(request, { params }) {
     const todayDate = getTaiwanDateString();
     const tdf = await testDataFilters(leagueId);
 
-    const [managerRes, adminRes, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
+    const [managerRes, siteAdmin, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
       supabase
         .from('managers')
         .select('name, email_verified')
         .eq('manager_id', userId)
         .maybeSingle(),
-      supabase
-        .from('admin')
-        .select('manager_id')
-        .eq('manager_id', userId)
-        .maybeSingle(),
+      isSiteAdmin(userId),
       supabase
         .from('league_matchups')
         .select('*')
@@ -131,9 +127,6 @@ export async function GET(request, { params }) {
       return NextResponse.json({ success: false, error: friendlyError(managerRes.error) }, { status: 500 });
     }
 
-    if (adminRes.error) {
-      return NextResponse.json({ success: false, error: friendlyError(adminRes.error) }, { status: 500 });
-    }
 
     if (matchupsRes.error) {
       return NextResponse.json({ success: false, error: friendlyError(matchupsRes.error) }, { status: 500 });
@@ -280,7 +273,7 @@ export async function GET(request, { params }) {
       pitcher_player_ids: (startingPitcherRes.data || []).map((row) => String(row.player_id)).filter(Boolean),
     };
 
-    const isAdmin = Boolean(adminRes.data);
+    const isAdmin = siteAdmin;
 
     return NextResponse.json({
       ...payload,

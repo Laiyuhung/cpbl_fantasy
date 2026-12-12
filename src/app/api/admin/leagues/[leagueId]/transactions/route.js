@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseAdmin';
-import { getSessionUserId } from '@/lib/auth';
+import { requireSiteAdmin } from '@/lib/auth'
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import { pagedQuery } from '@/lib/pagedQuery'
 
@@ -9,21 +9,8 @@ export async function GET(request, { params }) {
         const { leagueId } = await params;
 
         // 1. Admin check
-        const loggedInManagerId = await getSessionUserId();
-
-        if (!loggedInManagerId) {
-            return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
-        }
-
-        const { data: adminRecord, error: adminError } = await supabase
-            .from('admin')
-            .select('manager_id')
-            .eq('manager_id', loggedInManagerId)
-            .single();
-
-        if (adminError || !adminRecord) {
-            return NextResponse.json({ success: false, error: '需要網站管理員權限' }, { status: 403 });
-        }
+        const { userId: loggedInManagerId, errorResponse: adminErr } = await requireSiteAdmin();
+        if (adminErr) return adminErr;
 
         // 2. Fetch transactions and waiver claims (Mimicking Overview)
         const [transRes, waiverRes, membersRes, priorityRes, rosterPercentageMap] = await Promise.all([

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin'
 import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/photoPrivacy'
 import { friendlyError } from '@/lib/apiError'
@@ -7,14 +7,7 @@ import { friendlyError } from '@/lib/apiError'
 async function isAdminRequest() {
   const userId = await getSessionUserId()
   if (!userId) return false
-
-  const { data, error } = await supabase
-    .from('admin')
-    .select('manager_id')
-    .eq('manager_id', userId)
-    .single()
-
-  return !error && Boolean(data)
+  try { return await isSiteAdmin(userId) } catch { return false }
 }
 
 export async function GET() {

@@ -1,30 +1,16 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
 import { cleanOriginalName, resolvePlayerNames, cleanEnglishLastName, englishLastNameError } from '@/lib/playerNames'
 import { friendlyError } from '@/lib/apiError'
 import { parseWaiverDays } from '@/lib/waiverDays'
 
-// 验证管理员权限
-async function checkAdmin(userId) {
-  const { data, error } = await supabase
-    .from('admin')
-    .select('manager_id')
-    .eq('manager_id', userId)
-    .single()
-
-  return !error && data
-}
-
 // GET - 获取所有球员
 export async function GET(req) {
   try {
-    const userId = await getSessionUserId()
-
-    if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-    }
+    const { userId, errorResponse } = await requireSiteAdmin()
+    if (errorResponse) return errorResponse
 
     const { searchParams } = new URL(req.url)
     const search = searchParams.get('search')?.trim()
@@ -104,11 +90,8 @@ export async function GET(req) {
 // POST - 新增球员
 export async function POST(req) {
   try {
-    const userId = await getSessionUserId()
-
-    if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-    }
+    const { userId, errorResponse } = await requireSiteAdmin()
+    if (errorResponse) return errorResponse
 
     const body = await req.json()
     const { name, team, original_name, english_last_name, batter_or_pitcher, identity } = body
@@ -208,11 +191,8 @@ export async function POST(req) {
 // PUT - 更新球员
 export async function PUT(req) {
   try {
-    const userId = await getSessionUserId()
-
-    if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-    }
+    const { userId, errorResponse } = await requireSiteAdmin()
+    if (errorResponse) return errorResponse
 
     const body = await req.json()
     const { player_id, name, team, original_name, english_last_name, batter_or_pitcher, identity, available } = body
@@ -270,11 +250,8 @@ export async function PUT(req) {
 // DELETE - 删除球员
 export async function DELETE(req) {
   try {
-    const userId = await getSessionUserId()
-
-    if (!userId || !(await checkAdmin(userId))) {
-      return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-    }
+    const { userId, errorResponse } = await requireSiteAdmin()
+    if (errorResponse) return errorResponse
 
     const { searchParams } = new URL(req.url)
     const playerId = searchParams.get('player_id')

@@ -1,19 +1,13 @@
 'use server';
 
 import supabase from '@/lib/supabaseAdmin';
-import { requireSelf } from '@/lib/auth';
+import { requireSelf, isSiteAdmin } from '@/lib/auth'
 import { friendlyError } from '@/lib/apiError'
 
-// Check if user is admin
+// 是否為站內管理員（失敗時視為非管理員）
 async function checkAdmin(userId) {
   try {
-    const { data, error } = await supabase
-      .from('admin')
-      .select('manager_id')
-      .eq('manager_id', userId)
-      .single();
-
-    return !error && !!data;
+    return await isSiteAdmin(userId);
   } catch (e) {
     console.error('Admin check error:', e);
     return false;

@@ -1,25 +1,13 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/auth'
 import supabase from '@/lib/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
-
-async function checkAdmin(userId) {
-    const { data, error } = await supabase
-        .from('admin')
-        .select('manager_id')
-        .eq('manager_id', userId)
-        .single()
-    return !error && data
-}
 
 // GET - 取得所有開季一軍的 player_id
 export async function GET(req) {
     try {
-        const userId = await getSessionUserId()
-
-        if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-        }
+        const { userId, errorResponse } = await requireSiteAdmin()
+        if (errorResponse) return errorResponse
 
         const { data, error } = await supabase
             .from('season_start_major')
@@ -40,11 +28,8 @@ export async function GET(req) {
 // 必須先有季初登錄才能設定開季一軍
 export async function POST(req) {
     try {
-        const userId = await getSessionUserId()
-
-        if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-        }
+        const { userId, errorResponse } = await requireSiteAdmin()
+        if (errorResponse) return errorResponse
 
         const body = await req.json()
         const { player_id } = body
@@ -89,11 +74,8 @@ export async function POST(req) {
 // DELETE - 從開季一軍移除球員
 export async function DELETE(req) {
     try {
-        const userId = await getSessionUserId()
-
-        if (!userId || !(await checkAdmin(userId))) {
-            return NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 403 })
-        }
+        const { userId, errorResponse } = await requireSiteAdmin()
+        if (errorResponse) return errorResponse
 
         const { searchParams } = new URL(req.url)
         const playerId = searchParams.get('player_id')
