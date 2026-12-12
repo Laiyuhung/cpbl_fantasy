@@ -1,6 +1,9 @@
 // 球員統計彙總（v_batting_summary / v_pitching_summary）與聯盟計分設定的伺服器端快取。
 // 同一個時間區間的整張表被很多人、很多次讀取，快取一小段時間就能省掉絕大多數的資料庫往返。
+import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/supabaseAdmin';
+import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { friendlyError } from '@/lib/apiError';
 
 const ROWS_TTL_MS = 60 * 1000;
 const SCORING_TTL_MS = 30 * 1000;
@@ -73,4 +76,45 @@ export async function getLeagueScoring(leagueId) {
         scoringInflight.set(leagueId, pending);
     }
     return pending;
+}
+
+const SUMMARY_KINDS = {
+    batting: { view: 'v_batting_summary', categoryKey: 'batter_stat_categories', weightKey: 'batter' },
+    pitching: { view: 'v_pitching_summary', categoryKey: 'pitcher_stat_categories', weightKey: 'pitcher' },
+};
+
+/**
+ * 打者／投手統計彙總的共用實作（兩支 API 只差 view 與類別欄位）。
+ * 傳 leagueId 且該聯盟是 Fantasy Points 計分時，每列會多一個 fp 欄位。
+ * 回傳 stats 陣列；資料庫錯誤會丟出（由呼叫端轉成回應）。
+ */
+export async function getStatsSummary({ type, timeWindow, leagueId }) {
+    const kind = SUMMARY_KINDS[type];
+    if (!kind) throw new Error(`未知的統計類型：${type}`);
+    let stats = await getSummaryRows(kind.view, timeWindow || '2027 Season');
+    if (leagueId) {
+        const { settings, weightRows } = await getLeagueScoring(leagueId);
+        if (settings?.scoring_type === FANTASY_POINTS_SCORING_TYPE) {
+            const weights = buildCategoryWeights(weightRows)[kind.weightKey];
+            const categories = Array.isArray(settings[kind.categoryKey]) ? settings[kind.categoryKey] : [];
+            stats = stats.map((row) => ({ ...row, fp: calculateFantasyPoints(row, categories, weights) }));
+        }
+    }
+    return stats;
+}
+
+/** 給 route 用：解析網址參數 → getStatsSummary → JSON 回應（格式與原本兩支 API 相同）。 */
+export async function statsSummaryResponse(request, type) {
+    try {
+        const { searchParams } = new URL(request.url);
+        const stats = await getStatsSummary({
+            type,
+            timeWindow: searchParams.get('time_window') || undefined,
+            leagueId: searchParams.get('league_id'),
+        });
+        return NextResponse.json({ success: true, stats });
+    } catch (err) {
+        console.error('Unexpected error:', err);
+        return NextResponse.json({ success: false, error: friendlyError(err, '發生未預期的錯誤') }, { status: 500 });
+    }
 }
