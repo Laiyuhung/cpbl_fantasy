@@ -33,6 +33,8 @@ export async function GET(request, { params }) {
     const defaultTimeWindow = '2027 Season';
     // 直接呼叫各支 route 的處理函式（同一個請求內完成，不再用 HTTP 打自己）；登入身分由 cookies() 取得
     const call = (handler, path, params) => callRoute(handler, origin, path, params);
+    // 選用的資料：呼叫丟出錯誤（例如確認聯盟成員時資料庫暫時出錯）時降級成「沒有這份資料」，頁面照常載入（和原本用 HTTP 呼叫時一樣）
+    const optional = (handler, path, params) => call(handler, path, params).catch(() => ({ ok: false, status: 500, json: async () => null }));
     const p = { leagueId };
 
     // 全部請求同時送出（原本分成「先等先發名單 → 再等 5 支 → 再等 6 支」三批）
@@ -40,8 +42,8 @@ export async function GET(request, { params }) {
       playersRes, ownershipsRes, leagueRes, settingsRes, eliminatedData, todayRes,
       rosterRes, acquisitionsRes, tradesRes, watchedRes, battingStatsRes, rankingsRes,
     ] = await Promise.all([
-      call(getPlayersList, '/api/playerslist?available=true'),
-      call(getOwnership, `/api/league/${leagueId}/ownership`, p),
+      call(getPlayersList, '/api/playerslist?available=true&hide_test=1'), // hide_test：管理員也拿到和一般玩家一樣、不含模擬賽程的版本（和原本 HTTP 呼叫時一樣）
+      call(getOwnership, `/api/league/${leagueId}/ownership?hide_test=1`, p),
       call(getLeague, `/api/league/${leagueId}`, p),
       call(getLeagueSettings, `/api/league-settings?league_id=${leagueId}`),
       supabaseAdmin
@@ -49,13 +51,13 @@ export async function GET(request, { params }) {
         .select('*')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
-      call(getStartingStatus, `/api/starting-status?date=${todayDate}`),
-      call(getRoster, `/api/league/${leagueId}/roster?manager_id=${userId}&game_date=${todayDate}`, p),
-      call(getAcquisitions, `/api/league/${leagueId}/acquisitions?manager_id=${userId}`, p),
-      call(getTradeList, `/api/trade/list?league_id=${leagueId}&manager_id=${userId}`),
-      call(getWatched, `/api/watched?league_id=${leagueId}&manager_id=${userId}`),
+      optional(getStartingStatus, `/api/starting-status?date=${todayDate}`),
+      optional(getRoster, `/api/league/${leagueId}/roster?manager_id=${userId}&game_date=${todayDate}`, p),
+      optional(getAcquisitions, `/api/league/${leagueId}/acquisitions?manager_id=${userId}`, p),
+      optional(getTradeList, `/api/trade/list?league_id=${leagueId}&manager_id=${userId}`),
+      optional(getWatched, `/api/watched?league_id=${leagueId}&manager_id=${userId}`),
       getStatsSummary({ type: 'batting', timeWindow: defaultTimeWindow, leagueId }).then((stats) => ({ ok: true, json: async () => ({ success: true, stats }) }), () => ({ ok: false, json: async () => null })),
-      call(getRankings, `/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(defaultTimeWindow)}`, p),
+      optional(getRankings, `/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(defaultTimeWindow)}`, p),
     ]);
 
     const [

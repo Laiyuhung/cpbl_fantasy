@@ -204,7 +204,7 @@ export async function POST(request) {
     // 這些檢查都要在扣額度之前做，被擋下才不會白扣。
     if (renewFrom) {
       let allowed = await isLeagueAdminOf(renewFrom, manager_id);
-      const siteAdmin = await isSiteAdmin(manager_id).catch(() => false);
+      const siteAdmin = await isSiteAdmin(manager_id, { fresh: true }).catch(() => false);
       if (!allowed) allowed = siteAdmin;
       if (!allowed) return NextResponse.json({ error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
       const check = await checkRenewable(renewFrom, { isSiteAdmin: siteAdmin });

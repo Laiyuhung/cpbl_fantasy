@@ -1,5 +1,6 @@
 // 通知推播流程的邏輯測試（不打網路、不碰資料庫）：用最小的假資料庫驗證 flushPendingPushes 的決策。
 //   node --no-warnings --conditions=react-server scripts/test-notifications.mjs
+import './ensure-react-server.mjs' // 必須是第一個 import
 import { flushPendingPushes, pushConfigured } from '../src/lib/server/push.js'
 
 let pass = 0, fail = 0

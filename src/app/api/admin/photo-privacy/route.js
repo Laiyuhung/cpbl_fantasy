@@ -7,7 +7,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 async function isAdminRequest() {
   const userId = await getSessionUserId()
   if (!userId) return false
-  try { return await isSiteAdmin(userId) } catch { return false }
+  try { return await isSiteAdmin(userId, { fresh: true }) } catch { return false }
 }
 
 export async function GET() {

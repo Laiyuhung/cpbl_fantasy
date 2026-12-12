@@ -1,5 +1,6 @@
 // 即時同步（src/lib/server/cpblLiveSync.js）的測試：全部用「記憶體假資料庫」，不碰正式資料庫、不打官網、不扣 Scrape.do 額度。
 //   node --no-warnings --conditions=react-server scripts/test-live-sync.mjs
+import './ensure-react-server.mjs' // 必須是第一個 import
 import { fakeDb } from './fake-db.mjs'
 import { planGame, runLiveTick, validateConfig, DEFAULT_CONFIG, buildStatus, loadUsage } from '../src/lib/server/cpblLiveSync.js'
 

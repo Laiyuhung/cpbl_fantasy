@@ -8,8 +8,9 @@
 //
 // 需要 .env.local 有 NEXT_PUBLIC_SUPABASE_URL 與 SUPABASE_SERVICE_ROLE_KEY。被官網擋住時會停手並記錄暫停時間，結束碼 2。
 //
-// Windows 工作排程器（每 5 分鐘）：動作＝啟動程式 `node`，引數 `--no-warnings scripts\\cpbl-ingest.mjs`，起始於專案資料夾；
+// Windows 工作排程器（每 5 分鐘）：動作＝啟動程式 `node`，引數 `--no-warnings scripts\\cpbl-ingest.mjs`，起始於專案資料夾（沒帶 --conditions=react-server 也可以，腳本會自己加旗標重跑，見 ensure-react-server.mjs）；
 // 觸發程序＝每 5 分鐘重複、無限期。Linux／Mac：`*/5 * * * * cd /path/to/project && node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs >> /tmp/cpbl-ingest.log 2>&1`
+import './ensure-react-server.mjs' // 必須是第一個 import
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'

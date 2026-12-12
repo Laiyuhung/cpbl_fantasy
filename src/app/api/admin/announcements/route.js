@@ -7,7 +7,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 // 是否為站內管理員（失敗時視為非管理員）
 async function checkAdmin(userId) {
   try {
-    return await isSiteAdmin(userId);
+    return await isSiteAdmin(userId, { fresh: true });
   } catch (e) {
     console.error('Admin check error:', e);
     return false;

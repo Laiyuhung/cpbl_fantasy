@@ -109,7 +109,7 @@ export async function GET(req) {
     // ?date=YYYY-MM-DD：回傳「那一天」的球隊與賽事資訊（管理端登錄過去的每日數據、先發名單用）。不帶就是台灣今天。
     const dateParam = searchParams.get('date');
     const dateOverride = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : null;
-    const seesTest = await viewerSeesTestData();
+    const seesTest = await viewerSeesTestData(null, { anonymous: searchParams.get('hide_test') === '1' });
     const key = `${availableOnly}|${dateOverride || ''}|${seesTest ? 'test' : 'public'}`; // 快取依檢視者分開，避免管理員看到的假賽程被存起來給一般玩家
 
     const hit = cache.get(key);

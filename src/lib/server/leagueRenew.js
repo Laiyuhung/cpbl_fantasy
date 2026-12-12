@@ -28,7 +28,7 @@ export async function requireLeagueAdminOrSite(leagueId) {
   if (!auth.errorResponse) return auth
   const userId = await getSessionUserId()
   if (userId) {
-    if (await isSiteAdmin(userId).catch(() => false)) return { userId, role: 'site-admin' }
+    if (await isSiteAdmin(userId, { fresh: true }).catch(() => false)) return { userId, role: 'site-admin' }
   }
   return auth
 }

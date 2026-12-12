@@ -45,8 +45,10 @@ export async function viewerIsSiteAdmin() {
  *   · 全站性的請求（沒有聯盟脈絡）：只有網站管理員
  *   · 在某個聯盟裡的請求（帶 leagueId）：該聯盟是測試聯盟、或請求者是網站管理員
  */
-export async function viewerSeesTestData(leagueId = null) {
+// anonymous：把檢視者當成一般玩家（內部呼叫用；只會減少看得到的資料，所以可以放在網址參數 ?hide_test=1）
+export async function viewerSeesTestData(leagueId = null, { anonymous = false } = {}) {
   if (leagueId && (await isTestLeague(leagueId))) return true
+  if (anonymous) return false
   return viewerIsSiteAdmin()
 }
 
@@ -57,8 +59,8 @@ export const withoutSimStats = (query, col = 'game_date') => query.or(`${col}.lt
 export const withoutSimSchedule = (query) => query.or(`remark.is.null,remark.neq.${SIM_REMARK}`)
 
 /** 一次拿到這次請求要用的過濾器：看不到測試資料的人，賽程／成績查詢會自動排除模擬資料 */
-export async function testDataFilters(leagueId = null) {
-  const sees = await viewerSeesTestData(leagueId)
+export async function testDataFilters(leagueId = null, opts = {}) {
+  const sees = await viewerSeesTestData(leagueId, opts)
   return {
     sees,
     sched: (q) => (sees ? q : withoutSimSchedule(q)),

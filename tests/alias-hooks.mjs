@@ -11,5 +11,6 @@ export async function resolve(specifier, context, next) {
     }
   }
   if (specifier === 'next/server') return next('next/server.js', context)
+  if (specifier === 'next/headers') return next('next/headers.js', context)
   return next(specifier, context)
 }

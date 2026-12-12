@@ -86,7 +86,7 @@ export async function requireLeagueMember(leagueId) {
 
   const [{ data: member }, siteAdmin] = await Promise.all([
     supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle(),
-    isSiteAdmin(userId).catch(() => false),
+    isSiteAdmin(userId, { fresh: true }).catch(() => false),
   ])
 
   if (!member && !siteAdmin) {
@@ -104,13 +104,14 @@ export const requireLeagueAccess = requireLeagueMember
  * 回傳 { userId }，或 { errorResponse }（401 未登入 / 403 不是網站管理員）。
  */
 // 站內管理員判斷的唯一入口（查 admin 資料表）。
-// 記憶體快取 30 秒：同一個執行個體內連續呼叫不必重查；撤銷／新增管理員最多延遲 30 秒生效。
+// 記憶體快取 30 秒：同一個執行個體內連續呼叫不必重查，只給「畫面顯示用」的呼叫（導覽列、首頁的管理員標記…）使用。
+// 「授權用」的呼叫（決定能不能做某件事）一律傳 { fresh: true }：每次都查資料庫，撤銷管理員立刻生效。
 // 資料庫查詢失敗時丟出錯誤（不快取），呼叫端自行決定要回 500 或當成非管理員。
 const ADMIN_CACHE_MS = 30_000
 const adminCache = new Map()
-export async function isSiteAdmin(userId) {
+export async function isSiteAdmin(userId, { fresh = false } = {}) {
   if (!userId) return false
-  const hit = adminCache.get(userId)
+  const hit = fresh ? null : adminCache.get(userId)
   if (hit && Date.now() - hit.t < ADMIN_CACHE_MS) return hit.v
   const { data, error } = await supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle()
   if (error) throw error
@@ -132,7 +133,7 @@ export async function requireSiteAdmin() {
   }
   let admin
   try {
-    admin = await isSiteAdmin(userId)
+    admin = await isSiteAdmin(userId, { fresh: true })
   } catch {
     return {
       errorResponse: NextResponse.json({ success: false, error: '權限檢查失敗，請稍後再試' }, { status: 500 }),

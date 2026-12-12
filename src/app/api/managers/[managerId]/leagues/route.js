@@ -14,7 +14,7 @@ export async function GET(request, { params }) {
   const userId = await getSessionUserId()
   if (!userId) return NextResponse.json({ error: '尚未登入' }, { status: 401 })
   if (!/^[0-9a-f-]{36}$/i.test(managerId || '')) return NextResponse.json({ error: '玩家編號格式不正確' }, { status: 400 })
-  const siteAdmin = await isSiteAdmin(userId).catch(() => false)
+  const siteAdmin = await isSiteAdmin(userId, { fresh: true }).catch(() => false)
 
   const { data: mgr } = await supabase.from('managers').select('manager_id, name').eq('manager_id', managerId).maybeSingle()
   if (!mgr) return NextResponse.json({ error: '找不到這位玩家' }, { status: 404 })
