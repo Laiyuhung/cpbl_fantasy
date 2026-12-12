@@ -110,7 +110,7 @@ function buildPlayerStatMap(rows = [], type = 'batting', leagueSettings = null) 
   return map;
 }
 
-async function getRosterForManager(leagueId, managerId, gameDate) {
+async function getRosterForManager(leagueId, managerId, gameDate, filters) {
   const { data: rosterData, error: rosterError } = await supabaseAdmin
     .from('league_roster_positions')
     .select(`
@@ -136,7 +136,7 @@ async function getRosterForManager(leagueId, managerId, gameDate) {
     rosterPlayerIds.length ? supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
     rosterPlayerIds.length ? supabaseAdmin.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds) : emptyRows,
-    (await testDataFilters(leagueId)).sched(supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true)),
+    filters.sched(supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true)),
   ]);
 
   const positionMap = {};
@@ -234,24 +234,15 @@ async function getStartingStatus(date) {
   };
 }
 
-async function getWeeklyIp(leagueId, managerId, date) {
-  // 設定與本週賽程互不依賴，同時查
-  const [settingsRes, weekRes] = await Promise.all([
-    supabaseAdmin
-      .from('league_settings')
-      .select('max_acquisitions_per_week')
-      .eq('league_id', leagueId)
-      .single(),
-    supabaseAdmin
-      .from('league_schedule')
-      .select('week_number, week_start, week_end')
-      .eq('league_id', leagueId)
-      .lte('week_start', date)
-      .gte('week_end', date)
-      .single(),
-  ]);
-  const settings = settingsRes.data;
-  const weekData = weekRes.data;
+async function getWeeklyIp(leagueId, managerId, date, settings) {
+  // 聯盟設定由呼叫端傳入（handler 已經查過一次，不再重查）
+  const { data: weekData } = await supabaseAdmin
+    .from('league_schedule')
+    .select('week_number, week_start, week_end')
+    .eq('league_id', leagueId)
+    .lte('week_start', date)
+    .gte('week_end', date)
+    .single();
 
   const baseLimit = parseAcquisitionLimit(settings?.max_acquisitions_per_week || 'No maximum');
 
@@ -305,12 +296,10 @@ async function getWeeklyIp(leagueId, managerId, date) {
   };
 }
 
-async function getPlayerRosterAndStats(leagueId, gameDate) {
-  const f = await testDataFilters(leagueId);
-  const [batterStatsRes, pitcherStatsRes, leagueSettingsRes] = await Promise.all([
+async function getPlayerRosterAndStats(leagueId, gameDate, f, leagueSettings) {
+  const [batterStatsRes, pitcherStatsRes] = await Promise.all([
     f.stats(supabaseAdmin.from('batting_stats').select('*').eq('is_major', true).eq('game_date', gameDate)),
     f.stats(supabaseAdmin.from('pitching_stats').select('*').eq('is_major', true).eq('game_date', gameDate)),
-    supabaseAdmin.from('league_settings').select('scoring_type, batter_stat_categories, pitcher_stat_categories').eq('league_id', leagueId).single(),
   ]);
 
   if (batterStatsRes.error) throw batterStatsRes.error;
@@ -411,8 +400,6 @@ async function getPlayerRosterAndStats(leagueId, gameDate) {
       }
     }
   });
-
-  const leagueSettings = leagueSettingsRes.data || null;
 
   Object.values(pitchingMap).forEach((p) => {
     const ipRaw = p.out / 3;
@@ -592,13 +579,8 @@ async function handleGet(request, { params }) {
       return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
 
-    const [overview, settingsRes, eliminatedRes, archivedRes] = await Promise.all([
+    const [overview, eliminatedRes, archivedRes, filters] = await Promise.all([
       getLeagueOverviewData(supabase, leagueId),
-      supabase
-        .from('league_settings')
-        .select('*')
-        .eq('league_id', leagueId)
-        .single(),
       supabaseAdmin
         .from('league_playoff_eliminated')
         .select('*')
@@ -606,16 +588,15 @@ async function handleGet(request, { params }) {
         .eq('eliminated', true),
       // 已封存的賽季（見 supabase/migrations/20261201）：只保留最後一天的陣容
       supabase.from('archived_leagues').select('league_id').eq('league_id', leagueId).maybeSingle(),
+      testDataFilters(leagueId), // 整個請求只算一次，傳給各個 helper
     ]);
 
-    if (settingsRes.error || !settingsRes.data) {
-      return NextResponse.json(
-        { success: false, error: friendlyError(settingsRes.error, '找不到聯盟設定') },
-        { status: 404 }
-      );
+    // overview.league 就是 league_settings 整列（再加 is_finalized），直接沿用，不再重查一次
+    if (!overview?.league) {
+      return NextResponse.json({ success: false, error: friendlyError(null, '找不到聯盟設定') }, { status: 404 });
     }
-
-    const settings = { ...settingsRes.data };
+    const { is_finalized: _isFinalized, ...leagueRow } = overview.league;
+    const settings = { ...leagueRow };
     if (settings.roster_positions) {
       settings.roster_positions = sortRosterPositions(settings.roster_positions);
     }
@@ -634,11 +615,11 @@ async function handleGet(request, { params }) {
     const currentWeek = getCurrentWeekFromSchedule(overview.schedule, initialSelectedDate);
 
     const [roster, startingStatus, weeklyIp, playersBootstrap, dailyStats, transactionsBootstrap, slimExtras, slimPercentageMap] = await Promise.all([
-      getRosterForManager(leagueId, managerId, initialSelectedDate),
+      getRosterForManager(leagueId, managerId, initialSelectedDate, filters),
       getStartingStatus(initialSelectedDate),
-      getWeeklyIp(leagueId, managerId, getTaiwanDateString()), // 每週額度永遠是「台灣今天」所在的那一週
+      getWeeklyIp(leagueId, managerId, getTaiwanDateString(), settings), // 每週額度永遠是「台灣今天」所在的那一週
       slim ? Promise.resolve(null) : getPlayersBootstrap(),
-      getPlayerRosterAndStats(leagueId, initialSelectedDate),
+      getPlayerRosterAndStats(leagueId, initialSelectedDate, filters, settings),
       slim ? Promise.resolve(null) : getTransactionsBootstrap(leagueId, managerId),
       getWatchedAndTrades(leagueId, managerId),
       slim ? getRosterPercentageMap(supabaseAdmin) : Promise.resolve(null),

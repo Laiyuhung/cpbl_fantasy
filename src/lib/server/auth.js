@@ -74,9 +74,9 @@ export const LEAGUE_MEMBER_ROLES = ['Commissioner', 'Co-Commissioner', 'member']
 /**
  * 給「聯盟內部資料」類 API 使用：必須已登入，且是該聯盟的任何一位成員，或是網站管理員
  * （聯盟頁面本來就允許網站管理員檢視所有聯盟，見 league/[leagueId]/layout.js）。
- * 回傳 { userId, role, isSiteAdmin }，或 { errorResponse }（401 未登入 / 403 不是成員）。
+ * 回傳 { userId, role, isSiteAdmin }（成員的 isSiteAdmin 要傳 { withAdminFlag: true } 才會查），或 { errorResponse }（401 未登入 / 403 不是成員）。
  */
-export async function requireLeagueMember(leagueId) {
+export async function requireLeagueMember(leagueId, { withAdminFlag = false } = {}) {
   const userId = await getSessionUserId()
   if (!userId) {
     return {
@@ -84,11 +84,15 @@ export async function requireLeagueMember(leagueId) {
     }
   }
 
-  const [{ data: member }, siteAdmin] = await Promise.all([
-    supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle(),
-    isSiteAdmin(userId).catch(() => false),
-  ])
+  const { data: member } = await supabaseAdmin
+    .from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle()
 
+  // 是成員就不需要再查管理員身分（省一次查詢）；只有「不是成員」才要確認是不是網站管理員。
+  // 回傳的 isSiteAdmin 只有在 withAdminFlag: true 時才保證正確（邀請等需要知道成員是否同時是管理員的 API 才傳）。
+  if (member && !withAdminFlag) {
+    return { userId, role: member.role || null, isSiteAdmin: false }
+  }
+  const siteAdmin = await isSiteAdmin(userId).catch(() => false)
   if (!member && !siteAdmin) {
     return {
       errorResponse: NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 }),
