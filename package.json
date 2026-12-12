@@ -9,7 +9,9 @@
     "lint": "next lint",
     "cpbl:ingest": "node --no-warnings scripts/cpbl-ingest.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
-    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy"
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "test": "node --no-warnings --import ./tests/register.mjs --test tests/*.test.mjs",
+    "api:sweep": "node --no-warnings scripts/api-sweep.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
