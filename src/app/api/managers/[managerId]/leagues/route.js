@@ -1,8 +1,6 @@
-import { createClient } from '@supabase/supabase-js'
+import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
-
-const supabase = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
 
 // 某位玩家參與的聯盟與成績（聯盟首頁、後台點玩家名字時用）。
 //   · 要登入；一般玩家只能查「跟自己同在一個聯盟」的玩家，或是自己管理的聯盟裡邀請中／申請中的人（網站管理員不受限），避免被拿來逐一探查帳號。

@@ -1,12 +1,7 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
 import { requireLeagueRole } from '@/lib/auth';
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 export async function GET(request, { params }) {
   try {

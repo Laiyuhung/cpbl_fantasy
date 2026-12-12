@@ -1,4 +1,4 @@
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 
 import { requireSiteAdmin } from '@/lib/auth'
 import { friendlyError } from '@/lib/apiError'

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { getSessionUserId } from '@/lib/auth'
 import { friendlyError } from '@/lib/apiError'
 import { pushConfigured, pushNotification } from '@/lib/push'

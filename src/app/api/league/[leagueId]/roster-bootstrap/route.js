@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { testDataFilters } from '@/lib/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/auth'
@@ -15,11 +15,6 @@ import {
   calculateFantasyPoints,
 } from '@/lib/fantasyPoints';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {

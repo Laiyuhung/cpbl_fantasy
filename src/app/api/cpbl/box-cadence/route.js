@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { getSessionUserId } from '@/lib/auth'
 import { loadConfig, planNow } from '@/lib/cpblLiveSync'
 import { friendlyError } from '@/lib/apiError'

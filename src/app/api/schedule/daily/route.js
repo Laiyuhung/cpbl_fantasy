@@ -1,6 +1,6 @@
 // /app/api/schedule/daily/route.js
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
 

@@ -1,6 +1,6 @@
 import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request) {
@@ -13,11 +13,6 @@ export async function GET(request) {
     if (!league_id || !manager_id) {
         return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
-
-    const supabase = createClient(
-        process.env.NEXT_PUBLIC_SUPABASE_URL,
-        process.env.SUPABASE_SERVICE_ROLE_KEY
-    );
 
     try {
         // Fetch trades where the user is initiator or recipient

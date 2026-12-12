@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/auth';
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { getRosterPercentageMap } from '@/lib/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { pagedQuery } from '@/lib/pagedQuery'

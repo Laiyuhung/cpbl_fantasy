@@ -1,6 +1,6 @@
 import { computeDraftLayout } from '@/lib/draftAutoLayout';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 
 // 選秀陣容由選秀結果自動排位（不再由玩家手動指定）：盡量先發，放不下才放 BN。
 export async function GET(request, { params }) {

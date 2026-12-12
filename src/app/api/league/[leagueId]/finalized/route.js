@@ -1,4 +1,4 @@
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 import { getSessionUserId } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 

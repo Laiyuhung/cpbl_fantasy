@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 
 export async function GET(request, { params }) {

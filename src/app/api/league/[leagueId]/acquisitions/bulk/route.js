@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 
 function parseLimit(limitStr) {
   const parsed = parseInt(limitStr, 10);

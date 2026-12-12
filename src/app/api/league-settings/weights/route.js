@@ -1,11 +1,6 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { requireLeagueRole } from '@/lib/auth';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 // GET: 獲取聯盟的統計類別權重
 export async function GET(request) {

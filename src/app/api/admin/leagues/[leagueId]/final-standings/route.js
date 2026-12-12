@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 import { getSessionUserId } from '@/lib/auth'
 
 export async function GET(request, { params }) {
