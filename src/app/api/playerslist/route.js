@@ -6,6 +6,7 @@ import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
+import { withTiming } from '@/lib/server/handler'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -101,7 +102,7 @@ async function buildPlayers(availableOnly, dateOverride = null, seesTest = false
 }
 
 // GET - 獲取球員列表
-export async function GET(req) {
+async function handleGet(req) {
   try {
     const { searchParams } = new URL(req.url);
     const availableOnly = searchParams.get('available') !== 'false';
@@ -193,3 +194,5 @@ export async function POST(req) {
     return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }
+
+export const GET = withTiming(handleGet)

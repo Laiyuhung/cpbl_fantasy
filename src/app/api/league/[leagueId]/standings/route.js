@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
+import { withTiming } from '@/lib/server/handler'
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
     try {
         const { leagueId } = await params;
         const { errorResponse: authError } = await requireLeagueMember(leagueId);
@@ -62,3 +63,5 @@ export async function GET(request, { params }) {
         );
     }
 }
+
+export const GET = withTiming(handleGet)

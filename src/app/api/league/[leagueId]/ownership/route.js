@@ -7,6 +7,7 @@ import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { parseWaiverDays } from '@/lib/shared/waiver'
+import { withTiming } from '@/lib/server/handler'
 
 // POST - 新增球員到隊伍（寫入 league_player_ownership）
 export async function POST(req, { params }) {
@@ -479,7 +480,7 @@ export async function POST(req, { params }) {
 }
 
 // GET - 獲取聯盟球員擁有權狀態
-export async function GET(req, { params }) {
+async function handleGet(req, { params }) {
   try {
     const { leagueId } = await params;
 
@@ -798,3 +799,5 @@ export async function DELETE(req, { params }) {
     );
   }
 }
+
+export const GET = withTiming(handleGet)

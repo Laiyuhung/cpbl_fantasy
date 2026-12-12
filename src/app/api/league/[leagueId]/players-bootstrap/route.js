@@ -14,8 +14,9 @@ import { GET as getWatched } from '@/app/api/watched/route'
 import { GET as getRankings } from '@/app/api/league/[leagueId]/rankings/route'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
+import { withTiming } from '@/lib/server/handler'
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
     if (!leagueId) {
@@ -150,3 +151,5 @@ export async function GET(request, { params }) {
     return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
 }
+
+export const GET = withTiming(handleGet)

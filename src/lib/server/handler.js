@@ -1,6 +1,7 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
 import { friendlyError } from '@/lib/shared/apiError'
+import { runWithStats, getStats, shouldReportTiming, serverTimingValue } from '@/lib/server/requestStats'
 
 // API route 共用的包裝：統一回應格式與錯誤處理，route 裡只需要寫商業邏輯。
 //
@@ -35,16 +36,42 @@ export function fail(status, error) {
 
 // options.label：出錯時印在伺服器 log 的前綴，方便找是哪個 API
 // options.fallback：錯誤無法辨識時給使用者看的中文訊息
-export function withApi(handler, { label, fallback } = {}) {
-  return async (request, context) => {
+// 只加上效能量測（Server-Timing），完全不改回應內容與錯誤處理。
+// 給還沒轉成 withApi 的 route 先掛上，之後轉 withApi 時再拿掉即可。
+export function withTiming(handler) {
+    return (request, context) => runWithStats(async () => {
+        const started = Date.now()
+        const response = await handler(request, context)
+        attachTiming(request, response, started)
+        return response
+    })
+}
+
+// 效能量測（#31）：回傳這個請求打了幾次資料庫、花多久
+function attachTiming(request, response, started) {
     try {
-      const result = await handler(request, context)
-      if (result instanceof Response) return result
-      return ok(result)
-    } catch (err) {
-      if (err instanceof ApiError) return fail(err.status, err.message)
-      if (label) console.error(`[${label}]`, err)
-      return fail(500, friendlyError(err, fallback))
-    }
-  }
+        if (response instanceof Response && shouldReportTiming(request)) {
+            response.headers.set('Server-Timing', serverTimingValue(getStats(), Date.now() - started))
+        }
+    } catch { /* 標頭不可寫（例如已是不可變的 Response）就略過，不影響回應 */ }
+}
+
+export function withApi(handler, { label, fallback } = {}) {
+    return (request, context) => runWithStats(async () => {
+        const started = Date.now()
+        let response
+        try {
+            const result = await handler(request, context)
+            response = result instanceof Response ? result : ok(result)
+        } catch (err) {
+            if (err instanceof ApiError) {
+                response = fail(err.status, err.message)
+            } else {
+                if (label) console.error(`[${label}]`, err)
+                response = fail(500, friendlyError(err, fallback))
+            }
+        }
+        attachTiming(request, response, started)
+        return response
+    })
 }

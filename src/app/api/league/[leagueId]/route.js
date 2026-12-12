@@ -2,8 +2,9 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { requireLeagueRole } from '@/lib/server/auth';
+import { withTiming } from '@/lib/server/handler'
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
     const payload = await getLeagueOverviewData(supabase, leagueId);
@@ -104,3 +105,5 @@ export async function DELETE(request, { params }) {
     );
   }
 }
+
+export const GET = withTiming(handleGet)

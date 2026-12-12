@@ -4,8 +4,9 @@ import { NextResponse } from 'next/server';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { withTiming } from '@/lib/server/handler'
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
     const { leagueId } = await params;
     const { errorResponse: authError } = await requireLeagueMember(leagueId);
     if (authError) return authError;
@@ -99,3 +100,5 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
     }
 }
+
+export const GET = withTiming(handleGet)

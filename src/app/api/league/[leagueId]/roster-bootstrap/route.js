@@ -16,6 +16,7 @@ import {
 } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { withTiming } from '@/lib/server/handler'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -582,7 +583,7 @@ async function getWatchedAndTrades(leagueId, managerId) {
 // 依固定順序排列，並把舊鍵 'Minor' 統一成 'NA'
 const sortRosterPositions = normalizeRosterPositions;
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
     const userId = await getSessionUserId()
@@ -697,3 +698,5 @@ export async function GET(request, { params }) {
     );
   }
 }
+
+export const GET = withTiming(handleGet)

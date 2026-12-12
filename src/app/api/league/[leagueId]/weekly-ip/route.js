@@ -3,6 +3,7 @@ import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows';
 import { friendlyError } from '@/lib/shared/apiError'
+import { withTiming } from '@/lib/server/handler'
 
 // source = 'boxscore'：本週 IP 改用爬官網的逐局資料（cpbl_game_boxscores）算：
 // 本週每一天、該經理人「先發位置（非 BN／IL／NA／SUSP）上的投手」在官網資料的局數加總（規則和 v_weekly_league_pitching_stats 一致）
@@ -35,7 +36,7 @@ async function weeklyIpFromBoxscores(leagueId, managerId, weekStart, weekEnd) {
     return Math.floor(outs / 3) + (outs % 3) / 10;
 }
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
     const { leagueId } = await params;
     const { errorResponse: authError } = await requireLeagueMember(leagueId);
     if (authError) return authError;
@@ -103,3 +104,5 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }
+
+export const GET = withTiming(handleGet)

@@ -1,5 +1,6 @@
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin'
+import { withTiming } from '@/lib/server/handler'
 
 async function getUsernamePayload() {
   const user_id = await getSessionUserId()
@@ -38,10 +39,12 @@ async function getUsernamePayload() {
   })
 }
 
-export async function GET() {
+async function handleGet() {
   return getUsernamePayload()
 }
 
 export async function POST() {
   return getUsernamePayload()
 }
+
+export const GET = withTiming(handleGet)
