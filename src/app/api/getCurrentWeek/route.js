@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 
 // 📅 取得今天屬於哪一週（GET）
 export async function GET() {

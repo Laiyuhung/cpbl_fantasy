@@ -1,14 +1,9 @@
 import { requireSelf } from '@/lib/auth';
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/tradeDeadline';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 // POST: 建立 pending trade
 export async function POST(request) {

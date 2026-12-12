@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import bcrypt from 'bcryptjs'
 import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/loginRateLimit'

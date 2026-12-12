@@ -1,13 +1,8 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { pagedQuery } from '@/lib/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

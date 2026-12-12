@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/photoPrivacy'
 import { friendlyError } from '@/lib/apiError'
 

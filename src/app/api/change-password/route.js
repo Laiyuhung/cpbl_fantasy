@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/auth'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import bcrypt from 'bcryptjs'
 import { signUserId, passwordVersion, rememberSessionVersion, SESSION_COOKIE } from '@/lib/session'
 

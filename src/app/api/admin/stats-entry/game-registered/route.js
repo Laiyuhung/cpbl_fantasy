@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { getTeamHistory, teamOn } from '@/lib/playerTeams'
 
 import { requireSiteAdmin } from '@/lib/auth'

@@ -1,13 +1,8 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-  process.env.NEXT_PUBLIC_SUPABASE_URL,
-  process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 const TIME_WINDOWS = [
   'Today',

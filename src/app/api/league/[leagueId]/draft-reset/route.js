@@ -1,13 +1,8 @@
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { requireLeagueRole } from '@/lib/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 async function getLeagueStatus(leagueId) {
     const { data, error } = await supabase

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 import { getSessionUserId } from '@/lib/auth'
 
 // 導覽列鈴鐺用：只回未讀數（很輕量，一分鐘問一次）

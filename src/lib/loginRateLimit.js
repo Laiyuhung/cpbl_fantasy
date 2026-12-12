@@ -3,7 +3,7 @@
 //   · 信箱不存在也照樣計次（回應跟密碼錯誤一樣，不洩漏帳號是否存在）。
 //   · 資料庫還沒執行那份 SQL、或查詢失敗時：不限制、照常登入（寧可放行也不要把所有人鎖在外面）。
 import crypto from 'crypto'
-import supabase from '@/lib/supabaseServer'
+import supabase from '@/lib/supabaseAdmin'
 
 const EMAIL_RULE = { max: 5, windowMin: 15, lockMin: 15 }
 const IP_RULE = { max: 30, windowMin: 15, lockMin: 15 }

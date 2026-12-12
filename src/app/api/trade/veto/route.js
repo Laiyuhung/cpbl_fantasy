@@ -1,13 +1,8 @@
 import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
-import { createClient } from '@supabase/supabase-js';
+import supabase from '@/lib/supabaseAdmin';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/tradeDeadline';
 import { friendlyError } from '@/lib/apiError'
-
-const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL,
-    process.env.SUPABASE_SERVICE_ROLE_KEY
-);
 
 export async function POST(req) {
     try {

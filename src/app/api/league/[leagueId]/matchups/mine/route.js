@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseServer';
+import supabase from '@/lib/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
 
 // /roster 頁首「本週對戰」用：登入者在「某一天所屬那一週」的對戰（只有自己這一場，比整頁對戰資料輕很多）。
