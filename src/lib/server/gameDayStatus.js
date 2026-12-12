@@ -9,6 +9,7 @@ import 'server-only'
 //     沒有任何升降紀錄的球員，才退回舊的猜法（目前是一軍，或前 14 天內一軍出賽過）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getTeamHistory, pickTeamOn } from '@/lib/server/playerTeams'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { getAllStatusRows, statusOn, yearOf } from '@/lib/server/realLifeStatusHistory'
 
 const TTL_MS = 60 * 1000
@@ -67,8 +68,10 @@ async function compute(date) {
     supabaseAdmin.from('player_list').select('player_id, team'),
     supabaseAdmin.from('batting_stats').select('player_id').eq('game_date', date).eq('is_major', true),
     supabaseAdmin.from('pitching_stats').select('player_id').eq('game_date', date).eq('is_major', true),
-    supabaseAdmin.from('batting_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
-    supabaseAdmin.from('pitching_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true),
+    // 前 14 天的出賽列：實測任一 14 天窗口最多 809 列（單日最多 102），接近 PostgREST 單次 1000 列上限，
+    // 超過會靜默少資料，所以分頁讀完（以 id 排序才穩定）
+    pagedQuery(() => supabaseAdmin.from('batting_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true).order('id')),
+    pagedQuery(() => supabaseAdmin.from('pitching_stats').select('player_id').gte('game_date', since).lt('game_date', date).eq('is_major', true).order('id')),
     getTeamHistory(),
     getAllStatusRows([yearOf(date)]).catch(() => new Map()), // 升降紀錄：算出球員「那一天」在一軍還是二軍
   ])
