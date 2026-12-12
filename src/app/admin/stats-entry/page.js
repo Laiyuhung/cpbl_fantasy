@@ -544,7 +544,7 @@ export default function StatsEntryPage() {
     try {
       // Insert batting data first
       if (battingPreview.length > 0) {
-        const battingRes = await fetch('/api/batting-insert', {
+        const battingRes = await fetch('/api/admin/stats-entry/batting', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -590,7 +590,7 @@ export default function StatsEntryPage() {
         // complete_game = 1 if only one pitcher, else 0
         const isCompleteGame = pitchingPreview.length === 1 ? 1 : 0
 
-        const pitchingRes = await fetch('/api/pitching-insert', {
+        const pitchingRes = await fetch('/api/admin/stats-entry/pitching', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
