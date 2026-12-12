@@ -4,9 +4,9 @@ import { StateScreen } from '@/components/leagueForm/ui';
 
 import { useEffect, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { getLeagueOverview } from '@/lib/leagueOverviewClient';
-import { getCurrentUsername } from '@/lib/usernameClient';
-import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
+import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
+import { getCurrentUsername } from '@/lib/client/usernameClient';
+import { getRosterBootstrap } from '@/lib/client/rosterBootstrapClient';
 
 export default function LeagueLayout({ children }) {
   const params = useParams();

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 
-import { requireSiteAdmin } from '@/lib/auth'
-import { friendlyError } from '@/lib/apiError'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { friendlyError } from '@/lib/shared/apiError'
 // GET: Fetch starting pitchers for a date
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

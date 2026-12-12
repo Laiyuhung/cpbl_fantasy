@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import path from 'path';
 import fs from 'fs';
-import { readPhotoPrivacyConfig } from '@/lib/photoPrivacy';
+import { readPhotoPrivacyConfig } from '@/lib/server/photoPrivacy';
 
 // 批次解析多位球員的照片路徑，一次請求處理所有球員
 export async function POST(request) {

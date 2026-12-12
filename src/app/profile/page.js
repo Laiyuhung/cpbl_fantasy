@@ -223,12 +223,9 @@ export default function ProfilePage() {
 
             if (data.success) {
                 setMessage({ type: 'success', text: data.message });
-                setTimeout(async () => {
-                    await fetch('/api/logout', { method: 'POST' });
-                    localStorage.removeItem('user_id');
-                    window.dispatchEvent(new Event('auth-changed'));
-                    router.push('/login');
-                }, 2000);
+                setCurrentPassword('');
+                setNewPassword('');
+                setConfirmPassword('');
             } else {
                 setMessage({ type: 'error', text: data.error || '密碼更新失敗。' });
             }

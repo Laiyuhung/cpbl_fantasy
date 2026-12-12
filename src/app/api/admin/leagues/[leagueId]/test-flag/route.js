@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
-import { clearTestLeagueCache } from '@/lib/testData'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { clearTestLeagueCache } from '@/lib/server/testData'
 
 // 後台：把某個聯盟標成／取消「測試聯盟」。
 //   POST { is_test: boolean }

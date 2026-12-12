@@ -1,36 +1,115 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://github.com/vercel/next.js/tree/canary/packages/create-next-app).
+# CPBL Fantasy
 
-## Getting Started
+中華職棒（CPBL）Fantasy 聯盟網站：玩家建立或加入聯盟、選秀、排陣容、交易、Waiver 競標，系統依中職真實賽事數據自動計分與排名，打一整個球季。
 
-First, run the development server:
+## 技術架構
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+| 層 | 使用 |
+|---|---|
+| 前端／後端 | Next.js 15（App Router）、React 19、Tailwind CSS；API 都在 `src/app/api` |
+| 資料庫 | Supabase（PostgreSQL）：資料表、檢視表、函式、RLS，排程用 `pg_cron`，選秀室用 Realtime |
+| 資料來源 | 中職官網（經 Scrape.do 代抓，見 `src/lib/server/cpblLive.js`） |
+| 部署 | **目標：Cloudflare Workers（OpenNext）**；切換完成前正式站仍在 Vercel |
+
+```mermaid
+flowchart LR
+  B[瀏覽器] -->|頁面 / fetch| N[Next.js<br/>頁面 + API routes]
+  N -->|service role| S[(Supabase<br/>PostgreSQL)]
+  B -.->|anon key，只讀選秀即時資料| S
+  C[pg_cron 排程] -->|HTTP，帶密鑰| N
+  C -->|SQL 函式<br/>waiver／交易／配對／計分| S
+  N -->|Scrape.do| W[中職官網]
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+排程（資料庫內）負責：即時抓取比賽、Waiver／交易結算、對戰換週與計分、聯盟生命週期、推播。詳見 [supabase/FUNCTIONS.md](supabase/FUNCTIONS.md)。
 
-You can start editing the page by modifying `app/page.js`. The page auto-updates as you edit the file.
+## 目錄結構
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```
+src/
+  app/            頁面（App Router）與 API（src/app/api，約 150 支）
+    admin/        站內管理員後台頁面
+    league/       聯盟頁面（首頁、球員、Roster、選秀、對戰…）
+  components/     共用 React 元件
+  hooks/          React hooks
+  lib/
+    server/       只能在伺服器使用（含資料庫連線、權限檢查；檔案有 server-only）
+    client/       只在瀏覽器使用（bootstrap 快取、anon 連線…）
+    shared/       前後端都能用的純函式與常數
+supabase/
+  migrations/     資料庫變更（SQL，依檔名日期順序；**不會自動執行**，需手動到 Supabase SQL Editor 執行）
+  sim/            模擬賽季的產生與清除腳本
+scripts/          維運與測試腳本
+tests/            單元測試（node --test）
+docs/             文件
+```
 
-## Learn More
+## 本機開發
 
-To learn more about Next.js, take a look at the following resources:
+需要 Node.js 22+。
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm install
+cp .env.example .env.local   # 沒有 .env.example 時，依下表自己建立 .env.local
+npm run dev                  # http://localhost:3000
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+> ⚠️ 開發用的 Supabase 若是**正式資料庫**，請不要對它做批次寫入或刪除。建議用 Supabase CLI 的本機資料庫（`supabase start`）加上 schema 檔與 `supabase/sim/` 的模擬資料。
 
-## Deploy on Vercel
+### 環境變數（只列名稱，值請向維護者索取）
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+| 名稱 | 說明 | 公開？ |
+|---|---|---|
+| `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase 連線（anon，前端用） | 是 |
+| `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role（只在伺服器端，會略過 RLS） | **機密** |
+| `SESSION_SECRET` | 登入 session 簽章密鑰（沒設定時退回 service role key） | **機密** |
+| `NEXT_PUBLIC_BASE_URL` | 網站網址 | 是 |
+| `EMAIL_USER`、`EMAIL_PASS` | 寄信（nodemailer）帳號 | **機密** |
+| `CPBL_INGEST_SECRET` | 排程呼叫 `/api/cron/*` 的密鑰 | **機密** |
+| `SCRAPE_DO_TOKEN`、`CPBL_FETCH_VIA` | 代抓中職官網的服務與模式 | 前者**機密** |
+| `NEXT_PUBLIC_VAPID_PUBLIC_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_SUBJECT` | 網頁推播（公開部分） | 是 |
+| `VAPID_PRIVATE_KEY` | 網頁推播私鑰 | **機密** |
+| 選用：`MAINTENANCE_BYPASS`、`ENABLE_SIM_DATES`、`SCRAPE_DO_TOKEN_TTL_MS` | 維護模式略過、模擬賽季日期、token 快取秒數 | — |
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`.env.local` 與 `.dev.vars` 不可提交（已在 `.gitignore`）。
+
+### 常用指令
+
+| 指令 | 說明 |
+|---|---|
+| `npm run dev` | 開發伺服器（Turbopack） |
+| `npm run build` / `npm start` | 正式建置與啟動 |
+| `npm run lint` | ESLint（目前 0 錯誤、有警告） |
+| `npm test` | 單元測試（`tests/`） |
+| `npm run api:sweep -- snapshot <檔案>` / `compare <檔案>` | API 契約掃描：重構前存基準、重構後比對（需設定 `SWEEP_MANAGER_NAME`，只打 GET） |
+| `node --no-warnings --conditions=react-server scripts/test-live-sync.mjs` | 即時同步測試（記憶體假資料庫，不碰正式資料庫） |
+| `npm run cpbl:ingest -- --dry-run` | 列出會抓哪些比賽（不打官網） |
+| `node scripts/gen-api-list.mjs` | 重新產生 [docs/api-routes.md](docs/api-routes.md) |
+| `npm run preview` / `npm run deploy` | Cloudflare 本機預覽／部署（需要 Cloudflare 帳號；Windows 上 OpenNext 不完全相容，建議用 WSL 或交給 Cloudflare Workers Builds 在 Linux 上建置） |
+
+> 載入了 `server-only` 模組的 Node 腳本需要 `--conditions=react-server`。
+
+## 部署
+
+- **目前正式站**：Vercel（`vercel.json` 只有函式逾時設定）。
+- **遷移目標**：Cloudflare Workers，使用 `@opennextjs/cloudflare`（`wrangler.jsonc`、`open-next.config.ts`）。
+  - 公開變數寫在 `wrangler.jsonc` 的 `vars`（`keep_vars: true`），**機密變數用 Secret 設定**，不要寫進檔案。
+  - 部署會清掉儀表板上「Variable」類型的變數，只有 Secret 會保留。
+- 資料庫變更：`supabase/migrations/*.sql` 要手動執行；執行前請先備份並先在測試環境驗證。
+
+## 文件
+
+| 文件 | 內容 |
+|---|---|
+| [CHECKLIST.md](CHECKLIST.md) | 開發紀錄與待辦（每次改動都會記錄） |
+| [docs/api-routes.md](docs/api-routes.md) | 所有 API 一覽（自動產生） |
+| [docs/api-naming.md](docs/api-naming.md) | API 命名規則與不可改名清單 |
+| [docs/ADMIN_CONTROLS.md](docs/ADMIN_CONTROLS.md) | 後台管理開關說明 |
+| [docs/MAINTENANCE_MODE.md](docs/MAINTENANCE_MODE.md) | 維護模式 |
+| [docs/NOTIFICATIONS.md](docs/NOTIFICATIONS.md) | 站內通知與推播 |
+| [supabase/FUNCTIONS.md](supabase/FUNCTIONS.md) | 資料庫函式與排程 |
+| [supabase/PLAYOFF_DESIGN.md](supabase/PLAYOFF_DESIGN.md) | 季後賽設計 |
+
+## 貢獻
+
+重構工作依 GitHub Issues（#3–#15）分批進行；每個 PR 請附前後對照的測試結果，並遵守 [API 命名規則](docs/api-naming.md)。

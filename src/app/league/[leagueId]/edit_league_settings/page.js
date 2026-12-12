@@ -6,15 +6,15 @@ import { useParams } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
 import { STATUS_LABELS, translateError } from '@/components/leagueForm/labels';
-import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
-import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
-import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
+import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
+import { playoffsOrderError, checkPlayoffsFit } from '@/lib/shared/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline';
+import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
-import { errMsg } from '@/lib/clientError'
+import { getLeagueSettingsBootstrap } from '@/lib/client/leagueSettingsBootstrapClient';
+import { errMsg } from '@/lib/client/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 

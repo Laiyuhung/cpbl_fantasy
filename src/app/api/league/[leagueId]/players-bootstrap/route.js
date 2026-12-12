@@ -1,7 +1,19 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId, forwardAuthHeaders } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { getSessionUserId } from '@/lib/server/auth'
+import { callRoute } from '@/lib/server/internalApi'
+import { getStatsSummary } from '@/lib/server/statsSummary'
+import { GET as getPlayersList } from '@/app/api/playerslist/route'
+import { GET as getOwnership } from '@/app/api/league/[leagueId]/ownership/route'
+import { GET as getLeague } from '@/app/api/league/[leagueId]/route'
+import { GET as getLeagueSettings } from '@/app/api/league-settings/route'
+import { GET as getStartingStatus } from '@/app/api/starting-status/route'
+import { GET as getRoster } from '@/app/api/league/[leagueId]/roster/route'
+import { GET as getAcquisitions } from '@/app/api/league/[leagueId]/acquisitions/route'
+import { GET as getTradeList } from '@/app/api/trade/list/route'
+import { GET as getWatched } from '@/app/api/watched/route'
+import { GET as getRankings } from '@/app/api/league/[leagueId]/rankings/route'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { friendlyError } from '@/lib/shared/apiError'
 
 export async function GET(request, { params }) {
   try {
@@ -19,30 +31,31 @@ export async function GET(request, { params }) {
     const origin = new URL(request.url).origin;
     const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
     const defaultTimeWindow = '2027 Season';
-    // 交易、觀察名單、陣容、Add 次數都會驗證登入身分，所以要把 cookie 轉送過去
-    const authHeaders = await forwardAuthHeaders();
+    // 直接呼叫各支 route 的處理函式（同一個請求內完成，不再用 HTTP 打自己）；登入身分由 cookies() 取得
+    const call = (handler, path, params) => callRoute(handler, origin, path, params);
+    const p = { leagueId };
 
     // 全部請求同時送出（原本分成「先等先發名單 → 再等 5 支 → 再等 6 支」三批）
     const [
       playersRes, ownershipsRes, leagueRes, settingsRes, eliminatedData, todayRes,
       rosterRes, acquisitionsRes, tradesRes, watchedRes, battingStatsRes, rankingsRes,
     ] = await Promise.all([
-      fetch(`${origin}/api/playerslist?available=true`, { cache: 'no-store' }),
-      fetch(`${origin}/api/league/${leagueId}/ownership`, { cache: 'no-store' }),
-      fetch(`${origin}/api/league/${leagueId}`, { cache: 'no-store' }),
-      fetch(`${origin}/api/league-settings?league_id=${leagueId}`, { cache: 'no-store' }),
+      call(getPlayersList, '/api/playerslist?available=true'),
+      call(getOwnership, `/api/league/${leagueId}/ownership`, p),
+      call(getLeague, `/api/league/${leagueId}`, p),
+      call(getLeagueSettings, `/api/league-settings?league_id=${leagueId}`),
       supabaseAdmin
         .from('league_playoff_eliminated')
         .select('*')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
-      fetch(`${origin}/api/starting-status?date=${todayDate}`, { cache: 'no-store' }),
-      fetch(`${origin}/api/league/${leagueId}/roster?manager_id=${userId}&game_date=${todayDate}`, { cache: 'no-store', headers: authHeaders }),
-      fetch(`${origin}/api/league/${leagueId}/acquisitions?manager_id=${userId}`, { cache: 'no-store', headers: authHeaders }),
-      fetch(`${origin}/api/trade/list?league_id=${leagueId}&manager_id=${userId}`, { cache: 'no-store', headers: authHeaders }),
-      fetch(`${origin}/api/watched?league_id=${leagueId}&manager_id=${userId}`, { cache: 'no-store', headers: authHeaders }),
-      fetch(`${origin}/api/playerStats/batting-summary?time_window=${encodeURIComponent(defaultTimeWindow)}&league_id=${encodeURIComponent(leagueId)}`, { cache: 'no-store' }),
-      fetch(`${origin}/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(defaultTimeWindow)}`, { cache: 'no-store' }),
+      call(getStartingStatus, `/api/starting-status?date=${todayDate}`),
+      call(getRoster, `/api/league/${leagueId}/roster?manager_id=${userId}&game_date=${todayDate}`, p),
+      call(getAcquisitions, `/api/league/${leagueId}/acquisitions?manager_id=${userId}`, p),
+      call(getTradeList, `/api/trade/list?league_id=${leagueId}&manager_id=${userId}`),
+      call(getWatched, `/api/watched?league_id=${leagueId}&manager_id=${userId}`),
+      getStatsSummary({ type: 'batting', timeWindow: defaultTimeWindow, leagueId }).then((stats) => ({ ok: true, json: async () => ({ success: true, stats }) }), () => ({ ok: false, json: async () => null })),
+      call(getRankings, `/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(defaultTimeWindow)}`, p),
     ]);
 
     const [

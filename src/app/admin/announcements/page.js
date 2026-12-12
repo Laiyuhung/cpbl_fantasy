@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { getUsernameInfo } from '@/lib/usernameClient'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
 
 const MAX_TITLE = 80;
 const MAX_CONTENT = 5000;

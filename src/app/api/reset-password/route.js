@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import bcrypt from 'bcryptjs'
-import supabaseAdmin from '@/lib/supabaseAdmin'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
 // 用重設連結裡的 token 設定新密碼。token 1 小時內有效、只能用一次；成功後舊密碼立刻失效。
 const RESET_TOKEN_PREFIX = 'pwreset:'

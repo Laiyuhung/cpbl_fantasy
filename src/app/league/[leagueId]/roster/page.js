@@ -2,7 +2,7 @@
 
 import Dropdown from '@/components/Dropdown'
 import StatSkeleton from '@/components/StatSkeleton';
-import { getNaLimit } from '@/lib/rosterSlots';
+import { getNaLimit } from '@/lib/shared/rosterSlots';
 import SlotPickerModal from './SlotPickerModal';
 import React, { useEffect, useState, useRef } from 'react';
 import { useParams } from 'next/navigation';
@@ -12,16 +12,16 @@ import NoticeToast from '@/components/NoticeToast';
 import MyTradesModal from '../../../../components/MyTradesModal';
 import WaiverModal from '../../../../components/WaiverModal';
 import PlayerDetailModal from '../../../../components/PlayerDetailModal';
-import { getRosterBootstrap } from '@/lib/rosterBootstrapClient';
-import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
+import { getRosterBootstrap } from '@/lib/client/rosterBootstrapClient';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import useBoxPolling from '@/lib/useBoxPolling';
+import useBoxPolling from '@/hooks/useBoxPolling';
 import BoxModeBar, { BoxToggleButton } from '@/components/BoxModeBar';
-import { applyBoxToMatchups, buildTodayDelta } from '@/lib/matchupBoxDelta';
+import { applyBoxToMatchups, buildTodayDelta } from '@/lib/shared/matchupBoxDelta';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
-import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
-import { errMsg } from '@/lib/clientError'
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
+import { errMsg } from '@/lib/client/clientError'
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。

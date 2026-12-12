@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { verifySession, USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
+import { verifySession, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 
 // 登入身分把關：user_id cookie 必須搭配有效的 session 簽章才算數。
 // 簽章不符（手動偽造、或舊版登入留下的 cookie）時，把這兩個 cookie 從請求中拿掉，

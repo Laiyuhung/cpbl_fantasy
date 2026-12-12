@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
-import { requireLeagueRole } from '@/lib/auth';
-import { friendlyError } from '@/lib/apiError'
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireLeagueRole } from '@/lib/server/auth';
+import { friendlyError } from '@/lib/shared/apiError'
 
 // GET: 獲取聯盟的統計類別權重
 export async function GET(request) {

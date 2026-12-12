@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/auth'
-import { inviteCodeFor, inviteCodeExpiresAt } from '@/lib/inviteCode'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
+import { inviteCodeFor, inviteCodeExpiresAt } from '@/lib/server/inviteCode'
 
 // 取得「今天」的邀請連結（邀請碼每天依台灣日期自動換一組）。
 // 誰能取得：聯盟設定「邀請權限」= Commissioner Only → 管理員／共同管理員（網站管理員也可以）；Managers can invite → 所有成員。

@@ -7,7 +7,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
-import { restDayInfo } from '@/lib/twHolidays';
+import { restDayInfo } from '@/lib/shared/twHolidays';
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'];
 const TEAM_SHORT = { '統一獅': '統一', '中信兄弟': '中信', '樂天桃猿': '樂天', '富邦悍將': '富邦', '味全龍': '味全', '台鋼雄鷹': '台鋼' };

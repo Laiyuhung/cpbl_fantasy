@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getRankedList } from '@/lib/playerRanks';
-import { friendlyError } from '@/lib/apiError'
+import { getRankedList } from '@/lib/server/playerRanks';
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 聯盟球員排行榜（依聯盟設定的計分項目，把各項 Z 分數加總）。
 // 計算與快取都在 src/lib/playerRanks.js（伺服器記憶體快取 2 分鐘，資料分頁抓取、失敗自動重試）。

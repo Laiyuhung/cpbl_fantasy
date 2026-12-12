@@ -3,13 +3,13 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } from '@/lib/playerNames'
-import { invalidatePlayerEnglishNames } from '@/lib/playerEnglishNames'
+import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } from '@/lib/shared/playerNames'
+import { invalidatePlayerEnglishNames } from '@/lib/client/playerEnglishNames'
 import EditableCell from './EditableCell'
 import useDialogs from './useDialogs'
 import TransferModal from './TransferModal'
-import { getUsernameInfo } from '@/lib/usernameClient'
-import { errMsg } from '@/lib/clientError'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
+import { errMsg } from '@/lib/client/clientError'
 
 const TEAM_OPTIONS = ['', '統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹'].map((t) => ({ value: t, label: t || '（無球隊）' }))
 const TYPE_OPTIONS = [{ value: 'batter', label: '打者' }, { value: 'pitcher', label: '投手' }]

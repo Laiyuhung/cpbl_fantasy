@@ -3,9 +3,9 @@
 // 每一邊有合計，最後一列是「收到 − 給出」的差異（對你有利的綠色、不利的紅色）。只讀、不會寫入任何資料。
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { extractStatAbbr, formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { extractStatAbbr, formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 // 球員欄：跟球員頁外層一樣——頭像＋球員名＋球隊簡稱＋守位＋狀態徽章（NA／DR／NR、洋將 F）
 const TEAM_ABBR = { 統一獅: 'UL', 富邦悍將: 'FG', 樂天桃猿: 'RM', 中信兄弟: 'B', 味全龍: 'W', 台鋼雄鷹: 'TSG' }

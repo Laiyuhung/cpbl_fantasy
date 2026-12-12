@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
 
 // 導覽列鈴鐺用：只回未讀數（很輕量，一分鐘問一次）
 export async function GET() {

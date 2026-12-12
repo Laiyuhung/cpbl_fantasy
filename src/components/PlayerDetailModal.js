@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
-import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 
 // 時間區間（資料庫的值）與顯示名稱
 const TIME_WINDOWS = [

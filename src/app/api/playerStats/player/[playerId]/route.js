@@ -1,8 +1,8 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
-import { friendlyError } from '@/lib/apiError'
+import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus';
+import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { friendlyError } from '@/lib/shared/apiError'
 
 const TIME_WINDOWS = [
   'Today',

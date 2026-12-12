@@ -1,7 +1,7 @@
 // 建立／編輯聯盟表單的「顯示用」文字。
 // 只影響畫面：存進資料庫的永遠是原本的英文鍵與值（例如 'Live Draft'、'August 7, 2026'）。
 
-import { SCORING_TYPE_INFO } from '@/lib/scoringTypes'
+import { SCORING_TYPE_INFO } from '@/lib/shared/scoringTypes'
 
 export const SECTION_META = {
   general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },

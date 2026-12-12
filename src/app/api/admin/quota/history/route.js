@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import { getQuotaBalance, getQuotaHistory, isUuid, QUOTA_REASON_LABEL } from '@/lib/leagueQuota'
-import { friendlyError } from '@/lib/apiError'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { getQuotaBalance, getQuotaHistory, isUuid, QUOTA_REASON_LABEL } from '@/lib/server/leagueQuota'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台「額度管理」：某位玩家的額度增減明細（新到舊）。GET ?manager_id=…&limit=50
 export async function GET(request) {

@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero, StateScreen } from '@/components/leagueForm/ui'
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
-import { getUsernameInfo } from '@/lib/usernameClient'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
 
 // 後台各功能入口
 const ADMIN_CARDS = [

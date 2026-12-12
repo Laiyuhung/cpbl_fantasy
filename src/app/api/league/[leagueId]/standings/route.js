@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireLeagueMember } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 
 export async function GET(request, { params }) {
     try {

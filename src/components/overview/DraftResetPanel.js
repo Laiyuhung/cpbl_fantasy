@@ -2,7 +2,7 @@
 
 import AmericanDatePicker from '@/components/AmericanDatePicker'
 import DraftTimeline from '@/components/DraftTimeline'
-import { minDraftTimeLocal } from '@/lib/draftSlots'
+import { minDraftTimeLocal } from '@/lib/shared/draftSlots'
 
 // 選秀重排面板（僅管理員／共同管理員看得到）。
 // 日期選擇器與時間軸元件本身是深色設計，所以整個面板用深色。

@@ -9,12 +9,13 @@ import PlayerDetailModal, { prefetchPlayerDetail } from '../../../../components/
 import PlayerAvatar from '@/components/PlayerAvatar';
 import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
-import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
-import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
-import usePlayerTransactions from '@/components/usePlayerTransactions';
+import { getPlayersBootstrap } from '@/lib/client/playersBootstrapClient';
+import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
+import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
-import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
+import { shiftToTaiwan, taiwanNow } from '@/lib/shared/taiwanDate'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -305,15 +306,11 @@ export default function PlayersPage() {
 
     // Helper to convert date to Taiwan timezone
     const getDateInTaiwan = (dateStr) => {
-      const date = new Date(dateStr);
-      // Add 8 hours to convert UTC to Taiwan time
-      return new Date(date.getTime() + (8 * 60 * 60 * 1000));
+      return shiftToTaiwan(dateStr);
     };
 
     // Get current Taiwan time
-    const now = new Date();
-    const taiwanOffset = 8 * 60 * 60 * 1000;
-    const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset);
+    const taiwanTime = taiwanNow();
 
     // Get first week start date
     const firstWeekStart = getDateInTaiwan(scheduleData[0].week_start);
@@ -964,7 +961,7 @@ export default function PlayersPage() {
     return null;
   };
 
-  // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/components/usePlayerTransactions.js）
+  // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/hooks/usePlayerTransactions.js）
   const tx = usePlayerTransactions({
     leagueId,
     myManagerId,

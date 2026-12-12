@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireHistoryLeague } from '@/lib/history'
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireHistoryLeague } from '@/lib/server/history'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 歷史聯盟的對戰。
 //   不帶 week：整季所有對戰的比分（輕量，給週次列表與對戰總覽用）

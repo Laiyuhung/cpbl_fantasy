@@ -3,20 +3,16 @@
 import { useState, useEffect } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
-import { getUsernameInfo } from '@/lib/usernameClient'
-import { errMsg } from '@/lib/clientError'
+import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
+import { errMsg } from '@/lib/client/clientError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 export default function StatsEntryPage() {
   const router = useRouter()
 
   // Get Taiwan today's date
-  const getTaiwanToday = () => {
-    const now = new Date()
-    const taiwanOffset = 8 * 60 * 60 * 1000
-    const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset)
-    return taiwanTime.toISOString().split('T')[0]
-  }
+  const getTaiwanToday = taiwanToday
 
   // Common states
   const [date, setDate] = useState(getTaiwanToday())
@@ -544,7 +540,7 @@ export default function StatsEntryPage() {
     try {
       // Insert batting data first
       if (battingPreview.length > 0) {
-        const battingRes = await fetch('/api/batting-insert', {
+        const battingRes = await fetch('/api/admin/stats-entry/batting', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -590,7 +586,7 @@ export default function StatsEntryPage() {
         // complete_game = 1 if only one pitcher, else 0
         const isCompleteGame = pitchingPreview.length === 1 ? 1 : 0
 
-        const pitchingRes = await fetch('/api/pitching-insert', {
+        const pitchingRes = await fetch('/api/admin/stats-entry/pitching', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({

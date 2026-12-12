@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin';
+import { getSessionUserId } from '@/lib/server/auth'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

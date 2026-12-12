@@ -1,4 +1,4 @@
-import { statZhLabel } from '@/lib/statNames'
+import { statZhLabel } from '@/lib/shared/statNames'
 
 // 數據項目名稱：中文在上、英文在下，兩行後面都接縮寫。
 //   打席 (PA)

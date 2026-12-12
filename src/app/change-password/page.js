@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { clearHomeBootstrapCache } from '@/lib/homeBootstrapClient'
-import { clearNavbarBootstrapCache } from '@/lib/navbarBootstrapClient'
-import { clearUsernameCache } from '@/lib/usernameClient'
+import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
+import { clearNavbarBootstrapCache } from '@/lib/client/navbarBootstrapClient'
+import { clearUsernameCache } from '@/lib/client/usernameClient'
 import AuthToast from '@/components/AuthToast'
 import AuthShell, {
   authLabelClass,
@@ -81,8 +81,8 @@ export default function ChangePasswordPage() {
 
     setLoading(true)
     try {
-      const res = await fetch('/api/change-password', {
-        method: 'POST',
+      const res = await fetch('/api/user/password', {
+        method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ newPassword }),
       })

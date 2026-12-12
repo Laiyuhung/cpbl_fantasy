@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/leagueRenew'
-import { checkLeagueJoinable } from '@/lib/leagueJoin'
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/server/leagueRenew'
+import { checkLeagueJoinable } from '@/lib/server/leagueJoin'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。
 //   GET   → { pending: [{ id, manager_id, name, created_at, invited_by_name }], candidates: [{ manager_id, name }], max_teams, member_count }

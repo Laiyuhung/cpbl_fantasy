@@ -1,8 +1,8 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { requireLeagueRole } from '@/lib/auth';
-import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
-import { friendlyError } from '@/lib/apiError'
+import { requireLeagueRole } from '@/lib/server/auth';
+import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
+import { friendlyError } from '@/lib/shared/apiError'
 
 async function getLeagueStatus(leagueId) {
     const { data, error } = await supabase

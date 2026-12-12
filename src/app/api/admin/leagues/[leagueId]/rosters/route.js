@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { getSessionUserId } from '@/lib/auth';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
-import { friendlyError } from '@/lib/apiError'
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
+import { friendlyError } from '@/lib/shared/apiError'
 
 export async function GET(request, { params }) {
     try {
@@ -14,22 +14,8 @@ export async function GET(request, { params }) {
         const gameDateStr = searchParams.get('game_date');
 
         // 1. Admin Check Setup (MUST happen first)
-        const loggedInManagerId = await getSessionUserId();
-
-        if (!loggedInManagerId) {
-            return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
-        }
-
-        // Query the 'admin' table specifically
-        const { data: adminData, error: adminError } = await supabase
-            .from('admin')
-            .select('*')
-            .eq('manager_id', loggedInManagerId)
-            .single();
-
-        if (adminError || !adminData) {
-            return NextResponse.json({ success: false, error: '需要網站管理員權限' }, { status: 403 });
-        }
+        const { userId: loggedInManagerId, errorResponse: adminErr } = await requireSiteAdmin();
+        if (adminErr) return adminErr;
 
         // 2. Fetch Members (to attach manager metadata if getting all rosters)
         const { data: membersData, error: membersError } = await supabase

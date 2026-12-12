@@ -3,7 +3,7 @@
 import Dropdown from '@/components/Dropdown'
 import DragScroll from '@/components/DragScroll'
 import { useEffect, useState } from 'react';
-import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
+import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
 
 // 玩家排名：每位玩家已選球員的各項 Z 分數加總，和其他玩家比較（算法與球員排名相同，見 src/lib/playerRanks.js）。
 // 每一格：上面是這一項的總和，下面小字是這一項在所有玩家中的名次；最左邊是依總分的總排名。

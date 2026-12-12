@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin'
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
-import { pagedQuery } from '@/lib/pagedQuery'
-import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
+import { requireSiteAdmin } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin'
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
+import { pagedQuery } from '@/lib/server/pagedQuery'
+import { friendlyError } from '@/lib/shared/apiError'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -13,7 +13,7 @@ const CACHE_TTL_MS = 15 * 1000;
 const cache = new Map(); // availableOnly -> { at, players }
 const inflight = new Map();
 
-async function buildPlayers(availableOnly, dateOverride = null) {
+async function buildPlayers(availableOnly, dateOverride = null, seesTest = false) {
   const playersQuery = () => {
     let q = supabase
       .from('player_list')
@@ -31,7 +31,7 @@ async function buildPlayers(availableOnly, dateOverride = null) {
   const scheduleDateStr = dateOverride || todayStr;
 
   // 互不相依的查詢同時送出（原本是一個接一個，再加第二批）
-  const seesTest = await viewerSeesTestData() // 球員列表是全站性的：模擬賽季的假賽程只有網站管理員看得到
+  // seesTest：球員列表是全站性的，模擬賽季的假賽程只有網站管理員看得到（由呼叫端算好，快取要分開存）
   const [
     { data: players, error },
     { data: batterPositions, error: batterError },
@@ -109,7 +109,8 @@ export async function GET(req) {
     // ?date=YYYY-MM-DD：回傳「那一天」的球隊與賽事資訊（管理端登錄過去的每日數據、先發名單用）。不帶就是台灣今天。
     const dateParam = searchParams.get('date');
     const dateOverride = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : null;
-    const key = `${availableOnly}|${dateOverride || ''}`;
+    const seesTest = await viewerSeesTestData();
+    const key = `${availableOnly}|${dateOverride || ''}|${seesTest ? 'test' : 'public'}`; // 快取依檢視者分開，避免管理員看到的假賽程被存起來給一般玩家
 
     const hit = cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_TTL_MS) {
@@ -118,7 +119,7 @@ export async function GET(req) {
 
     let pending = inflight.get(key);
     if (!pending) {
-      pending = buildPlayers(availableOnly, dateOverride)
+      pending = buildPlayers(availableOnly, dateOverride, seesTest)
         .then((players) => {
           if (cache.size > 30) cache.clear();
           cache.set(key, { at: Date.now(), players });

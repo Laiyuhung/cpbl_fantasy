@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireHistoryLeague } from '@/lib/history'
-import { loadPlayers } from '@/lib/historyPlayers'
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireHistoryLeague } from '@/lib/server/history'
+import { loadPlayers } from '@/lib/server/historyPlayers'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 歷史聯盟的異動紀錄（新增／釋出／Waiver／交易），由新到舊。同一筆交易（trade_group_id 相同）合併成一則，列出雙方各拿到哪些球員；
 // 同一位玩家、同一個時間的 Add 與 Drop 也合併成一則（和聯盟首頁的聯盟動態一樣，Add 排在 Drop 前面）。

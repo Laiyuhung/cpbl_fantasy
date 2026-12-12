@@ -1,7 +1,8 @@
-import { requireSelf } from '@/lib/auth';
+import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import supabase from '@/lib/server/supabaseAdmin';
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // GET /api/waiver_claims/manage?league_id=...&manager_id=...
 // Fetch pending waiver claims for a manager
@@ -35,7 +36,7 @@ export async function GET(request) {
         }
 
         // 處理日期就是「今天」（台灣時間）的已處理申請（成功／失敗）也一併回傳；取消的不顯示
-        const todayTW = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().split('T')[0];
+        const todayTW = taiwanToday();
         const { data: doneData, error: doneError } = await supabase
             .from('waiver_claims')
             .select(`

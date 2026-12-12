@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { consumeUnlockToken } from '@/lib/loginRateLimit'
+import { consumeUnlockToken } from '@/lib/server/loginRateLimit'
 
 // 登入鎖定的解鎖：用解鎖信裡的 token 解除這個信箱的鎖定。token 1 小時內有效、只能用一次。
 export async function POST(request) {

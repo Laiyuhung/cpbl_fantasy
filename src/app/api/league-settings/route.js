@@ -1,14 +1,14 @@
-import { requireSelf, requireLeagueRole } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf, requireLeagueRole, isSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { normalizeRosterPositions } from '@/lib/rosterSlots';
-import { consumeQuota, attachQuotaToLeague, refundQuota } from '@/lib/leagueQuota';
-import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
-import { validateSeasonDates } from '@/lib/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/tradeDeadline';
-import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
-import { loadReservedIds } from '@/lib/leagueJoin';
-import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/leagueRenew';
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
+import { consumeQuota, attachQuotaToLeague, refundQuota } from '@/lib/server/leagueQuota';
+import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
+import { validateSeasonDates } from '@/lib/shared/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/shared/tradeDeadline';
+import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
+import { loadReservedIds } from '@/lib/server/leagueJoin';
+import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
 const sortRosterPositions = normalizeRosterPositions;
@@ -204,11 +204,10 @@ export async function POST(request) {
     // 這些檢查都要在扣額度之前做，被擋下才不會白扣。
     if (renewFrom) {
       let allowed = await isLeagueAdminOf(renewFrom, manager_id);
-      const { data: siteAdminRow } = await supabase.from('admin').select('manager_id').eq('manager_id', manager_id).maybeSingle();
-      const isSiteAdmin = Boolean(siteAdminRow);
-      if (!allowed) allowed = isSiteAdmin;
+      const siteAdmin = await isSiteAdmin(manager_id).catch(() => false);
+      if (!allowed) allowed = siteAdmin;
       if (!allowed) return NextResponse.json({ error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
-      const check = await checkRenewable(renewFrom, { isSiteAdmin });
+      const check = await checkRenewable(renewFrom, { isSiteAdmin: siteAdmin });
       if (!check.ok) return NextResponse.json({ error: check.error, reason: check.reason, renewed_to: check.renewed_to || null }, { status: check.status });
       if (inviteIds.length > 0) {
         const { data: oldMembers } = await supabase.from('league_members').select('manager_id').eq('league_id', renewFrom);

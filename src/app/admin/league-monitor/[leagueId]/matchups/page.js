@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 
 export default function AdminMatchupsPage() {
     const params = useParams();

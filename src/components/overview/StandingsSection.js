@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import PlayerLink from '@/components/PlayerLink';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
 
 function tieBreakFirstStep(scoringType) {

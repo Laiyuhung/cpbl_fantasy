@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { requireSiteAdmin } from '@/lib/auth'
-import { CURRENT_TABLE, CPBL_TEAMS } from '@/lib/cpblScheduleTables';
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { CURRENT_TABLE, CPBL_TEAMS } from '@/lib/shared/cpblScheduleTables';
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台中職賽程：批次修改／批次刪除（先全部檢查，沒問題才動資料；任何一場不合規就整批不動）。
 //   POST { action: 'update', uuids: [...], updates: { away, home, swap, time, stadium, clear_stadium } }

@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import NoticeToast from '@/components/NoticeToast'
-import { subscribeNotice } from '@/lib/notice'
+import { subscribeNotice } from '@/lib/client/notice'
 
 // 掛在 layout 一次，接收 notify() 發出的提示
 export default function NoticeHost() {

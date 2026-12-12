@@ -1,20 +1,21 @@
-import supabase from '@/lib/supabaseAdmin';
-import { testDataFilters } from '@/lib/testData';
+import supabase from '@/lib/server/supabaseAdmin';
+import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
-import { normalizeRosterPositions } from '@/lib/rosterSlots';
-import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { getSessionUserId } from '@/lib/server/auth'
+import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import {
   FANTASY_POINTS_SCORING_TYPE,
   buildCategoryWeights,
   calculateFantasyPoints,
-} from '@/lib/fantasyPoints';
-import { friendlyError } from '@/lib/apiError'
+} from '@/lib/shared/fantasyPoints';
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -492,7 +493,7 @@ async function getTransactionsBootstrap(leagueId, managerId) {
       .select('*')
       .eq('league_id', leagueId)
       .not('status', 'in', '("pending","canceled")')
-      .lte('off_waiver', new Date(new Date().getTime() + 8 * 60 * 60 * 1000).toISOString().split('T')[0])
+      .lte('off_waiver', taiwanToday())
       .order('updated_at', { ascending: false }),
     supabaseAdmin
       .from('league_members')

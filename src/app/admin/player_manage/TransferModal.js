@@ -5,7 +5,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 const INPUT = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-transparent focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white'

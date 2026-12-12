@@ -14,7 +14,7 @@ import DraftTab from '@/components/history/DraftTab'
 import SettingsTab from '@/components/history/SettingsTab'
 import SeasonSwitcher from '@/components/history/SeasonSwitcher'
 import SeriesRankings from '@/components/history/SeriesRankings'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 const TABS = [
   { key: 'standings', label: '戰績' },

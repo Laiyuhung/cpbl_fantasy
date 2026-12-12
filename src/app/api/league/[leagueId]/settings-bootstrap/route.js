@@ -1,9 +1,9 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import { normalizeRosterPositions } from '@/lib/rosterSlots'
-import { loadPreviewWeeks } from '@/lib/startScoringOptions'
-import { friendlyError } from '@/lib/apiError'
+import { getSessionUserId } from '@/lib/server/auth'
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
+import { loadPreviewWeeks } from '@/lib/shared/startScoringOptions'
+import { friendlyError } from '@/lib/shared/apiError'
 
 function toCategoryWeights(rows = []) {
   const weights = { batter: {}, pitcher: {} };

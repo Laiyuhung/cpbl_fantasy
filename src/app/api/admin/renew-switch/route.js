@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
-import { friendlyError } from '@/lib/apiError'
-import { RENEW_KEY } from '@/lib/leagueRenew'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { friendlyError } from '@/lib/shared/apiError'
+import { RENEW_KEY } from '@/lib/server/leagueRenew'
 
 // 續開聯盟開關（只有網站管理員能讀寫）：預設關閉，開啟後聯盟管理員才能續開已結束的聯盟（網站管理員不受限）。
 // 旗標存在 system_settings 的 renew_enabled；沒有這一列＝關閉。

@@ -4,7 +4,7 @@ import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { createPortal } from 'react-dom';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
 
 function toAbbr(team) {
     switch (team) {

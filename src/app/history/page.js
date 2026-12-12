@@ -5,7 +5,7 @@ import Link from 'next/link'
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui'
 import { RankBadge, SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Empty, Loading, fmtRecord, rankText } from '@/components/history/ui'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 const STAT_CARD = 'rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm dark:border-white/10 dark:bg-slate-900/70'
 

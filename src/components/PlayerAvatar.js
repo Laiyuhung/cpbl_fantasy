@@ -7,7 +7,7 @@
 //     'icon'    投手 → 棒球、打者 → 球棒、看不出來 → 人形（有些頁面只帶球員名稱與球隊）
 //   頭像的高度由呼叫端的 size（例如 h-10）決定，球衣樣式的寬度自動依高度算（約 1.6 倍，名字長會加寬到最多 2.4 倍），所以 size 裡的 w-* 會被忽略。
 import { useId } from 'react'
-import { usePlayerEnglishName } from '@/lib/playerEnglishNames'
+import { usePlayerEnglishName } from '@/lib/client/playerEnglishNames'
 
 const AVATAR_STYLE = 'jersey'
 

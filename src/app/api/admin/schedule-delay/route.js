@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 
 function addDays(dateValue, days) {
   if (!dateValue) return null;
@@ -10,23 +10,9 @@ function addDays(dateValue, days) {
 }
 
 async function ensureAdmin() {
-  const userId = await getSessionUserId()
-
-  if (!userId) {
-    return { ok: false, response: NextResponse.json({ error: '沒有權限或尚未登入' }, { status: 401 }) };
-  }
-
-  const { data: adminRecord, error: adminError } = await supabaseAdmin
-    .from('admin')
-    .select('manager_id')
-    .eq('manager_id', userId)
-    .single();
-
-  if (adminError || !adminRecord) {
-    return { ok: false, response: NextResponse.json({ error: '沒有權限' }, { status: 403 }) };
-  }
-
-  return { ok: true };
+  const { userId, errorResponse } = await requireSiteAdmin();
+  if (errorResponse) return { ok: false, response: errorResponse };
+  return { ok: true, userId };
 }
 
 export async function POST(request) {

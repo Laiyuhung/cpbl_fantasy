@@ -1,10 +1,10 @@
 import { useState, useEffect } from 'react';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import { waiverStatusText } from '@/lib/waiverStatus';
-import { notify } from '@/lib/notice';
+import { waiverStatusText } from '@/lib/shared/waiver';
+import { notify } from '@/lib/client/notice';
 import ConfirmDialog from '@/components/ConfirmDialog';
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);

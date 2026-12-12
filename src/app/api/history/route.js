@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
-import { fetchAll, loadHistoryLeagues } from '@/lib/history'
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { fetchAll, loadHistoryLeagues } from '@/lib/server/history'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 歷史賽季總覽：我參加過的歷史聯盟（網站管理員可看全部）依賽季分組，加上跨賽季的個人成績。
 //   GET ?includeTest=1（只有管理員有效）：一併列出測試聯盟
@@ -12,20 +12,20 @@ export async function GET(request) {
     if (!userId) return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 })
     const includeTest = new URL(request.url).searchParams.get('includeTest') === '1'
 
-    const [{ data: adminRow }, history, { data: mine }] = await Promise.all([
-      supabaseAdmin.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle(),
+    const [siteAdmin, history, { data: mine }] = await Promise.all([
+      isSiteAdmin(userId),
       loadHistoryLeagues(),
       supabaseAdmin.from('league_members').select('league_id').eq('manager_id', userId),
     ])
-    const isSiteAdmin = Boolean(adminRow)
+    const isAdmin = siteAdmin
     const myLeagueIds = new Set((mine || []).map((r) => r.league_id))
 
     const ids = [...history.leagues.entries()]
-      .filter(([id, info]) => (isSiteAdmin || myLeagueIds.has(id)) && (!info.isTest || (isSiteAdmin && includeTest)))
+      .filter(([id, info]) => (isAdmin || myLeagueIds.has(id)) && (!info.isTest || (isAdmin && includeTest)))
       .map(([id]) => id)
 
     if (ids.length === 0) {
-      return NextResponse.json({ success: true, isSiteAdmin, archived: history.archived, overview: emptyOverview(), seasons: [] })
+      return NextResponse.json({ success: true, isSiteAdmin: isAdmin, archived: history.archived, overview: emptyOverview(), seasons: [] })
     }
 
     const [settings, members, finals, standings] = await Promise.all([
@@ -96,7 +96,7 @@ export async function GET(request) {
       ...summarize(mineList),
       groups: types.map((t) => ({ scoring_type: t, ...summarize(mineList.filter((l) => (l.scoring_type || 'unknown') === t)) })),
     }
-    return NextResponse.json({ success: true, isSiteAdmin, archived: history.archived, overview, seasons })
+    return NextResponse.json({ success: true, isSiteAdmin: isAdmin, archived: history.archived, overview, seasons })
   } catch (err) {
     console.error('[history] 總覽失敗：', err)
     return NextResponse.json({ success: false, error: friendlyError(err, '讀取歷史賽季失敗') }, { status: 500 })

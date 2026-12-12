@@ -1,6 +1,6 @@
 'use client'
 // 續開聯盟：選擇要邀請誰（舊聯盟的其他成員，預設全選）。
-import { getRoleLabel } from '@/lib/roles'
+import { getRoleLabel } from '@/lib/shared/roles'
 
 export default function RenewInvitePicker({ members, selected, onChange, maxTeams }) {
   const ids = members.map((m) => m.manager_id)

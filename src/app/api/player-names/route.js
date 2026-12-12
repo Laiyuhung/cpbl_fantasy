@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { pagedQuery } from '@/lib/pagedQuery'
-import { friendlyError } from '@/lib/apiError'
+import { getSessionUserId } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { pagedQuery } from '@/lib/server/pagedQuery'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 球員頭像用的英文姓對照：{ names: { player_id: 'MACUARE', ... } }，只列有填英文姓的球員（沒填的頭像會顯示中文姓名）。
 // 頭像在二十幾個地方出現、資料來源各不相同，所以統一從這裡查，不用每支 API 都多帶一個欄位。

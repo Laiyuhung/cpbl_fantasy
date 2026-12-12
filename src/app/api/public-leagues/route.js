@@ -1,5 +1,5 @@
-import supabase from '@/lib/supabaseAdmin';
-import { getTestLeagueIds } from '@/lib/testData';
+import supabase from '@/lib/server/supabaseAdmin';
+import { getTestLeagueIds } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 
 export async function GET() {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import { loadAllGames, decorateGames, loadStored } from '@/lib/cpblBoxGames'
-import { friendlyError } from '@/lib/apiError'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { loadAllGames, decorateGames, loadStored } from '@/lib/server/cpblBoxGames'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台：cpbl_schedule 的全部比賽，附官網 box 頁網址與可否查看的狀態。
 //   GET ?season=2026&kind=A|G|D&status=available|not_stored|upcoming|postponed|not_created&team=統一獅&from=2026-03-01&to=2026-03-31

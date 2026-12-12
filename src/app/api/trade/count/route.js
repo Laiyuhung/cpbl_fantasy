@@ -1,6 +1,6 @@
-import { requireSelf } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
-import { withApi, ApiError } from '@/lib/api/handler';
+import { requireSelf } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { withApi, ApiError } from '@/lib/server/handler';
 
 export const GET = withApi(async (request) => {
     const { searchParams } = new URL(request.url);

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireHistoryLeague } from '@/lib/history'
-import { friendlyError } from '@/lib/apiError'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireHistoryLeague } from '@/lib/server/history'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 單一歷史聯盟的概況：設定、成員、最終戰績、賽程、季後賽。（每週對戰、異動、選秀各有自己的 API）
 export async function GET(request, { params }) {

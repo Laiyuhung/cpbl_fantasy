@@ -1,7 +1,7 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { requireLeagueRole } from '@/lib/auth';
+import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
+import { requireLeagueRole } from '@/lib/server/auth';
 
 export async function GET(request, { params }) {
   try {

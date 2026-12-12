@@ -1,20 +1,20 @@
 // 在「沒被官網擋住的那台電腦」執行：把中職官網的比賽數據抓進資料庫（玩家只讀資料庫，不會打官網）。
 //
-//   node --no-warnings scripts/cpbl-ingest.mjs                  今天、已過開賽時間、還沒結束的比賽（排程每 5 分鐘跑這個）
-//   node --no-warnings scripts/cpbl-ingest.mjs --dry-run        只列出會抓哪些比賽，不打官網
-//   node --no-warnings scripts/cpbl-ingest.mjs --date 2026-09-04   指定日期（補抓某一天，不受「開賽 8 小時內」限制）
-//   node --no-warnings scripts/cpbl-ingest.mjs --backfill --limit 30   補歷史：已打完但資料庫還沒有的比賽（一次最多 30 場）
+//   node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs                  今天、已過開賽時間、還沒結束的比賽（排程每 5 分鐘跑這個）
+//   node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs --dry-run        只列出會抓哪些比賽，不打官網
+//   node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs --date 2026-09-04   指定日期（補抓某一天，不受「開賽 8 小時內」限制）
+//   node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs --backfill --limit 30   補歷史：已打完但資料庫還沒有的比賽（一次最多 30 場）
 //   其他：--delay 5000（場與場的間隔毫秒，最小 3000）、--from/--to（補歷史的日期範圍）
 //
 // 需要 .env.local 有 NEXT_PUBLIC_SUPABASE_URL 與 SUPABASE_SERVICE_ROLE_KEY。被官網擋住時會停手並記錄暫停時間，結束碼 2。
 //
 // Windows 工作排程器（每 5 分鐘）：動作＝啟動程式 `node`，引數 `--no-warnings scripts\\cpbl-ingest.mjs`，起始於專案資料夾；
-// 觸發程序＝每 5 分鐘重複、無限期。Linux／Mac：`*/5 * * * * cd /path/to/project && node --no-warnings scripts/cpbl-ingest.mjs >> /tmp/cpbl-ingest.log 2>&1`
+// 觸發程序＝每 5 分鐘重複、無限期。Linux／Mac：`*/5 * * * * cd /path/to/project && node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs >> /tmp/cpbl-ingest.log 2>&1`
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'
-import { ingestToday, ingestBackfill, manualIngest } from '../src/lib/cpblIngest.js'
-import { getScrapeDoUsage, usingScrapeDo } from '../src/lib/cpblLive.js'
+import { ingestToday, ingestBackfill, manualIngest } from '../src/lib/server/cpblIngest.js'
+import { getScrapeDoUsage, usingScrapeDo } from '../src/lib/server/cpblLive.js'
 
 dotenv.config({ path: fileURLToPath(new URL('../.env.local', import.meta.url)), quiet: true })
 

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { sendVerificationEmail } from '@/lib/email';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { sendVerificationEmail } from '@/lib/server/email';
 import crypto from 'crypto';
-import { checkDailyEmailQuota } from '@/lib/emailRateLimit';
+import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
 
 export async function POST(request) {
     try {

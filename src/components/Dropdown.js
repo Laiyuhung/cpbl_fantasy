@@ -2,7 +2,7 @@
 
 import { Children, Fragment, isValidElement, useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { cn } from '@/lib/utils'
+import { cn } from '@/lib/shared/utils'
 
 // 全站共用的自製下拉選單（取代原生 <select>）。
 // 用法一（像原生 select 一樣，整站直接把 <select>…</select> 換成 <Dropdown>…</Dropdown> 就能用）：

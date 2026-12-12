@@ -5,10 +5,10 @@ import Link from 'next/link';
 
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
-import { getHomeBootstrap } from '@/lib/homeBootstrapClient';
-import { getCreateLeagueDisabled } from '@/lib/systemSettingsClient';
-import { fetchManagerLeagues } from '@/lib/leaguesClient';
-import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles';
+import { getHomeBootstrap } from '@/lib/client/homeBootstrapClient';
+import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
+import { fetchManagerLeagues } from '@/lib/client/leaguesClient';
+import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';
 
 // ── 聯盟狀態：顯示文字與配色 ─────────────────────────────
 const STATUS_META = {

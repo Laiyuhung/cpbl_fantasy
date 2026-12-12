@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/server/auth'
 
 // PATCH: Update member's role
 export async function PATCH(request, { params }) {

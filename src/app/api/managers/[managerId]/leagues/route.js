@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 
 // 某位玩家參與的聯盟與成績（聯盟首頁、後台點玩家名字時用）。
 //   · 要登入；一般玩家只能查「跟自己同在一個聯盟」的玩家，或是自己管理的聯盟裡邀請中／申請中的人（網站管理員不受限），避免被拿來逐一探查帳號。
@@ -14,17 +14,16 @@ export async function GET(request, { params }) {
   const userId = await getSessionUserId()
   if (!userId) return NextResponse.json({ error: '尚未登入' }, { status: 401 })
   if (!/^[0-9a-f-]{36}$/i.test(managerId || '')) return NextResponse.json({ error: '玩家編號格式不正確' }, { status: 400 })
-  const { data: admin } = await supabase.from('admin').select('manager_id').eq('manager_id', userId).maybeSingle()
-  const isSiteAdmin = Boolean(admin)
+  const siteAdmin = await isSiteAdmin(userId).catch(() => false)
 
   const { data: mgr } = await supabase.from('managers').select('manager_id, name').eq('manager_id', managerId).maybeSingle()
   if (!mgr) return NextResponse.json({ error: '找不到這位玩家' }, { status: 404 })
 
   const { data: memberships, error: mErr } = await supabase.from('league_members').select('league_id, nickname, role, joined_at').eq('manager_id', managerId)
   if (mErr) return NextResponse.json({ error: '讀取參與的聯盟失敗' }, { status: 500 })
-  const { data: mine } = isSiteAdmin ? { data: null } : await supabase.from('league_members').select('league_id').eq('manager_id', userId)
+  const { data: mine } = siteAdmin ? { data: null } : await supabase.from('league_members').select('league_id').eq('manager_id', userId)
   const myLeagues = new Set((mine || []).map((r) => r.league_id))
-  if (!isSiteAdmin && !(memberships || []).some((m) => myLeagues.has(m.league_id))) {
+  if (!siteAdmin && !(memberships || []).some((m) => myLeagues.has(m.league_id))) {
     // 例外：對方是我管理的聯盟裡「邀請中」或「申請加入中」的人（管理員要判斷要不要收他）
     const { data: myAdmin } = await supabase.from('league_members').select('league_id').eq('manager_id', userId).in('role', ['Commissioner', 'Co-Commissioner'])
     const adminIds = (myAdmin || []).map((r) => r.league_id)
@@ -40,7 +39,7 @@ export async function GET(request, { params }) {
   }
   const visible = memberships || []
   const ids = visible.map((m) => m.league_id)
-  const reveal = isSiteAdmin && q.get('reveal') === '1'
+  const reveal = siteAdmin && q.get('reveal') === '1'
   const isMasked = (leagueId) => !reveal && leagueId !== currentLeague
   if (ids.length === 0) {
     return NextResponse.json({ success: true, manager: mgr, leagues: [], by_scoring: [], summary: { leagues: 0, active: 0, finished: 0, wins: 0, losses: 0, ties: 0, champion: 0, top3: 0 } })

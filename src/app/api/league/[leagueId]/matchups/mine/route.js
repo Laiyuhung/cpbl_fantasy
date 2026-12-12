@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { requireLeagueMember } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { friendlyError } from '@/lib/shared/apiError'
 
 // /roster 頁首「本週對戰」用：登入者在「某一天所屬那一週」的對戰（只有自己這一場，比整頁對戰資料輕很多）。
 //   GET /api/league/<id>/matchups/mine?date=YYYY-MM-DD   （date 預設台灣時間今天）

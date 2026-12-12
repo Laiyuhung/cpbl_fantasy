@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimStats } from '@/lib/testData'
+import supabase from '@/lib/server/supabaseAdmin'
+import { friendlyError } from '@/lib/shared/apiError'
+import { viewerSeesTestData, withoutSimStats } from '@/lib/server/testData'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)

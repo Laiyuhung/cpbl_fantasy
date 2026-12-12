@@ -1,0 +1,27 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: 單元測試
+        run: npm test
+      - name: Lint（只擋錯誤，警告不擋）
+        run: npx next lint --max-warnings 1000
+      - name: Build（用假的環境變數，不連任何真實資料庫）
+        run: npm run build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
+          SUPABASE_SERVICE_ROLE_KEY: ci-service-key
+          SESSION_SECRET: ci-session-secret
+          NEXT_PUBLIC_BASE_URL: http://localhost:3000

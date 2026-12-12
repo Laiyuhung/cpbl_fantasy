@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { probeCpbl } from '@/lib/cpblProbe'
+import { probeCpbl } from '@/lib/server/cpblProbe'
 
 // 診斷：讓「這個網址所在的 Vercel 機房」去打中職官網，逐步回報看到什麼（狀態碼、轉址、標頭、出口 IP…），
 // 用來確認官網是不是擋了 Vercel 的來源。不會回傳比賽數據、不會寫資料庫。

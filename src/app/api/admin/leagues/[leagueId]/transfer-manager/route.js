@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { getSessionUserId } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { friendlyError } from '@/lib/shared/apiError'
 
 const TRANSFER_TABLES = [
   'draft_picks',

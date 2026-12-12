@@ -2,7 +2,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { Empty, Loading, Panel, fmtTime } from './ui'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 const TYPES = {
   ADD: { label: 'Add', cls: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' },

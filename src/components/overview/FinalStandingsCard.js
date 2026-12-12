@@ -1,7 +1,7 @@
 'use client'
 
 import { SURFACE, SectionHeading, TeamAvatar, LoadingBlock, EmptyState } from './shared'
-import { getRoleLabel } from '@/lib/roles'
+import { getRoleLabel } from '@/lib/shared/roles'
 
 const MEDALS = {
   1: { emoji: '🥇', ring: 'border-amber-300 bg-amber-50 dark:border-amber-500/40 dark:bg-amber-500/10', label: '冠軍' },

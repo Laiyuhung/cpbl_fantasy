@@ -3,7 +3,7 @@
 // 有出現計分方式名稱的地方，都放一顆在旁邊。
 import { useState } from 'react'
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
-import { SCORING_TYPES, SCORING_TYPE_INFO, SCORING_COMMON_RULES } from '@/lib/scoringTypes'
+import { SCORING_TYPES, SCORING_TYPE_INFO, SCORING_COMMON_RULES } from '@/lib/shared/scoringTypes'
 
 export default function ScoringTypeInfo({ type, className = '', label = '計分方式說明' }) {
   const [open, setOpen] = useState(false)

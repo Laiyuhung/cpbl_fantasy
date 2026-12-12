@@ -1,8 +1,8 @@
 import React from 'react';
-import { getNaLimit } from '@/lib/rosterSlots';
+import { getNaLimit } from '@/lib/shared/rosterSlots';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import { extractStatAbbr, formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
+import { extractStatAbbr, formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 
 export default function MoveModal({
     isOpen,

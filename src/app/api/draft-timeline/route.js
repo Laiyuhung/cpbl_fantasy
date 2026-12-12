@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, loadDraftSchedule, leaguesInSlot, isDraftSlotMs } from '@/lib/draftSlots';
+import { SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, loadDraftSchedule, leaguesInSlot, isDraftSlotMs } from '@/lib/shared/draftSlots';
 
 const TIMELINE_DAYS = 7;
 
