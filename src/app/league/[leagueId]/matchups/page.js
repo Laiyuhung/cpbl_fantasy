@@ -7,7 +7,7 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
-import useBoxPolling from '@/lib/useBoxPolling';
+import useBoxPolling from '@/hooks/useBoxPolling';
 import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/matchupBoxDelta';
 

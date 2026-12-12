@@ -4,8 +4,8 @@ import { useRouter } from 'next/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import PageLoader from '@/components/PageLoader'
 import ConfirmDialog from '@/components/ConfirmDialog'
-import { notify } from '@/lib/notice'
-import { detectEnv, enablePush, disablePush, currentSubscription, endpointHash } from '@/lib/pushClient'
+import { notify } from '@/lib/client/notice'
+import { detectEnv, enablePush, disablePush, currentSubscription, endpointHash } from '@/lib/client/pushClient'
 
 const KINDS = [
   { id: '', label: '全部' },

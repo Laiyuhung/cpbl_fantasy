@@ -3,7 +3,7 @@ import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useState } from 'react'
 import { translateWeekLabel, formatWeekRange, getWeekTypeMeta } from '@/components/overview/shared'
 import { Empty, Loading, Panel, LOSE_CLASS, WIN_CLASS, categoryAbbr, formatCategoryValue, managerLabel } from './ui'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 // 每週對戰：每場的比分，點開看各類別兩隊的數值與誰贏（已封存的固定資料，不再即時計算）。
 export default function MatchupsTab({ leagueId, data }) {

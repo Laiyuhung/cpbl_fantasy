@@ -13,8 +13,8 @@ import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, s
 import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap } from '@/lib/leagueSettingsBootstrapClient';
-import { errMsg } from '@/lib/clientError'
+import { getLeagueSettingsBootstrap } from '@/lib/client/leagueSettingsBootstrapClient';
+import { errMsg } from '@/lib/client/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 

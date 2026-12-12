@@ -1,4 +1,4 @@
-import { getLeagueOverview } from '@/lib/leagueOverviewClient';
+import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
 
 // 快取只留一小段時間：同一次進頁面時，layout 預先載入與頁面本身共用同一份；
 // 但從別頁（異動球員後）回來時不會看到舊陣容。

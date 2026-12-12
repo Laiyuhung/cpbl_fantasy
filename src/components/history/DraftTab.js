@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { optionLabel } from '@/components/leagueForm/labels'
 import { Empty, Loading, Panel, fmtDay } from './ui'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 // 選秀結果：依順位（一輪一輪看）或依玩家（每個人選了誰）。
 export default function DraftTab({ leagueId, data }) {

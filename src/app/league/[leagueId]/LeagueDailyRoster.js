@@ -2,7 +2,7 @@ import StatSkeleton from '@/components/StatSkeleton';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
-import { getLeagueOverview } from '@/lib/leagueOverviewClient';
+import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import TradeProposalDialog from '@/components/TradeProposalDialog';

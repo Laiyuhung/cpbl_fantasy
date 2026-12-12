@@ -9,10 +9,10 @@ import PlayerDetailModal, { prefetchPlayerDetail } from '../../../../components/
 import PlayerAvatar from '@/components/PlayerAvatar';
 import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
-import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
+import { getPlayersBootstrap } from '@/lib/client/playersBootstrapClient';
 import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
-import usePlayerTransactions from '@/components/usePlayerTransactions';
+import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 import { shiftToTaiwan, taiwanNow } from '@/lib/taiwanDate'
@@ -961,7 +961,7 @@ export default function PlayersPage() {
     return null;
   };
 
-  // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/components/usePlayerTransactions.js）
+  // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/hooks/usePlayerTransactions.js）
   const tx = usePlayerTransactions({
     leagueId,
     myManagerId,

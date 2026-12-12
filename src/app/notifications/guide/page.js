@@ -1,7 +1,7 @@
 'use client'
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
-import { detectEnv } from '@/lib/pushClient'
+import { detectEnv } from '@/lib/client/pushClient'
 
 // 教學：把網站加到主畫面（捷徑）並開啟推播通知。不需要登入就能看。
 const PLATFORMS = [

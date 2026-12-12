@@ -4,8 +4,8 @@ import { useState, useEffect } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
-import { getUsernameInfo } from '@/lib/usernameClient'
-import { errMsg } from '@/lib/clientError'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
+import { errMsg } from '@/lib/client/clientError'
 import { taiwanToday } from '@/lib/taiwanDate'
 
 export default function StatsEntryPage() {

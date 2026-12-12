@@ -8,7 +8,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 import {
     WEEK_KIND_LABEL, ADD_RESET_DAYS,
     validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate, delayFromWeek, defaultConsumeWeekId,

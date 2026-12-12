@@ -2,9 +2,9 @@
 
 import { useState, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { clearHomeBootstrapCache } from '@/lib/homeBootstrapClient'
-import { clearNavbarBootstrapCache } from '@/lib/navbarBootstrapClient'
-import { clearUsernameCache } from '@/lib/usernameClient'
+import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
+import { clearNavbarBootstrapCache } from '@/lib/client/navbarBootstrapClient'
+import { clearUsernameCache } from '@/lib/client/usernameClient'
 import AuthToast from '@/components/AuthToast'
 import AuthShell, {
   authLabelClass,

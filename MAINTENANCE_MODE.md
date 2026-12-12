@@ -206,7 +206,7 @@ x-user-role: admin
 
 #### useMaintenanceStatus
 ```javascript
-import { useMaintenanceStatus } from '@/lib/useMaintenanceStatus';
+import { useMaintenanceStatus } from '@/hooks/useMaintenanceStatus';
 
 const { isUnderMaintenance, loading, error } = useMaintenanceStatus(true);
 

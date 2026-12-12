@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { FormHero, Notice, GHOST_BTN, PRIMARY_BTN } from '@/components/leagueForm/ui';
-import { getUsernameInfo } from '@/lib/usernameClient'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
 
 export default function AnnouncementsPage() {
   const router = useRouter();

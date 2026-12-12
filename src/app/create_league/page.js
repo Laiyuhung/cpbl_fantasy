@@ -3,7 +3,7 @@
 import { useEffect, useState } from 'react';
 import CreateLeagueForm from '@/components/leagueForm/CreateLeagueForm';
 import PageLoader from '@/components/PageLoader';
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 import Link from 'next/link';
 
 // 開始計分日、季後賽開始日的可選日期都取自 /api/league-settings/start-dates（schedule_week）：

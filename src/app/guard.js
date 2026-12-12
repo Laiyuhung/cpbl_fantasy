@@ -3,9 +3,9 @@
 import { useEffect, useState, useRef } from 'react'
 import { usePathname, useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
-import { getLeagueOverview } from '@/lib/leagueOverviewClient'
-import { getCurrentUsername } from '@/lib/usernameClient'
-import { useTheme } from '@/lib/theme'
+import { getLeagueOverview } from '@/lib/client/leagueOverviewClient'
+import { getCurrentUsername } from '@/lib/client/usernameClient'
+import { useTheme } from '@/lib/client/theme'
 
 export default function GuardLayout({ children }) {
   const pathname = usePathname()

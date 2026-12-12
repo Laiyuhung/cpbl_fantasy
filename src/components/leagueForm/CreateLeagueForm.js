@@ -9,7 +9,7 @@ import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
 import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions';
 import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
-import { notify } from '@/lib/notice';
+import { notify } from '@/lib/client/notice';
 import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
 import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/leagueFormMap';
 import {

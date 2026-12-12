@@ -3,7 +3,7 @@ import { useState, useEffect } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
-import { notify } from '@/lib/notice';
+import { notify } from '@/lib/client/notice';
 
 export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, members = [] }) {
     const [trades, setTrades] = useState([]);

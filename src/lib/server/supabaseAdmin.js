@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 
 // 伺服器端唯一的 Supabase 連線（service role，會略過 RLS）。
 // · 只能在伺服器端使用：加了 'server-only'，被前端元件引用時 build 會直接失敗，避免 service key 外洩。
-//   前端元件請用 '@/lib/supabase'（anon key）。
+//   前端元件請用 '@/lib/client/supabase'（anon key）。
 // · 所有伺服器端程式都從這裡 import，不要在檔案裡自己 createClient，
 //   這樣環境變數檢查、連線設定都只有一份。
 // · 第一次實際使用時才建立連線；缺少環境變數就丟出明確的錯誤（不再退回假金鑰把問題藏起來）。

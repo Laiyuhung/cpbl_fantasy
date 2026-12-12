@@ -13,10 +13,10 @@ import ScrollStrip from '@/components/ScrollStrip';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
-import supabase from '@/lib/supabase';
-import { useMaintenanceStatus } from '../../../../lib/useMaintenanceStatus';
+import supabase from '@/lib/client/supabase';
+import { useMaintenanceStatus } from '../../../../hooks/useMaintenanceStatus';
 import { isNaSlotLabel } from '@/lib/rosterSlots';
-import { notify } from '@/lib/notice';
+import { notify } from '@/lib/client/notice';
 
 // ── 版面小元件與常數（只管外觀）────────────────────────────────────────
 const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };

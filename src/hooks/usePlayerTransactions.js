@@ -10,7 +10,7 @@ import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { getNaLimit } from '@/lib/rosterSlots'
-import { notify } from '@/lib/notice'
+import { notify } from '@/lib/client/notice'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver'
 
 const NA_ELIGIBLE_STATUSES = new Set(['NA', 'NR', 'DR', 'MINOR', 'UNREGISTERED', 'DEREGISTERED'])

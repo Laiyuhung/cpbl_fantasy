@@ -4,8 +4,8 @@ import { useState, useEffect } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import TransAutoPanel from '@/components/admin/TransAutoPanel'
 import { useRouter } from 'next/navigation'
-import { getUsernameInfo } from '@/lib/usernameClient'
-import { errMsg } from '@/lib/clientError'
+import { getUsernameInfo } from '@/lib/client/usernameClient'
+import { errMsg } from '@/lib/client/clientError'
 import { taiwanToday } from '@/lib/taiwanDate'
 
 const TEAM_VARIANTS = {

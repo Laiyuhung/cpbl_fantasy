@@ -5,7 +5,7 @@ import Link from 'next/link'
 import PageLoader from '@/components/PageLoader'
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { FormHero, Chip, INPUT } from '@/components/leagueForm/ui'
-import { errMsg } from '@/lib/clientError'
+import { errMsg } from '@/lib/client/clientError'
 
 const fmtTime = (iso) => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
 const GRID = 'grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1.6fr)_72px_64px_64px_72px_auto] sm:items-center'

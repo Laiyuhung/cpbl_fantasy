@@ -1,6 +1,6 @@
 'use client'
 
-import { useTheme } from '@/lib/theme'
+import { useTheme } from '@/lib/client/theme'
 
 /** 深／淺色切換鈕。外觀由 className 決定，讓導覽列和認證頁可以各自調整。 */
 export default function ThemeToggle({ className = '' }) {
