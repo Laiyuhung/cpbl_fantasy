@@ -7,9 +7,10 @@ import 'server-only'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
 const TTL_MS = 30 * 1000
-const APPLY_TTL_MS = 30 * 1000
+const APPLY_RETRY_MS = 30 * 1000 // 失敗時 30 秒後再試
 let historyCache = null // { at, map }
-let applyAt = 0
+let applyAt = 0 // 上一次嘗試的時間（只用在失敗後的重試間隔）
+let appliedDate = null // 最近一次成功執行的台灣日期
 
 /** 某位球員在 date 那天所屬的球隊：依轉隊紀錄（含起訖日），沒有紀錄就用 fallbackTeam。 */
 export function pickTeamOn(historyRows, date, fallbackTeam) {
@@ -28,15 +29,19 @@ export function taiwanToday() {
 }
 
 /**
- * 把已經到生效日的轉隊反映到 player_list.team（資料庫每天 00:05 也會自動做；這裡是保險，30 秒最多呼叫一次）。
- * 失敗（例如還沒建函式）不影響頁面。
+ * 把已經到生效日的轉隊反映到 player_list.team（資料庫每天 00:05 也會自動做；這裡是保險）。
+ * 這是「讀取路徑上的寫入型 RPC」：每個台灣日期、每個執行個體只成功呼叫一次就夠了
+ * （立即生效的轉隊／釋出由 record_player_transfer 當場處理，不靠這裡）。失敗（例如還沒建函式）不影響頁面，30 秒後再試。
  */
 export async function applyDueTransfers() {
-  if (Date.now() - applyAt < APPLY_TTL_MS) return
+  const today = taiwanToday()
+  if (appliedDate === today) return
+  if (Date.now() - applyAt < APPLY_RETRY_MS) return
   applyAt = Date.now()
   try {
     const { error } = await supabaseAdmin.rpc('apply_due_player_transfers')
     if (error) throw error
+    appliedDate = today
     historyCache = null
   } catch (e) {
     console.error('[playerTeams] apply_due_player_transfers 失敗：', e?.message || e)
@@ -98,4 +103,5 @@ export function teamSegments(history, playerId, fallbackTeam) {
 export function invalidateTeamHistory() {
   historyCache = null
   applyAt = 0
+  appliedDate = null
 }

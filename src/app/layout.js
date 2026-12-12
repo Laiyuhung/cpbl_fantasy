@@ -29,7 +29,8 @@ export default function RootLayout({ children }) {
         </GuardLayout>
         <NoticeHost />
         <ServiceWorkerRegister />
-        <SpeedInsights />
+        {/* Speed Insights 只在 Vercel 部署才有後端（/_vercel/speed-insights）；Cloudflare Workers 上沒有，不要送無用的 beacon */}
+        {process.env.VERCEL ? <SpeedInsights /> : null}
       </body>
     </html>
   )

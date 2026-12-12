@@ -12,6 +12,7 @@ import PageLoader from '@/components/PageLoader'
 import ModalShell, { MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
+import useVisiblePolling from '@/hooks/useVisiblePolling'
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹']
 const KINDS = [{ key: '', label: '全部' }, { key: 'A', label: '一軍' }, { key: 'D', label: '二軍' }, { key: 'G', label: '春訓' }]
@@ -108,9 +109,8 @@ export default function BoxGamesPanel() {
   useEffect(() => {
     if (!ready) return
     loadIngest()
-    const timer = setInterval(loadIngest, 30000)
-    return () => clearInterval(timer)
   }, [ready, loadIngest])
+  useVisiblePolling(loadIngest, 30000, ready) // 分頁在背景時暫停輪詢，回到前景立刻補抓
 
   const games = data?.games || []
   const pages = Math.max(1, Math.ceil(games.length / PAGE_SIZE))
