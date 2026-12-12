@@ -120,13 +120,20 @@ export async function POST(req) {
       cleanName: cleanName(row.name || row.player_name)
     }))
 
+    // 依名字分組一次（原本每位球員都 filter 整張表，O(球員數 × 列數)）
+    const statsByName = new Map()
+    for (const row of cleanStats) {
+      if (!statsByName.has(row.cleanName)) statsByName.set(row.cleanName, [])
+      statsByName.get(row.cleanName).push(row)
+    }
+
     const result = []
 
     // 一個一個 player 跑
     for (const player of filteredPlayers) {
       const rawName = player.Name
       const playerCleanName = cleanName(rawName)
-      const playerRows = cleanStats.filter(r => r.cleanName === playerCleanName)
+      const playerRows = statsByName.get(playerCleanName) || []
 
       if (playerRows.length === 0) {
         console.log(`⚠️ ${rawName} 查無資料，回傳 0`)

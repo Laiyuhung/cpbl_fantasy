@@ -10,6 +10,6 @@ export async function resolve(specifier, context, next) {
       if (fs.existsSync(c) && fs.statSync(c).isFile()) return next(pathToFileURL(c).href, context)
     }
   }
-  if (specifier === 'next/server') return next('next/server.js', context)
+  if (specifier === 'next/server' || specifier === 'next/headers') return next(specifier + '.js', context)
   return next(specifier, context)
 }
