@@ -10,7 +10,7 @@
     "cpbl:ingest": "node --no-warnings scripts/cpbl-ingest.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
-    "test": "node --no-warnings --import ./tests/register.mjs --test tests/*.test.mjs",
+    "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",
     "api:sweep": "node --no-warnings scripts/api-sweep.mjs"
   },
   "dependencies": {
@@ -48,6 +48,7 @@
     "eslint": "^9",
     "eslint-config-next": "^15.5.29",
     "playwright": "^1.66.0",
+    "server-only": "^0.0.1",
     "supabase": "^2.20.12",
     "tailwindcss": "^4.1.7",
     "wrangler": "^4.173.1"
