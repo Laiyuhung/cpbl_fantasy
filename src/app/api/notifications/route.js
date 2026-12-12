@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 站內通知（只能看自己的）

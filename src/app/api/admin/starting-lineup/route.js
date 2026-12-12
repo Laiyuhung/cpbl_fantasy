@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
-import { majorGamesOn, rowBelongsTo, isMissingColumn } from '@/lib/lineupGames'
+import { majorGamesOn, rowBelongsTo, isMissingColumn } from '@/lib/server/lineupGames'
 // GET: Fetch starting lineups for a date。?game_no=N 只回那一場的（雙重賽分開）；回傳也附當天的比賽清單 games
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

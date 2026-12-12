@@ -1,7 +1,7 @@
-import { requireSelf } from '@/lib/auth';
+import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { checkEliminatedStatus } from '@/lib/checkEliminated';
+import supabase from '@/lib/server/supabaseAdmin';
+import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
 import { friendlyError } from '@/lib/apiError'
 

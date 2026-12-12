@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { requireSiteAdmin } from '@/lib/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/cpblScheduleTables';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台中職賽程（資料表 cpbl_schedule，所有賽季都在這張）。

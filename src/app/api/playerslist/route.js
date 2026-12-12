@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin'
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { requireSiteAdmin } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin'
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。

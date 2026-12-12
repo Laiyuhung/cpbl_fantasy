@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { requireSiteAdmin } from '@/lib/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { LEGACY_YEARS, tableForYear } from '@/lib/cpblScheduleTables';
 import { WEEK_KINDS, validateWeeks, delayFromWeek, planLeagueDelay } from '@/lib/scheduleWeeks';
 import { friendlyError } from '@/lib/apiError'

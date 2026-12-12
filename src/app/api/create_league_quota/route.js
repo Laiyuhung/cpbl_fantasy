@@ -1,5 +1,5 @@
-import { requireSelf } from '@/lib/auth';
-import { getQuotaBalance, getQuotaHistory } from '@/lib/leagueQuota';
+import { requireSelf } from '@/lib/server/auth';
+import { getQuotaBalance, getQuotaHistory } from '@/lib/server/leagueQuota';
 import { NextResponse } from 'next/server';
 
 // 查詢目前登入玩家的「建立聯盟額度」。額度記在 league_quota_ledger 帳本裡。

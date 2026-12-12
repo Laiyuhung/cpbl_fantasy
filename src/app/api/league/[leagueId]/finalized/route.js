@@ -1,5 +1,5 @@
-import supabase from '@/lib/supabaseAdmin';
-import { getSessionUserId } from '@/lib/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { getSessionUserId } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 
 export async function PATCH(request, { params }) {

@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { testDataFilters } from '@/lib/testData';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { requireLeagueMember } from '@/lib/auth';
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { testDataFilters } from '@/lib/server/testData';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { requireLeagueMember } from '@/lib/server/auth';
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { getTaiwanDateString } from '@/lib/taiwanDate';
 
 // 單一球員加入／Waiver／Drop 前檢查要用的基本資料：身分（洋將）、真實狀態（一軍／二軍…）、守位、球隊，

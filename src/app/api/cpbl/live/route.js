@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
 
 // 一場比賽的官網數據（比分、逐局、每位打者的每個打席、投手成績、目前局面）。

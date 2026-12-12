@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { shiftToTaiwan } from '@/lib/taiwanDate'
 
 const ALLOWED_STATUSES = [

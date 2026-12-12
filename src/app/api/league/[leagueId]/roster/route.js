@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { testDataFilters } from '@/lib/testData';
-import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { testDataFilters } from '@/lib/server/testData';
+import { requireLeagueMember } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

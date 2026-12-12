@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 import { createHash } from 'node:crypto'
-import { deviceLabel } from '@/lib/deviceLabel'
+import { deviceLabel } from '@/lib/server/deviceLabel'
 
 // 通知偏好（只能改自己的）
 //   GET → { prefs: { trade, waiver, move, league, draft, push_enabled, muted_league_ids }, leagues: [{ league_id, league_name }], devices: 訂閱裝置數,

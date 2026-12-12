@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { requireSelf } from '@/lib/auth'
+import { requireSelf } from '@/lib/server/auth'
 import { withApi } from '@/lib/api/handler'
-import { changePassword, setSessionCookie } from '@/lib/password'
+import { changePassword, setSessionCookie } from '@/lib/server/password'
 
 // 改密碼（個人頁與首次登入強制改密碼共用）。
 // 一般帳號必須帶 currentPassword；must_change_password 的帳號可以不帶。

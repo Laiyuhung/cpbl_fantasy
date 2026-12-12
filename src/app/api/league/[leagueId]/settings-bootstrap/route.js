@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
+import { getSessionUserId } from '@/lib/server/auth'
 import { normalizeRosterPositions } from '@/lib/rosterSlots'
 import { loadPreviewWeeks } from '@/lib/startScoringOptions'
 import { friendlyError } from '@/lib/apiError'

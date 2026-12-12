@@ -1,7 +1,7 @@
-import supabase from '@/lib/supabaseAdmin';
-import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
 import { taiwanToday } from '@/lib/taiwanDate'
 

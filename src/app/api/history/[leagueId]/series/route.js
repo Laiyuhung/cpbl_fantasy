@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireSeriesAccess } from '@/lib/history'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireSeriesAccess } from '@/lib/server/history'
 import { friendlyError } from '@/lib/apiError'
 
 const isMissingTable = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message || ''))

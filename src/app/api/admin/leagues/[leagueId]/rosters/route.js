@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { requireSiteAdmin } from '@/lib/auth'
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request, { params }) {

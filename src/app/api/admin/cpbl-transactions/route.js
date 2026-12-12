@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
+import supabase from '@/lib/server/supabaseAdmin'
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
-import { normalizeTeam, mapAction, parseDate } from '@/lib/cpblTransSync'
+import { normalizeTeam, mapAction, parseDate } from '@/lib/server/cpblTransSync'
 
 export async function GET(req) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

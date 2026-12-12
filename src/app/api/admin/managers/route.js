@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 
 function maskEmail(email) {
   if (!email || !email.includes('@')) return email || '-';

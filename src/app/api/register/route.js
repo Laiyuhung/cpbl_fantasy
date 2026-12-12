@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
-import { sendVerificationEmail } from '@/lib/email';
+import { sendVerificationEmail } from '@/lib/server/email';
 
 const REGISTRATION_DISABLED = false;
 

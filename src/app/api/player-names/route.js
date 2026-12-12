@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { pagedQuery } from '@/lib/pagedQuery'
+import { getSessionUserId } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
 
 // 球員頭像用的英文姓對照：{ names: { player_id: 'MACUARE', ... } }，只列有填英文姓的球員（沒填的頭像會顯示中文姓名）。

@@ -1,5 +1,5 @@
-import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
-import supabase from '@/lib/supabaseAdmin'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin'
 
 async function getUsernamePayload() {
   const user_id = await getSessionUserId()

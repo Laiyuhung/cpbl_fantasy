@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import { loadAllGames, decorateGames, loadStored } from '@/lib/cpblBoxGames'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { loadAllGames, decorateGames, loadStored } from '@/lib/server/cpblBoxGames'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台：cpbl_schedule 的全部比賽，附官網 box 頁網址與可否查看的狀態。

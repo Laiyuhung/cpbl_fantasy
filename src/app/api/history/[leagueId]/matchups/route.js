@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireHistoryLeague } from '@/lib/history'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireHistoryLeague } from '@/lib/server/history'
 import { friendlyError } from '@/lib/apiError'
 
 // 歷史聯盟的對戰。

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 通知總開關（只有網站管理員能讀寫）：關閉後【所有人】都不會再收到新通知（站內與推播）。

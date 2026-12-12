@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/leagueRenew'
-import { checkLeagueJoinable } from '@/lib/leagueJoin'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/server/leagueRenew'
+import { checkLeagueJoinable } from '@/lib/server/leagueJoin'
 import { friendlyError } from '@/lib/apiError'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。

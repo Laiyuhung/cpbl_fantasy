@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { loadAllGames, decorateGames, loadIngestSummary } from '@/lib/cpblBoxGames'
-import { manualIngest } from '@/lib/cpblIngest'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { loadAllGames, decorateGames, loadIngestSummary } from '@/lib/server/cpblBoxGames'
+import { manualIngest } from '@/lib/server/cpblIngest'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台：官網比賽數據「寫入資料庫」的狀況（已寫入幾場／還剩幾場、進行中、最近寫入、失敗清單、官網斷路器）。

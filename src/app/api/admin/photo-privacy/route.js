@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
-import supabase from '@/lib/supabaseAdmin'
-import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/photoPrivacy'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/server/photoPrivacy'
 import { friendlyError } from '@/lib/apiError'
 
 async function isAdminRequest() {

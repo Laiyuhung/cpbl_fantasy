@@ -1,14 +1,14 @@
-import supabase from '@/lib/supabaseAdmin';
-import { testDataFilters } from '@/lib/testData';
+import supabase from '@/lib/server/supabaseAdmin';
+import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { getSessionUserId } from '@/lib/server/auth'
+import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import {
   FANTASY_POINTS_SCORING_TYPE,
   buildCategoryWeights,

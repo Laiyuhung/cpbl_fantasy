@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getRankedList } from '@/lib/playerRanks';
+import { getRankedList } from '@/lib/server/playerRanks';
 import { friendlyError } from '@/lib/apiError'
 
 // 聯盟球員排行榜（依聯盟設定的計分項目，把各項 Z 分數加總）。

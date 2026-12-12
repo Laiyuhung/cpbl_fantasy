@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { loadBoxscoreRows } from '@/lib/boxscoreRows'
+import supabase from '@/lib/server/supabaseAdmin'
+import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints'
 import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData'
+import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData'
 import { taiwanToday } from '@/lib/taiwanDate'
 
 const getTaiwanToday = taiwanToday

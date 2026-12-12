@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import supabase from '@/lib/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
 import { cleanOriginalName, resolvePlayerNames, cleanEnglishLastName, englishLastNameError } from '@/lib/playerNames'
 import { friendlyError } from '@/lib/apiError'

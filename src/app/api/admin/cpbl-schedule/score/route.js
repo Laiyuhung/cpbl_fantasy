@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 export async function PUT(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

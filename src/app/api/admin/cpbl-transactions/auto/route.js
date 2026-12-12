@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
-import { buildTransStatus, setTransAutoEnabled, runTransTick } from '@/lib/cpblTransSync'
+import { buildTransStatus, setTransAutoEnabled, runTransTick } from '@/lib/server/cpblTransSync'
 
 // 升降登錄自動抓取（只有網站管理員）：
 //   GET                          → 開關、窗口設定、上次抓取、接下來要不要抓、最近幾次結果、Scrape.do 剩餘額度

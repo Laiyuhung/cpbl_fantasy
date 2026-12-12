@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import { getSessionUserId } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData } from '@/lib/testData'
+import { viewerSeesTestData } from '@/lib/server/testData'
 import { SIM_REMARK } from '@/lib/cpblScheduleTables'
 
 // 一場比賽已登錄的打者／投手成績（batting_stats／pitching_stats，用賽程的 game_uuid 對應）。

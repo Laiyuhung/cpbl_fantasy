@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
-import supabase from '@/lib/supabaseAdmin';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { getManagerLeagues } from '@/lib/getManagerLeagues';
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 import { friendlyError } from '@/lib/apiError'
 
 const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';

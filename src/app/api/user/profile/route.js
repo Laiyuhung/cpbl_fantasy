@@ -1,8 +1,8 @@
-import { requireSelf } from '@/lib/auth';
+import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import crypto from 'crypto';
-import { sendVerificationEmail } from '@/lib/email';
+import { sendVerificationEmail } from '@/lib/server/email';
 
 // GET: Fetch user profile
 export async function GET(request) {

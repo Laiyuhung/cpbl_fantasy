@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
-import { getRegisteredTeams } from '@/lib/gameDayStatus';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { getTeamHistory, teamOn, teamSegments } from '@/lib/playerTeams';
-import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/realLifeStatusHistory';
+import { getRegisteredTeams } from '@/lib/server/gameDayStatus';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getTeamHistory, teamOn, teamSegments } from '@/lib/server/playerTeams';
+import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/server/realLifeStatusHistory';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData';
+import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData';
 
 // Helper: parse W/L/SV/HLD from record string
 function parseRecord(record) {

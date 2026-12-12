@@ -1,5 +1,5 @@
-import { requireSelf } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getActiveRosterLimit } from '@/lib/rosterSlots';
 import { friendlyError } from '@/lib/apiError'

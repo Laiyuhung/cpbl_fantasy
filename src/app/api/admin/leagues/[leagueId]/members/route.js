@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台「最終排名」頁用：某個聯盟的成員名單。只有網站管理員能呼叫。

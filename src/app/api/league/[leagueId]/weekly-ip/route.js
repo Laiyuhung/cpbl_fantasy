@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { requireLeagueMember } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
-import { loadBoxscoreRows } from '@/lib/boxscoreRows';
+import { requireLeagueMember } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { loadBoxscoreRows } from '@/lib/server/boxscoreRows';
 import { friendlyError } from '@/lib/apiError'
 
 // source = 'boxscore'：本週 IP 改用爬官網的逐局資料（cpbl_game_boxscores）算：

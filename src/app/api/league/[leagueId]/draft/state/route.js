@@ -1,7 +1,7 @@
-import supabase from '@/lib/supabaseAdmin';
-import { requireLeagueMember } from '@/lib/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 import { friendlyError } from '@/lib/apiError'
 

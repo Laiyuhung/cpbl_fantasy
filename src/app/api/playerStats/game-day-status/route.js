@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus'
+import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus'
 import { friendlyError } from '@/lib/apiError'
 
 // 某一天的「未上場」名單：球隊已登錄當天比賽數據、但沒有數據的一軍球員。見 src/lib/gameDayStatus.js。

@@ -1,7 +1,7 @@
 'use server';
 
-import supabase from '@/lib/supabaseAdmin';
-import { requireSelf, isSiteAdmin } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireSelf, isSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 是否為站內管理員（失敗時視為非管理員）

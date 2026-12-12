@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
-import { adjustQuota, getQuotaBalance, isUuid, listQuotaManagers, parseAdjustment, MAX_QUOTA_ADJUST } from '@/lib/leagueQuota'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { adjustQuota, getQuotaBalance, isUuid, listQuotaManagers, parseAdjustment, MAX_QUOTA_ADJUST } from '@/lib/server/leagueQuota'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台「額度管理」：查看與手動調整每位玩家的「建立聯盟額度」（帳本 league_quota_ledger，reason = 'admin_adjust'）。只有網站管理員能用。

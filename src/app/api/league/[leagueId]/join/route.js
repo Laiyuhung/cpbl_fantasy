@@ -1,9 +1,9 @@
-import { requireSelf } from '@/lib/auth';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { isValidInviteCode } from '@/lib/inviteCode';
-import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/leagueJoin';
-import { isTestLeague } from '@/lib/testData';
+import { isValidInviteCode } from '@/lib/server/inviteCode';
+import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin';
+import { isTestLeague } from '@/lib/server/testData';
 
 // 加入聯盟有兩條路：
 //   ① 邀請連結（帶 code）：邀請碼每天（台灣日期）換一組；碼正確就直接加入，不需要審核。

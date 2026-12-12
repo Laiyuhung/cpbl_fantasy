@@ -1,5 +1,5 @@
-import supabase from '@/lib/supabaseAdmin';
-import { requireLeagueRole } from '@/lib/auth';
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireLeagueRole } from '@/lib/server/auth';
 import { friendlyError } from '@/lib/apiError'
 
 // GET: 獲取聯盟的統計類別權重

@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "cpbl:ingest": "node --no-warnings scripts/cpbl-ingest.mjs",
+    "cpbl:ingest": "node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",

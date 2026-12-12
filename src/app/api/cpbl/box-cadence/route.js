@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
-import { loadConfig, planNow } from '@/lib/cpblLiveSync'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
+import { loadConfig, planNow } from '@/lib/server/cpblLiveSync'
 import { friendlyError } from '@/lib/apiError'
 
 // 「即時數據」模式的前端抓取節奏：和後台爬官網的頻率一致（賽前 5／比賽中 3／賽後 5／卡住 15 分鐘，設定在 /admin/live-sync）。

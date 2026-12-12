@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getGameDayStatus, taiwanDate } from '@/lib/gameDayStatus';
+import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
 import { friendlyError } from '@/lib/apiError'
 

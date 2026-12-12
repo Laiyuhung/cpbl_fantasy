@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getTeamHistory, teamOn } from '@/lib/playerTeams'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）

@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
-import { requireSiteAdmin } from '@/lib/auth'
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import { pagedQuery } from '@/lib/pagedQuery'
+import supabase from '@/lib/server/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import { pagedQuery } from '@/lib/server/pagedQuery'
 
 export async function GET(request, { params }) {
     try {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireLeagueMember } from '@/lib/auth';
-import { getTeamRankings } from '@/lib/playerRanks';
+import { requireLeagueMember } from '@/lib/server/auth';
+import { getTeamRankings } from '@/lib/server/playerRanks';
 import { DRAFT_STAT_WINDOW } from '@/lib/draftConfig';
 
 // 玩家（隊伍）排名：每位玩家已選球員的各項 Z 分數加總，與其他玩家比較。算法見 src/lib/playerRanks.js。

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 後台「數據登錄」顯示 Scrape.do 本月剩餘額度。呼叫 Scrape.do 的帳號資訊端點（不是抓取，不扣額度）。

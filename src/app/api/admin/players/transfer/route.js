@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { requireSiteAdmin } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { getTaiwanDateString, addTaiwanDays } from '@/lib/taiwanDate'
-import { invalidateTeamHistory } from '@/lib/playerTeams'
+import { invalidateTeamHistory } from '@/lib/server/playerTeams'
 import { friendlyError } from '@/lib/apiError'
 
 // 球員轉隊（可指定生效日：過去、今天、未來都可以）。

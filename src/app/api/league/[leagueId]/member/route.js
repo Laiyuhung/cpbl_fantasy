@@ -1,5 +1,5 @@
-import { requireSelf, requireLeagueRole, getSessionUserId } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf, requireLeagueRole, getSessionUserId } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 
 // DELETE: Remove a member from the league

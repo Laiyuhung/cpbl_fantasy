@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/auth'
-import supabase from '@/lib/supabaseAdmin'
+import { requireSiteAdmin } from '@/lib/server/auth'
+import supabase from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
 
 // GET - 取得所有開季一軍的 player_id

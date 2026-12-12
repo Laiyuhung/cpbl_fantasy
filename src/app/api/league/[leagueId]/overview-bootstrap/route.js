@@ -1,12 +1,12 @@
-import supabase from '@/lib/supabaseAdmin';
-import { testDataFilters } from '@/lib/testData';
+import supabase from '@/lib/server/supabaseAdmin';
+import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
-import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
-import { getLeagueOverviewData } from '@/lib/getLeagueOverviewData';
-import { getRosterPercentageMap } from '@/lib/rosterPercentage';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
-import { pagedQuery } from '@/lib/pagedQuery'
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
 import { taiwanToday } from '@/lib/taiwanDate'
 

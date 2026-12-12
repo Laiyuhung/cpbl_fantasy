@@ -1,7 +1,7 @@
-import { requireSelf } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getManagerLeagues } from '@/lib/getManagerLeagues';
+import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 
 export async function POST(request) {
   try {

@@ -1,5 +1,5 @@
-import { requireSelf } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/apiError'
 

@@ -1,5 +1,5 @@
-import { requireSelf } from '@/lib/auth';
-import supabase from '@/lib/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth';
+import supabase from '@/lib/server/supabaseAdmin';
 import { normalizeRosterPositions } from '@/lib/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/tradeDeadline';
 import { withApi, ApiError } from '@/lib/api/handler';

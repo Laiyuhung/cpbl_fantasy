@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
-import { getPlayerRanks } from '@/lib/playerRanks';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getPlayerRanks } from '@/lib/server/playerRanks';
 import { GET as getPlayerStats } from '@/app/api/playerStats/player/[playerId]/route';
-import { getOwnershipPeriods } from '@/lib/ownershipPeriods';
+import { getOwnershipPeriods } from '@/lib/server/ownershipPeriods';
 import { GET as getRecentGames } from '@/app/api/playerStats/recent-games/route';
 
 // 球員詳細視窗要的資料，一次回傳（原本要打 4 支 API，其中名次要抓 8 次完整排行榜）：

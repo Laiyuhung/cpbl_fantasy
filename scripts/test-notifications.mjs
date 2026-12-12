@@ -1,6 +1,6 @@
 // 通知推播流程的邏輯測試（不打網路、不碰資料庫）：用最小的假資料庫驗證 flushPendingPushes 的決策。
-//   node --no-warnings scripts/test-notifications.mjs
-import { flushPendingPushes, pushConfigured } from '../src/lib/push.js'
+//   node --no-warnings --conditions=react-server scripts/test-notifications.mjs
+import { flushPendingPushes, pushConfigured } from '../src/lib/server/push.js'
 
 let pass = 0, fail = 0
 const ok = (c, n, x) => { if (c) pass++; else { fail++; console.log('✗', n, x ?? '') } }
@@ -36,7 +36,7 @@ ok(r0.status === 'not_configured' && r0.sent === 0, 'A2 未設定時不處理也
 const webpush = await import('web-push')
 const k = webpush.generateVAPIDKeys()
 process.env.VAPID_PUBLIC_KEY = k.publicKey; process.env.VAPID_PRIVATE_KEY = k.privateKey
-const m = await import('../src/lib/push.js?fresh=1')
+const m = await import('../src/lib/server/push.js?fresh=1')
 ok(m.pushConfigured() === true, 'B1 有金鑰 → 已設定')
 
 const N = (id, mgr) => ({ id, manager_id: mgr, kind: 'trade', title: 't', body: 'b', link: '/x' })

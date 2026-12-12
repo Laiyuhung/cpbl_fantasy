@@ -1,6 +1,6 @@
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { requireLeagueRole } from '@/lib/auth';
+import { requireLeagueRole } from '@/lib/server/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
 import { friendlyError } from '@/lib/apiError'
 

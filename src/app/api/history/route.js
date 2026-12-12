@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { getSessionUserId, isSiteAdmin } from '@/lib/auth'
-import { fetchAll, loadHistoryLeagues } from '@/lib/history'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { fetchAll, loadHistoryLeagues } from '@/lib/server/history'
 import { friendlyError } from '@/lib/apiError'
 
 // 歷史賽季總覽：我參加過的歷史聯盟（網站管理員可看全部）依賽季分組，加上跨賽季的個人成績。

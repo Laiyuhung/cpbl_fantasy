@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
-import { getSessionUserId } from '@/lib/auth'
+import supabase from '@/lib/server/supabaseAdmin'
+import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
-import { pushConfigured, pushNotification } from '@/lib/push'
+import { pushConfigured, pushNotification } from '@/lib/server/push'
 
 // 推播訂閱（只能操作自己的）
 //   POST   { subscription: PushSubscription JSON, user_agent? }   登記這台裝置（由使用者按按鈕觸發）

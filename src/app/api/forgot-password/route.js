@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { sendPasswordResetLinkEmail } from '@/lib/email'
-import { checkDailyEmailQuota } from '@/lib/emailRateLimit'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { sendPasswordResetLinkEmail } from '@/lib/server/email'
+import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit'
 
 // 忘記密碼：寄一封「重設連結」，由本人點開後自己設定新密碼。
 //   * 不會改動現有密碼（舊版會立刻把密碼改成臨時密碼，任何人知道你的 email 就能把你鎖在外面）；

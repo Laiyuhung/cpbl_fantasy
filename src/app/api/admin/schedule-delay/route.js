@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
-import { requireSiteAdmin } from '@/lib/auth'
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import { requireSiteAdmin } from '@/lib/server/auth'
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 
 function addDays(dateValue, days) {
   if (!dateValue) return null;

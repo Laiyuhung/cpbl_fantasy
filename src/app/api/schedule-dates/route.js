@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { loadPreviewWeeks } from '@/lib/startScoringOptions'
 import { friendlyError } from '@/lib/apiError'
 

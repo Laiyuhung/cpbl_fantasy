@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/auth'
-import { callRoute } from '@/lib/internalApi'
-import { getStatsSummary } from '@/lib/statsSummary'
+import { getSessionUserId } from '@/lib/server/auth'
+import { callRoute } from '@/lib/server/internalApi'
+import { getStatsSummary } from '@/lib/server/statsSummary'
 import { GET as getPlayersList } from '@/app/api/playerslist/route'
 import { GET as getOwnership } from '@/app/api/league/[leagueId]/ownership/route'
 import { GET as getLeague } from '@/app/api/league/[leagueId]/route'
@@ -12,7 +12,7 @@ import { GET as getAcquisitions } from '@/app/api/league/[leagueId]/acquisitions
 import { GET as getTradeList } from '@/app/api/trade/list/route'
 import { GET as getWatched } from '@/app/api/watched/route'
 import { GET as getRankings } from '@/app/api/league/[leagueId]/rankings/route'
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
 
 export async function GET(request, { params }) {

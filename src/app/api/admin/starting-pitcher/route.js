@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 // GET: Fetch starting pitchers for a date
 export async function GET(request) {

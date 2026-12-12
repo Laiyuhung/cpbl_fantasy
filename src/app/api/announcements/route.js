@@ -1,6 +1,6 @@
 'use server';
 
-import supabase from '@/lib/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
 
 // GET - 获取所有活跃公告（公开）

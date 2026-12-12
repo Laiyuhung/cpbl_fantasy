@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 
 // 對戰比分結算 ＋ 排名刷新（資料庫函式 run_matchup_refresh，見 supabase/migrations/20261216_run_matchup_refresh.sql）。

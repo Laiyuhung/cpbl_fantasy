@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/supabaseAdmin'
-import { fetchAll, requireHistoryLeague } from '@/lib/history'
-import { loadPlayers } from '@/lib/historyPlayers'
+import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { fetchAll, requireHistoryLeague } from '@/lib/server/history'
+import { loadPlayers } from '@/lib/server/historyPlayers'
 import { friendlyError } from '@/lib/apiError'
 
 // 歷史聯盟的選秀結果：每一順位選了誰（含自動選秀標記）。

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
-import supabaseAdmin from '@/lib/supabaseAdmin';
+import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/apiError'
-import { viewerSeesTestData, withoutSimSchedule } from '@/lib/testData'
+import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 
 export async function GET(request) {
     const bootstrapAccess = request.headers.get('x-bootstrap-request');

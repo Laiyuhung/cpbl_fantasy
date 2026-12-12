@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
+import supabase from '@/lib/server/supabaseAdmin'
 
-import { requireSiteAdmin } from '@/lib/auth'
+import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/apiError'
 // GET - 取得某一天各場比賽、各隊的登錄狀態（唯讀視圖 stats_entry_log）
 export async function GET(req) {

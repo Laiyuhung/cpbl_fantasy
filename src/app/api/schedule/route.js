@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import supabase from '@/lib/supabaseAdmin'
+import supabase from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/apiError'
-import { testDataFilters } from '@/lib/testData'
+import { testDataFilters } from '@/lib/server/testData'
 
 export async function POST(req) {
   const { team, date } = await req.json()

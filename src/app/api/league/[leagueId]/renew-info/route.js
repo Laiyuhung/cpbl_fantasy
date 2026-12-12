@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { requireLeagueAdminOrSite, checkRenewable, loadRenewSource, jsonError } from '@/lib/leagueRenew'
+import { requireLeagueAdminOrSite, checkRenewable, loadRenewSource, jsonError } from '@/lib/server/leagueRenew'
 import { friendlyError } from '@/lib/apiError'
 
 // 續開聯盟的來源資料（管理員／共同管理員／網站管理員）。
