@@ -29,7 +29,7 @@ export async function POST() {
     // run_matchup_refresh 每一步各自獨立：有一步失敗仍會回傳 ok:false 與錯誤內容
     if (data && data.ok === false) {
       console.error('[Update Matchup Scores API] 部分步驟失敗：', data.errors)
-      return NextResponse.json({ success: false, error: `部分步驟失敗：${Object.keys(data.errors || {}).join('、')}`, details: data }, { status: 500 })
+      return NextResponse.json({ success: false, error: `部分步驟失敗：${Object.keys(data.errors || {}).join('、')}` }, { status: 500 })
     }
 
     return NextResponse.json({

@@ -27,13 +27,13 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { error: '找不到這個聯盟', details: error.message },
+        { error: '找不到這個聯盟' },
         { status: 404 }
       );
     }
 
     return NextResponse.json(
-      { error: '伺服器發生錯誤', details: error.message },
+      { error: '伺服器發生錯誤' },
       { status: statusCode }
     );
   }
@@ -78,7 +78,7 @@ export async function DELETE(request, { params }) {
     if (testLeagueDeleteError) {
       console.error('Error deleting test_league row:', testLeagueDeleteError);
       return NextResponse.json(
-        { success: false, error: '刪除測試聯盟關聯失敗', details: testLeagueDeleteError.message },
+        { success: false, error: '刪除測試聯盟關聯失敗' },
         { status: 500 }
       );
     }
@@ -92,7 +92,7 @@ export async function DELETE(request, { params }) {
     if (deleteError) {
       console.error('Error deleting league:', deleteError);
       return NextResponse.json(
-        { success: false, error: '刪除聯盟失敗', details: deleteError.message },
+        { success: false, error: '刪除聯盟失敗' },
         { status: 500 }
       );
     }
@@ -104,7 +104,7 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: error.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

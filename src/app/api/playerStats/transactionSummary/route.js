@@ -2,6 +2,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimStats } from '@/lib/testData'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -142,13 +143,15 @@ export async function POST(req) {
     }
 
     // 4. 撈 stats
-    const { data: stats, error: statsError } = await supabase
+    let statsQuery = supabase
       .from(type === 'batter' ? 'batting_stats' : 'pitching_stats')
       .select('*')
       .eq('name', name)
       .eq('is_major', true)
       .gte('game_date', intervals[0].from)
       .lte('game_date', intervals[intervals.length - 1].to)
+    if (!(await viewerSeesTestData())) statsQuery = withoutSimStats(statsQuery)
+    const { data: stats, error: statsError } = await statsQuery
     if (statsError) return NextResponse.json({ error: friendlyError(statsError) }, { status: 500 })
 
     // 5. 統計每區間

@@ -115,7 +115,7 @@ export async function PATCH(request, { params }) {
     if (updateError) {
       console.error('Error updating role:', updateError);
       return NextResponse.json(
-        { success: false, error: '更新角色失敗', details: updateError.message },
+        { success: false, error: '更新角色失敗' },
         { status: 500 }
       );
     }
@@ -128,7 +128,7 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: error.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

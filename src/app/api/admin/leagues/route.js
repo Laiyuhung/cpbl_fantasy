@@ -49,7 +49,7 @@ export async function GET(request) {
             .order('created_at', { ascending: false });
 
         if (leaguesError) {
-            return NextResponse.json({ error: '讀取聯盟列表失敗', details: leaguesError.message }, { status: 500 });
+            return NextResponse.json({ error: '讀取聯盟列表失敗' }, { status: 500 });
         }
 
         if (!leagues || leagues.length === 0) {
@@ -176,7 +176,7 @@ export async function GET(request) {
         return NextResponse.json({ success: true, leagues: enrichedLeagues });
     } catch (error) {
         console.error('Admin leagues error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
 
@@ -212,12 +212,12 @@ export async function PATCH(request) {
             .upsert({ league_id: leagueId, status }, { onConflict: 'league_id' });
 
         if (upsertErr) {
-            return NextResponse.json({ error: '更新狀態失敗', details: upsertErr.message }, { status: 500 });
+            return NextResponse.json({ error: '更新狀態失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, league_id: leagueId, status });
     } catch (error) {
         console.error('Admin league status patch error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

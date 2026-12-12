@@ -27,7 +27,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤', details: error.message },
+      { error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

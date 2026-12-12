@@ -141,7 +141,7 @@ export async function PUT(request) {
 
         if (error) {
             console.error('Error updating profile:', error);
-            return NextResponse.json({ error: '更新個人資料失敗', details: error.message, code: error.code }, { status: 500 });
+            return NextResponse.json({ error: '更新個人資料失敗', code: error.code }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, message });

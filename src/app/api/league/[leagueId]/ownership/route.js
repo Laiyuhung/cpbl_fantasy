@@ -219,7 +219,7 @@ export async function POST(req, { params }) {
     if (checkError) {
       console.error('Check ownership error:', checkError);
       return NextResponse.json(
-        { success: false, error: '確認球員狀態失敗', details: checkError.message },
+        { success: false, error: '確認球員狀態失敗' },
         { status: 500 }
       );
     }
@@ -250,7 +250,7 @@ export async function POST(req, { params }) {
     if (latestCheckError) {
       console.error('Latest ownership check error:', latestCheckError);
       return NextResponse.json(
-        { success: false, error: '確認球員狀態失敗', details: latestCheckError.message },
+        { success: false, error: '確認球員狀態失敗' },
         { status: 500 }
       );
     }
@@ -297,7 +297,7 @@ export async function POST(req, { params }) {
         );
       }
       return NextResponse.json(
-        { success: false, error: '新增球員失敗', details: insertError.message },
+        { success: false, error: '新增球員失敗' },
         { status: 500 }
       );
     }
@@ -472,7 +472,7 @@ export async function POST(req, { params }) {
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: err.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }
@@ -499,7 +499,7 @@ export async function GET(req, { params }) {
     if (error) {
       console.error('Supabase error:', error);
       return NextResponse.json(
-        { success: false, error: '讀取持有資料失敗', details: error.message },
+        { success: false, error: '讀取持有資料失敗' },
         { status: 500 }
       );
     }
@@ -511,7 +511,7 @@ export async function GET(req, { params }) {
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: err.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }
@@ -545,7 +545,7 @@ export async function DELETE(req, { params }) {
     if (checkError) {
       console.error('Check ownership error:', checkError);
       return NextResponse.json(
-        { success: false, error: '確認球員持有狀態失敗', details: checkError.message },
+        { success: false, error: '確認球員持有狀態失敗' },
         { status: 500 }
       );
     }
@@ -625,7 +625,7 @@ export async function DELETE(req, { params }) {
     if (settingsError || !leagueSettings) {
       console.error('Failed to fetch league settings:', settingsError);
       return NextResponse.json(
-        { success: false, error: '讀取聯盟設定失敗', details: settingsError?.message },
+        { success: false, error: '讀取聯盟設定失敗' },
         { status: 500 }
       );
     }
@@ -682,7 +682,7 @@ export async function DELETE(req, { params }) {
       if (deleteError) {
         console.error('Delete ownership error:', deleteError);
         return NextResponse.json(
-          { success: false, error: '釋出球員失敗', details: deleteError.message },
+          { success: false, error: '釋出球員失敗' },
           { status: 500 }
         );
       }
@@ -718,7 +718,7 @@ export async function DELETE(req, { params }) {
       if (deleteError) {
         console.error('Delete ownership error (Instant Drop):', deleteError);
         return NextResponse.json(
-          { success: false, error: '釋出球員失敗', details: deleteError.message },
+          { success: false, error: '釋出球員失敗' },
           { status: 500 }
         );
       }
@@ -763,7 +763,7 @@ export async function DELETE(req, { params }) {
       if (updateError) {
         console.error('Update ownership error:', updateError);
         return NextResponse.json(
-          { success: false, error: '釋出球員失敗', details: updateError.message },
+          { success: false, error: '釋出球員失敗' },
           { status: 500 }
         );
       }
@@ -793,7 +793,7 @@ export async function DELETE(req, { params }) {
   } catch (err) {
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: err.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

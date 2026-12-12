@@ -137,6 +137,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Admin transactions error:', error);
-        return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

@@ -27,16 +27,16 @@ export default function DraftResetPanel({
   })()
 
   return (
-    <section className="rounded-3xl border border-red-500/30 bg-gradient-to-br from-slate-900 to-red-950/60 p-6 sm:p-8 shadow-xl shadow-slate-900/20">
+    <section className="rounded-3xl border border-red-500/30 bg-gradient-to-br from-white to-red-50 dark:from-slate-900 dark:to-red-950/60 p-6 sm:p-8 shadow-xl shadow-slate-900/20">
       <div className="text-center">
         <div className="flex items-center justify-center gap-2.5">
           <svg className="w-7 h-7 text-red-400" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
-          <h2 className="text-2xl font-black text-white">需要重新安排選秀時間</h2>
+          <h2 className="text-2xl font-black text-slate-900 dark:text-white">需要重新安排選秀時間</h2>
         </div>
         {reason && (
-          <p className="mt-3 inline-block px-4 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-sm font-medium text-red-300">原因：{reason}</p>
+          <p className="mt-3 inline-block px-4 py-2 rounded-xl border border-red-500/30 bg-red-500/10 text-sm font-medium text-red-700 dark:text-red-300">原因：{reason}</p>
         )}
-        <p className="mt-3 text-sm text-slate-300">請選擇新的選秀日期與時間。</p>
+        <p className="mt-3 text-sm text-slate-600 dark:text-slate-300">請選擇新的選秀日期與時間。</p>
       </div>
 
       {success ? (

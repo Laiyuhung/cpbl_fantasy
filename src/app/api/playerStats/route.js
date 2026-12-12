@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/supabaseServer'
 import { friendlyError } from '@/lib/apiError'
+import { viewerSeesTestData, withoutSimStats } from '@/lib/testData'
 
 function formatIP(outs) {
   const fullInnings = Math.floor(outs / 3)
@@ -40,7 +41,7 @@ async function fetchAll(tableName, columns, whereFn = null) {
 }
 
 // 分頁查詢，直到撈到完
-async function fetchAllStats(tableName, from, to) {
+async function fetchAllStats(tableName, from, to, hideSim) {
   const pageSize = 1000
   let allData = []
   let page = 0
@@ -56,6 +57,7 @@ async function fetchAllStats(tableName, from, to) {
       .order('id', { ascending: true }) // 對 id 進行排序
       .range(page * pageSize, (page + 1) * pageSize - 1);
 
+    if (hideSim) query = withoutSimStats(query)
     const { data, error } = await query;
 
     if (error) throw new Error(error.message)
@@ -108,7 +110,8 @@ export async function POST(req) {
     const statsData = await fetchAllStats(
       type === 'batter' ? 'batting_stats' : 'pitching_stats',
       from,
-      to
+      to,
+      !(await viewerSeesTestData())
     )
 
     // 整理 statsData，每一筆加上 cleanName

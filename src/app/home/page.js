@@ -311,7 +311,7 @@ export default function HomePage() {
                   打造你的<span className="text-cyan-700 dark:text-cyan-300">中職夢幻球隊</span>
                 </h1>
                 <p className="mt-4 text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed">
-                  選秀、排陣容、交易、搶 waiver。用中華職棒的真實比賽數據，跟朋友打一整季。
+                  選秀、排陣容、交易、Waiver 競標，以中華職棒真實賽事數據計分，與好友一同征戰整個球季。
                 </p>
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/register" className={`font-bold py-2.5 px-6 rounded-xl transition-all ${primaryButtonClass}`}>

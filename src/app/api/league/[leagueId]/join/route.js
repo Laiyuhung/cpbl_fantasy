@@ -81,13 +81,13 @@ export async function POST(request, { params }) {
         .from('league_join_requests').insert({ league_id: leagueId, manager_id });
       if (reqError) {
         console.error('Join request error:', reqError);
-        return NextResponse.json({ error: '送出申請失敗', details: reqError.message }, { status: 500 });
+        return NextResponse.json({ error: '送出申請失敗' }, { status: 500 });
       }
       return NextResponse.json({ success: true, pending: true, message: '申請已送出，等聯盟管理員審核通過後就會加入' });
     }
 
     const inserted = await insertLeagueMember(leagueId, manager_id);
-    if (inserted.error) return NextResponse.json({ error: inserted.error, details: inserted.details }, { status: inserted.status });
+    if (inserted.error) return NextResponse.json({ error: inserted.error }, { status: inserted.status });
     await settleStaleJoinRequests(leagueId, manager_id); // 之前如果有待審申請，這次直接加入後就算完成
     // 加入後，掛著的邀請就算已接受（會通知管理員）
     await supabaseAdmin.from('league_invites').update({ status: 'accepted', decided_at: new Date().toISOString() })
@@ -95,7 +95,7 @@ export async function POST(request, { params }) {
     return NextResponse.json({ success: true, message: '成功加入聯盟' });
   } catch (error) {
     console.error('Server error:', error);
-    return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+    return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
   }
 }
 

@@ -136,13 +136,13 @@ export async function GET(req) {
   } catch (err) {
     if (err?.isFetchFailure) {
       return NextResponse.json(
-        { success: false, error: '讀取球員失敗', details: err.details },
+        { success: false, error: '讀取球員失敗' },
         { status: 500 }
       );
     }
     console.error('Server error:', err);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: err.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

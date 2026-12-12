@@ -9,8 +9,8 @@ import { deviceLabel } from '@/lib/deviceLabel'
 //   GET → { prefs: { trade, waiver, move, league, draft, push_enabled, muted_league_ids }, leagues: [{ league_id, league_name }], devices: 訂閱裝置數,
 //          device_list: [{ id, label, hash, created_at, last_ok_at }]（hash＝訂閱網址的雜湊，前端用來認出「這台」；不回傳網址與金鑰）, vapid_public_key, push_ready }
 //   PUT { trade?, waiver?, move?, league?, draft?, push_enabled?, muted_league_ids? }
-const DEFAULTS = { trade: true, waiver: true, move: true, league: true, draft: true, push_enabled: true, muted_league_ids: [] }
-const BOOLS = ['trade', 'waiver', 'move', 'league', 'draft', 'push_enabled']
+const DEFAULTS = { trade: true, waiver: true, move: true, league: true, draft: true, highlight: true, push_enabled: true, muted_league_ids: [] }
+const BOOLS = ['trade', 'waiver', 'move', 'league', 'draft', 'highlight', 'push_enabled']
 
 export async function GET() {
   const userId = await getSessionUserId()
@@ -50,11 +50,13 @@ export async function PUT(request) {
     patch.muted_league_ids = [...new Set(body.muted_league_ids)].slice(0, 100)
   }
   let { error } = await supabase.from('notification_prefs').upsert(patch, { onConflict: 'manager_id' })
-  // 「選秀」開關的資料庫欄位（20270112_draft_notify.sql）還沒建好時，其他設定照常儲存，不要整個失敗
-  if (error && 'draft' in patch && /draft/i.test(error.message || '')) {
-    if (Object.keys(patch).length <= 3) return NextResponse.json({ success: false, error: '選秀通知還沒啟用（資料庫尚未更新）' }, { status: 503 })
-    delete patch.draft
-    ;({ error } = await supabase.from('notification_prefs').upsert(patch, { onConflict: 'manager_id' }))
+  // 「選秀」「球員表現」開關的資料庫欄位（20270112／20270114 migration）還沒建好時，其他設定照常儲存，不要整個失敗
+  for (const col of ['draft', 'highlight']) {
+    if (error && col in patch && new RegExp(col, 'i').test(error.message || '')) {
+      delete patch[col]
+      if (Object.keys(patch).length <= 2) return NextResponse.json({ success: false, error: '這個通知還沒啟用（資料庫尚未更新）' }, { status: 503 })
+      ;({ error } = await supabase.from('notification_prefs').upsert(patch, { onConflict: 'manager_id' }))
+    }
   }
   if (error) return NextResponse.json({ success: false, error: friendlyError(error, '儲存失敗') }, { status: 500 })
   return NextResponse.json({ success: true })

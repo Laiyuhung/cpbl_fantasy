@@ -53,7 +53,7 @@ export async function POST(request) {
       .order('week_id', { ascending: true });
 
     if (scheduleDateError) {
-      return NextResponse.json({ success: false, error: '讀取賽程日期失敗', details: scheduleDateError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取賽程日期失敗' }, { status: 500 });
     }
 
     if (scheduleDateRows && scheduleDateRows.length > 0) {
@@ -68,7 +68,7 @@ export async function POST(request) {
         .upsert(updatedScheduleDate, { onConflict: 'week_id' });
 
       if (scheduleDateUpdateError) {
-        return NextResponse.json({ success: false, error: '更新賽程日期失敗', details: scheduleDateUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新賽程日期失敗' }, { status: 500 });
       }
 
       scheduleDateUpdated = updatedScheduleDate.length;
@@ -80,7 +80,7 @@ export async function POST(request) {
       .gt('week_number', affectedWeek);
 
     if (leagueScheduleError) {
-      return NextResponse.json({ success: false, error: '讀取聯盟賽程資料失敗', details: leagueScheduleError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟賽程資料失敗' }, { status: 500 });
     }
 
     if (leagueScheduleRows && leagueScheduleRows.length > 0) {
@@ -95,7 +95,7 @@ export async function POST(request) {
         .upsert(updatedLeagueSchedule, { onConflict: 'id' });
 
       if (leagueScheduleUpdateError) {
-        return NextResponse.json({ success: false, error: '更新聯盟賽程資料失敗', details: leagueScheduleUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新聯盟賽程資料失敗' }, { status: 500 });
       }
 
       leagueScheduleUpdated = updatedLeagueSchedule.length;
@@ -124,7 +124,7 @@ export async function POST(request) {
     }
 
     if (matchupsError) {
-      return NextResponse.json({ success: false, error: '讀取聯盟對戰資料失敗', details: matchupsError.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟對戰資料失敗' }, { status: 500 });
     }
 
     if (matchupsRows && matchupsRows.length > 0) {
@@ -149,7 +149,7 @@ export async function POST(request) {
         .upsert(updatedLeagueMatchups, { onConflict: 'id' });
 
       if (leagueMatchupsUpdateError) {
-        return NextResponse.json({ success: false, error: '更新聯盟對戰資料失敗', details: leagueMatchupsUpdateError.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '更新聯盟對戰資料失敗' }, { status: 500 });
       }
 
       leagueMatchupsUpdated = updatedLeagueMatchups.length;
@@ -168,6 +168,6 @@ export async function POST(request) {
     });
   } catch (error) {
     console.error('[Admin Schedule Delay API] Error:', error);
-    return NextResponse.json({ success: false, error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }

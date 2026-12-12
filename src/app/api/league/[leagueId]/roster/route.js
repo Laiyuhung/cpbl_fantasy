@@ -144,7 +144,7 @@ export async function GET(request, { params }) {
 
         if (rosterError) {
             console.error('Supabase error:', rosterError);
-            return NextResponse.json({ success: false, error: '資料庫錯誤', details: rosterError.message }, { status: 500 });
+            return NextResponse.json({ success: false, error: '資料庫錯誤' }, { status: 500 });
         }
 
         // 第二階段：守位與真實狀態只查這份陣容裡的球員，不整張表抓回來

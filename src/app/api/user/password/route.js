@@ -51,7 +51,7 @@ export async function PUT(request) {
 
         if (updateError) {
             console.error('Error updating password:', updateError);
-            return NextResponse.json({ error: '更新密碼失敗', details: updateError.message, code: updateError.code }, { status: 500 });
+            return NextResponse.json({ error: '更新密碼失敗', code: updateError.code }, { status: 500 });
         }
 
         // 密碼版本變了：所有裝置上舊的登入都會失效（這個裝置的畫面會接著登出）

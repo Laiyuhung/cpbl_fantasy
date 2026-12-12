@@ -439,12 +439,12 @@ export default function PlayerDetailModal({
                             type="button"
                             disabled
                             className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-green-600 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed opacity-50"
-                            title="Already been eliminated"
+                            title="你已被淘汰，無法異動"
                             aria-disabled="true"
                         >
                             <span>FA</span>
                         </button>
-                        <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
+                        <span className="text-[10px] font-semibold text-slate-400">你已被淘汰，無法異動</span>
                     </div>
                 );
             }
@@ -457,12 +457,12 @@ export default function PlayerDetailModal({
                             type="button"
                             disabled
                             className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-yellow-500 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed opacity-50"
-                            title="Already been eliminated"
+                            title="你已被淘汰，無法異動"
                             aria-disabled="true"
                         >
                             <span>Waiver</span>
                         </button>
-                        <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
+                        <span className="text-[10px] font-semibold text-slate-400">你已被淘汰，無法異動</span>
                     </div>
                 );
             }
@@ -476,12 +476,12 @@ export default function PlayerDetailModal({
                                 type="button"
                                 disabled
                                 className="px-3 py-1.5 rounded-lg text-xs font-bold bg-blue-600 text-white transition-all flex items-center gap-1.5 shadow-lg cursor-not-allowed opacity-50"
-                                title="Already been eliminated"
+                                title="你已被淘汰，無法異動"
                                 aria-disabled="true"
                             >
                                 <span className="text-base">⇌</span> 交易
                             </button>
-                            <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
+                            <span className="text-[10px] font-semibold text-slate-400">你已被淘汰，無法異動</span>
                         </div>
                     );
                 }
@@ -491,12 +491,12 @@ export default function PlayerDetailModal({
                             type="button"
                             disabled
                             className="px-2 sm:px-3 py-1 sm:py-1.5 rounded-lg text-[11px] sm:text-xs font-bold bg-red-600 text-white transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg cursor-not-allowed opacity-50"
-                            title="Already been eliminated"
+                            title="你已被淘汰，無法異動"
                             aria-disabled="true"
                         >
                             <span>Drop</span>
                         </button>
-                        <span className="text-[10px] font-semibold text-slate-400">Already been eliminated</span>
+                        <span className="text-[10px] font-semibold text-slate-400">你已被淘汰，無法異動</span>
                     </div>
                 );
             }
@@ -545,7 +545,7 @@ export default function PlayerDetailModal({
                 // Check if locked in trade
                 if (isPlayerLocked) {
                     return (
-                        <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-600 text-slate-400 flex items-center gap-1.5 cursor-not-allowed" title="Locked in pending trade">
+                        <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-500 dark:bg-slate-600 dark:text-slate-400 flex items-center gap-1.5 cursor-not-allowed" title="Locked in pending trade">
                             🔒 Locked
                         </span>
                     );
@@ -553,7 +553,7 @@ export default function PlayerDetailModal({
                 // Check if drop is locked due to game started
                 if (isDropLockedByGameStart) {
                     return (
-                        <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-600 text-slate-400 flex items-center gap-1.5 cursor-not-allowed" title="Cannot drop - game has started and player is in active lineup">
+                        <span className="px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-200 text-slate-500 dark:bg-slate-600 dark:text-slate-400 flex items-center gap-1.5 cursor-not-allowed" title="Cannot drop - game has started and player is in active lineup">
                             🔒 In Game
                         </span>
                     );

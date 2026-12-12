@@ -16,6 +16,7 @@
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 測試腳本都能直接用。
 import { ingestGames, getBlockedUntil, keyOf, twDate, isMissingColumn } from './cpblIngest.js'
 import { syncGameLineups } from './lineupSync.js'
+import { notifyHighlights } from './highlightNotify.js'
 import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from './cpblScheduleTables.js'
 import { getScrapeDoUsage } from './cpblLive.js'
 import { friendlyError } from './apiError.js'
@@ -269,6 +270,8 @@ export async function runLiveTick(supabase, opts = {}) {
     const base = { due: due.length, processed: r.processed.length, finished: r.finished.length, errors: r.errors.length, credits, remaining }
     const detail = { games: todo.map((p) => ({ key: p.key, phase: p.phase })), processed: r.processed, finished: r.finished, errors: r.errors, skipped: r.skipped }
     if (cfg.sync_lineup) detail.lineup = await syncLineupsFor(supabase, todo.filter((p) => r.processed.includes(p.key)), plans, now)
+    // 持有球員的亮眼表現（三振 7 次／全壘打）→ 通知持有人；失敗不影響抓取
+    try { detail.highlights = await notifyHighlights(supabase, todo.filter((p) => r.processed.includes(p.key)).map((p) => p.game), now) } catch (e) { detail.highlights = { error: String(e?.message || e) } }
     const lineupChanged = (detail.lineup || []).filter((x) => x.changed).length
     if (r.blocked) return await log(out('blocked', `被官網擋住，已暫停到 ${r.blocked.until}（${friendlyError(new Error(r.blocked.reason), '來源被擋', true)}）`, base), detail)
     return await log(out(r.errors.length && !r.processed.length ? 'error' : 'ok', `抓了 ${r.processed.length} 場${r.errors.length ? `，${r.errors.length} 場失敗` : ''}${lineupChanged ? `，登錄 ${lineupChanged} 隊先發打序` : ''}`, base), detail)

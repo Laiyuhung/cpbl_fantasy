@@ -23,7 +23,6 @@ export async function GET(request, { params }) {
       return NextResponse.json({ 
         success: false, 
         error: '讀取即時排名失敗',
-        details: standingsError.message 
       }, { status: 500 });
     }
 
@@ -37,7 +36,6 @@ export async function GET(request, { params }) {
     return NextResponse.json({
       success: false,
       error: '發生未預期的錯誤',
-      details: error.message
     }, { status: 500 });
   }
 }

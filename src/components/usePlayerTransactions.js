@@ -729,9 +729,9 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
 
       {isRefreshing && (
         <div className="fixed inset-0 z-[100010] flex items-center justify-center bg-black/40 backdrop-blur-sm">
-          <div className="flex items-center gap-4 rounded-2xl bg-slate-950 px-6 py-5 shadow-2xl">
+          <div className="flex items-center gap-4 rounded-2xl bg-white dark:bg-slate-950 px-6 py-5 shadow-2xl">
             <div className="h-7 w-7 animate-spin rounded-full border-4 border-cyan-400 border-t-transparent"></div>
-            <span className="text-lg font-bold text-white">更新中…</span>
+            <span className="text-lg font-bold text-slate-900 dark:text-white">更新中…</span>
           </div>
         </div>
       )}

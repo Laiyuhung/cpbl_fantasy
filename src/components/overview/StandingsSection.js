@@ -55,6 +55,7 @@ export default function StandingsSection({
   getGamesBehindValue, formatWeeklyAdds, members, myManagerId, scoringType,
 }) {
   const [showRules, setShowRules] = useState(false)
+  const [expanded, setExpanded] = useState(null) // 手機版展開哪一隊的細項
   const rows = liveMode ? liveStandings : standings
   const isLoading = liveMode ? liveLoading : loading
   const ownerName = (managerId) => members.find((m) => m.manager_id === managerId)?.managers?.name || ''
@@ -72,11 +73,11 @@ export default function StandingsSection({
       <SectionHeading
         accent="bg-sky-500"
         aside={
-          <div className="flex items-center gap-2">
+          <div className="flex w-full flex-wrap items-center gap-1.5 sm:w-auto sm:gap-2">
             <button
               onClick={onToggleLive}
               title={liveMode ? '即時戰績：用目前進行中的對戰比分計算' : '正式戰績：只計入已結束的週次'}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all ${liveMode
+              className={`flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold border transition-all ${liveMode
                 ? 'bg-red-500/10 text-red-600 border-red-500/40 dark:text-red-300'
                 : 'bg-white text-slate-500 border-slate-300 hover:bg-slate-50 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:bg-slate-800'}`}
             >
@@ -85,12 +86,12 @@ export default function StandingsSection({
             </button>
             <button
               onClick={() => setShowRules(true)}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold border transition-all bg-white text-slate-500 border-slate-300 hover:text-cyan-700 hover:border-cyan-500/50 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:text-cyan-300"
+              className="flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full text-xs font-bold border transition-all bg-white text-slate-500 border-slate-300 hover:text-cyan-700 hover:border-cyan-500/50 dark:bg-slate-800/60 dark:text-slate-400 dark:border-slate-700 dark:hover:text-cyan-300"
             >
               <svg className="w-3.5 h-3.5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
               同分規則
             </button>
-            <span className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">計分方式<ScoringTypeInfo type={scoringType} /></span>
+            <span className="flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-2.5 sm:px-3 py-1 sm:py-1.5 text-xs font-bold text-slate-500 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-400">計分方式<ScoringTypeInfo type={scoringType} /></span>
           </div>
         }
       >
@@ -136,7 +137,7 @@ export default function StandingsSection({
                         </div>
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-center font-mono font-semibold text-slate-800 dark:text-slate-200">{team.record_display}</td>
+                    <td className="px-4 py-3 text-center font-mono font-semibold whitespace-nowrap text-slate-800 dark:text-slate-200">{team.record_display}</td>
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatStatDisplayValue(team.win_pct, 'WIN%')}</td>
                     <td className="px-4 py-3 text-center"><StreakChip streak={streakOf(team)} /></td>
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{gbOf(team)}</td>
@@ -148,28 +149,57 @@ export default function StandingsSection({
             </table>
           </div>
 
-          {/* 手機：卡片列 */}
+          {/* 手機：精簡列（名次／隊名／戰績＋連勝），點一下展開勝率、勝差、本週 Add、Waiver 順位 */}
           <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-            {rows.map((team) => (
-              <li key={team.manager_id} className={`px-3 py-3 ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : ''}`}>
-                <div className="flex items-center gap-3">
-                  <RankBadge rank={team.rank} />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 font-bold text-sm text-slate-900 dark:text-white"><PlayerLink managerId={team.manager_id} name={ownerName(team.manager_id) || team.nickname} className="font-bold">{team.nickname}</PlayerLink>{isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}</div>
-                    <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                      勝差 {gbOf(team)}・本週 Add 次數 {formatWeeklyAdds(team.manager_id)}・Waiver {team.waiver_rank || '—'}
+            {rows.map((team) => {
+              const open = expanded === team.manager_id
+              const owner = ownerName(team.manager_id)
+              const detail = [
+                ['勝率', formatStatDisplayValue(team.win_pct, 'WIN%')],
+                ['勝差', gbOf(team)],
+                ['本週 Add', formatWeeklyAdds(team.manager_id)],
+                ['Waiver', team.waiver_rank || '—'],
+              ]
+              return (
+                <li key={team.manager_id} className={isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : ''}>
+                  <div
+                    role="button"
+                    tabIndex={0}
+                    aria-expanded={open}
+                    data-testid="standing-row"
+                    onClick={() => setExpanded(open ? null : team.manager_id)}
+                    onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setExpanded(open ? null : team.manager_id) } }}
+                    className="flex cursor-pointer items-center gap-3 px-3 py-3 active:bg-slate-50 dark:active:bg-white/5"
+                  >
+                    <RankBadge rank={team.rank} />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="min-w-0 truncate text-sm font-bold text-slate-900 dark:text-white" onClick={(e) => e.stopPropagation()}>
+                          <PlayerLink managerId={team.manager_id} name={owner || team.nickname} className="font-bold">{team.nickname}</PlayerLink>
+                        </span>
+                        {isMe(team) && <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">我</span>}
+                      </div>
+                      {owner && owner !== team.nickname && <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{owner}</div>}
                     </div>
-                  </div>
-                  <div className="shrink-0 text-right">
-                    <div className="font-mono text-sm font-bold text-slate-800 dark:text-slate-200">{team.record_display}</div>
-                    <div className="mt-0.5 flex items-center justify-end gap-1.5">
-                      <span className="font-mono text-[11px] text-slate-500 dark:text-slate-400">{formatStatDisplayValue(team.win_pct, 'WIN%')}</span>
-                      <StreakChip streak={streakOf(team)} />
+                    <div className="shrink-0 text-right">
+                      <div className="whitespace-nowrap font-mono text-sm font-bold text-slate-800 dark:text-slate-100">{team.record_display}</div>
+                      <div className="mt-0.5 flex justify-end"><StreakChip streak={streakOf(team)} /></div>
                     </div>
+                    <svg className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                   </div>
-                </div>
-              </li>
-            ))}
+                  {open && (
+                    <dl data-testid="standing-detail" className="grid grid-cols-4 gap-1 px-3 pb-3 pl-[3.25rem] text-center">
+                      {detail.map(([label, value]) => (
+                        <div key={label} className="rounded-lg bg-slate-100 px-1 py-1.5 dark:bg-white/5">
+                          <dt className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">{label}</dt>
+                          <dd className="mt-0.5 font-mono text-xs font-bold text-slate-800 dark:text-slate-100">{value}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                </li>
+              )
+            })}
           </ul>
         </div>
       )}

@@ -177,7 +177,7 @@ export async function POST(request) {
     if (managerError || !managerData) {
       console.error('Manager not found:', managerError);
       return NextResponse.json(
-        { error: '找不到管理員資料', details: managerError?.message },
+        { error: '找不到管理員資料' },
         { status: 404 }
       );
     }
@@ -233,7 +233,7 @@ export async function POST(request) {
     if (quotaError) {
       console.error('Failed to consume quota:', quotaError);
       return NextResponse.json(
-        { error: '查詢額度失敗', details: quotaError.message },
+        { error: '查詢額度失敗' },
         { status: 500 }
       );
     }
@@ -318,7 +318,7 @@ export async function POST(request) {
       // 兩個人同時按續開：唯一索引會擋下第二個
       if (renewFrom && error.code === '23505') return NextResponse.json({ error: '這個聯盟已經續開過了', reason: 'renewed' }, { status: 409 });
       return NextResponse.json(
-        { error: '保存失敗', details: error.message },
+        { error: '保存失敗' },
         { status: 500 }
       );
     }
@@ -333,7 +333,7 @@ export async function POST(request) {
     if (statusError) {
       console.error('Supabase status error:', statusError);
       return NextResponse.json(
-        { error: '建立聯盟狀態失敗', details: statusError.message },
+        { error: '建立聯盟狀態失敗' },
         { status: 500 }
       );
     }
@@ -351,7 +351,7 @@ export async function POST(request) {
     if (memberError) {
       console.error('Failed to add creator as Commissioner:', memberError);
       return NextResponse.json(
-        { error: '加入聯盟成員失敗', details: memberError.message },
+        { error: '加入聯盟成員失敗' },
         { status: 500 }
       );
     }
@@ -457,7 +457,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }
@@ -498,7 +498,7 @@ export async function PUT(request) {
           .update({ league_name: newName.trim() })
           .eq('league_id', league_id);
         if (nameError) {
-          return NextResponse.json({ error: '更新失敗', details: nameError.message }, { status: 500 });
+          return NextResponse.json({ error: '更新失敗' }, { status: 500 });
         }
       }
       return NextResponse.json({ success: true, league_id, onlyNameUpdated: true });
@@ -641,7 +641,7 @@ export async function PUT(request) {
       const slotError = draftSlotDbError(error);
       if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
       return NextResponse.json(
-        { error: '更新失敗', details: error.message },
+        { error: '更新失敗' },
         { status: 500 }
       );
     }
@@ -742,7 +742,7 @@ export async function PUT(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }
@@ -763,7 +763,7 @@ export async function GET(request) {
 
       if (error) {
         return NextResponse.json(
-          { error: '找不到聯盟設定', details: error.message },
+          { error: '找不到聯盟設定' },
           { status: 404 }
         );
       }
@@ -792,7 +792,7 @@ export async function GET(request) {
 
       if (error) {
         return NextResponse.json(
-          { error: '取得資料失敗', details: error.message },
+          { error: '取得資料失敗' },
           { status: 500 }
         );
       }
@@ -802,7 +802,7 @@ export async function GET(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試', details: error.message },
+      { error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

@@ -25,7 +25,7 @@ export async function GET(request, { params }) {
         if (standingsError) {
             console.error('Error fetching standings:', standingsError);
             return NextResponse.json(
-                { error: '讀取排名失敗', details: standingsError.message },
+                { error: '讀取排名失敗' },
                 { status: 500 }
             );
         }
@@ -57,7 +57,7 @@ export async function GET(request, { params }) {
     } catch (error) {
         console.error('Unexpected error in standings API:', error);
         return NextResponse.json(
-            { error: '發生未預期的錯誤', details: error.message },
+            { error: '發生未預期的錯誤' },
             { status: 500 }
         );
     }

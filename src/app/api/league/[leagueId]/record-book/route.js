@@ -30,15 +30,15 @@ export async function GET(request, { params }) {
     ]);
 
     if (settingsRes.error) {
-      return NextResponse.json({ success: false, error: '讀取聯盟設定失敗', details: settingsRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟設定失敗' }, { status: 500 });
     }
 
     if (scheduleRes.error) {
-      return NextResponse.json({ success: false, error: '讀取聯盟賽程失敗', details: scheduleRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟賽程失敗' }, { status: 500 });
     }
 
     if (membersRes.error) {
-      return NextResponse.json({ success: false, error: '讀取聯盟成員失敗', details: membersRes.error.message }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取聯盟成員失敗' }, { status: 500 });
     }
 
     const schedule = (scheduleRes.data || []).filter((week) => week.week_type === 'regular_season');
@@ -65,11 +65,11 @@ export async function GET(request, { params }) {
       ]);
 
       if (matchupsRes.error) {
-        return NextResponse.json({ success: false, error: '讀取聯盟對戰失敗', details: matchupsRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '讀取聯盟對戰失敗' }, { status: 500 });
       }
 
       if (weeklyStatsRes.error) {
-        return NextResponse.json({ success: false, error: '讀取每週數據失敗', details: weeklyStatsRes.error.message }, { status: 500 });
+        return NextResponse.json({ success: false, error: '讀取每週數據失敗' }, { status: 500 });
       }
 
       matchups = matchupsRes.data || [];

@@ -79,7 +79,7 @@ export async function DELETE(request, { params }) {
     if (deleteError) {
       console.error('Error deleting member:', deleteError);
       return NextResponse.json(
-        { success: false, error: '移除聯盟成員失敗', details: deleteError.message },
+        { success: false, error: '移除聯盟成員失敗' },
         { status: 500 }
       );
     }
@@ -91,7 +91,7 @@ export async function DELETE(request, { params }) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: error.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }
@@ -153,7 +153,7 @@ export async function PATCH(request, { params }) {
     if (updateError) {
       console.error('Error updating nickname:', updateError);
       return NextResponse.json(
-        { success: false, error: '更新暱稱失敗', details: updateError.message },
+        { success: false, error: '更新暱稱失敗' },
         { status: 500 }
       );
     }
@@ -166,7 +166,7 @@ export async function PATCH(request, { params }) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤', details: error.message },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

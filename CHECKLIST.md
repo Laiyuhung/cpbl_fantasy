@@ -438,3 +438,14 @@ ollback_scoring_views.sql`
 - [x] 測試聯盟不出現在公開聯盟列表，也不能公開加入
 - [x] 後台聯盟監控可切換「🧪 測試聯盟」旗標（POST /api/admin/leagues/[id]/test-flag，僅網站管理員）
 - 已知限制：以聯盟為範圍的讀取（roster-bootstrap、today-box、ownership 等）與 cpbl/game-stats 未過濾；sim 資料窗口到 2027-01 底
+
+## 球員表現通知（持有球員三振 7 次／全壘打）
+- [x] 即時同步抓進 box 後（cpbl_game_boxscores，非手動登錄），投手三振 ≥ 7、打者全壘打 ≥ 1 → 只通知持有他的經理（league_roster_positions 當天），一場一人一種事件一位經理只推一次（dedupe）
+- [x] 通知設定多「球員表現」開關、列表多篩選與 ⚾ 圖示；檔案 src/lib/highlightNotify.js、cpblLiveSync.js 呼叫
+- [ ] 資料庫 migration `20270114_highlight_notify.sql` **尚未在正式站執行**（沒跑之前通知會寫入失敗但不影響抓取）；還原 rollback_highlight_notify.sql
+- 已測：真實 box 找得到達標球員、只通知持有人、舊比賽略過、SQL 重複寫入只一筆、關掉開關不產生（交易內回滾）
+
+## 測試資料隔離（補）
+- [x] 球員統計彙總 v_batting_summary／v_pitching_summary 排除模擬日期窗口（20270115，已在正式站套用）：球員列表、詳情、排名、選秀排名、交易比較不再出現假的 2027 數據
+- [x] playerStats、transactionSummary 直接讀表的 API 也排除（管理員與測試聯盟才看得到）
+- 取捨：這兩個 view 是全站共用，測試聯盟的球員列表也看不到假成績（每週對戰、每日陣容、近期成績仍看得到）；還原 rollback_hide_sim_from_summaries.sql

@@ -690,7 +690,7 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { success: false, error: '找不到這個聯盟', details: error.message },
+        { success: false, error: '找不到這個聯盟' },
         { status: 404 }
       );
     }

@@ -71,6 +71,6 @@ export async function GET(request, { params }) {
 
     } catch (error) {
         console.error('Admin matchups error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤', details: error.message }, { status: 500 });
+        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
