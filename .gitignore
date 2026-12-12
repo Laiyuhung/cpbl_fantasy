@@ -51,3 +51,6 @@ next-env.d.ts
 .open-next
 .wrangler
 .dev.vars
+
+# 範例環境變數檔（只有名稱，沒有值）可以提交
+!.env.example
