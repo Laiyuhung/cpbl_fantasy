@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { buildStatus, validateConfig, runLiveTick } from '@/lib/server/cpblLiveSync'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台「即時同步監控」。只有網站管理員。
 //   GET   → 設定、每場比賽的階段與下次抓取時間、本月用量、官網斷路器、最近的執行紀錄（只讀資料庫，不打官網）

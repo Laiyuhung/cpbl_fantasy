@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 通知總開關（只有網站管理員能讀寫）：關閉後【所有人】都不會再收到新通知（站內與推播）。
 // 旗標存在 system_settings 的 notifications_enabled；沒有這一列＝開啟。實際擋通知的是資料庫的 notify_one()／notify_push_tick()。

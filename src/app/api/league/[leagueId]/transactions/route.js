@@ -2,8 +2,8 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import { pagedQuery } from '@/lib/server/pagedQuery'
-import { friendlyError } from '@/lib/apiError'
-import { taiwanToday } from '@/lib/taiwanDate'
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

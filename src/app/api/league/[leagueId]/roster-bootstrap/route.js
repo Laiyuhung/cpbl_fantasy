@@ -6,16 +6,16 @@ import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
-import { normalizeRosterPositions } from '@/lib/rosterSlots';
-import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import {
   FANTASY_POINTS_SCORING_TYPE,
   buildCategoryWeights,
   calculateFantasyPoints,
-} from '@/lib/fantasyPoints';
-import { friendlyError } from '@/lib/apiError'
-import { taiwanToday } from '@/lib/taiwanDate'
+} from '@/lib/shared/fantasyPoints';
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {

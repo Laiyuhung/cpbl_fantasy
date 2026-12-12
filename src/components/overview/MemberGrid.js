@@ -2,7 +2,7 @@
 
 import { SectionHeading, TeamAvatar, EmptyState, SURFACE } from './shared'
 import PlayerLink from '@/components/PlayerLink'
-import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles'
+import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles'
 
 export default function MemberGrid({ members, maxTeams, myManagerId, inviteButton }) {
   return (

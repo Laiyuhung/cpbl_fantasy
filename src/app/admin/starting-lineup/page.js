@@ -5,7 +5,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
-import { taiwanToday, addDays } from '@/lib/taiwanDate'
+import { taiwanToday, addDays } from '@/lib/shared/taiwanDate'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 

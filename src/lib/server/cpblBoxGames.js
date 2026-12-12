@@ -11,7 +11,7 @@ import 'server-only'
 //     not_stored 官網應該有這場，但還沒抓進我們的資料庫（cpbl_game_boxscores）：進行中的比賽由排程每 5 分鐘抓，歷史比賽要補抓
 //   available 的意思是「資料庫裡有這場的數據」，玩家與後台都只讀資料庫，不會直接打官網。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { CURRENT_TABLE, kindCodeOf } from '@/lib/cpblScheduleTables'
+import { CURRENT_TABLE, kindCodeOf } from '@/lib/shared/cpblScheduleTables'
 
 export const KIND_LABEL = { A: '一軍', G: '熱身賽（春訓）', D: '二軍' }
 export const STATUS_LABEL = { available: '可查看', upcoming: '尚未開打', postponed: '延賽', not_created: '官網尚未建立', not_stored: '尚未抓取' }

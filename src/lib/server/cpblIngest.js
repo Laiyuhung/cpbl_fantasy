@@ -12,8 +12,8 @@ import 'server-only'
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
 import { fetchCpblBox, fetchCpblBoxes, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
-import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from '../cpblScheduleTables.js'
-import { friendlyError } from '../apiError.js'
+import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from '../shared/cpblScheduleTables.js'
+import { friendlyError } from '../shared/apiError.js'
 
 export const DEFAULTS = {
   delayMs: 5000,       // 場與場之間的間隔

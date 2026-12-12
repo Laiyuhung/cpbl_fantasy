@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import { waiverStatusText } from '@/lib/waiver';
+import { waiverStatusText } from '@/lib/shared/waiver';
 import { notify } from '@/lib/client/notice';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { errMsg } from '@/lib/client/clientError'

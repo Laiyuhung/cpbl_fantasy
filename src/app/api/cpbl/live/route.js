@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 一場比賽的官網數據（比分、逐局、每位打者的每個打席、投手成績、目前局面）。
 //   GET /api/cpbl/live?year=2026&kindCode=A&gameSno=308

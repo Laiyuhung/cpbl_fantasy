@@ -3,9 +3,9 @@ import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { manualIngest } from '@/lib/server/cpblIngest'
 import { usingScrapeDo } from '@/lib/server/cpblLive'
-import { kindCodeOf } from '@/lib/cpblScheduleTables'
+import { kindCodeOf } from '@/lib/shared/cpblScheduleTables'
 import { buildTeamText } from '@/lib/server/cpblBoxText'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台「數據登錄」一鍵帶入官網數據。
 //   POST { game_uuid, refresh? }   game_uuid＝賽程表（cpbl_schedule）那一場

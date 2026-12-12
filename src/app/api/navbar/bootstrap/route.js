@@ -3,7 +3,7 @@ import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';
 

@@ -3,7 +3,7 @@
 // 每一邊有合計，最後一列是「收到 − 給出」的差異（對你有利的綠色、不利的紅色）。只讀、不會寫入任何資料。
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { extractStatAbbr, formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { extractStatAbbr, formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { errMsg } from '@/lib/client/clientError'
 

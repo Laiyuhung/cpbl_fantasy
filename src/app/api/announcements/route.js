@@ -1,7 +1,7 @@
 'use server';
 
 import supabase from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // GET - 获取所有活跃公告（公开）
 export async function GET(req) {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { loadStartScoringOptions } from '@/lib/startScoringOptions'
-import { friendlyError } from '@/lib/apiError'
+import { loadStartScoringOptions } from '@/lib/shared/startScoringOptions'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 建立／編輯聯盟時，「開始計分日」可以選哪些日期（目標賽季對戰週的前 4 週，取自 schedule_week）。公開資料。
 //   isTest：目前用的是測試賽季（supabase/sim 產生的資料，清除後會自動回到真正的賽季）。

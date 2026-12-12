@@ -2,13 +2,13 @@ import { requireSelf } from '@/lib/server/auth';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { syncRosterForward } from '@/lib/server/rosterSync';
-import { getNaLimit } from '@/lib/rosterSlots';
+import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
-import { friendlyError } from '@/lib/apiError'
-import { parseWaiverDays } from '@/lib/waiver'
+import { friendlyError } from '@/lib/shared/apiError'
+import { parseWaiverDays } from '@/lib/shared/waiver'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;

@@ -1,6 +1,6 @@
 // 聯盟總覽頁共用的定義與小元件（顏色皆有深色／淺色兩套）。
 
-import { SCORING_TYPE_INFO } from '@/lib/scoringTypes'
+import { SCORING_TYPE_INFO } from '@/lib/shared/scoringTypes'
 
 
 // ── 樣式常數 ─────────────────────────────────────────────

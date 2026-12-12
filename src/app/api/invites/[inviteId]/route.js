@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
 import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 專屬邀請頁（/invite/<邀請編號>）的 API。邀請只對「被邀請的那一個人」有效：
 //   · 沒登入 → 401；邀請不存在、或不是你的 → 一律回同一個 404（不透露別人的邀請存不存在）。

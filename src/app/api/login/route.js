@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import bcrypt from 'bcryptjs'
-import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/session'
+import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
 

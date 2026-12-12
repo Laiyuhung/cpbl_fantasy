@@ -1,12 +1,12 @@
 import { requireSelf, requireLeagueRole, isSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { normalizeRosterPositions } from '@/lib/rosterSlots';
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { consumeQuota, attachQuotaToLeague, refundQuota } from '@/lib/server/leagueQuota';
-import { validateDraftTime, draftSlotDbError } from '@/lib/draftSlots';
-import { validateSeasonDates } from '@/lib/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/tradeDeadline';
-import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
+import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
+import { validateSeasonDates } from '@/lib/shared/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/shared/tradeDeadline';
+import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
 

@@ -1,7 +1,7 @@
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // GET - Fetch watched players for a manager in a league
 export async function GET(request) {

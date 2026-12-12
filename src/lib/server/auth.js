@@ -1,7 +1,7 @@
 import 'server-only'
 import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
-import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/session'
+import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/shared/session'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
 /**

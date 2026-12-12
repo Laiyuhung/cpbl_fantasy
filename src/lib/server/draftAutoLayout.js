@@ -2,7 +2,7 @@ import 'server-only'
 // 選秀陣容自動排位：把一位玩家選到的球員，盡量填進先發格位，放不下的才放 BN。
 // 做法與陣容頁「Start Active」相同：以守位資格做二分圖配對，求出最多人能先發的排法
 // （配對時守位較少的球員先排；同一位球員優先放專屬守位，其次 CI/MI/OF，最後 Util/P）。
-import { isNaSlotKey } from '@/lib/rosterSlots'
+import { isNaSlotKey } from '@/lib/shared/rosterSlots'
 
 // 先發格位的優先順序（越前面越「專屬」）
 export const ACTIVE_POSITIONS_ORDER = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'SP', 'RP', 'P']

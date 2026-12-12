@@ -1,7 +1,7 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import { waiverStatusText } from '@/lib/waiver'
+import { waiverStatusText } from '@/lib/shared/waiver'
 import { SURFACE, SectionHeading, LoadingBlock, formatDateTime, formatMonthDay } from './shared'
 
 const COLLAPSED_COUNT = 5

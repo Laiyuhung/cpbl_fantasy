@@ -26,7 +26,7 @@ const BASE = process.env.SWEEP_BASE || 'http://localhost:3000'
 const NAME = process.env.SWEEP_MANAGER_NAME
 if (!NAME) { console.error('請設定 SWEEP_MANAGER_NAME（用哪個帳號的身分呼叫）'); process.exit(2) }
 
-const { signUserId, passwordVersion } = await import('../src/lib/session.js')
+const { signUserId, passwordVersion } = await import('../src/lib/shared/session.js')
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
 const { data: me } = await db.from('managers').select('manager_id,password').eq('name', NAME).single()
 if (!me) { console.error('找不到帳號', NAME); process.exit(2) }

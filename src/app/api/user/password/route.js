@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSelf } from '@/lib/server/auth'
-import { withApi } from '@/lib/api/handler'
+import { withApi } from '@/lib/server/handler'
 import { changePassword, setSessionCookie } from '@/lib/server/password'
 
 // 改密碼（個人頁與首次登入強制改密碼共用）。

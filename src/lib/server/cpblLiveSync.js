@@ -18,9 +18,9 @@ import 'server-only'
 import { ingestGames, getBlockedUntil, keyOf, twDate, isMissingColumn } from './cpblIngest.js'
 import { syncGameLineups } from './lineupSync.js'
 import { notifyHighlights } from './highlightNotify.js'
-import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../cpblScheduleTables.js'
+import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../shared/cpblScheduleTables.js'
 import { getScrapeDoUsage } from './cpblLive.js'
-import { friendlyError } from '../apiError.js'
+import { friendlyError } from '../shared/apiError.js'
 
 export const DEFAULT_CONFIG = {
   enabled: false,

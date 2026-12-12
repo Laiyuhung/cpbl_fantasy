@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { buildTransStatus, setTransAutoEnabled, runTransTick } from '@/lib/server/cpblTransSync'
 
 // 升降登錄自動抓取（只有網站管理員）：

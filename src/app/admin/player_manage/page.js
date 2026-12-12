@@ -3,7 +3,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
-import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } from '@/lib/playerNames'
+import { cleanEnglishLastName, englishLastNameError, suggestEnglishLastName } from '@/lib/shared/playerNames'
 import { invalidatePlayerEnglishNames } from '@/lib/client/playerEnglishNames'
 import EditableCell from './EditableCell'
 import useDialogs from './useDialogs'

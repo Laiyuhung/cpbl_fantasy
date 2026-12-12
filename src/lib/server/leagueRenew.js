@@ -6,7 +6,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
-import { normalizeRosterPositions } from '@/lib/rosterSlots'
+import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 
 export const RENEW_KEY = 'renew_enabled'
 

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueMember } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 聯盟設定頁用：所有選秀順位（含已選出的球員）與球員可守位置。只有該聯盟成員能看。
 export async function GET(_request, { params }) {

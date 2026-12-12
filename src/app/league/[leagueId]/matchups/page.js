@@ -4,12 +4,12 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
-import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import useBoxPolling from '@/hooks/useBoxPolling';
 import BoxModeBar from '@/components/BoxModeBar';
-import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/matchupBoxDelta';
+import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/shared/matchupBoxDelta';
 
 const twToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 

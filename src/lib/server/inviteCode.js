@@ -4,7 +4,7 @@ import 'server-only'
 //   所以同一天內同一個聯盟的碼固定（管理員隨時開都一樣），隔天 00:00（台灣）就換新的，舊碼失效。
 //   「公開加入」（從公開聯盟頁進來）不需要邀請碼，見 /api/league/[leagueId]/join。
 import crypto from 'crypto'
-import { taiwanToday } from '@/lib/tradeDeadline'
+import { taiwanToday } from '@/lib/shared/tradeDeadline'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // 32 個字元
 const CODE_LENGTH = 10

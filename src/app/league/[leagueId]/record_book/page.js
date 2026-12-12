@@ -3,9 +3,9 @@ import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat';
+import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
-import { estimateStandings } from '@/lib/estimatedStandings';
+import { estimateStandings } from '@/lib/shared/estimatedStandings';
 import DragScroll from '@/components/DragScroll';
 
 const BATTER_LOWER_BETTER = new Set(['cs', 'k', 'gidp']);

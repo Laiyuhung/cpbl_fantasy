@@ -17,7 +17,7 @@ import * as cheerio from 'cheerio'
 import { scrapeDoFetch, newScrapeDoSession, getScrapeDoUsage, usingScrapeDo, CPBL_ORIGIN } from './cpblLive.js'
 import { loadConfig, loadNearbyGames, loadUsage } from './cpblLiveSync.js'
 import { getBlockedUntil, twDate } from './cpblIngest.js'
-import { friendlyError } from '../apiError.js'
+import { friendlyError } from '../shared/apiError.js'
 
 const MIN = 60 * 1000
 const SLACK_MS = 25 * 1000

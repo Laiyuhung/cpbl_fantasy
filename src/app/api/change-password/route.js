@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireSelf } from '@/lib/server/auth'
-import { withApi } from '@/lib/api/handler'
+import { withApi } from '@/lib/server/handler'
 import { changePassword, setSessionCookie } from '@/lib/server/password'
 
 // 轉接用：舊的呼叫端（POST + newPassword）改走同一個實作，等前端確認都改用 /api/user/password 後移除。

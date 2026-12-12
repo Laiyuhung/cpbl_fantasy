@@ -8,7 +8,7 @@ import PageLoader from '@/components/PageLoader';
 import { FormHero, StateScreen, PRIMARY_BTN, INPUT } from '@/components/leagueForm/ui';
 import { optionLabel } from '@/components/leagueForm/labels';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
-import { scoringTypeShort } from '@/lib/scoringTypes';
+import { scoringTypeShort } from '@/lib/shared/scoringTypes';
 
 export default function PublicLeaguePage() {
     const router = useRouter();

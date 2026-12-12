@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { requireLeagueAdminOrSite, checkRenewable, loadRenewSource, jsonError } from '@/lib/server/leagueRenew'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 續開聯盟的來源資料（管理員／共同管理員／網站管理員）。
 //   GET                 → { can_renew, reason, renewed_to }：聯盟頁決定要不要顯示「續開」按鈕

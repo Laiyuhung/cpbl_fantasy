@@ -12,7 +12,7 @@ import { errMsg } from '@/lib/client/clientError'
 import {
     WEEK_KIND_LABEL, ADD_RESET_DAYS,
     validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate, delayFromWeek, defaultConsumeWeekId,
-} from '@/lib/scheduleWeeks';
+} from '@/lib/shared/scheduleWeeks';
 
 const SEASONS = [2027, 2028, 2029, 2030];
 const CELL = 'w-full rounded-lg border bg-white px-2 py-1.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:bg-slate-800/60 dark:text-white';

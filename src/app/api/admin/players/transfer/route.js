@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { getTaiwanDateString, addTaiwanDays } from '@/lib/taiwanDate'
+import { getTaiwanDateString, addTaiwanDays } from '@/lib/shared/taiwanDate'
 import { invalidateTeamHistory } from '@/lib/server/playerTeams'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 球員轉隊（可指定生效日：過去、今天、未來都可以）。
 //   GET    ?player_id=…                         這位球員的轉隊紀錄（由舊到新）

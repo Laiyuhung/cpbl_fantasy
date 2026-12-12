@@ -13,7 +13,7 @@ import { GET as getTradeList } from '@/app/api/trade/list/route'
 import { GET as getWatched } from '@/app/api/watched/route'
 import { GET as getRankings } from '@/app/api/league/[leagueId]/rankings/route'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 export async function GET(request, { params }) {
   try {

@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { pushConfigured, pushNotification } from '@/lib/server/push'
 
 // 推播訂閱（只能操作自己的）

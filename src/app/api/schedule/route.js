@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { testDataFilters } from '@/lib/server/testData'
 
 export async function POST(req) {

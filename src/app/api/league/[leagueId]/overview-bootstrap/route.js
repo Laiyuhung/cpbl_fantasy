@@ -5,10 +5,10 @@ import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
 import { pagedQuery } from '@/lib/server/pagedQuery'
-import { friendlyError } from '@/lib/apiError'
-import { taiwanToday } from '@/lib/taiwanDate'
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {

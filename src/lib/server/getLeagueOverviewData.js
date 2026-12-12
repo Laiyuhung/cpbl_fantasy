@@ -1,5 +1,5 @@
 import 'server-only'
-import { normalizeRosterPositions } from '../rosterSlots';
+import { normalizeRosterPositions } from '../shared/rosterSlots';
 
 export async function getLeagueOverviewData(supabase, leagueId) {
   if (!leagueId) {

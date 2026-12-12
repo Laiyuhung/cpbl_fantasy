@@ -1,8 +1,8 @@
 import { requireSelf } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
-import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/tradeDeadline';
-import { withApi, ApiError } from '@/lib/api/handler';
+import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
+import { withApi, ApiError } from '@/lib/server/handler';
 
 export const POST = withApi(async (request) => {
     const { trade_id, action, manager_id } = await request.json();

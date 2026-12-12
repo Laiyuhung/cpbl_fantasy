@@ -8,7 +8,7 @@
 //   · 某球員今天沒有官網資料就維持原本的登錄數據（不會被扣掉）。
 //   · 本週 CYC（完全打擊）不重算（極少見，維持原值）。
 //   · 比分重算規則與資料庫 update_matchup_scores 相同：每項目勝 +1、平手不計分；FP 聯盟為「數值 × 權重」加總。
-import { calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 
 const num = (v) => {
     const n = Number(v);

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { normalizeTeam, mapAction, parseDate } from '@/lib/server/cpblTransSync'
 
 export async function GET(req) {

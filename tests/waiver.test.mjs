@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isWaiverClosed, parseWaiverDays, waiverStatusText, DEFAULT_WAIVER_DAYS, WAIVER_CLOSED_TEXT } from '../src/lib/waiver.js'
-import { taiwanToday, addDays } from '../src/lib/taiwanDate.js'
+import { isWaiverClosed, parseWaiverDays, waiverStatusText, DEFAULT_WAIVER_DAYS, WAIVER_CLOSED_TEXT } from '../src/lib/shared/waiver.js'
+import { taiwanToday, addDays } from '../src/lib/shared/taiwanDate.js'
 
 test('isWaiverClosed：解凍日是今天或更早 → 已關閉；之後 → 還能申請；沒有日期 → 不關閉', () => {
   assert.equal(isWaiverClosed(taiwanToday()), true)

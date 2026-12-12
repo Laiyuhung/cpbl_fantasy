@@ -1,6 +1,6 @@
 'use client'
 // 歷史賽季頁共用的樣式與小工具（顏色皆有深色／淺色兩套）。
-import { formatStatDisplayValue, extractStatAbbr } from '@/lib/statDisplayFormat'
+import { formatStatDisplayValue, extractStatAbbr } from '@/lib/shared/statDisplayFormat'
 
 export const PANEL = 'overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70'
 export const TH = 'whitespace-nowrap bg-slate-100 px-3 py-2.5 text-center text-xs font-black tracking-wider text-slate-500 dark:bg-slate-800 dark:text-slate-400'

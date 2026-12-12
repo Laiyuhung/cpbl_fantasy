@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
 import { loadConfig, planNow } from '@/lib/server/cpblLiveSync'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 「即時數據」模式的前端抓取節奏：和後台爬官網的頻率一致（賽前 5／比賽中 3／賽後 5／卡住 15 分鐘，設定在 /admin/live-sync）。
 // 同一時間有好幾場比賽在不同階段時，取「間隔最小」的那個（例如一場賽前＋一場比賽中 → 3 分鐘）。

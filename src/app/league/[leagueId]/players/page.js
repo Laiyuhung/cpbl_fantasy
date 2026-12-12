@@ -10,12 +10,12 @@ import PlayerAvatar from '@/components/PlayerAvatar';
 import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/client/playersBootstrapClient';
-import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
+import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
-import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
-import { shiftToTaiwan, taiwanNow } from '@/lib/taiwanDate'
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
+import { shiftToTaiwan, taiwanNow } from '@/lib/shared/taiwanDate'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {

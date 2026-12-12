@@ -4,7 +4,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/server/auth';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
-import { getTaiwanDateString } from '@/lib/taiwanDate';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 
 // 單一球員加入／Waiver／Drop 前檢查要用的基本資料：身分（洋將）、真實狀態（一軍／二軍…）、守位、球隊，
 // 以及球員視窗標頭要顯示的「今日賽事」（game_info）和持有率（roster_percentage）。

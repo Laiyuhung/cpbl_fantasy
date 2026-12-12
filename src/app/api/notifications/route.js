@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 站內通知（只能看自己的）
 //   GET  ?limit=30&before=<ISO 時間>&unread=1&league_id=…   通知列表（新到舊）＋未讀數

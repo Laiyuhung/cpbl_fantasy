@@ -1,9 +1,9 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
+import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 export async function GET(request, { params }) {
   try {

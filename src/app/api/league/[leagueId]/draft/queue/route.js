@@ -1,7 +1,7 @@
 import { requireSelf } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

@@ -2,11 +2,11 @@ import { requireSelf } from '@/lib/server/auth';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { getTaiwanDateString } from '@/lib/taiwanDate';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 import { syncRosterForward } from '@/lib/server/rosterSync';
-import { getNaLimit } from '@/lib/rosterSlots';
+import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 const isBenchSlot = (position) => ['BN', 'NA'].includes(position);
 

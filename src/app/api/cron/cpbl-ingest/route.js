@@ -3,7 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { ingestToday, ingestBackfill } from '@/lib/server/cpblIngest'
 import { runLiveTick } from '@/lib/server/cpblLiveSync'
 import { runTransTick } from '@/lib/server/cpblTransSync'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 排程入口（每 5 分鐘呼叫一次）：把「今天、已過開賽時間、資料庫顯示還沒結束」的比賽從官網抓進資料庫。
 //   GET /api/cron/cpbl-ingest                       Header：Authorization: Bearer <CPBL_INGEST_SECRET>

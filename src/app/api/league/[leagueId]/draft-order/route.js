@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueMember } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 編輯聯盟設定頁用：選秀是否已開始、第 1 輪的選秀順序（含暱稱）。只有該聯盟成員能看。
 export async function GET(_request, { params }) {

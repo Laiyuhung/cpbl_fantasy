@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
 import { getSessionUserId } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData } from '@/lib/server/testData'
-import { SIM_REMARK } from '@/lib/cpblScheduleTables'
+import { SIM_REMARK } from '@/lib/shared/cpblScheduleTables'
 
 // 一場比賽已登錄的打者／投手成績（batting_stats／pitching_stats，用賽程的 game_uuid 對應）。
 //   GET /api/cpbl/game-stats?uuid=<cpbl_schedule.uuid>

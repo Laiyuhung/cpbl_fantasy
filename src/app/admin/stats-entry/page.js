@@ -3,10 +3,10 @@
 import { useState, useEffect } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
-import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
+import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
-import { taiwanToday } from '@/lib/taiwanDate'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 export default function StatsEntryPage() {
   const router = useRouter()

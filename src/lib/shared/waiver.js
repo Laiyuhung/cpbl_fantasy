@@ -1,4 +1,4 @@
-import { taiwanToday } from '@/lib/taiwanDate'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // ═══ Waiver 相關的小工具（原本分散在 waiverDay.js、waiverDays.js、waiverStatus.js，函式名稱不變）═══
 

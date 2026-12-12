@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server'
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin'
 import { readPhotoPrivacyConfig, writePhotoPrivacyConfig } from '@/lib/server/photoPrivacy'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 async function isAdminRequest() {
   const userId = await getSessionUserId()

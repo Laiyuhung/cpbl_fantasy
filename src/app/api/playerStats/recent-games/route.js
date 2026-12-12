@@ -3,8 +3,8 @@ import { getRegisteredTeams } from '@/lib/server/gameDayStatus';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getTeamHistory, teamOn, teamSegments } from '@/lib/server/playerTeams';
 import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/server/realLifeStatusHistory';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
-import { friendlyError } from '@/lib/apiError'
+import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData';
 
 // Helper: parse W/L/SV/HLD from record string

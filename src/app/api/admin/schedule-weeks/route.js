@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { LEGACY_YEARS, tableForYear } from '@/lib/cpblScheduleTables';
-import { WEEK_KINDS, validateWeeks, delayFromWeek, planLeagueDelay } from '@/lib/scheduleWeeks';
-import { friendlyError } from '@/lib/apiError'
+import { LEGACY_YEARS, tableForYear } from '@/lib/shared/cpblScheduleTables';
+import { WEEK_KINDS, validateWeeks, delayFromWeek, planLeagueDelay } from '@/lib/shared/scheduleWeeks';
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台週次管理（資料表 schedule_week，2027 起）。2026 賽季還在舊的 schedule_date / add_date，不從這裡改。
 //   GET ?season=2027            → { matchup: [...], add: [...] }（依開始日排序）

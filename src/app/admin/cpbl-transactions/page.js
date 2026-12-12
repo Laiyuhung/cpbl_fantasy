@@ -6,7 +6,7 @@ import TransAutoPanel from '@/components/admin/TransAutoPanel'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
-import { taiwanToday } from '@/lib/taiwanDate'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 const TEAM_VARIANTS = {
     '統一獅': ['統一7-ELEVEn獅', '統一7-eleven獅', '統一7-11獅'],

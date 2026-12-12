@@ -4,7 +4,7 @@ import supabase from '@/lib/server/supabaseAdmin'
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { pagedQuery } from '@/lib/server/pagedQuery'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；

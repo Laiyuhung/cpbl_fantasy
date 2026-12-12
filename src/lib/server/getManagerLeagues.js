@@ -1,6 +1,6 @@
 import 'server-only'
-import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
-import { getTaiwanDateString } from '@/lib/taiwanDate';
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 
 export async function getManagerLeagues(supabase, userId) {
   const { data: leagueMembers, error: membersError } = await supabase

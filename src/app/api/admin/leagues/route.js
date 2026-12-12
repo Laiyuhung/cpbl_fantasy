@@ -1,7 +1,7 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { shiftToTaiwan } from '@/lib/taiwanDate'
+import { shiftToTaiwan } from '@/lib/shared/taiwanDate'
 
 const ALLOWED_STATUSES = [
     'pre-draft',

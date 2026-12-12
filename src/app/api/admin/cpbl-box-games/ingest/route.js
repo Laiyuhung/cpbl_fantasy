@@ -3,7 +3,7 @@ import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { loadAllGames, decorateGames, loadIngestSummary } from '@/lib/server/cpblBoxGames'
 import { manualIngest } from '@/lib/server/cpblIngest'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台：官網比賽數據「寫入資料庫」的狀況（已寫入幾場／還剩幾場、進行中、最近寫入、失敗清單、官網斷路器）。
 //   頁面每 30 秒呼叫一次；只讀資料庫，不會打官網。

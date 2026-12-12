@@ -3,8 +3,8 @@ import 'server-only'
 // 同一個時間區間的整張表被很多人、很多次讀取，快取一小段時間就能省掉絕大多數的資料庫往返。
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints';
-import { friendlyError } from '@/lib/apiError';
+import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { friendlyError } from '@/lib/shared/apiError';
 
 const ROWS_TTL_MS = 60 * 1000;
 const SCORING_TTL_MS = 30 * 1000;

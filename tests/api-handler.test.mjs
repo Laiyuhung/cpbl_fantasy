@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { withApi, ApiError } from '../src/lib/api/handler.js'
+import { withApi, ApiError } from '../src/lib/server/handler.js'
 
 const call = async (h) => { const res = await withApi(h)(new Request('http://x/'), {}); return { status: res.status, body: await res.json() } }
 

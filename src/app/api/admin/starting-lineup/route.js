@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 
 import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 import { majorGamesOn, rowBelongsTo, isMissingColumn } from '@/lib/server/lineupGames'
 // GET: Fetch starting lineups for a date。?game_no=N 只回那一場的（雙重賽分開）；回傳也附當天的比賽清單 games
 export async function GET(request) {

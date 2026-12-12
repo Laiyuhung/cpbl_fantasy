@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {

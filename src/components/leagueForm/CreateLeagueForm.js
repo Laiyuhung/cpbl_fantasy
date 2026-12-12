@@ -5,13 +5,13 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
 import { translateError } from '@/components/leagueForm/labels';
-import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
-import { playoffsOrderError, checkPlayoffsFit } from '@/lib/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/tradeDeadline';
-import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/statCategories';
+import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
+import { playoffsOrderError, checkPlayoffsFit } from '@/lib/shared/startScoringOptions';
+import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline';
+import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { notify } from '@/lib/client/notice';
 import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
-import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/leagueFormMap';
+import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/shared/leagueFormMap';
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';

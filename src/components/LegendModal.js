@@ -1,8 +1,8 @@
 'use client'
 // 圖例：說明系統裡各種標籤、縮寫與數據格式的意思。
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
-import { NA_SLOT_DESCRIPTION } from '@/lib/rosterSlots'
-import { statZhName } from '@/lib/statNames'
+import { NA_SLOT_DESCRIPTION } from '@/lib/shared/rosterSlots'
+import { statZhName } from '@/lib/shared/statNames'
 
 // "Stat Name (Abbr)" -> { name, abbr }
 const parseStat = (statString) => {

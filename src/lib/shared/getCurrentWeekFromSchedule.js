@@ -1,4 +1,4 @@
-import { getTaiwanDateString } from '@/lib/taiwanDate';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 
 function normalizeReferenceDate(referenceDate) {
   if (typeof referenceDate === 'string') {

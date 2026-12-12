@@ -2,8 +2,8 @@
 
 import { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
-import { getTaiwanDateString } from '@/lib/taiwanDate';
-import { kindCodeOf } from '@/lib/cpblScheduleTables';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
+import { kindCodeOf } from '@/lib/shared/cpblScheduleTables';
 import ModalShell from '@/components/ModalShell';
 import { CpblGameDetail } from '@/components/CpblBoxView';
 

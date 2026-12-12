@@ -10,7 +10,7 @@ import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
 import { clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/navbarBootstrapClient'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
-import { getRoleLabel } from '@/lib/roles'
+import { getRoleLabel } from '@/lib/shared/roles'
 import ThemeToggle from '@/components/ThemeToggle'
 import NotificationBell from '@/components/NotificationBell'
 

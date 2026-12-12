@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
-import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;

@@ -1,8 +1,8 @@
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
-import { taiwanToday } from '@/lib/taiwanDate'
+import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // GET /api/waiver_claims/manage?league_id=...&manager_id=...
 // Fetch pending waiver claims for a manager

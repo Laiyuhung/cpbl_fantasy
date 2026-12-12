@@ -8,8 +8,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import LeagueDailyRoster from './LeagueDailyRoster';
 import PlayerDetailModal from '@/components/PlayerDetailModal';
-import { isLeagueAdminRole } from '@/lib/roles';
-import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/draftSlots';
+import { isLeagueAdminRole } from '@/lib/shared/roles';
+import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
 import { SectionHeading, GHOST_BUTTON, translateWeekLabel } from '@/components/overview/shared';
 import LeagueHero from '@/components/overview/LeagueHero';
 import MatchupSection from '@/components/overview/MatchupSection';
@@ -27,10 +27,10 @@ import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
 import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
-import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { notify } from '@/lib/client/notice';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
-import { shiftToTaiwan } from '@/lib/taiwanDate'
+import { shiftToTaiwan } from '@/lib/shared/taiwanDate'
 
 // Playoff Bracket Cards Component
 const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {

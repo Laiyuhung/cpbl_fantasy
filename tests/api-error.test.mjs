@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { friendlyError } from '../src/lib/apiError.js'
+import { friendlyError } from '../src/lib/shared/apiError.js'
 
 test('中文訊息原樣保留', () => assert.equal(friendlyError(new Error('找不到這筆交易')), '找不到這筆交易'))
 test('英文技術訊息轉成中文', () => {

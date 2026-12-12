@@ -3,7 +3,7 @@ import { testDataFilters } from '@/lib/server/testData';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 對戰頁「官網數據」模式要的「今天」原料：不在伺服器算對戰，只回傳三份小資料，由前端和已載入的本週數據合併：
 //   roster   今天各經理人先發位置（非 BN／IL／NA／SUSP）的球員（打者／投手）

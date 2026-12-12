@@ -2,7 +2,7 @@ import 'server-only'
 // 建立聯盟額度（帳本版）。資料表與函式見 supabase/migrations/20261117_league_quota_ledger.sql。
 // 只能在伺服器端使用：帳本表只開放 service role，前端金鑰讀寫不到。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 /** 目前剩餘額度。會先把尚未入帳的購買補進帳本。 */
 export async function getQuotaBalance(managerId) {

@@ -1,6 +1,6 @@
 import 'server-only'
 // 先發打序「依場次」用的共用小工具（後台打序頁的 API 用）。
-import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../cpblScheduleTables.js'
+import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../shared/cpblScheduleTables.js'
 
 export const isMissingColumn = (e) => !!e && (e.code === '42703' || e.code === 'PGRST204' || /column .*(does not exist|schema cache)/i.test(String(e.message || '')))
 

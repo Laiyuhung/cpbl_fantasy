@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 const SETTING_KEY = 'disable_create_league';
 

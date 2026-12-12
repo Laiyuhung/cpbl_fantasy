@@ -1,5 +1,6 @@
+import 'server-only'
 import { NextResponse } from 'next/server'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // API route 共用的包裝：統一回應格式與錯誤處理，route 裡只需要寫商業邏輯。
 //

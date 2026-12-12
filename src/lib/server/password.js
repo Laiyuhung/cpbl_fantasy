@@ -1,8 +1,8 @@
 import 'server-only'
 import bcrypt from 'bcryptjs'
 import supabase from '@/lib/server/supabaseAdmin'
-import { ApiError } from '@/lib/api/handler'
-import { passwordVersion, rememberSessionVersion, signUserId, SESSION_COOKIE } from '@/lib/session'
+import { ApiError } from '@/lib/server/handler'
+import { passwordVersion, rememberSessionVersion, signUserId, SESSION_COOKIE } from '@/lib/shared/session'
 
 export const MIN_PASSWORD_LENGTH = 6
 

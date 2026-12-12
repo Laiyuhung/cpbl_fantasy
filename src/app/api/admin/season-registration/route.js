@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // GET - 取得所有已登錄的 player_id
 export async function GET(req) {

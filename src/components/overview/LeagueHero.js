@@ -1,6 +1,6 @@
 'use client'
 
-import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/roles'
+import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo'
 import { getStatusMeta, SCORING_TYPE_LABELS, formatWeekRange, getWeekTypeMeta } from './shared'
 

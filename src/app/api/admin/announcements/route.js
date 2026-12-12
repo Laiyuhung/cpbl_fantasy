@@ -2,7 +2,7 @@
 
 import supabase from '@/lib/server/supabaseAdmin';
 import { requireSelf, isSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/apiError'
+import { friendlyError } from '@/lib/shared/apiError'
 
 // 是否為站內管理員（失敗時視為非管理員）
 async function checkAdmin(userId) {

@@ -11,7 +11,7 @@ import 'server-only'
 //    全站性的讀取（球員列表、近期成績、賽程、首頁）只有網站管理員會讀到這些，其他人一律排除。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
-import { SIM_REMARK } from '@/lib/cpblScheduleTables'
+import { SIM_REMARK } from '@/lib/shared/cpblScheduleTables'
 
 export const SIM_STATS_FROM = '2026-12-01'
 export const SIM_STATS_TO = '2027-01-31'

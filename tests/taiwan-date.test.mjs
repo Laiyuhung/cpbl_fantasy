@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getTaiwanDateString, taiwanToday, addDays, addTaiwanDays, shiftToTaiwan } from '../src/lib/taiwanDate.js'
+import { getTaiwanDateString, taiwanToday, addDays, addTaiwanDays, shiftToTaiwan } from '../src/lib/shared/taiwanDate.js'
 
 const at = (iso) => new Date(iso)
 
