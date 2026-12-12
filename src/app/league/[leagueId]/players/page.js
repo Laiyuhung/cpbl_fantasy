@@ -11,10 +11,11 @@ import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
 import { getPlayersBootstrap } from '@/lib/playersBootstrapClient';
 import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/statDisplayFormat';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
 import usePlayerTransactions from '@/components/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
+import { shiftToTaiwan, taiwanNow } from '@/lib/taiwanDate'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -305,15 +306,11 @@ export default function PlayersPage() {
 
     // Helper to convert date to Taiwan timezone
     const getDateInTaiwan = (dateStr) => {
-      const date = new Date(dateStr);
-      // Add 8 hours to convert UTC to Taiwan time
-      return new Date(date.getTime() + (8 * 60 * 60 * 1000));
+      return shiftToTaiwan(dateStr);
     };
 
     // Get current Taiwan time
-    const now = new Date();
-    const taiwanOffset = 8 * 60 * 60 * 1000;
-    const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset);
+    const taiwanTime = taiwanNow();
 
     // Get first week start date
     const firstWeekStart = getDateInTaiwan(scheduleData[0].week_start);

@@ -5,8 +5,8 @@ import supabase from '@/lib/supabaseAdmin';
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate';
 import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
-import { getTeamHistory, teamOn } from '@/lib/playerTeams';
-import { parseWaiverDays } from '@/lib/waiverDays'
+import { getTeamHistory, teamOn } from '@/lib/playerTeams';
+import { parseWaiverDays } from '@/lib/waiver'
 
 // POST - 新增球員到隊伍（寫入 league_player_ownership）
 export async function POST(req, { params }) {

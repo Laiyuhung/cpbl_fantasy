@@ -8,6 +8,7 @@ import supabaseAdmin from '@/lib/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/getCurrentWeekFromSchedule';
 import { pagedQuery } from '@/lib/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
+import { taiwanToday } from '@/lib/taiwanDate'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -80,7 +81,7 @@ export async function GET(request, { params }) {
         .select('*')
         .eq('league_id', leagueId)
         .not('status', 'in', '("pending","canceled")')
-        .lte('off_waiver', new Date(new Date().getTime() + 8 * 60 * 60 * 1000).toISOString().split('T')[0])
+        .lte('off_waiver', taiwanToday())
         .order('updated_at', { ascending: false }),
       supabaseAdmin
         .from('watched_players')

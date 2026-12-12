@@ -2,7 +2,7 @@ import { requireSelf } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/supabaseAdmin';
 import { checkEliminatedStatus } from '@/lib/checkEliminated';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
 import { friendlyError } from '@/lib/apiError'
 
 // POST /api/waiver_claims

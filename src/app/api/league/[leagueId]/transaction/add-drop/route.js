@@ -8,7 +8,7 @@ import { syncRosterForward } from '@/lib/rosterSync';
 import { getNaLimit } from '@/lib/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/playerTeams';
 import { friendlyError } from '@/lib/apiError'
-import { parseWaiverDays } from '@/lib/waiverDays'
+import { parseWaiverDays } from '@/lib/waiver'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;

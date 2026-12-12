@@ -11,7 +11,7 @@ import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { getNaLimit } from '@/lib/rosterSlots'
 import { notify } from '@/lib/notice'
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay'
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver'
 
 const NA_ELIGIBLE_STATUSES = new Set(['NA', 'NR', 'DR', 'MINOR', 'UNREGISTERED', 'DEREGISTERED'])
 const isNaEligibleStatus = (status) => NA_ELIGIBLE_STATUSES.has(String(status || '').trim().toUpperCase())

@@ -4,13 +4,9 @@ import { loadBoxscoreRows } from '@/lib/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/fantasyPoints'
 import { friendlyError } from '@/lib/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/testData'
+import { taiwanToday } from '@/lib/taiwanDate'
 
-const getTaiwanToday = () => {
-  const now = new Date()
-  const taiwanOffset = 8 * 60 * 60 * 1000
-  const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset)
-  return taiwanTime.toISOString().split('T')[0]
-}
+const getTaiwanToday = taiwanToday
 
 function cleanName(name) {
   return (name || '').replace(/[#◎＊*]/g, '').trim()

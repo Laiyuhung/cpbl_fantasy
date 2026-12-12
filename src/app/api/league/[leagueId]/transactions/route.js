@@ -3,6 +3,7 @@ import { requireLeagueMember } from '@/lib/auth';
 import { NextResponse } from 'next/server';
 import { pagedQuery } from '@/lib/pagedQuery'
 import { friendlyError } from '@/lib/apiError'
+import { taiwanToday } from '@/lib/taiwanDate'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;
@@ -23,7 +24,7 @@ export async function GET(request, { params }) {
                 .select('*')
                 .eq('league_id', leagueId)
                 .not('status', 'in', '("pending","canceled")')
-                .lte('off_waiver', new Date(new Date().getTime() + 8 * 60 * 60 * 1000).toISOString().split('T')[0])
+                .lte('off_waiver', taiwanToday())
                 .order('updated_at', { ascending: false }),
             supabase
                 .from('league_members')

@@ -30,3 +30,31 @@ export function addTaiwanDays(date, days) {
   shiftedDate.setUTCDate(shiftedDate.getUTCDate() + days);
   return getTaiwanDateString(shiftedDate);
 }
+
+// ── 台灣時間的共用工具（全站只用這裡，不要自己加 8 小時）──
+// 台灣沒有日光節約時間，固定 UTC+8。
+
+const TAIWAN_OFFSET_MS = 8 * 60 * 60 * 1000;
+
+/** 台灣「今天」的日期字串 YYYY-MM-DD（和 getTaiwanDateString() 相同，語意更清楚的別名） */
+export function taiwanToday() {
+  return getTaiwanDateString();
+}
+
+/**
+ * 把一個時間點「平移 +8 小時」：回傳的 Date 用 getUTC*() 讀出來就是台灣的牆上時間。
+ * 用來做「台灣時間的日期／週別比較」（例如判斷現在落在第幾週）。
+ */
+export function shiftToTaiwan(date) {
+  return new Date(new Date(date).getTime() + TAIWAN_OFFSET_MS);
+}
+
+/** 現在的台灣牆上時間（見 shiftToTaiwan） */
+export function taiwanNow() {
+  return shiftToTaiwan(new Date());
+}
+
+/** 日期字串（YYYY-MM-DD）加減天數，回傳 YYYY-MM-DD（addTaiwanDays 的別名） */
+export function addDays(date, days) {
+  return addTaiwanDays(date, days);
+}

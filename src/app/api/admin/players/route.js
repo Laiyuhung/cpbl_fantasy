@@ -4,7 +4,7 @@ import supabase from '@/lib/supabaseAdmin'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/taiwanDate'
 import { cleanOriginalName, resolvePlayerNames, cleanEnglishLastName, englishLastNameError } from '@/lib/playerNames'
 import { friendlyError } from '@/lib/apiError'
-import { parseWaiverDays } from '@/lib/waiverDays'
+import { parseWaiverDays } from '@/lib/waiver'
 
 // GET - 获取所有球员
 export async function GET(req) {

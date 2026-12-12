@@ -5,6 +5,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
+import { taiwanToday, addDays } from '@/lib/taiwanDate'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 
@@ -27,18 +28,11 @@ const TEAM_TEXT = {
 }
 
 function getTomorrowTW() {
-    const now = new Date()
-    const twOffset = 8 * 60 * 60 * 1000
-    const twTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + twOffset)
-    twTime.setDate(twTime.getDate() + 1)
-    return twTime.toISOString().split('T')[0]
+    return addDays(taiwanToday(), 1)
 }
 
 function getTodayTW() {
-    const now = new Date()
-    const twOffset = 8 * 60 * 60 * 1000
-    const twTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + twOffset)
-    return twTime.toISOString().split('T')[0]
+    return taiwanToday()
 }
 
 export default function StartingLineupPage() {

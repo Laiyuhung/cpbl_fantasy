@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/statDisplayFormat';
 import PlayerAvatar from '@/components/PlayerAvatar';
-import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiverDay';
+import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/waiver';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 
 // 時間區間（資料庫的值）與顯示名稱

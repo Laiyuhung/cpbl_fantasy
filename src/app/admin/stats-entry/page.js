@@ -6,17 +6,13 @@ import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
+import { taiwanToday } from '@/lib/taiwanDate'
 
 export default function StatsEntryPage() {
   const router = useRouter()
 
   // Get Taiwan today's date
-  const getTaiwanToday = () => {
-    const now = new Date()
-    const taiwanOffset = 8 * 60 * 60 * 1000
-    const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset)
-    return taiwanTime.toISOString().split('T')[0]
-  }
+  const getTaiwanToday = taiwanToday
 
   // Common states
   const [date, setDate] = useState(getTaiwanToday())

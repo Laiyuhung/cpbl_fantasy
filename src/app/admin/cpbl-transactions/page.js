@@ -6,6 +6,7 @@ import TransAutoPanel from '@/components/admin/TransAutoPanel'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/usernameClient'
 import { errMsg } from '@/lib/clientError'
+import { taiwanToday } from '@/lib/taiwanDate'
 
 const TEAM_VARIANTS = {
     '統一獅': ['統一7-ELEVEn獅', '統一7-eleven獅', '統一7-11獅'],
@@ -46,12 +47,7 @@ const ACTION_COLORS = {
 export default function CpblTransactionsPage() {
     const router = useRouter()
 
-    const getTaiwanToday = () => {
-        const now = new Date()
-        const taiwanOffset = 8 * 60 * 60 * 1000
-        const taiwanTime = new Date(now.getTime() + (now.getTimezoneOffset() * 60 * 1000) + taiwanOffset)
-        return taiwanTime.toISOString().split('T')[0]
-    }
+    const getTaiwanToday = taiwanToday
 
     const [isAdmin, setIsAdmin] = useState(false)
     const [checkingAdmin, setCheckingAdmin] = useState(true)

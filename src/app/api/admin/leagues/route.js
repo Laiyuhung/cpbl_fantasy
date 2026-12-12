@@ -1,6 +1,7 @@
 import supabase from '@/lib/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { requireSiteAdmin } from '@/lib/auth'
+import { shiftToTaiwan } from '@/lib/taiwanDate'
 
 const ALLOWED_STATUSES = [
     'pre-draft',
@@ -103,9 +104,9 @@ export async function GET(request) {
 
         // Current time in Taiwan
         const now = new Date();
-        const taiwanTime = new Date(now.getTime() + (8 * 60 * 60 * 1000));
+        const taiwanTime = shiftToTaiwan(now);
 
-        const getDateInTaiwan = (dateStr) => new Date(new Date(dateStr).getTime() + (8 * 60 * 60 * 1000));
+        const getDateInTaiwan = (dateStr) => shiftToTaiwan(dateStr);
 
         const { data: testRows } = await supabase.from('test_league').select('league_id');
         const testIds = new Set((testRows || []).map(r => r.league_id));

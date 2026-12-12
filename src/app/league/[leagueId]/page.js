@@ -30,6 +30,7 @@ import { getLeagueOverview } from '@/lib/leagueOverviewClient';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/tradeDeadline';
 import { notify } from '@/lib/notice';
 import usePlayerTransactions from '@/components/usePlayerTransactions';
+import { shiftToTaiwan } from '@/lib/taiwanDate'
 
 // Playoff Bracket Cards Component
 const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {
@@ -519,7 +520,7 @@ export default function LeaguePage() {
               // Get current date in Taiwan timezone (UTC+8)
               const now = new Date();
               // Convert to Taiwan time by adding 8 hours to UTC
-              const taiwanTime = new Date(now.getTime() + (8 * 60 * 60 * 1000));
+              const taiwanTime = shiftToTaiwan(now);
 
               // Find grid week based on Taiwan time
               if (result.schedule && result.schedule.length > 0) {
@@ -527,9 +528,7 @@ export default function LeaguePage() {
 
                 // Parse dates and convert to Taiwan timezone for comparison
                 const getDateInTaiwan = (dateStr) => {
-                  const date = new Date(dateStr);
-                  // Add 8 hours to convert UTC to Taiwan time
-                  return new Date(date.getTime() + (8 * 60 * 60 * 1000));
+                  return shiftToTaiwan(dateStr);
                 };
 
                 const firstWeekStart = getDateInTaiwan(schedule[0].week_start);
