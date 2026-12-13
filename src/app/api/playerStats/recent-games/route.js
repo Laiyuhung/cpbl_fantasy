@@ -7,6 +7,9 @@ import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoin
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData';
 
+// 除錯 log 只在開發環境輸出（Workers 上 log 有 CPU 與記錄量成本）
+const debugLog = process.env.NODE_ENV === 'production' ? () => {} : (...args) => console.log(...args)
+
 // Helper: parse W/L/SV/HLD from record string
 function parseRecord(record) {
     const w = record && (record === 'W' || record === '勝') ? 1 : 0;
@@ -189,7 +192,7 @@ export async function GET(request) {
         };
 
         const today = new Date().toISOString().split('T')[0];
-        console.log('[Recent Games] today (UTC):', today, '| Now ISO:', new Date().toISOString());
+        debugLog('[Recent Games] today (UTC):', today, '| Now ISO:', new Date().toISOString());
 
         // 球員自己的賽程：轉過隊的球員，每一段只看「那段期間那支球隊」的比賽（生效日前後各用各的球隊）。
         // 沒有轉隊紀錄就是 team 參數那一支。
@@ -254,7 +257,7 @@ export async function GET(request) {
                 enrichedPitchingGames = pitchingGames.map(g => {
                     const derived = calcPitchingStats(g);
                     const schedInfo = scheduleMap[g.game_date] || { opponent: '-', is_home: false };
-                    console.log(`[Recent Games] Pitcher game: ${g.game_date} | IP: ${g.innings_pitched} | vs ${schedInfo.opponent}`);
+                    debugLog(`[Recent Games] Pitcher game: ${g.game_date} | IP: ${g.innings_pitched} | vs ${schedInfo.opponent}`);
                     return {
                         game_date: g.game_date,
                         opponent: schedInfo.opponent,
@@ -350,10 +353,10 @@ export async function GET(request) {
         const allGameDates = allScheduleGames.map(g => g.date);
         const futureGameDates = allScheduleGames.filter(g => g.is_future).map(g => g.date);
 
-        console.log('[Recent Games] Batter | player_id:', playerId, '| team:', team);
-        console.log('[Recent Games] Total schedule games:', allScheduleGames.length);
-        console.log('[Recent Games] All game dates:', allGameDates);
-        console.log('[Recent Games] Future game dates:', futureGameDates);
+        debugLog('[Recent Games] Batter | player_id:', playerId, '| team:', team);
+        debugLog('[Recent Games] Total schedule games:', allScheduleGames.length);
+        debugLog('[Recent Games] All game dates:', allGameDates);
+        debugLog('[Recent Games] Future game dates:', futureGameDates);
 
         let battingMap = {};
         if (allGameDates.length > 0) {
@@ -376,8 +379,8 @@ export async function GET(request) {
                 battingMap[g.game_date] = g;
             });
 
-            console.log('[Recent Games] Batting stats found for dates:', Object.keys(battingMap));
-            console.log('[Recent Games] Dates WITHOUT stats:', allGameDates.filter(d => !battingMap[d]));
+            debugLog('[Recent Games] Batting stats found for dates:', Object.keys(battingMap));
+            debugLog('[Recent Games] Dates WITHOUT stats:', allGameDates.filter(d => !battingMap[d]));
         }
 
         // 沒有數據的過去比賽：球隊當天是否已登錄（只對目前是一軍的球員判斷）
@@ -413,7 +416,7 @@ export async function GET(request) {
             if (sg.is_future) {
                 const b = battingMap[sg.date];
                 if (b) {
-                    console.log(`[Recent Games] FUTURE game ${sg.date} vs ${opponent} → HAS data!`);
+                    debugLog(`[Recent Games] FUTURE game ${sg.date} vs ${opponent} → HAS data!`);
                     const derived = calcBattingStats(b);
                     return {
                         game_date: sg.date,
@@ -441,7 +444,7 @@ export async function GET(request) {
                         ...derived
                     };
                 }
-                console.log(`[Recent Games] FUTURE game: ${sg.date} vs ${opponent} → no data, all dashes`);
+                debugLog(`[Recent Games] FUTURE game: ${sg.date} vs ${opponent} → no data, all dashes`);
                 return {
                     game_date: sg.date,
                     opponent,
@@ -458,7 +461,7 @@ export async function GET(request) {
             const b = battingMap[sg.date];
 
             if (!b) {
-                console.log(`[Recent Games] PAST game ${sg.date} vs ${opponent} → NO batting data (player did not play)`);
+                debugLog(`[Recent Games] PAST game ${sg.date} vs ${opponent} → NO batting data (player did not play)`);
                 const stOn = statusByDate[sg.date];
                 const registered = registeredByDate[sg.date]?.has(gameTeam) === true;
                 return {

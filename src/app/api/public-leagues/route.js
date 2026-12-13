@@ -24,61 +24,46 @@ export async function GET() {
 
         const leagueIds = visibleLeagues.map(l => l.league_id);
 
-        // Step 2: Get league statuses - only pre-draft
-        const { data: statuses, error: statusError } = await supabase
-            .from('league_statuses')
-            .select('league_id, status')
-            .in('league_id', leagueIds)
-            .eq('status', 'pre-draft');
+        // Steps 2–4：互不依賴，同時查（原本 5 個循序查詢，league_members 還查了兩次）
+        const [statusRes, finalizedRes, membersRes, invitesRes] = await Promise.all([
+            // 只要還沒選秀的聯盟
+            supabase.from('league_statuses').select('league_id, status').in('league_id', leagueIds).eq('status', 'pre-draft'),
+            // 已定案的聯盟（要排除）
+            supabase.from('league_finalized_status').select('league_id').in('league_id', leagueIds),
+            // 成員：一次拿 league_id + manager_id，算人數與「邀請中的人是不是已經在聯盟裡」都用它
+            supabase.from('league_members').select('league_id, manager_id').in('league_id', leagueIds),
+            supabase.from('league_invites').select('league_id, manager_id').eq('status', 'pending').in('league_id', leagueIds),
+        ]);
 
-        if (statusError) {
-            console.error('Error fetching statuses:', statusError);
+        if (statusRes.error) {
+            console.error('Error fetching statuses:', statusRes.error);
             return NextResponse.json({ success: false, error: '讀取狀態失敗' }, { status: 500 });
         }
+        const preDraftLeagueIds = new Set((statusRes.data || []).map(s => s.league_id));
 
-        const preDraftLeagueIds = new Set((statuses || []).map(s => s.league_id));
-
-        // Step 3: Get finalized leagues (to exclude)
-        const { data: finalizedLeagues, error: finalizedError } = await supabase
-            .from('league_finalized_status')
-            .select('league_id')
-            .in('league_id', leagueIds);
-
-        if (finalizedError) {
-            console.error('Error fetching finalized:', finalizedError);
+        if (finalizedRes.error) {
+            console.error('Error fetching finalized:', finalizedRes.error);
             // Continue even if error - just don't exclude any
         }
+        const finalizedLeagueIds = new Set((finalizedRes.data || []).map(f => f.league_id));
 
-        const finalizedLeagueIds = new Set((finalizedLeagues || []).map(f => f.league_id));
-
-        // Step 4: Get member counts for each league
-        const { data: memberCounts, error: memberError } = await supabase
-            .from('league_members')
-            .select('league_id')
-            .in('league_id', leagueIds);
-
-        if (memberError) {
-            console.error('Error fetching members:', memberError);
+        if (membersRes.error) {
+            console.error('Error fetching members:', membersRes.error);
             return NextResponse.json({ success: false, error: '讀取成員失敗' }, { status: 500 });
         }
+        const allMembers = membersRes.data || [];
 
         // Count members per league
         const memberCountMap = {};
-        (memberCounts || []).forEach(m => {
+        allMembers.forEach(m => {
             memberCountMap[m.league_id] = (memberCountMap[m.league_id] || 0) + 1;
         });
 
         // 邀請中的人先占席位（有人被邀請但還沒回覆時，這些席位不開放給公開加入）
         const reservedMap = {};
-        const { data: inviteRows, error: inviteError } = await supabase
-            .from('league_invites')
-            .select('league_id, manager_id')
-            .eq('status', 'pending')
-            .in('league_id', leagueIds);
-        if (!inviteError) {
-            const { data: allMembers } = await supabase.from('league_members').select('league_id, manager_id').in('league_id', leagueIds);
-            const inLeague = new Set((allMembers || []).map(m => `${m.league_id}:${m.manager_id}`));
-            (inviteRows || []).forEach(r => {
+        if (!invitesRes.error) {
+            const inLeague = new Set(allMembers.map(m => `${m.league_id}:${m.manager_id}`));
+            (invitesRes.data || []).forEach(r => {
                 if (!inLeague.has(`${r.league_id}:${r.manager_id}`)) reservedMap[r.league_id] = (reservedMap[r.league_id] || 0) + 1;
             });
         }

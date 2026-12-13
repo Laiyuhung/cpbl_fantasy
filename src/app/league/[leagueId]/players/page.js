@@ -5,7 +5,7 @@ import PageLoader from '@/components/PageLoader';
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import LegendModal from '../../../../components/LegendModal';
-import PlayerDetailModal, { prefetchPlayerDetail } from '../../../../components/PlayerDetailModal';
+import PlayerDetailModal, { hoverPrefetch } from '../../../../components/PlayerDetailModal';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
@@ -1543,7 +1543,8 @@ export default function PlayersPage() {
                 <span
                   className="cursor-pointer whitespace-nowrap text-[15px] font-bold text-slate-900 transition-colors hover:text-cyan-600 dark:text-slate-100 dark:hover:text-cyan-300"
                   onClick={() => setSelectedPlayerModal(player)}
-                  onMouseEnter={() => prefetchPlayerDetail(leagueId, player)}
+                  onMouseEnter={() => hoverPrefetch.enter(leagueId, player)}
+                  onMouseLeave={hoverPrefetch.leave}
                 >
                   {player.name || '未知'}
                 </span>

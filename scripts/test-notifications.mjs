@@ -18,10 +18,10 @@ function fakeDb({ notifications, subs, prefs }) {
     from(t) {
       if (t === 'notifications') {
         const q = mk(notifications)
-        q.update = (patch) => ({ eq: (c, v) => { updates.push({ t, patch, id: v }); return Promise.resolve({ error: null }) } })
+        q.update = (patch) => ({ eq: (c, v) => { updates.push({ t, patch, ids: [v], id: v }); return Promise.resolve({ error: null }) }, in: (c, v) => { updates.push({ t, patch, ids: v, id: v[0] }); return Promise.resolve({ error: null }) } })
         return q
       }
-      if (t === 'push_subscriptions') { const q = mk(subs); q.update = () => ({ eq: () => Promise.resolve({}) }); q.delete = () => ({ eq: () => Promise.resolve({}) }); return q }
+      if (t === 'push_subscriptions') { const q = mk(subs); q.update = (patch) => ({ eq: () => Promise.resolve({}), in: (c, v) => { updates.push({ t, patch, ids: v }); return Promise.resolve({}) } }); q.delete = () => ({ eq: () => Promise.resolve({}), in: (c, v) => { updates.push({ t, del: true, ids: v }); return Promise.resolve({}) } }); return q }
       return mk(prefs)
     },
   }

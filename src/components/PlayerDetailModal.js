@@ -56,6 +56,16 @@ export function prefetchPlayerDetail(leagueId, player) {
     return request;
 }
 
+// 滑鼠移到球員名字上才預取：停留超過 180 ms 才送出，快速掃過一整排不會每列都打一個請求
+let hoverTimer = null
+export const hoverPrefetch = {
+  enter(leagueId, player) {
+    clearTimeout(hoverTimer)
+    hoverTimer = setTimeout(() => prefetchPlayerDetail(leagueId, player), 180)
+  },
+  leave() { clearTimeout(hoverTimer) },
+}
+
 // 今天的先發名單（所有球員共用，快取 60 秒）
 let startingCache = { at: 0, date: '', data: null };
 async function fetchStartingStatus(date) {
