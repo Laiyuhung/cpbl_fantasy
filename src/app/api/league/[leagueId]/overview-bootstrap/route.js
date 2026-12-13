@@ -1,3 +1,4 @@
+import { getClinchedManagerIds } from '@/lib/server/clinchedPlayoffs';
 import supabase from '@/lib/server/supabaseAdmin';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
@@ -180,11 +181,14 @@ async function handleGet(request, { params }) {
       return status === 'on team' || status === 'waiver';
     });
 
+    // 已確定晉級季後賽（只看結算戰績；即時戰績不標示）
+    const clinchedIds = await getClinchedManagerIds(supabase, leagueId, { standings: standingsRes.data, league: payload.league, status: payload.status });
     const standingsWithWaiver = (standingsRes.data || []).map((team) => {
       const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id);
       return {
         ...team,
         waiver_rank: waiver ? waiver.rank : '-',
+        clinched_playoffs: clinchedIds.has(team.manager_id),
       };
     });
 
