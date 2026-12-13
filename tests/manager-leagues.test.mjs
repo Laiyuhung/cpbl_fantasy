@@ -57,3 +57,12 @@ test('查詢數固定：4 個聯盟只打 4 個批次查詢（不是每個聯盟
   assert.equal(perTable.v_league_standings, 1); assert.equal(perTable.league_schedule, 2) // 批次一次 + finished 年份一次
   assert.equal(perTable.league_matchups, 1); assert.equal(perTable.league_members, 2) // 我的聯盟一次 + 對手暱稱批次一次
 })
+test('light 模式（側欄用）：名單、狀態、年度不變，但不查戰績／對戰，stats 與 matchup 為 null', async () => {
+  const full = await getManagerLeagues(db, ME)
+  log.length = 0
+  const light = await getManagerLeagues(db, ME, { light: true })
+  const strip = (l) => ({ ...l, stats: null, matchup: null })
+  assert.deepEqual(light, full.map(strip))
+  assert.ok(!log.includes('v_league_standings')); assert.ok(!log.includes('league_matchups'))
+  assert.equal(log.filter((t) => t === 'league_members').length, 1) // 只剩「我的聯盟」一次
+})

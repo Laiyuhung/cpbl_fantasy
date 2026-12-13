@@ -42,7 +42,7 @@ async function handleGet() {
         .eq('manager_id', userId)
         .single(),
       isSiteAdmin(userId),
-      getManagerLeagues(supabase, userId),
+      getManagerLeagues(supabase, userId, { light: true }),
     ]);
 
     if (managerRes.error || !managerRes.data) {
