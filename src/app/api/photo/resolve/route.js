@@ -34,7 +34,7 @@ export async function POST(request) {
         }
         results[id] = resolved;
       }
-      return NextResponse.json({ results });
+      return NextResponse.json({ success: true, results });
     }
 
     // 單一模式（向下相容）
@@ -46,13 +46,13 @@ export async function POST(request) {
         const filePath = path.join(photoDir, filename);
         if (fs.existsSync(filePath)) {
           const encoded = filename.split('/').map(encodeURIComponent).join('/');
-          return NextResponse.json({ path: `/photo/${encoded}` });
+          return NextResponse.json({ success: true, path: `/photo/${encoded}` });
         }
       }
     }
 
-    return NextResponse.json({ path: '/photo/defaultPlayer.png' });
+    return NextResponse.json({ success: true, path: '/photo/defaultPlayer.png' });
   } catch (err) {
-    return NextResponse.json({ path: '/photo/defaultPlayer.png' });
+    return NextResponse.json({ success: true, path: '/photo/defaultPlayer.png' });
   }
 }

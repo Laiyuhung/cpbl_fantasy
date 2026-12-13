@@ -9,17 +9,17 @@ export async function POST(req) {
   console.log('📥 傳入查詢參數:', { team, date })  // ✅ 加這行
 
   if (!team || !date) {
-    return NextResponse.json({ error: '缺少 team 或 date' }, { status: 400 })
+    return NextResponse.json({ success: false, error: '缺少 team 或 date' }, { status: 400 })
   }
 
   const tdf = await testDataFilters()
   const { data, error } = await tdf.sched(supabase.from('cpbl_schedule').select('*').eq('date', date).or(`home.eq.${team},away.eq.${team}`))
 
-  if (error) return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
+  if (error) return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
 
   if (!data || data.length === 0) {
     console.log(`📭 ${team} 在 ${date} 無比賽`)  // ✅ 加這行
-    return NextResponse.json({ info: 'No game' })
+    return NextResponse.json({ success: true, info: 'No game' })
   }
 
   const game = data[0]
@@ -35,5 +35,5 @@ export async function POST(req) {
 
   console.log('📤 回傳比賽資訊:', info)  // ✅ 加這行
 
-  return NextResponse.json({ ...game, info })
+  return NextResponse.json({ success: true, ...game, info })
 }

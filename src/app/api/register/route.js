@@ -10,7 +10,7 @@ export async function POST(request) {
   try {
     if (REGISTRATION_DISABLED) {
       return NextResponse.json(
-        { error: '目前暫停開放註冊' },
+        { success: false, error: '目前暫停開放註冊' },
         { status: 403 }
       );
     }
@@ -22,7 +22,7 @@ export async function POST(request) {
     // Validate required fields
     if (!name || !email_address || !password) {
       return NextResponse.json(
-        { error: '暱稱、電子信箱與密碼為必填' },
+        { success: false, error: '暱稱、電子信箱與密碼為必填' },
         { status: 400 }
       );
     }
@@ -30,7 +30,7 @@ export async function POST(request) {
     // Validate password length
     if (password.length < 6) {
       return NextResponse.json(
-        { error: '密碼長度至少需要 6 個字元' },
+        { success: false, error: '密碼長度至少需要 6 個字元' },
         { status: 400 }
       );
     }
@@ -44,14 +44,14 @@ export async function POST(request) {
     if (checkError) {
       console.error('Error checking existing user:', checkError);
       return NextResponse.json(
-        { error: '檢查帳號時發生錯誤，請稍後再試' },
+        { success: false, error: '檢查帳號時發生錯誤，請稍後再試' },
         { status: 500 }
       );
     }
 
     if (existingUsers && existingUsers.length > 0) {
       return NextResponse.json(
-        { error: '這個電子信箱已經註冊過了' },
+        { success: false, error: '這個電子信箱已經註冊過了' },
         { status: 409 }
       );
     }
@@ -84,7 +84,7 @@ export async function POST(request) {
     if (error) {
       console.error('Error creating user:', error);
       return NextResponse.json(
-        { error: '建立帳號失敗，請稍後再試' },
+        { success: false, error: '建立帳號失敗，請稍後再試' },
         { status: 500 }
       );
     }
@@ -116,7 +116,7 @@ export async function POST(request) {
   } catch (err) {
     console.error('Registration error:', err);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試' },
+      { success: false, error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

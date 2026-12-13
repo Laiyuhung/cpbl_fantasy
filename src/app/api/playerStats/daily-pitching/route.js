@@ -41,7 +41,7 @@ export async function POST(req) {
       if (!(await viewerSeesTestData(leagueId))) q = withoutSimStats(q) // 模擬賽季的假成績只有測試聯盟與管理員看得到
       const { data, error } = await q
       if (error) {
-        return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
       }
       rawData = data
     }
@@ -183,7 +183,7 @@ export async function POST(req) {
 
     return NextResponse.json(results)
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }
 

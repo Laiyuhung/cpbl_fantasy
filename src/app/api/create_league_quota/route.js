@@ -11,13 +11,13 @@ export async function GET(request) {
     if (authError) return authError;
 
     if (!userId) {
-      return NextResponse.json({ error: '缺少使用者編號' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少使用者編號' }, { status: 400 });
     }
 
     const { balance, error } = await getQuotaBalance(userId);
     if (error) {
       console.error('[create_league_quota] 查詢額度失敗:', error.message);
-      return NextResponse.json({ error: '讀取額度失敗' }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取額度失敗' }, { status: 500 });
     }
 
     // 需要明細時加 ?history=1
@@ -25,6 +25,6 @@ export async function GET(request) {
 
     return NextResponse.json({ success: true, quota: Math.max(balance, 0), history });
   } catch (error) {
-    return NextResponse.json({ error: '發生未預期的錯誤' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
   }
 }

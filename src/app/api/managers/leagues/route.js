@@ -11,18 +11,18 @@ export async function POST(request) {
 
     if (!user_id) {
       return NextResponse.json(
-        { error: '缺少使用者編號' },
+        { success: false, error: '缺少使用者編號' },
         { status: 400 }
       );
     }
 
     const enrichedLeagues = await getManagerLeagues(supabase, user_id);
 
-    return NextResponse.json({ leagues: enrichedLeagues });
+    return NextResponse.json({ success: true, leagues: enrichedLeagues });
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤' },
+      { success: false, error: '伺服器發生錯誤' },
       { status: 500 }
     );
   }

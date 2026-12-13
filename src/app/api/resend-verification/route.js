@@ -9,7 +9,7 @@ export async function POST(request) {
         const { email } = await request.json();
 
         if (!email) {
-            return NextResponse.json({ error: '請輸入電子信箱' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '請輸入電子信箱' }, { status: 400 });
         }
 
         // 1. Check user status
@@ -53,7 +53,7 @@ export async function POST(request) {
 
         if (updateError) {
             console.error('Error updating verification token:', updateError);
-            return NextResponse.json({ error: '更新驗證狀態失敗，請稍後再試' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '更新驗證狀態失敗，請稍後再試' }, { status: 500 });
         }
 
         // 5. Send Email
@@ -66,6 +66,6 @@ export async function POST(request) {
 
     } catch (error) {
         console.error('Resend verification error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤，請稍後再試' }, { status: 500 });
     }
 }

@@ -8,7 +8,7 @@ export async function GET(request) {
 
     if (!token) {
       return NextResponse.json(
-        { error: '驗證連結無效', code: 'TOKEN_INVALID' },
+        { success: false, error: '驗證連結無效', code: 'TOKEN_INVALID' },
         { status: 400 }
       );
     }
@@ -22,14 +22,14 @@ export async function GET(request) {
     if (findError) {
       console.error('Error finding user:', findError);
       return NextResponse.json(
-        { error: '信箱驗證失敗，請稍後再試' },
+        { success: false, error: '信箱驗證失敗，請稍後再試' },
         { status: 500 }
       );
     }
 
     if (!users || users.length === 0) {
       return NextResponse.json(
-        { error: '驗證連結無效或已經使用過', code: 'TOKEN_INVALID' },
+        { success: false, error: '驗證連結無效或已經使用過', code: 'TOKEN_INVALID' },
         { status: 404 }
       );
     }
@@ -54,7 +54,7 @@ export async function GET(request) {
 
     if (now > expiresAt) {
       return NextResponse.json(
-        { error: '驗證連結已過期，請重新寄送驗證信', code: 'TOKEN_EXPIRED' },
+        { success: false, error: '驗證連結已過期，請重新寄送驗證信', code: 'TOKEN_EXPIRED' },
         { status: 410 }
       );
     }
@@ -72,7 +72,7 @@ export async function GET(request) {
     if (updateError) {
       console.error('Error updating user:', updateError);
       return NextResponse.json(
-        { error: '信箱驗證失敗，請稍後再試' },
+        { success: false, error: '信箱驗證失敗，請稍後再試' },
         { status: 500 }
       );
     }
@@ -88,7 +88,7 @@ export async function GET(request) {
   } catch (err) {
     console.error('Email verification error:', err);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試' },
+      { success: false, error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

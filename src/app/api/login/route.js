@@ -13,7 +13,7 @@ export async function POST(request) {
   const lockedUntil = await loginLockedUntil(email, ip)
   if (lockedUntil && lockedUntil > new Date()) {
     const retryAfter = Math.max(1, Math.ceil((lockedUntil.getTime() - Date.now()) / 1000))
-    return NextResponse.json({ error: LOGIN_LOCKED_MESSAGE, code: 'LOGIN_LOCKED' }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
+    return NextResponse.json({ success: false, error: LOGIN_LOCKED_MESSAGE, code: 'LOGIN_LOCKED' }, { status: 429, headers: { 'Retry-After': String(retryAfter) } })
   }
 
   // First get the user by email
@@ -25,7 +25,7 @@ export async function POST(request) {
 
   if (error || !data) {
     await recordLoginFailure(email, ip)
-    return NextResponse.json({ error: '帳號或密碼錯誤' }, { status: 401 })
+    return NextResponse.json({ success: false, error: '帳號或密碼錯誤' }, { status: 401 })
   }
 
   // 先驗證密碼：密碼不對一律回「帳號或密碼錯誤」，避免有人不用密碼就能探測某個信箱有沒有註冊
@@ -42,18 +42,18 @@ export async function POST(request) {
         }
       } catch (e) { console.error('Login unlock email failed:', e) }
     }
-    return NextResponse.json({ error: '帳號或密碼錯誤' }, { status: 401 })
+    return NextResponse.json({ success: false, error: '帳號或密碼錯誤' }, { status: 401 })
   }
 
   // 密碼正確但尚未完成信箱驗證（code 供前端判斷顯示「重新寄送驗證信」按鈕）
   if (!data.email_verified) {
-    return NextResponse.json({ error: '請先完成信箱驗證再登入', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 })
+    return NextResponse.json({ success: false, error: '請先完成信箱驗證再登入', code: 'EMAIL_NOT_VERIFIED' }, { status: 403 })
   }
 
   await clearLoginFailures(email)
   const sessionVer = await passwordVersion(data.password)
   rememberSessionVersion(String(data.manager_id), sessionVer)
-  const response = NextResponse.json({
+  const response = NextResponse.json({ success: true,
     id: data.manager_id,
     duration: 123,
     must_change_password: !!data.must_change_password

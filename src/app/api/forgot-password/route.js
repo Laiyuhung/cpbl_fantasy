@@ -17,7 +17,7 @@ export async function POST(request) {
   try {
     const { email } = await request.json()
     if (!email || typeof email !== 'string') {
-      return NextResponse.json({ error: '請輸入電子信箱' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '請輸入電子信箱' }, { status: 400 })
     }
 
     const { data } = await supabaseAdmin
@@ -60,6 +60,6 @@ export async function POST(request) {
     return NextResponse.json(NEUTRAL)
   } catch (e) {
     console.error('Forgot password error:', e)
-    return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
   }
 }

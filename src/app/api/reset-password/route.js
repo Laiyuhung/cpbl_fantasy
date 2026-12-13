@@ -9,10 +9,10 @@ export async function POST(request) {
   try {
     const { token, password } = await request.json()
     if (!token || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
-      return NextResponse.json({ error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
     }
     if (!password || typeof password !== 'string' || password.length < 6) {
-      return NextResponse.json({ error: '密碼長度至少需要 6 個字元' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '密碼長度至少需要 6 個字元' }, { status: 400 })
     }
 
     const { data: user } = await supabaseAdmin
@@ -22,7 +22,7 @@ export async function POST(request) {
       .maybeSingle()
 
     if (!user || !user.verification_token_expires || new Date(user.verification_token_expires) < new Date()) {
-      return NextResponse.json({ error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
     }
 
     const hashed = await bcrypt.hash(password, 10)
@@ -41,11 +41,11 @@ export async function POST(request) {
       .select('manager_id')
 
     if (error || !updated || updated.length === 0) {
-      return NextResponse.json({ error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
     }
-    return NextResponse.json({ ok: true })
+    return NextResponse.json({ success: true, ok: true })
   } catch (e) {
     console.error('Reset password error:', e)
-    return NextResponse.json({ error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤，請稍後再試' }, { status: 500 })
   }
 }
