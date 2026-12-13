@@ -5,6 +5,8 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
+import { getRankedList } from '@/lib/server/playerRanks';
+import { pickBestAvailable } from '@/lib/server/draftAutoPick';
 
 
 // 選秀的「推進」（開始選秀、設時限、時限到了自動選秀）優先交給資料庫的 draft_tick_league：
@@ -22,7 +24,7 @@ async function runDraftTick(leagueId) {
 }
 
 // Helper: Pick Best Ranked Available Player
-async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], requestUrl = null) {
+async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = []) {
     const { data: taken } = await supabase
         .from('draft_picks')
         .select('player_id')
@@ -38,38 +40,12 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], req
         .eq('available', true);
 
     const validPlayers = allPlayers?.filter(p => !allExcluded.has(p.player_id)) || [];
-    if (validPlayers.length === 0) return null;
-    const validPlayerIdSet = new Set(validPlayers.map(p => p.player_id));
-
-    // To get the best ranked player, we fetch the dynamic rankings for this league
-    // Need absolute URL for fetch inside server action if URL is provided
-    try {
-        const windowQuery = `?time_window=${encodeURIComponent(DRAFT_STAT_WINDOW)}`;
-        let rankingsUrl = `${process.env.NEXT_PUBLIC_BASE_URL || 'http://localhost:3000'}/api/league/${leagueId}/rankings${windowQuery}`;
-        if (requestUrl) {
-            const parsedUrl = new URL(requestUrl);
-            rankingsUrl = `${parsedUrl.origin}/api/league/${leagueId}/rankings${windowQuery}`;
-        }
-
-        const res = await fetch(rankingsUrl, { cache: 'no-store', signal: AbortSignal.timeout(3000) });
-        const data = await res.json();
-
-        if (data.success && data.rankings && data.rankings.length > 0) {
-            // Rankings is sorted by rank ascending (1st is index 0)
-            const rankedIds = data.rankings.map(r => r.player_id);
-
-            // Find the first valid player in the sorted rankings list
-            for (const pid of rankedIds) {
-                if (validPlayerIdSet.has(pid)) return pid;
-            }
-        }
-    } catch (e) {
-        console.error('[Draft AutoPick] Failed to fetch rankings for fallback, using random fallback', e);
-    }
-
-    // Ultimate fallback if rankings fetch fails or no valid players were in the ranking list
-    const randomIndex = Math.floor(Math.random() * validPlayers.length);
-    return validPlayers[randomIndex].player_id;
+    // 依聯盟的計分項目取排名最前面的可選球員（直接呼叫排名函式，不再用 HTTP 打自己）；拿不到排名就隨機
+    return pickBestAvailable({
+        validPlayers,
+        getRankings: () => getRankedList(leagueId, DRAFT_STAT_WINDOW),
+        onError: (e) => console.error('[Draft AutoPick] Failed to get rankings for fallback, using random fallback', e),
+    });
 }
 
 async function handleGet(request, { params }) {
@@ -379,7 +355,7 @@ async function handleGet(request, { params }) {
                 // 2. Ranking Fallback
                 if (!pickedPlayerId) {
                     const exclusions = excludeForeigners ? Array.from(foreignIds) : [];
-                    pickedPlayerId = await getBestRankedAvailablePlayer(leagueId, exclusions, request.url);
+                    pickedPlayerId = await getBestRankedAvailablePlayer(leagueId, exclusions);
                 }
 
                 if (pickedPlayerId) {
