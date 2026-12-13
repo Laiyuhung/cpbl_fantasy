@@ -114,7 +114,7 @@ export async function GET(request, { params }) {
         .order('seed', { ascending: true }),
       supabaseAdmin
         .from('league_playoff_eliminated')
-        .select('*')
+        .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
       supabase
@@ -219,11 +219,11 @@ export async function GET(request, { params }) {
           .in('player_id', ids),
         supabaseAdmin
           .from('v_batter_positions')
-          .select('*')
+          .select('player_id, position_list')
           .in('player_id', ids),
         supabaseAdmin
           .from('v_pitcher_positions')
-          .select('*')
+          .select('player_id, position_list')
           .in('player_id', ids),
       ]);
 

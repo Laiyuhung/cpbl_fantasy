@@ -600,7 +600,7 @@ export async function GET(request, { params }) {
         .single(),
       supabaseAdmin
         .from('league_playoff_eliminated')
-        .select('*')
+        .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
       // 已封存的賽季（見 supabase/migrations/20261201）：只保留最後一天的陣容
