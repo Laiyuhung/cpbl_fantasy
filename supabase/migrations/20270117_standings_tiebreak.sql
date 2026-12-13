@@ -1,6 +1,31 @@
 -- 戰績表同分排序：勝率相同 → 例行賽對戰 → 上一週淨分 → 抽籤。
 -- 由維護者在 Supabase SQL Editor 執行（單一交易）。還原用 rollback_standings_tiebreak.sql。
+-- 已結束的聯盟維持舊名次：這些聯盟當初的季後賽種子與最終名次是用舊規則排的，所以套用前先把「現在已結束（尚未封存）」
+-- 聯盟的名次存進 standings_rank_legacy，新的 mv_league_standings 對這些聯盟直接沿用這份名次，只有進行中與之後的聯盟才用新規則。
 begin;
+
+-- 0) 已結束聯盟的舊名次快照（只在第一次執行時建立；重複執行不會用新規則的名次覆蓋它）
+do $legacy$
+begin
+  if to_regclass('public.standings_rank_legacy') is null then
+    create table public.standings_rank_legacy (
+      league_id  uuid   not null,
+      manager_id uuid   not null,
+      rank       bigint not null,
+      primary key (league_id, manager_id)
+    );
+    alter table public.standings_rank_legacy enable row level security;
+    revoke all on public.standings_rank_legacy from public, anon, authenticated;
+    grant all on public.standings_rank_legacy to service_role;
+    insert into public.standings_rank_legacy (league_id, manager_id, rank)
+      select m.league_id, m.manager_id, m.rank
+        from public.mv_league_standings m
+        join public.league_statuses st on st.league_id = m.league_id
+       where st.status = 'finished'
+         and not exists (select 1 from public.archived_leagues al where al.league_id = m.league_id);
+  end if;
+end
+$legacy$;
 
 -- 1) 每位成員一個固定的抽籤籤號（加入後不再變動，所以名次不會每次重算就跳動）
 alter table public.league_members
@@ -261,7 +286,8 @@ WITH matchup_rows AS (
            FROM raw_results
         ), strict_ranks AS (
          SELECT l.league_id, t.manager_id, t.rnk
-           FROM (SELECT DISTINCT league_id FROM league_members) l
+           FROM (SELECT DISTINCT league_id FROM league_members
+                  WHERE league_id NOT IN (SELECT league_id FROM standings_rank_legacy)) l
              CROSS JOIN LATERAL standings_tiebreak_ranks(l.league_id) t
         ), final_streaks AS (
          SELECT grouped_streaks.league_id,
@@ -282,13 +308,14 @@ WITH matchup_rows AS (
             WHEN (COALESCE(cr.wins, 0::numeric) + COALESCE(cr.losses, 0::numeric) + COALESCE(cr.ties, 0::bigint)::numeric) = 0::numeric THEN 0.000
             ELSE round((COALESCE(cr.wins, 0::numeric) + 0.5 * COALESCE(cr.ties, 0::bigint)::numeric) / (COALESCE(cr.wins, 0::numeric) + COALESCE(cr.losses, 0::numeric) + COALESCE(cr.ties, 0::bigint)::numeric), 3)
         END AS win_pct,
-    COALESCE(tr.rnk, 1::bigint) AS rank,
+    COALESCE(lg.rank, tr.rnk, 1::bigint) AS rank,
     (((COALESCE(cr.wins, 0::numeric) || '-'::text) || COALESCE(cr.losses, 0::numeric)) || '-'::text) || COALESCE(cr.ties, 0::bigint) AS record_display,
     COALESCE(fs.result_code || fs.streak_len, '-'::text) AS streak
    FROM league_members lm
      LEFT JOIN calculated_records cr ON lm.league_id = cr.league_id AND lm.manager_id = cr.manager_id
      LEFT JOIN final_streaks fs ON lm.league_id = fs.league_id AND lm.manager_id = fs.manager_id
      LEFT JOIN strict_ranks tr ON lm.league_id = tr.league_id AND lm.manager_id = tr.manager_id
+     LEFT JOIN standings_rank_legacy lg ON lm.league_id = lg.league_id AND lm.manager_id = lg.manager_id
 with data;
 
 create unique index idx_v_league_standings_unique on public.mv_league_standings (league_id, manager_id);

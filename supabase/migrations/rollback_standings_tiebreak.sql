@@ -148,6 +148,7 @@ revoke all on public.v_league_standings from public, anon, authenticated;
 grant select on public.mv_league_standings to service_role;
 grant select on public.v_league_standings to service_role;
 
+-- drop table if exists public.standings_rank_legacy;  -- 已結束聯盟的舊名次快照（回到舊規則後用不到）
 -- drop function if exists public.standings_tiebreak_ranks(uuid);
 -- drop function if exists public.standings_tb_resolve(uuid, boolean, uuid[]);
 -- drop function if exists public.standings_tb_split(uuid, boolean, uuid[], numeric[]);
