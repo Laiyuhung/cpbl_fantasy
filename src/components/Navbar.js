@@ -400,6 +400,10 @@ export default function Navbar() {
                   <Icon d={ICONS.user} className="w-4 h-4 text-cyan-600 dark:text-cyan-400" />
                   個人資料設定
                 </Link>
+                <Link href="/feedback" className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
+                  <Icon d={ICONS.user} className="w-4 h-4 text-amber-600 dark:text-amber-400" />
+                  意見反映
+                </Link>
                 {isAdmin && (
                   <Link href="/admin" className="flex items-center gap-3 px-4 py-2.5 text-sm text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
                     <Icon d={ICONS.admin} className="w-4 h-4 text-sky-600 dark:text-sky-400" />
