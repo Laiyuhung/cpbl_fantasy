@@ -24,52 +24,74 @@ export async function getManagerLeagues(supabase, userId) {
     throw new Error(`讀取聯盟列表失敗：${membersError.message}`);
   }
 
-  const enrichedLeagues = await Promise.all((leagueMembers || []).map(async (member) => {
-    const leagueId = member.league_id;
+  const activeStatuses = ['in season', 'post-draft & pre-season', 'playoffs', 'finished'];
+  const statusOf = (member) => {
     const statusData = member.league_settings?.league_statuses;
-    const status = (Array.isArray(statusData) ? statusData[0]?.status : statusData?.status) || 'unknown';
+    return (Array.isArray(statusData) ? statusData[0]?.status : statusData?.status) || 'unknown';
+  };
+
+  // 批次查詢：所有進行中的聯盟一次取完，再在 JS 分組（查詢數固定 4 個，不隨聯盟數成長；
+  // 原本每個聯盟循序 5 個查詢，3 個聯盟 = 15 個）
+  const activeIds = (leagueMembers || []).filter((m) => activeStatuses.includes(statusOf(m))).map((m) => m.league_id);
+  const standingBy = new Map();   // `${league_id}:${manager_id}` → 排名列（和 .single() 一樣：同一人同一聯盟剛好一列才算）
+  const scheduleBy = new Map();   // league_id → 賽程（依週次）
+  const matchupsBy = new Map();   // league_id → 我的對戰（週次由新到舊）
+  const nicknameBy = new Map();   // `${league_id}:${manager_id}` → nickname
+  if (activeIds.length > 0) {
+    const [standingsRes, scheduleRes, matchupsRes, nicknamesRes] = await Promise.all([
+      supabase.from('v_league_standings').select('league_id, manager_id, rank, wins, losses, ties, win_pct').in('league_id', activeIds),
+      supabase.from('league_schedule').select('league_id, week_number, week_start, week_end').in('league_id', activeIds).order('week_number', { ascending: true }),
+      supabase.from('league_matchups').select('league_id, score_a, score_b, manager_id_a, manager_id_b, week_number')
+        .in('league_id', activeIds).or(`manager_id_a.eq.${userId},manager_id_b.eq.${userId}`).order('week_number', { ascending: false }),
+      supabase.from('league_members').select('league_id, manager_id, nickname').in('league_id', activeIds),
+    ]);
+    const counts = new Map();
+    for (const r of standingsRes.data || []) {
+      const key = `${r.league_id}:${r.manager_id}`;
+      counts.set(key, (counts.get(key) || 0) + 1);
+      standingBy.set(key, r);
+    }
+    for (const [key, n] of counts) if (n !== 1) standingBy.delete(key);
+    const push = (map, k, v) => { if (!map.has(k)) map.set(k, []); map.get(k).push(v); };
+    for (const r of scheduleRes.data || []) push(scheduleBy, r.league_id, r);
+    for (const r of matchupsRes.data || []) push(matchupsBy, r.league_id, r);
+    const nickCounts = new Map();
+    for (const r of nicknamesRes.data || []) {
+      const key = `${r.league_id}:${r.manager_id}`;
+      nickCounts.set(key, (nickCounts.get(key) || 0) + 1);
+      nicknameBy.set(key, r.nickname);
+    }
+    for (const [key, n] of nickCounts) if (n !== 1) nicknameBy.delete(key);
+  }
+  const pickStanding = (leagueId, managerId, withPct) => {
+    const r = standingBy.get(`${leagueId}:${managerId}`);
+    if (!r) return null;
+    const out = { rank: r.rank, wins: r.wins, losses: r.losses, ties: r.ties };
+    if (withPct) out.win_pct = r.win_pct;
+    return out;
+  };
+
+  const enrichedLeagues = (leagueMembers || []).map((member) => {
+    const leagueId = member.league_id;
+    const status = statusOf(member);
 
     let stats = null;
     let currentMatchup = null;
 
-    const activeStatuses = ['in season', 'post-draft & pre-season', 'playoffs', 'finished'];
-
     if (activeStatuses.includes(status)) {
-      const { data: standing } = await supabase
-        .from('v_league_standings')
-        .select('rank, wins, losses, ties, win_pct')
-        .eq('league_id', leagueId)
-        .eq('manager_id', userId)
-        .single();
+      stats = pickStanding(leagueId, userId, true);
 
-      if (standing) stats = standing;
-
-      const { data: schedule } = await supabase
-        .from('league_schedule')
-        .select('week_number, week_start, week_end')
-        .eq('league_id', leagueId)
-        .order('week_number', { ascending: true });
+      const schedule = scheduleBy.get(leagueId) || [];
 
       // 週次與「是否已過」一律用台灣日期字串比對（week_start／week_end 是日期，不要再轉成時間加 8 小時，否則每週開始當天 00:00–08:00 會對不到任何一週）
       const taiwanToday = getTaiwanDateString();
       const currentWeekNumber = getCurrentWeekFromSchedule(schedule);
 
-      const { data: userMatchups } = await supabase
-        .from('league_matchups')
-        .select(`
-          score_a,
-          score_b,
-          manager_id_a,
-          manager_id_b,
-          week_number
-        `)
-        .eq('league_id', leagueId)
-        .or(`manager_id_a.eq.${userId},manager_id_b.eq.${userId}`)
-        .order('week_number', { ascending: false });
+      const userMatchups = matchupsBy.get(leagueId) || [];
 
       let targetMatchupData = null;
 
-      if (userMatchups && userMatchups.length > 0) {
+      if (userMatchups.length > 0) {
         if (status === 'post-draft & pre-season') {
           targetMatchupData = userMatchups.find((m) => m.week_number === 1);
         } else if (status === 'in season') {
@@ -99,28 +121,14 @@ export async function getManagerLeagues(supabase, userId) {
         let opponentStats = null;
 
         if (opponentId) {
-          const { data: opponentMember } = await supabase
-            .from('league_members')
-            .select('nickname')
-            .eq('league_id', leagueId)
-            .eq('manager_id', opponentId)
-            .single();
-
-          if (opponentMember) opponentName = opponentMember.nickname;
-
-          const { data: oppStanding } = await supabase
-            .from('v_league_standings')
-            .select('rank, wins, losses, ties')
-            .eq('league_id', leagueId)
-            .eq('manager_id', opponentId)
-            .single();
-
-          if (oppStanding) opponentStats = oppStanding;
+          const nickname = nicknameBy.get(`${leagueId}:${opponentId}`);
+          if (nickname !== undefined) opponentName = nickname;
+          opponentStats = pickStanding(leagueId, opponentId, false);
         } else {
           opponentName = 'Bye';
         }
 
-        const matchupWeekSchedule = schedule?.find((w) => w.week_number === targetMatchupData.week_number);
+        const matchupWeekSchedule = schedule.find((w) => w.week_number === targetMatchupData.week_number);
         const isPastWeek = matchupWeekSchedule
           ? taiwanToday > String(matchupWeekSchedule.week_end).slice(0, 10)
           : false;
@@ -146,7 +154,7 @@ export async function getManagerLeagues(supabase, userId) {
       stats,
       matchup: currentMatchup,
     };
-  }));
+  });
 
   // 續開過的舊聯盟：如果我也在新聯盟裡，側欄只留新的（舊的看歷史賽季就好）。
   // renewed_from 欄位要執行 20270107 才有；還沒有時查詢會錯，直接略過。
