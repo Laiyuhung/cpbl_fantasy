@@ -14,13 +14,13 @@ export async function GET(req) {
             .select('player_id')
 
         if (error) {
-            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         const playerIds = data.map(row => row.player_id)
-        return NextResponse.json({ playerIds }, { status: 200 })
+        return NextResponse.json({ success: true, playerIds }, { status: 200 })
     } catch (err) {
-        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -34,7 +34,7 @@ export async function POST(req) {
         const { player_id } = body
 
         if (!player_id) {
-            return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
+            return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
         }
 
         const { data, error } = await supabase
@@ -43,12 +43,12 @@ export async function POST(req) {
             .select()
 
         if (error) {
-            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({ success: true, registration: data[0] }, { status: 201 })
     } catch (err) {
-        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -62,7 +62,7 @@ export async function DELETE(req) {
         const playerId = searchParams.get('player_id')
 
         if (!playerId) {
-            return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
+            return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
         }
 
         const { error } = await supabase
@@ -71,11 +71,11 @@ export async function DELETE(req) {
             .eq('player_id', playerId)
 
         if (error) {
-            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({ success: true }, { status: 200 })
     } catch (err) {
-        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }

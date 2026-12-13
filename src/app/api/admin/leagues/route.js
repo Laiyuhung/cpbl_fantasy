@@ -31,7 +31,7 @@ export async function GET(request) {
             .order('created_at', { ascending: false });
 
         if (leaguesError) {
-            return NextResponse.json({ error: '讀取聯盟列表失敗' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '讀取聯盟列表失敗' }, { status: 500 });
         }
 
         if (!leagues || leagues.length === 0) {
@@ -158,7 +158,7 @@ export async function GET(request) {
         return NextResponse.json({ success: true, leagues: enrichedLeagues });
     } catch (error) {
         console.error('Admin leagues error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
 
@@ -172,11 +172,11 @@ export async function PATCH(request) {
         const status = String(body?.status || '').trim();
 
         if (!leagueId || !status) {
-            return NextResponse.json({ error: '缺少 leagueId 或狀態' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少 leagueId 或狀態' }, { status: 400 });
         }
 
         if (!ALLOWED_STATUSES.includes(status)) {
-            return NextResponse.json({ error: '無效的狀態值' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '無效的狀態值' }, { status: 400 });
         }
 
         const { data: existingLeague, error: leagueErr } = await supabase
@@ -186,7 +186,7 @@ export async function PATCH(request) {
             .single();
 
         if (leagueErr || !existingLeague) {
-            return NextResponse.json({ error: '找不到這個聯盟' }, { status: 404 });
+            return NextResponse.json({ success: false, error: '找不到這個聯盟' }, { status: 404 });
         }
 
         const { error: upsertErr } = await supabase
@@ -194,12 +194,12 @@ export async function PATCH(request) {
             .upsert({ league_id: leagueId, status }, { onConflict: 'league_id' });
 
         if (upsertErr) {
-            return NextResponse.json({ error: '更新狀態失敗' }, { status: 500 });
+            return NextResponse.json({ success: false, error: '更新狀態失敗' }, { status: 500 });
         }
 
         return NextResponse.json({ success: true, league_id: leagueId, status });
     } catch (error) {
         console.error('Admin league status patch error:', error);
-        return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }

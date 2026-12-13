@@ -18,7 +18,7 @@ export async function POST(req) {
       // Validate table name to prevent SQL injection
       const allowedTables = ['pitching_stats', 'pitching_stats_2025']
       if (!allowedTables.includes(targetTable)) {
-        return NextResponse.json({ error: '無效的資料表名稱' }, { status: 400 })
+        return NextResponse.json({ success: false, error: '無效的資料表名稱' }, { status: 400 })
       }
 
       // 這場比賽這一隊是否已經登錄過（登錄紀錄直接記在數據的 game_uuid／team 上；
@@ -32,7 +32,7 @@ export async function POST(req) {
           .eq('team', tag.team)
           .limit(1)
         if (existed && existed.length > 0) {
-          return NextResponse.json({ error: '這場比賽這一隊的投球數據已經登錄過了' }, { status: 409 })
+          return NextResponse.json({ success: false, error: '這場比賽這一隊的投球數據已經登錄過了' }, { status: 409 })
         }
       }
 
@@ -42,7 +42,7 @@ export async function POST(req) {
 
       if (error) {
         console.error('❌ Supabase insert 錯誤:', error)
-        return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
       }
 
       return NextResponse.json({ success: true, count: records.length })
@@ -51,7 +51,7 @@ export async function POST(req) {
     // Legacy format: text parsing
     const { text, date, isMajor } = body
     if (!text || !date || typeof isMajor !== 'boolean') {
-      return NextResponse.json({ error: '缺少必要欄位' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 })
     }
 
     const lines = text.split('\n').map(line => line.trim()).filter(line => line)
@@ -137,12 +137,12 @@ export async function POST(req) {
 
     if (error) {
       console.error('❌ Supabase insert 錯誤:', error)
-      return NextResponse.json({ error: friendlyError(error) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true })
   } catch (err) {
     console.error('❌ API 例外錯誤:', err)
-    return NextResponse.json({ error: friendlyError(err) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 })
   }
 }

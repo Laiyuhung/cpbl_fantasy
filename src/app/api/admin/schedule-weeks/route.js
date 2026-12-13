@@ -172,7 +172,7 @@ export async function POST(request) {
         const origFromWeek = current.matchup.find((w) => Number(w.week_id) === Number(body.week_id));
         const leaguePlans = await planLeagues(season, { start: origFromWeek.week_start, end: origFromWeek.week_end });
         const leagueView = leaguePlans.map(({ map, ...rest }) => rest);
-        if (body.dry) return NextResponse.json({ ...response, dry: true, leagues: leagueView });
+        if (body.dry) return NextResponse.json({ success: true, ...response, dry: true, leagues: leagueView });
 
         // 異動週先改成不指向對戰週（對戰週會重新編號，避免中間狀態指到錯的週），對戰週寫好之後再指定新的所屬
         const now = new Date().toISOString();
@@ -203,7 +203,7 @@ export async function POST(request) {
                 : { league_id: lp.league_id, name: lp.name, ok: true });
         }
         const data = await loadSeason(season);
-        return NextResponse.json({ ...response, ...data, leagues: leagueView, league_results: leagueResults });
+        return NextResponse.json({ success: true, ...response, ...data, leagues: leagueView, league_results: leagueResults });
     } catch (e) {
         console.error('[Schedule Weeks API] POST error:', e);
         return fail('伺服器發生錯誤', 500);
