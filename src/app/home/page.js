@@ -1,6 +1,6 @@
 ﻿'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import Link from 'next/link';
 
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
@@ -9,6 +9,7 @@ import { getHomeBootstrap } from '@/lib/client/homeBootstrapClient';
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
 import { fetchManagerLeagues } from '@/lib/client/leaguesClient';
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';
+import { notify } from '@/lib/client/notice';
 
 // ── 聯盟狀態：顯示文字與配色 ─────────────────────────────
 const STATUS_META = {
@@ -192,6 +193,66 @@ function LinkCard({ href, title, subtitle, icon, external = true }) {
         <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
       </svg>
     </a>
+  );
+}
+
+// 點一下把文字複製到剪貼簿（例如聯絡信箱）：不開信件程式，手機與沒設定郵件軟體的電腦也能用
+function CopyCard({ text, title, hint, icon }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+
+  const copy = async () => {
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      ok = true;
+    } catch {
+      // 不支援剪貼簿 API（舊瀏覽器、非 https）：用暫時的輸入框選取後複製
+      try {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.setAttribute('readonly', '');
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        ok = document.execCommand('copy');
+        document.body.removeChild(el);
+      } catch { ok = false; }
+    }
+    if (ok) {
+      notify({ type: 'success', title: '已複製信箱', message: text });
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 2000);
+    } else {
+      notify({ type: 'error', title: '無法自動複製', message: `請手動複製：${text}` }, 8000);
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={copy}
+      data-testid="copy-card"
+      title={`複製 ${text}`}
+      className="group flex w-full items-center gap-3 rounded-xl border px-3 py-2.5 text-left transition-colors bg-slate-50 border-slate-200 hover:border-cyan-500/60 hover:bg-white dark:bg-slate-800/40 dark:border-slate-800 dark:hover:border-cyan-500/50 dark:hover:bg-slate-800/70"
+    >
+      <span className="shrink-0 w-9 h-9 rounded-lg flex items-center justify-center bg-cyan-500/10 text-cyan-600 dark:text-cyan-300">
+        {icon}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-bold text-slate-900 dark:text-white">{title}</span>
+        <span className="block truncate text-xs text-slate-500 dark:text-slate-400">{text}</span>
+        <span className={`block text-[11px] ${copied ? 'text-emerald-600 dark:text-emerald-400 font-bold' : 'text-slate-400 dark:text-slate-500'}`}>{copied ? '已複製 ✓' : hint}</span>
+      </span>
+      <svg className={`shrink-0 w-4 h-4 transition-colors ${copied ? 'text-emerald-500' : 'text-slate-400 group-hover:text-cyan-500'}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24">
+        {copied
+          ? <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          : <path strokeLinecap="round" strokeLinejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />}
+      </svg>
+    </button>
   );
 }
 
@@ -463,11 +524,10 @@ export default function HomePage() {
                   subtitle="portaly.cc/cpblfantasy"
                   icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M4.318 6.318a4.5 4.5 0 000 6.364L12 20.364l7.682-7.682a4.5 4.5 0 00-6.364-6.364L12 7.636l-1.318-1.318a4.5 4.5 0 00-6.364 0z" /></svg>}
                 />
-                <LinkCard
-                  href="mailto:fantasycpbl@gmail.com"
-                  external={false}
+                <CopyCard
+                  text="fantasycpbl@gmail.com"
                   title="意見回饋"
-                  subtitle="fantasycpbl@gmail.com"
+                  hint="點一下複製信箱"
                   icon={<svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" /></svg>}
                 />
               </div>
