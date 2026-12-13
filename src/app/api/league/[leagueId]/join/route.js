@@ -20,7 +20,7 @@ export async function POST(request, { params }) {
     if (authError) return authError;
 
     if (!leagueId || !manager_id) {
-      return NextResponse.json({ error: '缺少聯盟編號或玩家編號' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
 
     // 婉拒邀請
@@ -28,13 +28,13 @@ export async function POST(request, { params }) {
       const { data: declined, error: decErr } = await supabaseAdmin.from('league_invites')
         .update({ status: 'declined', decided_at: new Date().toISOString() })
         .eq('league_id', leagueId).eq('manager_id', manager_id).eq('status', 'pending').select('id');
-      if (decErr) return NextResponse.json({ error: '婉拒失敗，請稍後再試' }, { status: 500 });
-      if (!declined?.length) return NextResponse.json({ error: '沒有待處理的邀請' }, { status: 404 });
+      if (decErr) return NextResponse.json({ success: false, error: '婉拒失敗，請稍後再試' }, { status: 500 });
+      if (!declined?.length) return NextResponse.json({ success: false, error: '沒有待處理的邀請' }, { status: 404 });
       return NextResponse.json({ success: true, declined: true });
     }
 
     const joinable = await checkLeagueJoinable(leagueId);
-    if (joinable.error) return NextResponse.json({ error: joinable.error }, { status: joinable.status });
+    if (joinable.error) return NextResponse.json({ success: false, error: joinable.error }, { status: joinable.status });
     const { settings, memberIds } = joinable;
 
     // 有待處理的邀請（資料表還沒建時當作沒有）
@@ -45,20 +45,20 @@ export async function POST(request, { params }) {
     const isPublic = settings.make_league_publicly_viewable === 'Yes' && !(await isTestLeague(leagueId));
     if (!viaInvite && !isPublic) {
       const hadCode = typeof code === 'string' && code.trim() !== '';
-      return NextResponse.json({
+      return NextResponse.json({ success: false,
         error: hadCode ? '這個邀請連結已經過期（邀請碼每天更新），請向聯盟管理員重新索取今天的邀請連結' : '這個聯盟不開放公開加入，需要邀請連結才能加入',
         code: hadCode ? 'INVITE_CODE_EXPIRED' : 'INVITE_CODE_REQUIRED',
       }, { status: 403 });
     }
 
     if (memberIds.includes(manager_id)) {
-      return NextResponse.json({ error: '你已經是這個聯盟的成員了' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '你已經是這個聯盟的成員了' }, { status: 400 });
     }
     // 畫面上顯示的是「申請加入」還是「加入」，要跟現在實際的審核設定一致；
     // 在他開著頁面期間管理員改了審核設定（或邀請被取消／過期），就不照舊動作，請他看清楚再按一次
     const needsApprovalNow = !viaInvite && settings.public_join_requires_approval === 'Yes';
     if (typeof expectApproval === 'boolean' && expectApproval !== needsApprovalNow) {
-      return NextResponse.json({
+      return NextResponse.json({ success: false,
         error: needsApprovalNow
           ? '這個聯盟剛改成需要管理員審核，現在按下去會是「送出申請」而不是直接加入。請確認後再按一次「申請加入」。'
           : '這個聯盟已不需要審核，現在按下去會直接加入。請確認後再按一次「加入聯盟」。',
@@ -68,7 +68,7 @@ export async function POST(request, { params }) {
     }
     // 席位 = 成員 + 邀請中的人（被邀請的人先占一個席位，不會被其他人擠掉）
     const seat = checkSeatFor(joinable, manager_id);
-    if (!seat.ok) return NextResponse.json({ error: seat.error }, { status: seat.status });
+    if (!seat.ok) return NextResponse.json({ success: false, error: seat.error }, { status: seat.status });
 
     // 公開加入且聯盟要求審核 → 只送出申請
     if (needsApprovalNow) {
@@ -81,13 +81,13 @@ export async function POST(request, { params }) {
         .from('league_join_requests').insert({ league_id: leagueId, manager_id });
       if (reqError) {
         console.error('Join request error:', reqError);
-        return NextResponse.json({ error: '送出申請失敗' }, { status: 500 });
+        return NextResponse.json({ success: false, error: '送出申請失敗' }, { status: 500 });
       }
       return NextResponse.json({ success: true, pending: true, message: '申請已送出，等聯盟管理員審核通過後就會加入' });
     }
 
     const inserted = await insertLeagueMember(leagueId, manager_id);
-    if (inserted.error) return NextResponse.json({ error: inserted.error }, { status: inserted.status });
+    if (inserted.error) return NextResponse.json({ success: false, error: inserted.error }, { status: inserted.status });
     await settleStaleJoinRequests(leagueId, manager_id); // 之前如果有待審申請，這次直接加入後就算完成
     // 加入後，掛著的邀請就算已接受（會通知管理員）
     await supabaseAdmin.from('league_invites').update({ status: 'accepted', decided_at: new Date().toISOString() })
@@ -95,7 +95,7 @@ export async function POST(request, { params }) {
     return NextResponse.json({ success: true, message: '成功加入聯盟' });
   } catch (error) {
     console.error('Server error:', error);
-    return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }
 

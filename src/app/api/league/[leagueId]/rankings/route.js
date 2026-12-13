@@ -11,16 +11,16 @@ export async function GET(request, { params }) {
         const timeWindow = searchParams.get('time_window') || '2025 Season'; // Fallback
 
         if (!leagueId) {
-            return NextResponse.json({ error: '缺少聯盟編號' }, { status: 400 });
+            return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
         }
 
         const rankings = await getRankedList(leagueId, timeWindow);
         return NextResponse.json({ success: true, rankings });
     } catch (error) {
         if (error?.status === 404) {
-            return NextResponse.json({ error: '找不到設定' }, { status: 404 });
+            return NextResponse.json({ success: false, error: '找不到設定' }, { status: 404 });
         }
         console.error('Server error:', error);
-        return NextResponse.json({ error: friendlyError(error) }, { status: 500 });
+        return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }

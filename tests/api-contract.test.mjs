@@ -11,6 +11,8 @@ import { scanSource, walk } from '../scripts/api-envelope.mjs'
 // 已遷移完成的目錄放在 CLEAN_DIRS；之後新增的 route 也會被檢查。
 const CLEAN_DIRS = [
   'src/app/api/admin',
+  'src/app/api/league',
+  'src/app/api/history',
 ]
 
 for (const dir of CLEAN_DIRS) {

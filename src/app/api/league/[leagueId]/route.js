@@ -22,13 +22,13 @@ export async function GET(request, { params }) {
 
     if (statusCode === 404) {
       return NextResponse.json(
-        { error: '找不到這個聯盟' },
+        { success: false, error: '找不到這個聯盟' },
         { status: 404 }
       );
     }
 
     return NextResponse.json(
-      { error: '伺服器發生錯誤' },
+      { success: false, error: '伺服器發生錯誤' },
       { status: statusCode }
     );
   }

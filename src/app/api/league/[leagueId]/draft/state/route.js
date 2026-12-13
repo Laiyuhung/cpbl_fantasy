@@ -115,7 +115,7 @@ export async function GET(request, { params }) {
 
         // CASE A: No picks generated yet
         if (totalPicks === 0) {
-            return NextResponse.json({
+            return NextResponse.json({ success: true,
                 status: 'pre-draft',
                 message: '尚未產生選秀順序',
                 startTime: settings?.live_draft_time || null,
@@ -180,7 +180,7 @@ export async function GET(request, { params }) {
                     }
                 }
 
-                return NextResponse.json({
+                return NextResponse.json({ success: true,
                     status: 'pre-draft',
                     startTime: settings?.live_draft_time,
                     serverTime: now.toISOString(),
@@ -206,7 +206,7 @@ export async function GET(request, { params }) {
 
             if (!currentPick) {
                 console.warn('[DraftState] Remaining > 0 but currentPick not found?');
-                return NextResponse.json({ status: 'completed' });
+                return NextResponse.json({ success: true, status: 'completed' });
             }
 
             // 第 1 順位的時限一律以「目前的選秀開始時間 + 每順位時間」為準。
@@ -446,7 +446,7 @@ export async function GET(request, { params }) {
                             // Finished just now
                             console.log('[DraftState] Last pick made. Finished.');
                             // await supabase.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
-                            return NextResponse.json({ status: 'completed' });
+                            return NextResponse.json({ success: true, status: 'completed' });
                         }
                     }
                 }
@@ -505,7 +505,7 @@ export async function GET(request, { params }) {
                 console.error('[DraftState] Error fetching nextPicks:', nextPicksError);
             }
 
-            return NextResponse.json({
+            return NextResponse.json({ success: true,
                 status: 'active',
                 currentPick,
                 picks: picks || [],
@@ -550,10 +550,10 @@ export async function GET(request, { params }) {
                 }
             }
 
-            return NextResponse.json({ status: 'completed', picks: picks || [], foreignerActiveLimit: settings?.foreigner_active_limit });
+            return NextResponse.json({ success: true, status: 'completed', picks: picks || [], foreignerActiveLimit: settings?.foreigner_active_limit });
         }
 
-        return NextResponse.json({ status: 'unknown', message: '未知狀態' });
+        return NextResponse.json({ success: true, status: 'unknown', message: '未知狀態' });
 
     } catch (error) {
         console.error('Draft State Error:', error);

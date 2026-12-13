@@ -276,7 +276,7 @@ export async function GET(request, { params }) {
 
     const isAdmin = siteAdmin;
 
-    return NextResponse.json({
+    return NextResponse.json({ success: true,
       ...payload,
       apiIntegrationBeta: true,
       user: {
