@@ -37,7 +37,7 @@ export async function GET() {
     const [managerRes, siteAdmin, leagues] = await Promise.all([
       supabase
         .from('managers')
-        .select('name, email_verified')
+        .select('name, email_verified, must_change_password')
         .eq('manager_id', userId)
         .single(),
       isSiteAdmin(userId),
@@ -53,6 +53,7 @@ export async function GET() {
       manager_id: userId,
       name: managerRes.data.name,
       email_verified: managerRes.data.email_verified,
+      must_change_password: Boolean(managerRes.data.must_change_password),
       is_admin: siteAdmin,
       isAdmin: siteAdmin,
     };

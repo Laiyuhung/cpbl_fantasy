@@ -82,6 +82,23 @@ export async function getCurrentUsername({ forceRefresh = false } = {}) {
   };
 }
 
+// 其他 API（例如 navbar bootstrap）已經拿到同樣的使用者資料時，直接填入快取，省掉一次 /api/username。
+// info 的欄位要和 /api/username 的回應一致：{ name, email_verified, must_change_password, is_admin }
+export function primeUsernameInfo(info) {
+  const userId = getCurrentUserId();
+  if (!userId || !info || typeof info.name !== 'string') return;
+  const isAdmin = Boolean(info.is_admin ?? info.isAdmin);
+  const data = {
+    name: info.name,
+    email_verified: info.email_verified,
+    must_change_password: Boolean(info.must_change_password),
+    is_admin: isAdmin,
+    isAdmin,
+  };
+  usernameCache.set(userId, { at: Date.now(), data });
+  writeStored(userId, data);
+}
+
 export function clearUsernameCache() {
   usernameCache.clear();
   usernameInFlight.clear();
