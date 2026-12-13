@@ -49,7 +49,7 @@ async function handleGet(request, { params }) {
       call(getLeagueSettings, `/api/league-settings?league_id=${leagueId}`),
       supabaseAdmin
         .from('league_playoff_eliminated')
-        .select('*')
+        .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
       optional(getStartingStatus, `/api/starting-status?date=${todayDate}`),

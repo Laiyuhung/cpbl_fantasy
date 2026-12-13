@@ -60,8 +60,8 @@ export async function GET(request, { params }) {
                 .in('player_id', Array.from(playerIds));
 
             // Fetch positions too for better modal display
-            const { data: batterPos } = await supabase.from('v_batter_positions').select('*').in('player_id', Array.from(playerIds));
-            const { data: pitcherPos } = await supabase.from('v_pitcher_positions').select('*').in('player_id', Array.from(playerIds));
+            const { data: batterPos } = await supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
+            const { data: pitcherPos } = await supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
 
             const posMap = {};
             if (batterPos) batterPos.forEach(p => posMap[p.player_id] = p.position_list);
