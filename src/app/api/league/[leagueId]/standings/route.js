@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { withTiming } from '@/lib/server/handler'
+import { getClinchedManagerIds } from '@/lib/server/clinchedPlayoffs'
 
 async function handleGet(request, { params }) {
     try {
@@ -43,11 +44,13 @@ async function handleGet(request, { params }) {
         }
 
         // Merge waiver rank into standings
+        const clinchedIds = await getClinchedManagerIds(supabase, leagueId, { standings });
         const standingsWithWaiver = standings.map(team => {
             const waiver = waiverPriorities?.find(w => w.manager_id === team.manager_id);
             return {
                 ...team,
-                waiver_rank: waiver ? waiver.rank : '-'
+                waiver_rank: waiver ? waiver.rank : '-',
+                clinched_playoffs: clinchedIds.has(team.manager_id)
             };
         });
 

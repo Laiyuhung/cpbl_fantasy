@@ -50,6 +50,17 @@ function TieBreakModal({ scoringType, onClose }) {
   )
 }
 
+// 已確定晉級季後賽的標記（x）：只看結算戰績，即時戰績不顯示
+function ClinchMark() {
+  return (
+    <span
+      title="已確定晉級季後賽"
+      aria-label="已確定晉級季後賽"
+      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-black leading-none bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+    >x</span>
+  )
+}
+
 export default function StandingsSection({
   standings, liveStandings, loading, liveLoading, liveMode, onToggleLive,
   getGamesBehindValue, formatWeeklyAdds, members, myManagerId, scoringType,
@@ -65,6 +76,8 @@ export default function StandingsSection({
     return value === 'LEADER' ? '—' : value
   }
   const isMe = (team) => String(team.manager_id) === String(myManagerId)
+  const showClinch = !liveMode
+  const hasClinched = showClinch && rows.some((t) => t.clinched_playoffs)
 
   const headCls = 'px-4 py-3 text-xs font-bold tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap'
 
@@ -132,6 +145,7 @@ export default function StandingsSection({
                           <div className="flex items-center gap-1.5 font-bold text-slate-900 dark:text-white">
                             <PlayerLink managerId={team.manager_id} name={ownerName(team.manager_id) || team.nickname} className="font-bold">{team.nickname}</PlayerLink>
                             {isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
+                            {showClinch && team.clinched_playoffs && <ClinchMark />}
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ownerName(team.manager_id)}</div>
                         </div>
@@ -178,6 +192,7 @@ export default function StandingsSection({
                           <PlayerLink managerId={team.manager_id} name={owner || team.nickname} className="font-bold">{team.nickname}</PlayerLink>
                         </span>
                         {isMe(team) && <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">我</span>}
+                        {showClinch && team.clinched_playoffs && <ClinchMark />}
                       </div>
                       {owner && owner !== team.nickname && <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{owner}</div>}
                     </div>
@@ -201,6 +216,12 @@ export default function StandingsSection({
               )
             })}
           </ul>
+          {hasClinched && (
+            <p data-testid="clinch-legend" className="border-t border-slate-100 px-4 py-2.5 text-[11px] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+              <span className="mr-1.5 rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-black text-emerald-700 dark:text-emerald-300">x</span>
+              已確定晉級季後賽（只依結算戰績計算，不含進行中的對戰）
+            </p>
+          )}
         </div>
       )}
     </section>
