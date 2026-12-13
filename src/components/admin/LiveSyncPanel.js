@@ -9,6 +9,7 @@ import PageLoader from '@/components/PageLoader'
 import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import useVisiblePolling from '@/hooks/useVisiblePolling'
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900'
 const INPUT = 'w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
@@ -90,10 +91,10 @@ export default function LiveSyncPanel() {
   useEffect(() => {
     if (!ready) return
     load(); loadSd()
-    const a = setInterval(load, 15000)
     const b = setInterval(() => setTick(Date.now()), 1000)
-    return () => { clearInterval(a); clearInterval(b) }
+    return () => clearInterval(b)
   }, [ready, load, loadSd])
+  useVisiblePolling(load, 15000, ready) // 分頁在背景時暫停輪詢，回到前景立刻補抓
 
   const post = async (action, confirmText) => {
     if (confirmText && !window.confirm(confirmText)) return

@@ -36,6 +36,9 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY
 const MAINT_ALLOWED_PAGES = new Set(['/maintenance', '/login'])
 // /api/cron/cpbl-ingest：排程用，自己用 CPBL_INGEST_SECRET 把關；維護期間也要能繼續抓比賽數據
 const MAINT_ALLOWED_API = new Set(['/api/login', '/api/logout', '/api/username', '/api/announcements', '/api/cron/cpbl-ingest', '/api/cron/notify-push'])
+// 維護旗標快取 30 秒（原本 5 秒）：每個請求（頁面與 API）都會經過這裡，Workers 上每個 isolate 各一份，
+// 5 秒等於持續的背景資料庫查詢。代價是開關維護模式後最多 30 秒才在各處生效。
+const MAINT_CACHE_MS = 30_000
 let maintCache = { at: 0, on: false }
 const adminCache = new Map()
 
@@ -53,7 +56,7 @@ const MAINT_BYPASS = process.env.NODE_ENV !== 'production' && process.env.MAINTE
 async function isUnderMaintenance() {
   if (MAINT_BYPASS) return false
   if (!SUPABASE_URL || !SERVICE_KEY) return false
-  if (Date.now() - maintCache.at < 5000) return maintCache.on
+  if (Date.now() - maintCache.at < MAINT_CACHE_MS) return maintCache.on
   try {
     const res = await restGet('system_settings?key=eq.under_maintenance&select=value_bool')
     if (res.ok) {
