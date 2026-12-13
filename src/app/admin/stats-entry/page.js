@@ -47,7 +47,14 @@ export default function StatsEntryPage() {
           : m)))
     }, 8000)
   }
-  useEffect(() => () => { matchupRefresh.current?.flush() }, [])
+  // 離開頁面時立刻補跑還在等的結算：站內換頁（unmount）、關分頁／重新整理／切到背景（pagehide、visibilitychange）都要，免得登錄完馬上關掉就漏掉結算
+  useEffect(() => {
+    const flush = () => { matchupRefresh.current?.flush() }
+    const onHidden = () => { if (document.visibilityState === 'hidden') flush() }
+    window.addEventListener('pagehide', flush)
+    document.addEventListener('visibilitychange', onHidden)
+    return () => { window.removeEventListener('pagehide', flush); document.removeEventListener('visibilitychange', onHidden); flush() }
+  }, [])
   const [existingGameStats, setExistingGameStats] = useState({ battingByTeam: {}, pitchingByTeam: {} })
   const [loadingExistingGameStats, setLoadingExistingGameStats] = useState(false)
   const [existingStatsError, setExistingStatsError] = useState('')
