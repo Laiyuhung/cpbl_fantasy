@@ -17,6 +17,18 @@ export async function getRosterPercentageMap(supabase) {
   if (inFlight) return inFlight;
 
   inFlight = (async () => {
+    // 優先用資料庫函式 get_roster_percentages()（issue #34）：一次查詢、只回傳數百列。
+    // 函式還沒建立（尚未執行 20270116 migration）或查詢失敗時，退回下面舊的全量讀取。
+    const rpc = await supabase.rpc('get_roster_percentages');
+    if (!rpc.error && Array.isArray(rpc.data)) {
+      const map = {};
+      rpc.data.forEach((row) => {
+        map[row.player_id] = row.pct;
+      });
+      cachedMap = { map, expiresAt: Date.now() + CACHE_TTL_MS };
+      return map;
+    }
+
     const [rosterRes, leagueRes, testLeagueRes, statusRes] = await Promise.all([
       pagedQuery(() => supabase.from('league_player_ownership').select('player_id, league_id').ilike('status', 'on team').order('id', { ascending: true })),
       supabase.from('league_settings').select('league_id'),
