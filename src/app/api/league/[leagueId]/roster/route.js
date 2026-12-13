@@ -4,8 +4,9 @@ import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
+import { withTiming } from '@/lib/server/handler'
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
     const { leagueId } = await params;
     const { errorResponse: authError } = await requireLeagueMember(leagueId);
     if (authError) return authError;
@@ -287,3 +288,5 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
     }
 }
+
+export const GET = withTiming(handleGet)

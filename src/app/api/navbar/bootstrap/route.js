@@ -4,10 +4,11 @@ import supabase from '@/lib/server/supabaseAdmin';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 import { friendlyError } from '@/lib/shared/apiError'
+import { withTiming } from '@/lib/server/handler'
 
 const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';
 
-export async function GET() {
+async function handleGet() {
   try {
     const userId = await getSessionUserId()
 
@@ -63,3 +64,5 @@ export async function GET() {
     return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
 }
+
+export const GET = withTiming(handleGet)

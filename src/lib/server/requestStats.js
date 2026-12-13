@@ -1,0 +1,47 @@
+import 'server-only'
+import { AsyncLocalStorage } from 'node:async_hooks'
+
+// 每個請求的資料庫用量統計（給 Server-Timing 用，效能 issue #31）。
+// supabaseAdmin 的每一次 fetch 都會經過 countedFetch，記錄次數與累計耗時；
+// withApi 在請求結束時把結果寫進 Server-Timing 標頭。
+// 統計只存在請求自己的 AsyncLocalStorage 裡，不同請求不會互相混在一起。
+
+const als = new AsyncLocalStorage()
+
+// 已經在某個請求的統計裡（例如 players-bootstrap 在程式內直接呼叫別支 route）就沿用同一份，
+// 這樣內層查詢也會算進外層請求。
+export function runWithStats(fn) {
+    return als.getStore() ? fn() : als.run({ queries: 0, dbMs: 0 }, fn)
+}
+
+export function getStats() {
+    return als.getStore() || null
+}
+
+export async function countedFetch(input, init) {
+    const store = als.getStore()
+    if (!store) return fetch(input, init)
+    const start = Date.now()
+    try {
+        return await fetch(input, init)
+    } finally {
+        store.queries += 1
+        store.dbMs += Date.now() - start
+    }
+}
+
+// 非 production 一律附上；production 只有明確帶 ?debug=1 才附（不含任何資料內容，只有次數與毫秒）。
+export function shouldReportTiming(request) {
+    if (process.env.NODE_ENV !== 'production') return true
+    try {
+        return new URL(request.url).searchParams.get('debug') === '1'
+    } catch {
+        return false
+    }
+}
+
+export function serverTimingValue(stats, totalMs) {
+    const q = stats?.queries ?? 0
+    const db = Math.round(stats?.dbMs ?? 0)
+    return `db;desc="${q} queries";dur=${db}, total;dur=${Math.round(totalMs)}`
+}

@@ -1,5 +1,6 @@
 import 'server-only'
 import { createClient } from '@supabase/supabase-js'
+import { countedFetch } from '@/lib/server/requestStats'
 
 // 伺服器端唯一的 Supabase 連線（service role，會略過 RLS）。
 // · 只能在伺服器端使用：加了 'server-only'，被前端元件引用時 build 會直接失敗，避免 service key 外洩。
@@ -19,7 +20,7 @@ function getClient() {
         const missing = [!url && 'NEXT_PUBLIC_SUPABASE_URL', !key && 'SUPABASE_SERVICE_ROLE_KEY'].filter(Boolean).join('、')
         throw new Error(`伺服器沒有設定資料庫連線（缺少 ${missing}）`)
     }
-    client = createClient(url, key)
+    client = createClient(url, key, { global: { fetch: countedFetch } })
     return client
 }
 

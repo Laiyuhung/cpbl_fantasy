@@ -9,6 +9,7 @@ import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSched
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { withTiming } from '@/lib/server/handler'
 
 function getTaiwanDateString(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -24,7 +25,7 @@ function getTaiwanDateString(date = new Date()) {
   return `${year}-${month}-${day}`;
 }
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
     const userId = await getSessionUserId()
@@ -319,3 +320,5 @@ export async function GET(request, { params }) {
     );
   }
 }
+
+export const GET = withTiming(handleGet)

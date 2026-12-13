@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
+import { withTiming } from '@/lib/server/handler'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -15,7 +16,7 @@ function getTodayTW() {
   return `${year}-${month}-${day}`;
 }
 
-export async function GET(request) {
+async function handleGet(request) {
   try {
     const { searchParams } = new URL(request.url);
     const date = searchParams.get('date') || getTodayTW();
@@ -63,3 +64,5 @@ export async function GET(request) {
     );
   }
 }
+
+export const GET = withTiming(handleGet)

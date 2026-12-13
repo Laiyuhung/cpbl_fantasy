@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
 import { friendlyError } from '@/lib/shared/apiError'
+import { withTiming } from '@/lib/server/handler'
 
 
 // 選秀的「推進」（開始選秀、設時限、時限到了自動選秀）優先交給資料庫的 draft_tick_league：
@@ -71,7 +72,7 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = [], req
     return validPlayers[randomIndex].player_id;
 }
 
-export async function GET(request, { params }) {
+async function handleGet(request, { params }) {
     const { leagueId } = await params;
     const { errorResponse: authError } = await requireLeagueMember(leagueId);
     if (authError) return authError;
@@ -560,3 +561,5 @@ export async function GET(request, { params }) {
         return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 }
+
+export const GET = withTiming(handleGet)
