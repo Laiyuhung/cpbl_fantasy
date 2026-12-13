@@ -7,7 +7,7 @@ import { inviteCodeFor, inviteCodeExpiresAt } from '@/lib/server/inviteCode'
 // 誰能取得：聯盟設定「邀請權限」= Commissioner Only → 管理員／共同管理員（網站管理員也可以）；Managers can invite → 所有成員。
 export async function GET(_request, { params }) {
   const { leagueId } = await params
-  const { errorResponse, role, isSiteAdmin } = await requireLeagueMember(leagueId)
+  const { errorResponse, role, isSiteAdmin } = await requireLeagueMember(leagueId, { withAdminFlag: true })
   if (errorResponse) return errorResponse
 
   const { data: settings } = await supabaseAdmin

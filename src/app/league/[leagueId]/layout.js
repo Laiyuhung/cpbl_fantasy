@@ -4,8 +4,8 @@ import { StateScreen } from '@/components/leagueForm/ui';
 
 import { useEffect, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
-import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
 import { getCurrentUsername } from '@/lib/client/usernameClient';
+import { checkLeagueAccess } from '@/lib/shared/leagueAccess';
 import { getRosterBootstrap } from '@/lib/client/rosterBootstrapClient';
 
 export default function LeagueLayout({ children }) {
@@ -38,47 +38,23 @@ export default function LeagueLayout({ children }) {
       try {
         const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
         const currentUserId = cookie?.split('=')[1];
-        let adminBypass = false;
+        const access = await checkLeagueAccess({
+          currentUserId,
+          getUser: getCurrentUsername,
+          fetchMembers: async (fresh) => (await fetch(`/api/league/${leagueId}${fresh ? '?fresh=1' : ''}`)).json(),
+          onAdminCheckError: (e) => console.error('Admin check failed:', e),
+        });
 
-        // Admin can view all pages under /league/[leagueId] regardless of membership.
-        try {
-          const currentUser = await getCurrentUsername();
-          if (currentUser?.is_admin) {
-            adminBypass = true;
-            setIsAdmin(true);
-            setAccessDenied(false);
-            setError('');
-          }
-        } catch (adminErr) {
-          console.error('Admin check failed:', adminErr);
-        }
-
-        if (!currentUserId) {
-          if (!adminBypass) {
-            setAccessDenied(true);
-            setError('請先登入才能查看這個聯盟');
-          }
-          setLoading(false);
-          return;
-        }
-
-        // 選秀頁只需要成員清單來確認身分：用輕量的 /api/league/[id]（約 0.3–0.6 秒）取代很重的 overview-bootstrap（約 2–8 秒）
-        const result = (pathname || '').endsWith('/draft')
-          ? await (await fetch(`/api/league/${leagueId}`)).json()
-          : await getLeagueOverview(leagueId);
-
-        if (result.success && result.members) {
-          const isMember = result.members.some(m => m.manager_id === currentUserId);
-
-          if (!isMember && !adminBypass) {
-            setAccessDenied(true);
-            setError('無法進入：你不是這個聯盟的成員');
-            setLoading(false);
-            return;
-          }
-
-          const currentMember = result.members.find(m => m.manager_id === currentUserId);
-          setCurrentUserRole(currentMember?.role || 'member');
+        if (access.isAdmin) { setIsAdmin(true); }
+        if (access.status === 'login' || access.status === 'denied') {
+          setAccessDenied(true);
+          setError(access.error);
+        } else if (access.status === 'error') {
+          setError(access.error);
+        } else {
+          setAccessDenied(false);
+          setError('');
+          if (access.role) setCurrentUserRole(access.role);
         }
       } catch (err) {
         console.error('Error fetching user role:', err);
