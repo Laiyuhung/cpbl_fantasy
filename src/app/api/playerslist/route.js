@@ -159,7 +159,7 @@ export async function POST(req) {
     const body = await req.json()
     const { Name, Team, 原名, pitch_side, identity, B_or_P, Available, add_date } = body
     if (!Name || !B_or_P) {
-      return NextResponse.json({ error: 'Name 與 B_or_P 為必填' }, { status: 400 })
+      return NextResponse.json({ success: false, error: 'Name 與 B_or_P 為必填' }, { status: 400 })
     }
 
     // 取得目前最大 Player_no
@@ -191,7 +191,7 @@ export async function POST(req) {
 
     return NextResponse.json({ success: true, Player_no: nextPlayerNo })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }
 

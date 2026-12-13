@@ -6,7 +6,7 @@ async function getUsernamePayload() {
   const user_id = await getSessionUserId()
 
   if (!user_id) {
-    return Response.json({ error: '未登入' }, { status: 401 })
+    return Response.json({ success: false, error: '未登入' }, { status: 401 })
   }
 
   const [managerRes, adminCheck] = await Promise.all([
@@ -21,16 +21,16 @@ async function getUsernamePayload() {
   const { data, error } = managerRes
 
   if (error || !data) {
-    return Response.json({ error: '找不到帳號' }, { status: 404 })
+    return Response.json({ success: false, error: '找不到帳號' }, { status: 404 })
   }
 
   if (adminCheck.error) {
-    return Response.json({ error: '權限檢查失敗' }, { status: 500 })
+    return Response.json({ success: false, error: '權限檢查失敗' }, { status: 500 })
   }
 
   const is_admin = adminCheck.v
 
-  return Response.json({
+  return Response.json({ success: true,
     name: data.name,
     email_verified: data.email_verified,
     must_change_password: Boolean(data.must_change_password),

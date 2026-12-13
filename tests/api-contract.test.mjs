@@ -8,11 +8,10 @@ import { scanSource, walk } from '../scripts/api-envelope.mjs'
 //   · 成功回應（2xx）一律有 success: true
 //   · 狀態碼 >= 400 一定要有字串 error 欄位
 //   · 不把資料庫原始錯誤碼放進回應（code: error.code／details）
-// 已遷移完成的目錄放在 CLEAN_DIRS；之後新增的 route 也會被檢查。
+// 整個 src/app/api 與 src/lib 都在檢查範圍；之後新增的 route 也會被檢查。
 const CLEAN_DIRS = [
-  'src/app/api/admin',
-  'src/app/api/league',
-  'src/app/api/history',
+  'src/app/api',
+  'src/lib',
 ]
 
 for (const dir of CLEAN_DIRS) {

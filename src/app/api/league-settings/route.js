@@ -150,14 +150,14 @@ export async function POST(request) {
     const inviteIds = [...new Set(Array.isArray(body.invite_manager_ids) ? body.invite_manager_ids.filter((x) => typeof x === 'string') : [])];
 
     if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
-      return NextResponse.json({ error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
     }
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
 
     if (!manager_id) {
       return NextResponse.json(
-        { error: '缺少玩家 ID' },
+        { success: false, error: '缺少玩家 ID' },
         { status: 400 }
       );
     }
@@ -172,7 +172,7 @@ export async function POST(request) {
     if (managerError || !managerData) {
       console.error('Manager not found:', managerError);
       return NextResponse.json(
-        { error: '找不到管理員資料' },
+        { success: false, error: '找不到管理員資料' },
         { status: 404 }
       );
     }
@@ -181,23 +181,23 @@ export async function POST(request) {
     // 以下的檢查都要在扣額度之前做，被擋下才不會白扣。
     {
       const seasonCheck = await validateSeasonDates(supabase, settings);
-      if (!seasonCheck.ok) return NextResponse.json({ error: seasonCheck.error }, { status: seasonCheck.status });
+      if (!seasonCheck.ok) return NextResponse.json({ success: false, error: seasonCheck.error }, { status: seasonCheck.status });
     }
     // 交易截止日：必須是允許的選項（不能只靠前端的下拉選單）
     if (!isAllowedTradeDeadline(settings?.acquisitions?.['Trade Deadline'])) {
-      return NextResponse.json({ error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
+      return NextResponse.json({ success: false, error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
     }
 
     // 網路選秀的時間：只能整點／半點、距離現在至少 48 小時，同一時段最多 2 個聯盟。
     if (settings?.general?.['Draft Type'] === 'Live Draft') {
       const check = await validateDraftTime(supabase, toTaiwanIso(settings.general['Live Draft Time']));
-      if (!check.ok) return NextResponse.json({ error: check.error, conflicts: check.conflicts }, { status: check.status });
+      if (!check.ok) return NextResponse.json({ success: false, error: check.error, conflicts: check.conflicts }, { status: check.status });
     }
 
     // 數據項目：打者、投手各至少 1 項、都是合法項目、合計最多 MAX_STAT_CATEGORIES（30）項（畫面也會限制，這裡不能只靠畫面）
     {
       const catError = statCategoriesError(settings?.scoring?.['Batter Stat Categories'], settings?.scoring?.['Pitcher Stat Categories']);
-      if (catError) return NextResponse.json({ error: catError }, { status: 400 });
+      if (catError) return NextResponse.json({ success: false, error: catError }, { status: 400 });
     }
 
     // 續開：必須是舊聯盟的管理員／共同管理員（或網站管理員）、舊聯盟已結束、還沒被續開過；邀請的人必須是舊聯盟的成員。
@@ -206,18 +206,18 @@ export async function POST(request) {
       let allowed = await isLeagueAdminOf(renewFrom, manager_id);
       const siteAdmin = await isSiteAdmin(manager_id, { fresh: true }).catch(() => false);
       if (!allowed) allowed = siteAdmin;
-      if (!allowed) return NextResponse.json({ error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
+      if (!allowed) return NextResponse.json({ success: false, error: '只有舊聯盟的管理員或共同管理員可以續開聯盟' }, { status: 403 });
       const check = await checkRenewable(renewFrom, { isSiteAdmin: siteAdmin });
-      if (!check.ok) return NextResponse.json({ error: check.error, reason: check.reason, renewed_to: check.renewed_to || null }, { status: check.status });
+      if (!check.ok) return NextResponse.json({ success: false, error: check.error, reason: check.reason, renewed_to: check.renewed_to || null }, { status: check.status });
       if (inviteIds.length > 0) {
         const { data: oldMembers } = await supabase.from('league_members').select('manager_id').eq('league_id', renewFrom);
         const oldSet = new Set((oldMembers || []).map((m) => m.manager_id));
         if (inviteIds.some((id) => !oldSet.has(id) || id === manager_id)) {
-          return NextResponse.json({ error: '只能邀請舊聯盟的其他成員' }, { status: 400 });
+          return NextResponse.json({ success: false, error: '只能邀請舊聯盟的其他成員' }, { status: 400 });
         }
         const maxTeamsForInvite = parseInt(settings?.general?.['Max Teams']);
         if (Number.isFinite(maxTeamsForInvite) && inviteIds.length + 1 > maxTeamsForInvite) {
-          return NextResponse.json({ error: `邀請的人數（加上你）超過隊伍數上限 ${maxTeamsForInvite}` }, { status: 400 });
+          return NextResponse.json({ success: false, error: `邀請的人數（加上你）超過隊伍數上限 ${maxTeamsForInvite}` }, { status: 400 });
         }
       }
     }
@@ -227,13 +227,13 @@ export async function POST(request) {
     if (quotaError) {
       console.error('Failed to consume quota:', quotaError);
       return NextResponse.json(
-        { error: '查詢額度失敗' },
+        { success: false, error: '查詢額度失敗' },
         { status: 500 }
       );
     }
     if (!renewFrom && !ledgerId) {
       return NextResponse.json(
-        { error: '您的新增聯盟額度不足' },
+        { success: false, error: '您的新增聯盟額度不足' },
         { status: 403 }
       );
     }
@@ -307,12 +307,12 @@ export async function POST(request) {
       if (ledgerId) await refundQuota(ledgerId, '建立聯盟失敗（寫入聯盟設定時出錯），退回額度');
       // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
       const slotError = draftSlotDbError(error);
-      if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
-      if (renewFrom && isMissingSchema(error)) return NextResponse.json({ error: RENEW_SQL_HINT }, { status: 503 });
+      if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
+      if (renewFrom && isMissingSchema(error)) return NextResponse.json({ success: false, error: RENEW_SQL_HINT }, { status: 503 });
       // 兩個人同時按續開：唯一索引會擋下第二個
-      if (renewFrom && error.code === '23505') return NextResponse.json({ error: '這個聯盟已經續開過了', reason: 'renewed' }, { status: 409 });
+      if (renewFrom && error.code === '23505') return NextResponse.json({ success: false, error: '這個聯盟已經續開過了', reason: 'renewed' }, { status: 409 });
       return NextResponse.json(
-        { error: '保存失敗' },
+        { success: false, error: '保存失敗' },
         { status: 500 }
       );
     }
@@ -327,7 +327,7 @@ export async function POST(request) {
     if (statusError) {
       console.error('Supabase status error:', statusError);
       return NextResponse.json(
-        { error: '建立聯盟狀態失敗' },
+        { success: false, error: '建立聯盟狀態失敗' },
         { status: 500 }
       );
     }
@@ -345,7 +345,7 @@ export async function POST(request) {
     if (memberError) {
       console.error('Failed to add creator as Commissioner:', memberError);
       return NextResponse.json(
-        { error: '加入聯盟成員失敗' },
+        { success: false, error: '加入聯盟成員失敗' },
         { status: 500 }
       );
     }
@@ -451,7 +451,7 @@ export async function POST(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試' },
+      { success: false, error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }
@@ -463,12 +463,12 @@ export async function PUT(request) {
     const { league_id, settings, categoryWeights, schedule: bodySchedule } = body;
 
     if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
-      return NextResponse.json({ error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
+      return NextResponse.json({ success: false, error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
     }
 
     if (!league_id) {
       return NextResponse.json(
-        { error: '缺少聯盟 ID' },
+        { success: false, error: '缺少聯盟 ID' },
         { status: 400 }
       );
     }
@@ -492,7 +492,7 @@ export async function PUT(request) {
           .update({ league_name: newName.trim() })
           .eq('league_id', league_id);
         if (nameError) {
-          return NextResponse.json({ error: '更新失敗' }, { status: 500 });
+          return NextResponse.json({ success: false, error: '更新失敗' }, { status: 500 });
         }
       }
       return NextResponse.json({ success: true, league_id, onlyNameUpdated: true });
@@ -507,7 +507,7 @@ export async function PUT(request) {
 
     if (!memberCountError && count !== null && newMaxTeams < count) {
       return NextResponse.json(
-        { error: `聯盟隊伍數上限不能少於目前的成員人數（目前有 ${count} 位成員）` },
+        { success: false, error: `聯盟隊伍數上限不能少於目前的成員人數（目前有 ${count} 位成員）` },
         { status: 400 }
       );
     }
@@ -516,7 +516,7 @@ export async function PUT(request) {
       const reserved = (await loadReservedIds(league_id)).length;
       if (reserved > 0 && newMaxTeams < count + reserved) {
         return NextResponse.json(
-          { error: `聯盟隊伍數上限不能少於 成員 + 邀請中 的人數（目前 ${count} 位成員 + ${reserved} 位邀請中）。請先取消邀請再調低` },
+          { success: false, error: `聯盟隊伍數上限不能少於 成員 + 邀請中 的人數（目前 ${count} 位成員 + ${reserved} 位邀請中）。請先取消邀請再調低` },
           { status: 400 }
         );
       }
@@ -532,13 +532,13 @@ export async function PUT(request) {
     // 賽季日期：開始計分日必須在可選清單內、季後賽要晚於開始計分日；兩個日期都沒改動就不檢查
     {
       const seasonCheck = await validateSeasonDates(supabase, settings, currentSettings);
-      if (!seasonCheck.ok) return NextResponse.json({ error: seasonCheck.error }, { status: seasonCheck.status });
+      if (!seasonCheck.ok) return NextResponse.json({ success: false, error: seasonCheck.error }, { status: seasonCheck.status });
     }
     // 交易截止日：必須是允許的選項；沒有改動的舊值（例如 2026 的日期）不檢查
     {
       const newDeadline = settings?.acquisitions?.['Trade Deadline'];
       if (newDeadline !== currentSettings?.trade_end_date && !isAllowedTradeDeadline(newDeadline)) {
-        return NextResponse.json({ error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
+        return NextResponse.json({ success: false, error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
       }
     }
 
@@ -548,7 +548,7 @@ export async function PUT(request) {
       const unchanged = JSON.stringify(newB) === JSON.stringify(currentSettings?.batter_stat_categories) && JSON.stringify(newP) === JSON.stringify(currentSettings?.pitcher_stat_categories);
       if (!unchanged) {
         const catError = statCategoriesError(newB, newP);
-        if (catError) return NextResponse.json({ error: catError }, { status: 400 });
+        if (catError) return NextResponse.json({ success: false, error: catError }, { status: 400 });
       }
     }
 
@@ -559,7 +559,7 @@ export async function PUT(request) {
       const unchanged = newIso && currentSettings?.live_draft_time && new Date(currentSettings.live_draft_time).getTime() === new Date(newIso).getTime();
       if (!unchanged) {
         const check = await validateDraftTime(supabase, newIso, league_id);
-        if (!check.ok) return NextResponse.json({ error: check.error, conflicts: check.conflicts }, { status: check.status });
+        if (!check.ok) return NextResponse.json({ success: false, error: check.error, conflicts: check.conflicts }, { status: check.status });
       }
     }
 
@@ -633,9 +633,9 @@ export async function PUT(request) {
       console.error('Supabase error:', error);
       // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
       const slotError = draftSlotDbError(error);
-      if (slotError) return NextResponse.json({ error: slotError.error }, { status: slotError.status });
+      if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
       return NextResponse.json(
-        { error: '更新失敗' },
+        { success: false, error: '更新失敗' },
         { status: 500 }
       );
     }
@@ -736,7 +736,7 @@ export async function PUT(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試' },
+      { success: false, error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }
@@ -757,7 +757,7 @@ export async function GET(request) {
 
       if (error) {
         return NextResponse.json(
-          { error: '找不到聯盟設定' },
+          { success: false, error: '找不到聯盟設定' },
           { status: 404 }
         );
       }
@@ -786,7 +786,7 @@ export async function GET(request) {
 
       if (error) {
         return NextResponse.json(
-          { error: '取得資料失敗' },
+          { success: false, error: '取得資料失敗' },
           { status: 500 }
         );
       }
@@ -796,7 +796,7 @@ export async function GET(request) {
   } catch (error) {
     console.error('Server error:', error);
     return NextResponse.json(
-      { error: '伺服器發生錯誤，請稍後再試' },
+      { success: false, error: '伺服器發生錯誤，請稍後再試' },
       { status: 500 }
     );
   }

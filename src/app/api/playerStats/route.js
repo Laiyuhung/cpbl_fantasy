@@ -82,7 +82,7 @@ export async function POST(req) {
 
     if (!type || !from || !to) {
       console.error('❌ 缺少參數:', { type, from, to })
-      return NextResponse.json({ error: '缺少必要參數' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少必要參數' }, { status: 400 })
     }
 
     console.log('📥 接收到:', { type, from, to })
@@ -101,7 +101,7 @@ export async function POST(req) {
 
     if (filteredPlayers.length === 0) {
       console.log('⚠️ 找不到符合類型的球員')
-      return NextResponse.json({ error: '找不到符合類型的球員' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '找不到符合類型的球員' }, { status: 400 })
     }
 
     console.log('✅ 撈到符合球員數:', filteredPlayers.length)
@@ -210,6 +210,6 @@ export async function POST(req) {
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ summary 錯誤:', err)
-    return NextResponse.json({ error: friendlyError(err) || String(err) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err) || String(err) }, { status: 500 })
   }
 }

@@ -12,15 +12,15 @@ export async function GET(request, { params }) {
   const q = new URL(request.url).searchParams
   const currentLeague = q.get('league_id') || ''
   const userId = await getSessionUserId()
-  if (!userId) return NextResponse.json({ error: '尚未登入' }, { status: 401 })
-  if (!/^[0-9a-f-]{36}$/i.test(managerId || '')) return NextResponse.json({ error: '玩家編號格式不正確' }, { status: 400 })
+  if (!userId) return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 })
+  if (!/^[0-9a-f-]{36}$/i.test(managerId || '')) return NextResponse.json({ success: false, error: '玩家編號格式不正確' }, { status: 400 })
   const siteAdmin = await isSiteAdmin(userId, { fresh: true }).catch(() => false)
 
   const { data: mgr } = await supabase.from('managers').select('manager_id, name').eq('manager_id', managerId).maybeSingle()
-  if (!mgr) return NextResponse.json({ error: '找不到這位玩家' }, { status: 404 })
+  if (!mgr) return NextResponse.json({ success: false, error: '找不到這位玩家' }, { status: 404 })
 
   const { data: memberships, error: mErr } = await supabase.from('league_members').select('league_id, nickname, role, joined_at').eq('manager_id', managerId)
-  if (mErr) return NextResponse.json({ error: '讀取參與的聯盟失敗' }, { status: 500 })
+  if (mErr) return NextResponse.json({ success: false, error: '讀取參與的聯盟失敗' }, { status: 500 })
   const { data: mine } = siteAdmin ? { data: null } : await supabase.from('league_members').select('league_id').eq('manager_id', userId)
   const myLeagues = new Set((mine || []).map((r) => r.league_id))
   if (!siteAdmin && !(memberships || []).some((m) => myLeagues.has(m.league_id))) {
@@ -35,7 +35,7 @@ export async function GET(request, { params }) {
       ])
       related = Boolean(inv.data?.length || req.data?.length)
     }
-    if (!related) return NextResponse.json({ error: '只能查看和你同一個聯盟的玩家' }, { status: 403 })
+    if (!related) return NextResponse.json({ success: false, error: '只能查看和你同一個聯盟的玩家' }, { status: 403 })
   }
   const visible = memberships || []
   const ids = visible.map((m) => m.league_id)
