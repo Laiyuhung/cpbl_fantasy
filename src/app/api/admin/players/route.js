@@ -66,7 +66,7 @@ export async function GET(req) {
     const { data, error } = await query
 
     if (error) {
-      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     // 尚未生效的轉隊（生效日在今天之後）：列表上顯示「→ 新球隊（幾月幾日起）」
@@ -81,9 +81,9 @@ export async function GET(req) {
     } catch (e) { /* 還沒建轉隊紀錄表就略過 */ }
     const players = (data || []).map((p) => (pending[p.player_id] ? { ...p, pending_transfers: pending[p.player_id] } : p))
 
-    return NextResponse.json({ players }, { status: 200 })
+    return NextResponse.json({ success: true, players }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -97,13 +97,13 @@ export async function POST(req) {
     const { name, team, original_name, english_last_name, batter_or_pitcher, identity } = body
 
     if (!name || !batter_or_pitcher) {
-      return NextResponse.json({ error: '請提供球員姓名與類型' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '請提供球員姓名與類型' }, { status: 400 })
     }
 
     // 英文姓：有填才驗證、才寫入（沒填就不帶這個欄位）
     const englishLastName = cleanEnglishLastName(english_last_name)
     const englishError = englishLastNameError(englishLastName)
-    if (englishError) return NextResponse.json({ error: englishError }, { status: 400 })
+    if (englishError) return NextResponse.json({ success: false, error: englishError }, { status: 400 })
 
     const { data, error } = await supabase
       .from('player_list')
@@ -122,7 +122,7 @@ export async function POST(req) {
       .select()
 
     if (error) {
-      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     const newPlayer = data[0]
@@ -184,7 +184,7 @@ export async function POST(req) {
 
     return NextResponse.json({ success: true, player: newPlayer }, { status: 201 })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -198,28 +198,28 @@ export async function PUT(req) {
     const { player_id, name, team, original_name, english_last_name, batter_or_pitcher, identity, available } = body
 
     if (!player_id) {
-      return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
     }
 
     const updateData = {}
     if (name !== undefined || original_name !== undefined) {
       const { data: current } = await supabase.from('player_list').select('name, original_name').eq('player_id', player_id).maybeSingle()
-      if (!current) return NextResponse.json({ error: '找不到這位球員' }, { status: 404 })
+      if (!current) return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 404 })
       Object.assign(updateData, resolvePlayerNames(current, { name, original_name }))
     }
     if (english_last_name !== undefined) {
       const englishLastName = cleanEnglishLastName(english_last_name)
       const englishError = englishLastNameError(englishLastName)
-      if (englishError) return NextResponse.json({ error: englishError }, { status: 400 })
+      if (englishError) return NextResponse.json({ success: false, error: englishError }, { status: 400 })
       updateData.english_last_name = englishLastName
     }
     // 球隊不能直接改：改初始球隊（更正登錄錯誤）或轉隊（有生效日）都要走 /api/admin/players/transfer，
     // 這樣整個系統才知道是從哪一天起換球隊。帶來的球隊和目前一樣就當作沒改。
     if (team !== undefined) {
       const { data: cur } = await supabase.from('player_list').select('team').eq('player_id', player_id).maybeSingle()
-      if (!cur) return NextResponse.json({ error: '找不到這位球員' }, { status: 404 })
+      if (!cur) return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 404 })
       if ((team || null) !== (cur.team || null)) {
-        return NextResponse.json({ error: '球隊不能直接修改：請選「更改初始球隊」（更正一開始登錄錯的球隊），或「轉隊」（指定生效日）', code: 'TEAM_CHANGE_NOT_ALLOWED' }, { status: 400 })
+        return NextResponse.json({ success: false, error: '球隊不能直接修改：請選「更改初始球隊」（更正一開始登錄錯的球隊），或「轉隊」（指定生效日）', code: 'TEAM_CHANGE_NOT_ALLOWED' }, { status: 400 })
       }
     }
     if (batter_or_pitcher !== undefined) updateData.batter_or_pitcher = batter_or_pitcher
@@ -238,12 +238,12 @@ export async function PUT(req) {
       .select()
 
     if (error) {
-      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, player: data[0] }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -257,7 +257,7 @@ export async function DELETE(req) {
     const playerId = searchParams.get('player_id')
 
     if (!playerId) {
-      return NextResponse.json({ error: '缺少球員編號' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
     }
 
     const missingFn = (error) => error?.code === 'PGRST202' || error?.code === '42883' || /could not find the function/i.test(error?.message || '')
@@ -274,12 +274,12 @@ export async function DELETE(req) {
     const { data, error } = await supabase.rpc('delete_player_cascade', { p_player_id: playerId })
     if (error) {
       if (missingFn(error)) return NextResponse.json(needSql, { status: 500 })
-      if (error.code === 'P0002') return NextResponse.json({ error: '找不到這位球員（可能已經被刪除）' }, { status: 404 })
-      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+      if (error.code === 'P0002') return NextResponse.json({ success: false, error: '找不到這位球員（可能已經被刪除）' }, { status: 404 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, deleted: data || {} }, { status: 200 })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }

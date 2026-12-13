@@ -13,7 +13,7 @@ export async function GET(req) {
     const date = searchParams.get('date')
     
     if (!date) {
-      return NextResponse.json({ error: '請提供日期' }, { status: 400 })
+      return NextResponse.json({ success: false, error: '請提供日期' }, { status: 400 })
     }
 
     // Get game UUIDs for the date first
@@ -23,7 +23,7 @@ export async function GET(req) {
       .eq('date', date)
 
     if (gamesError) {
-      return NextResponse.json({ error: friendlyError(gamesError, undefined, true) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(gamesError, undefined, true) }, { status: 500 })
     }
 
     const gameUuids = games.map(g => g.uuid)
@@ -39,12 +39,12 @@ export async function GET(req) {
       .in('game_uuid', gameUuids)
 
     if (error) {
-      return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+      return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
     }
 
     return NextResponse.json({ success: true, data })
   } catch (err) {
-    return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
   }
 }
 
@@ -52,5 +52,5 @@ export async function GET(req) {
 // （見 supabase/migrations/20261217_stats_entry_log_from_stats.sql）：數據寫入時帶 game_uuid、team 就算登錄，
 // 不能也不需要另外寫入，所以這裡沒有 POST。
 export async function POST() {
-  return NextResponse.json({ error: '登錄狀態改由數據本身推算，請直接登錄數據（帶 game_uuid、team）' }, { status: 410 })
+  return NextResponse.json({ success: false, error: '登錄狀態改由數據本身推算，請直接登錄數據（帶 game_uuid、team）' }, { status: 410 })
 }

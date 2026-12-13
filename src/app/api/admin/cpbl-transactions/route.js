@@ -14,7 +14,7 @@ export async function GET(req) {
         const date = searchParams.get('date')
 
         if (!date) {
-            return NextResponse.json({ error: '缺少必要欄位 (date)' }, { status: 400 })
+            return NextResponse.json({ success: false, error: '缺少必要欄位 (date)' }, { status: 400 })
         }
 
         const { data: rows, error } = await supabase
@@ -24,7 +24,7 @@ export async function GET(req) {
             .order('created_at', { ascending: false })
 
         if (error) {
-            return NextResponse.json({ error: friendlyError(error, undefined, true) }, { status: 500 })
+            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
         }
 
         const records = rows || []
@@ -46,11 +46,11 @@ export async function GET(req) {
             ])
 
             if (playerError) {
-                return NextResponse.json({ error: friendlyError(playerError, undefined, true) }, { status: 500 })
+                return NextResponse.json({ success: false, error: friendlyError(playerError, undefined, true) }, { status: 500 })
             }
 
             if (statusError) {
-                return NextResponse.json({ error: friendlyError(statusError, undefined, true) }, { status: 500 })
+                return NextResponse.json({ success: false, error: friendlyError(statusError, undefined, true) }, { status: 500 })
             }
 
             playerMap = Object.fromEntries((players || []).map(p => [p.player_id, p]))
@@ -72,7 +72,7 @@ export async function GET(req) {
             records: enriched,
         })
     } catch (err) {
-        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }
 
@@ -84,7 +84,7 @@ export async function POST(req) {
         const { text, date: fallbackDate, batchMode = false } = await req.json()
 
         if (!text) {
-            return NextResponse.json({ error: '缺少必要欄位 (text)' }, { status: 400 })
+            return NextResponse.json({ success: false, error: '缺少必要欄位 (text)' }, { status: 400 })
         }
 
         // 保留 tab 結構，只過濾純空行
@@ -210,7 +210,7 @@ export async function POST(req) {
         }
 
         if (parsed.length === 0) {
-            return NextResponse.json({
+            return NextResponse.json({ success: false,
                 error: '沒有有效資料可新增',
                 warnings,
             }, { status: 400 })
@@ -253,7 +253,7 @@ export async function POST(req) {
 
                 if (deleteError) {
                     console.error('❌ 刪除舊資料錯誤:', deleteError)
-                    return NextResponse.json({ error: friendlyError(deleteError, undefined, true) }, { status: 500 })
+                    return NextResponse.json({ success: false, error: friendlyError(deleteError, undefined, true) }, { status: 500 })
                 }
             }
         }
@@ -285,7 +285,7 @@ export async function POST(req) {
 
         if (insertError) {
             console.error('❌ 插入新資料錯誤:', insertError)
-            return NextResponse.json({ error: friendlyError(insertError, undefined, true) }, { status: 500 })
+            return NextResponse.json({ success: false, error: friendlyError(insertError, undefined, true) }, { status: 500 })
         }
 
         return NextResponse.json({
@@ -297,6 +297,6 @@ export async function POST(req) {
         })
     } catch (err) {
         console.error('❌ API 例外錯誤:', err)
-        return NextResponse.json({ error: friendlyError(err, undefined, true) }, { status: 500 })
+        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
     }
 }

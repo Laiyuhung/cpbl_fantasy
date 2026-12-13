@@ -30,7 +30,7 @@ export async function GET() {
     }
 
     if (managersError) {
-      return NextResponse.json({ error: '讀取玩家列表失敗' }, { status: 500 });
+      return NextResponse.json({ success: false, error: '讀取玩家列表失敗' }, { status: 500 });
     }
 
     const now = new Date();
@@ -71,6 +71,6 @@ export async function GET() {
     return NextResponse.json({ success: true, summary, managers: rows });
   } catch (error) {
     console.error('Admin managers error:', error);
-    return NextResponse.json({ error: '伺服器發生錯誤' }, { status: 500 });
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }
