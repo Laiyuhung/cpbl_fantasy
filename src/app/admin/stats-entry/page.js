@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { createTrailingRunner } from '@/lib/shared/trailingRunner'
 
 export default function StatsEntryPage() {
   const router = useRouter()
@@ -28,6 +29,25 @@ export default function StatsEntryPage() {
   const [awayScore, setAwayScore] = useState('')
   const [homeScore, setHomeScore] = useState('')
   const [scoreUpdating, setScoreUpdating] = useState(false)
+  // 對戰與排名結算：停手 8 秒後才打一次 API（見 trailingRunner）；離開頁面時補打
+  const matchupRefreshText = useRef('')
+  const matchupRefresh = useRef(null)
+  if (!matchupRefresh.current) {
+    matchupRefresh.current = createTrailingRunner(() => {
+      const okText = matchupRefreshText.current
+      const isCurrent = (m) => m.type === 'success' && m.text.startsWith(okText)
+      setMessage((m) => (isCurrent(m) ? { type: 'success', text: `${okText}（對戰與排名更新中…）` } : m))
+      return fetch('/api/admin/update-matchup-scores', { method: 'POST', keepalive: true })
+        .then((r) => r.json().catch(() => ({})))
+        .then((d) => setMessage((m) => (isCurrent(m)
+          ? { type: 'success', text: d.success ? `${okText}（對戰與排名已更新）` : `${okText}（⚠️ 對戰與排名更新失敗：${d.error || '未知錯誤'}，每小時會自動補上）` }
+          : m)))
+        .catch((e) => setMessage((m) => (isCurrent(m)
+          ? { type: 'success', text: `${okText}（⚠️ 對戰與排名更新失敗：${errMsg(e)}，每小時會自動補上）` }
+          : m)))
+    }, 8000)
+  }
+  useEffect(() => () => { matchupRefresh.current?.flush() }, [])
   const [existingGameStats, setExistingGameStats] = useState({ battingByTeam: {}, pitchingByTeam: {} })
   const [loadingExistingGameStats, setLoadingExistingGameStats] = useState(false)
   const [existingStatsError, setExistingStatsError] = useState('')
@@ -647,17 +667,11 @@ export default function StatsEntryPage() {
 
       if (results.length > 0) {
         const okText = `✅ 成功插入: ${results.join(', ')}`
-        setMessage({ type: 'success', text: `${okText}（背景更新對戰與排名中…）` })
-        // 登錄完成後，在背景結算對戰比分並刷新排名（不等結果、不阻擋下一場登錄）；
-        // 換日那一次由資料庫排程 matchup-rollover 負責，每小時的對戰排程也會當保險補上
-        fetch('/api/admin/update-matchup-scores', { method: 'POST' })
-          .then((r) => r.json().catch(() => ({})))
-          .then((d) => setMessage((m) => (m.type === 'success' && m.text.startsWith(okText))
-            ? { type: 'success', text: d.success ? `${okText}（對戰與排名已更新）` : `${okText}（⚠️ 對戰與排名更新失敗：${d.error || '未知錯誤'}，每小時會自動補上）` }
-            : m))
-          .catch((e) => setMessage((m) => (m.type === 'success' && m.text.startsWith(okText))
-            ? { type: 'success', text: `${okText}（⚠️ 對戰與排名更新失敗：${errMsg(e)}，每小時會自動補上）` }
-            : m))
+        setMessage({ type: 'success', text: `${okText}（停止登錄 8 秒後會更新對戰與排名）` })
+        // 登錄完成後，結算對戰比分並刷新排名：連續登錄多場時只在「停手 8 秒後」結算一次（不等結果、不阻擋下一場登錄）；
+        // 離開頁面時若還有排程會立刻補上，換日那一次由資料庫排程 matchup-rollover 負責，每小時的對戰排程也會當保險補上
+        matchupRefreshText.current = okText
+        matchupRefresh.current.schedule()
         setStatsText('')
         setPitchingPreview([])
         setBattingPreview([])
@@ -735,6 +749,7 @@ export default function StatsEntryPage() {
     if (!confirmed) return
 
     setSettlingScores(true)
+    matchupRefresh.current?.cancel() // 手動結算會一併處理，取消排程中的那次
     try {
       const res = await fetch('/api/admin/update-matchup-scores', {
         method: 'POST',
