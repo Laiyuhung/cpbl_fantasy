@@ -2,7 +2,8 @@ import 'server-only'
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
 import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 
-export async function getManagerLeagues(supabase, userId) {
+// light：只要聯盟名單與狀態（側欄用），不查戰績／對戰／對手（stats、matchup 一律為 null），省下 4 個查詢
+export async function getManagerLeagues(supabase, userId, { light = false } = {}) {
   const { data: leagueMembers, error: membersError } = await supabase
     .from('league_members')
     .select(`
@@ -32,7 +33,7 @@ export async function getManagerLeagues(supabase, userId) {
 
   // 批次查詢：所有進行中的聯盟一次取完，再在 JS 分組（查詢數固定 4 個，不隨聯盟數成長；
   // 原本每個聯盟循序 5 個查詢，3 個聯盟 = 15 個）
-  const activeIds = (leagueMembers || []).filter((m) => activeStatuses.includes(statusOf(m))).map((m) => m.league_id);
+  const activeIds = light ? [] : (leagueMembers || []).filter((m) => activeStatuses.includes(statusOf(m))).map((m) => m.league_id);
   const standingBy = new Map();   // `${league_id}:${manager_id}` → 排名列（和 .single() 一樣：同一人同一聯盟剛好一列才算）
   const scheduleBy = new Map();   // league_id → 賽程（依週次）
   const matchupsBy = new Map();   // league_id → 我的對戰（週次由新到舊）
@@ -78,7 +79,7 @@ export async function getManagerLeagues(supabase, userId) {
     let stats = null;
     let currentMatchup = null;
 
-    if (activeStatuses.includes(status)) {
+    if (!light && activeStatuses.includes(status)) {
       stats = pickStanding(leagueId, userId, true);
 
       const schedule = scheduleBy.get(leagueId) || [];
