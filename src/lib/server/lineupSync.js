@@ -112,13 +112,14 @@ export async function applyTeamLineup(supabase, ctx, players) {
   if (le) throw le
   const mine = (all || []).filter((r) => r.game_no === gameNo || (r.game_no == null && (ctx.onlyGame || ctx.firstGameOfTeam)))
 
+  // #218：刪除與寫入在同一個資料庫交易內完成（同一隊同一天只允許一個寫入者），不會再有刪了插不進去、或雙方同時寫出 18 棒
   const write = async () => {
-    if (mine.length) {
-      const { error } = await supabase.from(LINEUP).delete().in('id', mine.map((r) => r.id))
-      if (error) throw error
-    }
-    const { error } = await supabase.from(LINEUP).insert(rows.map((r) => ({ date, team, batting_no: r.no, player_id: r.player_id, game_no: gameNo, source: 'auto' })))
+    const { data: res, error } = await supabase.rpc('replace_starting_lineup', {
+      p_date: date, p_team: team, p_game_no: gameNo, p_include_legacy: !!(ctx.onlyGame || ctx.firstGameOfTeam),
+      p_rows: rows.map((r) => ({ batting_no: r.no, player_id: r.player_id })), p_source: 'auto',
+    })
     if (error) throw error
+    if (res && res.ok === false) throw new Error(res.error || '先發打序寫入失敗')
   }
 
   if (!mine.length) {

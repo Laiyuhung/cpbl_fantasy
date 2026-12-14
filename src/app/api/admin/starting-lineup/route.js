@@ -50,34 +50,21 @@ export async function POST(request) {
             return NextResponse.json({ success: false, error: '缺少日期、球隊或先發名單' }, { status: 400 });
         }
 
-        // 刪掉這一場這一隊原本的登錄（有帶場次時只動這一場，雙重賽的另一場不受影響；沒帶場次維持舊行為：整天這隊）
-        const games = gameNo !== null ? await majorGamesOn(supabase, date) : [];
-        const sel = await supabase.from('starting_lineup').select('id, team, game_no').eq('date', date).eq('team', team);
-        let existing = sel.data;
-        if (isMissingColumn(sel.error)) existing = (await supabase.from('starting_lineup').select('id, team').eq('date', date).eq('team', team)).data;
-        else if (sel.error) throw sel.error;
-        const mine = (existing || []).filter(r => gameNo === null || rowBelongsTo(r, gameNo, games));
-        if (mine.length > 0) {
-            const { error: delError } = await supabase.from('starting_lineup').delete().in('id', mine.map(r => r.id));
-            if (delError) throw delError;
+        // 刪掉這一場這一隊原本的登錄再寫入新的：整個動作在資料庫的同一個交易內完成（有帶場次時只動這一場，雙重賽的另一場不受影響；沒帶場次維持舊行為：整天這隊）
+        // 沒有場次欄位的舊資料：這隊這天只有一場、或這是第一場時歸給這一場
+        let includeLegacy = false;
+        if (gameNo !== null) {
+            const games = await majorGamesOn(supabase, date);
+            includeLegacy = rowBelongsTo({ team, game_no: null }, gameNo, games);
         }
-
-        // Filter out empty player IDs
         const validLineup = lineup.filter(l => l.player_id);
-
-        if (validLineup.length > 0) {
-            const rows = validLineup.map(l => ({
-                date,
-                team,
-                batting_no: l.batting_no,
-                player_id: l.player_id,
-                game_no: gameNo,
-                source: 'manual'
-            }));
-
-            let { error: insertError } = await supabase.from('starting_lineup').insert(rows);
-            if (isMissingColumn(insertError)) ({ error: insertError } = await supabase.from('starting_lineup').insert(rows.map(({ game_no, source, ...rest }) => rest))); // 20270101 還沒執行
-            if (insertError) throw insertError;
+        const { data: res, error: rpcError } = await supabase.rpc('replace_starting_lineup', {
+            p_date: date, p_team: team, p_game_no: gameNo, p_include_legacy: includeLegacy,
+            p_rows: validLineup.map(l => ({ batting_no: l.batting_no, player_id: l.player_id })), p_source: 'manual',
+        });
+        if (rpcError) throw rpcError;
+        if (res && res.ok === false) {
+            return NextResponse.json({ success: false, error: res.error || '先發打序寫入失敗' }, { status: res.status || 500 });
         }
 
         return NextResponse.json({ success: true, inserted: validLineup.length });
