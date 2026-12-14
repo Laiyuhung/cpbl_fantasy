@@ -1,4 +1,5 @@
 import test from 'node:test'
+import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import * as webpush from 'web-push'
 
@@ -113,4 +114,28 @@ test('批次結尾的訂閱寫入失敗：記錄並計入回傳的 writeErrors�
     const r = await flushPendingPushes(db, { send: async () => ({ ok: true }) })
     assert.deepEqual([r.status, r.sent, r.writeErrors], ['ok', 1, 1])
   } finally { console.error = orig }
+})
+
+test('#233 時間預算用完：還沒送的通知放回去（pushed_at=null），不默默丟掉；已送的那組照常記錄', async () => {
+  const notifications = Array.from({ length: 25 }, (_, i) => N(i, 'a'))
+  const db = fakeDb({ notifications, subs: [{ id: 's', manager_id: 'a' }] })
+  let t = 0
+  const realNow = Date.now
+  Date.now = () => (t += 15000) // 每次取時間前進 15 秒：第一組前還沒超過 20 秒預算（15），第二組前超過（30）
+  try {
+    const r = await flushPendingPushes(db, { send: async () => ({ ok: true }), budgetMs: 20000 })
+    assert.equal(r.status, 'ok'); assert.equal(r.sent, 10); assert.equal(r.processed, 10); assert.equal(r.deferred, 15)
+    const release = db.writes.find((w) => w.t === 'notifications')
+    assert.ok(release && release.patch === 'pushed_at' && release.value === null)
+    assert.equal(release.ids.length, 15)
+  } finally { Date.now = realNow }
+})
+test('#233 預算沒用完時不放回任何通知；每個推播端點有逾時設定', async () => {
+  const db = fakeDb({ notifications: [N(1, 'a')], subs: [{ id: 's', manager_id: 'a' }] })
+  const r = await flushPendingPushes(db, { send: async () => ({ ok: true }) })
+  assert.equal(r.deferred, undefined)
+  assert.equal(db.writes.filter((w) => w.t === 'notifications').length, 0)
+  const { SEND_TIMEOUT_MS, FLUSH_BUDGET_MS } = await import('../src/lib/server/push.js')
+  assert.ok(SEND_TIMEOUT_MS > 0 && SEND_TIMEOUT_MS < FLUSH_BUDGET_MS && FLUSH_BUDGET_MS < 30000)
+  assert.match(fs.readFileSync(new URL('../src/lib/server/push.js', import.meta.url), 'utf8'), /timeout: SEND_TIMEOUT_MS/)
 })

@@ -41,9 +41,39 @@ test('RPC 失敗（函式尚未建立）：退回舊的全量讀取，結果相�
     ],
   };
   const supabase = {
-    rpc: async () => ({ data: null, error: { message: 'function public.get_roster_percentages() does not exist' } }),
+    rpc: async () => ({ data: null, error: { code: 'PGRST202', message: 'function public.get_roster_percentages() does not exist' } }),
     from: (t) => chain({ data: tables[t], error: null }),
   };
   // 分母 2（L1、L2；LT 是測試聯盟、L3 還沒選秀）；a 在 2 個、b 在 1 個、c 只在測試聯盟
   assert.deepEqual(await getRosterPercentageMap(supabase), { a: 100, b: 50 });
+});
+
+test('#223 RPC 逾時／其他錯誤：不退回全表掃描；沒有舊結果回 {}，且 10 秒內不重打', async () => {
+  const { getRosterPercentageMap } = await load(3);
+  let froms = 0, rpcs = 0;
+  const supabase = {
+    rpc: async () => { rpcs += 1; return { data: null, error: { code: '57014', message: 'canceling statement due to statement timeout' } }; },
+    from: () => { froms += 1; return chain({ data: [], error: null }); },
+  };
+  const err = console.error; console.error = () => {};
+  try {
+    assert.deepEqual(await getRosterPercentageMap(supabase), {});
+    assert.deepEqual(await getRosterPercentageMap(supabase), {});
+  } finally { console.error = err; }
+  assert.equal(froms, 0);
+  assert.equal(rpcs, 1);
+});
+
+test('#223 先成功一次、之後逾時：沿用上一次的結果', async () => {
+  const { getRosterPercentageMap } = await load(4);
+  const real = Date.now; let t = real();
+  Date.now = () => t;
+  const err = console.error; console.error = () => {};
+  try {
+    let ok = true;
+    const supabase = { rpc: async () => ok ? { data: [{ player_id: 'a', pct: 7 }], error: null } : { data: null, error: { code: '57014', message: 'timeout' } }, from: () => { throw new Error('不該掃表'); } };
+    assert.deepEqual(await getRosterPercentageMap(supabase), { a: 7 });
+    t += 61000; ok = false;
+    assert.deepEqual(await getRosterPercentageMap(supabase), { a: 7 });
+  } finally { Date.now = real; console.error = err; }
 });

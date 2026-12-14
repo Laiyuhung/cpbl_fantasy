@@ -24,9 +24,11 @@ async function handleGet() {
         .maybeSingle(),
       supabaseAdmin
         .from('announcements')
-        .select('id, title, content, created_at, updated_at')
+        // 首頁橫幅只顯示最新一則的標題：只取一筆、不含全文（完整公告在 /announcements 頁另外讀）（#239）
+        .select('id, title, created_at')
         .eq('is_active', true)
-        .order('created_at', { ascending: false }),
+        .order('created_at', { ascending: false })
+        .limit(1),
       (() => {
         const q = supabaseAdmin
           .from('cpbl_schedule')
