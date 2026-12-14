@@ -7,10 +7,10 @@ process.env.VAPID_PUBLIC_KEY = k.publicKey; process.env.VAPID_PRIVATE_KEY = k.pr
 const { flushPendingPushes } = await import('../src/lib/server/push.js')
 
 // 最小的假資料庫：記錄每一次寫入
-function fakeDb({ notifications, subs, prefs = [], claimError = null }) {
+function fakeDb({ notifications, subs, prefs = [], claimError = null, subsError = null, prefsError = null, writeError = null, releaseError = null }) {
   const writes = []
   const claims = []
-  const read = (rows) => { const q = { select: () => q, is: () => q, gte: () => q, order: () => q, limit: () => q, in: () => q, then: (r) => Promise.resolve({ data: rows, error: null }).then(r) }; return q }
+  const read = (rows, error = null) => { const q = { select: () => q, is: () => q, gte: () => q, order: () => q, limit: () => q, in: () => q, then: (r) => Promise.resolve(error ? { data: null, error } : { data: rows, error: null }).then(r) }; return q }
   return {
     writes,
     claims,
@@ -23,9 +23,9 @@ function fakeDb({ notifications, subs, prefs = [], claimError = null }) {
       return Promise.resolve({ data: taken, error: null })
     },
     from(t) {
-      const q = read(t === 'notifications' ? notifications : t === 'push_subscriptions' ? subs : prefs)
-      q.update = (patch) => ({ in: (c, ids) => { writes.push({ t, op: 'update', patch: Object.keys(patch)[0], ids }); return Promise.resolve({}) } })
-      q.delete = () => ({ in: (c, ids) => { writes.push({ t, op: 'delete', ids }); return Promise.resolve({}) } })
+      const q = read(t === 'notifications' ? notifications : t === 'push_subscriptions' ? subs : prefs, t === 'push_subscriptions' ? subsError : t === 'notification_prefs' ? prefsError : null)
+      q.update = (patch) => ({ in: (c, ids) => { writes.push({ t, op: 'update', patch: Object.keys(patch)[0], value: Object.values(patch)[0], ids }); return Promise.resolve({ error: t === 'notifications' ? releaseError : writeError }) } })
+      q.delete = () => ({ in: (c, ids) => { writes.push({ t, op: 'delete', ids }); return Promise.resolve({ error: writeError }) } })
       return q
     },
   }
@@ -84,4 +84,33 @@ test('推播總開關關閉或沒有訂閱：不送（通知已在認領時標�
   const r = await flushPendingPushes(db, { send: async () => { called++; return { ok: true } } })
   assert.equal(called, 0); assert.equal(r.sent, 0); assert.equal(r.processed, 2)
   assert.equal(db.writes.length, 0)
+})
+
+// #210：認領之後讀訂閱或偏好失敗 → 把認領放回去、丟錯，不送任何推播
+for (const [name, opt] of [['讀訂閱失敗', { subsError: new Error('subs timeout') }], ['讀偏好失敗', { prefsError: new Error('prefs timeout') }]]) {
+  test(`${name}：放回整批認領（pushed_at 設回 null）、丟出錯誤、沒有送出任何推播`, async () => {
+    let called = 0
+    const db = fakeDb({ notifications: [N(1, 'a'), N(2, 'b')], subs: [{ id: 's', manager_id: 'a' }], ...opt })
+    await assert.rejects(() => flushPendingPushes(db, { send: async () => { called++; return { ok: true } } }), /timeout/)
+    assert.equal(called, 0)
+    const release = db.writes.filter((w) => w.t === 'notifications')
+    assert.equal(release.length, 1)
+    assert.deepEqual([release[0].patch, release[0].value, release[0].ids], ['pushed_at', null, ['n1', 'n2']])
+  })
+}
+test('讀取失敗後放回認領也失敗：仍丟出原本的讀取錯誤（並記錄）', async () => {
+  const orig = console.error; let logged = 0; console.error = () => { logged++ }
+  try {
+    const db = fakeDb({ notifications: [N(1, 'a')], subs: [], subsError: new Error('subs timeout'), releaseError: new Error('release failed') })
+    await assert.rejects(() => flushPendingPushes(db, { send: async () => ({ ok: true }) }), /subs timeout/)
+    assert.equal(logged, 1)
+  } finally { console.error = orig }
+})
+test('批次結尾的訂閱寫入失敗：記錄並計入回傳的 writeErrors，其餘照常', async () => {
+  const orig = console.error; console.error = () => {}
+  try {
+    const db = fakeDb({ notifications: [N(1, 'a')], subs: [{ id: 's', manager_id: 'a' }], writeError: new Error('write failed') })
+    const r = await flushPendingPushes(db, { send: async () => ({ ok: true }) })
+    assert.deepEqual([r.status, r.sent, r.writeErrors], ['ok', 1, 1])
+  } finally { console.error = orig }
 })

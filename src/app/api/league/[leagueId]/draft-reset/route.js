@@ -4,6 +4,7 @@ import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
+import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
 
 async function getLeagueStatus(leagueId) {
     const { data, error } = await supabase
@@ -19,6 +20,20 @@ async function getLeagueStatus(leagueId) {
     return { status: data?.status || null, error: null };
 }
 
+// 目前的重置狀態：聯盟狀態、選秀時間（被重置後是 NULL）、最近一筆重置紀錄
+async function getResetState(leagueId) {
+    const { status, error: statusError } = await getLeagueStatus(leagueId);
+    if (statusError) return { error: statusError };
+    if (status !== DRAFT_RESET_STATUS) return { status, needsReset: false, resetRecord: null };
+    const [settingsRes, resetRes] = await Promise.all([
+        supabase.from('league_settings').select('live_draft_time').eq('league_id', leagueId).maybeSingle(),
+        supabase.from('league_draft_reset').select('*').eq('league_id', leagueId).order('reset_at', { ascending: false }).limit(1),
+    ]);
+    if (settingsRes.error || resetRes.error) return { error: settingsRes.error || resetRes.error };
+    const resetRecord = resetRes.data?.[0] || null;
+    return { status, resetRecord, needsReset: needsDraftReset({ status, liveDraftTime: settingsRes.data?.live_draft_time, hasResetRecord: Boolean(resetRecord) }) };
+}
+
 // GET: Check if league has a draft reset record
 export async function GET(request, { params }) {
     try {
@@ -26,34 +41,14 @@ export async function GET(request, { params }) {
         const { errorResponse: readError } = await requireLeagueReadable(leagueId);
         if (readError) return readError;
 
-        const { status, error: statusError } = await getLeagueStatus(leagueId);
-        if (statusError) {
-            return NextResponse.json({ success: false, error: friendlyError(statusError) }, { status: 500 });
+        const state = await getResetState(leagueId);
+        if (state.error) {
+            return NextResponse.json({ success: false, error: friendlyError(state.error) }, { status: 500 });
         }
-
-        if (status !== 'pre-season') {
-            return NextResponse.json({
-                success: true,
-                needsReset: false,
-                resetRecord: null,
-            });
-        }
-
-        const { data, error } = await supabase
-            .from('league_draft_reset')
-            .select('*')
-            .eq('league_id', leagueId)
-            .order('reset_at', { ascending: false })
-            .limit(1);
-
-        if (error) {
-            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
-        }
-
         return NextResponse.json({
             success: true,
-            needsReset: data && data.length > 0,
-            resetRecord: data?.[0] || null,
+            needsReset: state.needsReset,
+            resetRecord: state.needsReset ? state.resetRecord : null,
         });
     } catch (err) {
         return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
@@ -70,14 +65,13 @@ export async function POST(request, { params }) {
         const { errorResponse: roleError } = await requireLeagueRole(leagueId);
         if (roleError) return roleError;
 
-        const { status, error: statusError } = await getLeagueStatus(leagueId);
-        if (statusError) {
-            return NextResponse.json({ success: false, error: friendlyError(statusError) }, { status: 500 });
+        const state = await getResetState(leagueId);
+        if (state.error) {
+            return NextResponse.json({ success: false, error: friendlyError(state.error) }, { status: 500 });
         }
-
-        if (status !== 'pre-season') {
+        if (!state.needsReset) {
             return NextResponse.json(
-                { success: false, error: '只有聯盟處於季前狀態時才能重設選秀' },
+                { success: false, error: '這個聯盟目前沒有需要重新設定的選秀時間' },
                 { status: 400 }
             );
         }
@@ -102,17 +96,23 @@ export async function POST(request, { params }) {
             return NextResponse.json({ success: false, error: check.error, conflicts: check.conflicts }, { status: check.status });
         }
 
-        // Update league_settings with the new draft time
-        const { error: updateError } = await supabase
+        // Update league_settings with the new draft time：只在選秀時間仍是 NULL（還沒被別人設定）時寫入，避免和排程或另一位管理員互相覆蓋
+        const { data: updated, error: updateError } = await supabase
             .from('league_settings')
             .update({ live_draft_time: d.toISOString() })
-            .eq('league_id', leagueId);
+            .eq('league_id', leagueId)
+            .is('live_draft_time', null)
+            .select('league_id');
 
         if (updateError) {
             // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
             const slotError = draftSlotDbError(updateError);
             if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
             return NextResponse.json({ success: false, error: friendlyError(updateError) }, { status: 500 });
+        }
+
+        if (!updated?.length) {
+            return NextResponse.json({ success: false, error: '選秀時間剛剛已經被設定，請重新整理頁面' }, { status: 409 });
         }
 
         // Delete the reset record(s) for this league
@@ -123,16 +123,6 @@ export async function POST(request, { params }) {
 
         if (deleteError) {
             console.error('Failed to delete draft reset record:', deleteError);
-        }
-
-        // Update league status back to pre-draft
-        const { error: statusUpdateError } = await supabase
-            .from('league_statuses')
-            .update({ status: 'pre-draft' })
-            .eq('league_id', leagueId);
-
-        if (statusUpdateError) {
-            console.error('Failed to update league status:', statusUpdateError);
         }
 
         return NextResponse.json({

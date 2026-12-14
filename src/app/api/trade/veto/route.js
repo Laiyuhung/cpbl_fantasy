@@ -65,20 +65,10 @@ export const POST = withApi(async (req) => {
         throw new ApiError(400, '你已經投過票了');
     }
 
-    // 6. Append Vote：資料庫一次寫入（兩個人同時投票不會互相覆蓋）
+    // 6. Append Vote：資料庫一次寫入（兩個人同時投票不會互相覆蓋）。
+    // 只有這一條路徑：函式出錯（含權限或設定錯誤）一律往上丟成 500 留下 log，不退回「讀出再寫回」的舊做法（#207）。
     const { data: votes, error: rpcError } = await supabase.rpc('trade_add_veto', { p_trade: trade_id, p_manager: manager_id });
-    if (!rpcError) {
-        if (!votes) throw new ApiError(409, '投票沒有成功：你已經投過票，或這筆交易的狀態已經改變');
-        return { veto_votes: votes };
-    }
-    // 資料庫還沒執行 20270119_db_hardening.sql（函式不存在）：退回原本「讀出再寫回」的做法
-    if (!/trade_add_veto|PGRST202|42883/.test(`${rpcError.code || ''} ${rpcError.message || ''}`)) throw rpcError;
-    const newVotes = [...currentVotes, manager_id];
-    const { error: updateError } = await supabase
-        .from('pending_trade')
-        .update({ veto_votes: newVotes })
-        .eq('id', trade_id);
-    if (updateError) throw updateError;
-
-    return { veto_votes: newVotes };
+    if (rpcError) throw rpcError;
+    if (!votes) throw new ApiError(409, '投票沒有成功：你已經投過票，或這筆交易的狀態已經改變');
+    return { veto_votes: votes };
 }, { label: 'trade/veto' });
