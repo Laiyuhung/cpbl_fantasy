@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
 import supabase from '@/lib/server/supabaseAdmin';
 
 export async function GET(request) {
@@ -6,7 +7,7 @@ export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const token = searchParams.get('token');
 
-    if (!token) {
+    if (!token || !isTokenFormat(token)) {
       return NextResponse.json(
         { success: false, error: '驗證連結無效', code: 'TOKEN_INVALID' },
         { status: 400 }
@@ -17,7 +18,7 @@ export async function GET(request) {
     const { data: users, error: findError } = await supabase
       .from('managers')
       .select('manager_id, email_verified, verification_token_expires, name')
-      .eq('verification_token', token);
+      .eq('verification_token', hashToken(token));
 
     if (findError) {
       console.error('Error finding user:', findError);
