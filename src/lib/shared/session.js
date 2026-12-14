@@ -45,101 +45,181 @@ export async function passwordVersion(passwordHash) {
   return toHex(digest).slice(0, 16)
 }
 
+// 舊格式簽章（沒有簽發時間）。新 session 一律用下面的 issueSession；這個只用來驗證過渡期內的舊 cookie 與測試。
 export async function signUserId(userId, version) {
   return hmacHex(`user:${userId}:${version}`)
 }
 
-// ── 密碼版本的查詢 ──────────────────────────────────────────────────────────
+// ── 有效期限與換發（#131）─────────────────────────────────────────────────────
+// 新格式（v2）：`v2.<簽發時間（秒）>.<簽章>`，簽章是 HMAC(session:v2:使用者:密碼版本:session 世代:簽發時間)。
+//   · 簽發時間在簽章裡，改不了；超過 SESSION_MAX_AGE_SEC（半年）就失效。
+//   · 滑動式：有效的 session 簽發超過 SESSION_REFRESH_AFTER_SEC（7 天）之後，下一個請求會換發新的（middleware 寫進 cookie），
+//     所以常用的人不會被登出，閒置超過半年才需要重新登入。
+//   · session 世代（managers.session_epoch）在簽章裡：「登出其他所有裝置」把世代加 1，所有舊 session 立刻失效（#132）。
+// 舊格式（沒有時間的 64 碼十六進位簽章，HMAC(user:id:密碼版本)）：過渡期內照常接受並換發成新格式，
+//   LEGACY_ACCEPT_UNTIL_MS 之後一律視為無效（之後才可以刪掉這段相容程式）。
+export const SESSION_MAX_AGE_SEC = 60 * 60 * 24 * 180
+export const SESSION_REFRESH_AFTER_SEC = 60 * 60 * 24 * 7
+export const LEGACY_ACCEPT_UNTIL_MS = Date.parse('2027-01-31T00:00:00Z')
+const CLOCK_SKEW_SEC = 300
+
+async function signSessionV2(userId, version, epoch, iat) {
+  return hmacHex(`session:v2:${userId}:${version}:${epoch}:${iat}`)
+}
+
+/** 簽發 session cookie 的值（登入、改密碼、登出其他裝置、滑動換發都用這個） */
+export async function issueSession(userId, version, epoch = 0, nowMs = Date.now()) {
+  const iat = Math.floor(nowMs / 1000)
+  return `v2.${iat}.${await signSessionV2(String(userId), version, Number(epoch) || 0, iat)}`
+}
+
+/** 解析 cookie 的值：{ kind: 'v2', iat, sig } | { kind: 'legacy', sig } | null */
+export function parseSession(value) {
+  const s = String(value ?? '')
+  const m = /^v2\.(\d{1,12})\.([0-9a-f]{64})$/.exec(s)
+  if (m) return { kind: 'v2', iat: Number(m[1]), sig: m[2] }
+  if (/^[0-9a-f]{64}$/.test(s)) return { kind: 'legacy', sig: s }
+  return null
+}
+
+/** cookie 屬性（user_id 與 session 共用；有效期限與 session 一致） */
+export function sessionCookieOptions({ httpOnly }) {
+  return {
+    path: '/',
+    maxAge: SESSION_MAX_AGE_SEC,
+    secure: process.env.NODE_ENV === 'production', // 正式環境只透過 HTTPS(TLS) 傳送
+    sameSite: 'lax', // 擋掉跨站請求夾帶 cookie（CSRF）
+    httpOnly,
+  }
+}
+
+// 固定時間比較，避免從回應時間推測簽章
+function sameHex(a, b) {
+  if (a.length !== b.length) return false
+  let diff = 0
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i)
+  return diff === 0
+}
+
+// ── 密碼版本與 session 世代的查詢 ─────────────────────────────────────────────
 // 驗證過的 session 簽章在記憶體記 30 秒（避免每個請求都問資料庫）；沒看過的簽章一律現場問一次資料庫。
-// 所以：剛登入、剛換發的新 session 馬上可用；改密碼後，舊 session 在「改密碼的那個 server instance」立刻失效，
+// 所以：剛登入、剛換發的新 session 馬上可用；改密碼或「登出其他所有裝置」後，舊 session 在「操作的那個 server instance」立刻失效，
 // 其他 instance 最多 30 秒後也會失效。簽章驗證失敗的結果記 5 秒，避免有人用亂湊的簽章狂打資料庫。
 const OK_TTL_MS = 30 * 1000
 const FAIL_TTL_MS = 5 * 1000
 let lastConfigLog = 0
 const UNAVAILABLE_TTL_MS = 2 * 1000
 const STALE_VERSION_OK_MS = 10 * 60 * 1000 // 資料庫暫時查不到時，最多沿用這麼久以前查到的密碼版本
-const checked = new Map() // `${userId}:${signature}` → { until, ok }
-const lastVersion = new Map() // userId → { at, version }
+const checked = new Map() // `${userId}:${cookie 值}` → { until, state }
+const lastVersion = new Map() // userId → { at, version, epoch }
 
-/** 這個 server instance 剛改了某人的密碼：清掉他所有已驗證的 session 記錄 */
-export function rememberSessionVersion(userId, version) {
+/** 這個 server instance 剛改了某人的密碼或 session 世代：清掉他所有已驗證的 session 記錄 */
+export function rememberSessionVersion(userId, version, epoch = 0) {
   const id = String(userId)
   for (const k of checked.keys()) if (k.startsWith(id + ':')) checked.delete(k)
-  lastVersion.set(id, { at: Date.now(), version })
+  lastVersion.set(id, { at: Date.now(), version, epoch: Number(epoch) || 0 })
 }
 
-// 回傳 { version } 或 { unavailable: true }。
-//   · 查到帳號：{ version: 密碼版本 }；查到「沒有這個帳號」：{ version: null }（真的無效）
-//   · 資料庫逾時／出錯：有不太舊的結果就沿用；沒有就回 unavailable —— 這不代表 session 無效，呼叫端不能因此把使用者登出
-async function fetchVersion(id) {
+async function restManager(id, select) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (url && key) {
+  return fetch(`${url}/rest/v1/managers?manager_id=eq.${id}&select=${select}`, {
+    headers: { apikey: key, Authorization: `Bearer ${key}` },
+    cache: 'no-store',
+    signal: AbortSignal.timeout(3000), // 逾時就走下面「沿用舊結果」的流程
+  })
+}
+
+// 回傳 { version, epoch } 或 { unavailable: true }。
+//   · 查到帳號：{ version: 密碼版本, epoch: session 世代 }；查到「沒有這個帳號」：{ version: null }（真的無效）
+//   · 資料庫逾時／出錯：有不太舊的結果就沿用；沒有就回 unavailable —— 這不代表 session 無效，呼叫端不能因此把使用者登出
+async function fetchVersion(id) {
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
     try {
-      const res = await fetch(`${url}/rest/v1/managers?manager_id=eq.${id}&select=password`, {
-        headers: { apikey: key, Authorization: `Bearer ${key}` },
-        cache: 'no-store',
-        signal: AbortSignal.timeout(3000), // 逾時就走下面「沿用舊結果」的流程
-      })
+      let res = await restManager(id, 'password,session_epoch')
+      // 400：資料庫還沒套用 session_epoch 欄位的 migration → 只查密碼，世代視為 0（部署順序不會把大家登出）
+      if (res.status === 400) res = await restManager(id, 'password')
       if (res.ok) {
         const rows = await res.json()
         const version = rows?.[0] ? await passwordVersion(rows[0].password) : null
-        lastVersion.set(id, { at: Date.now(), version })
-        return { version }
+        const epoch = Number(rows?.[0]?.session_epoch) || 0
+        lastVersion.set(id, { at: Date.now(), version, epoch })
+        return { version, epoch }
       }
     } catch { /* 往下沿用舊結果 */ }
   }
   const last = lastVersion.get(id)
-  if (last && Date.now() - last.at < STALE_VERSION_OK_MS) return { version: last.version }
+  if (last && Date.now() - last.at < STALE_VERSION_OK_MS) return { version: last.version, epoch: last.epoch }
   return { unavailable: true }
 }
 
 /**
- * 'valid'       簽章正確
- * 'invalid'     簽章不符，或帳號不存在／密碼已改（要登出）
- * 'unavailable' 資料庫暫時查不到而且沒有可沿用的結果（冷啟動＋資料庫慢）：無法判斷，**不要**把使用者登出
+ * 檢查 session cookie，回傳 { state, refresh }：
+ *   state 'valid'       簽章正確、沒過期
+ *         'invalid'     簽章不符、過期、帳號不存在、密碼已改、世代不同（要登出）
+ *         'unavailable' 資料庫暫時查不到而且沒有可沿用的結果（冷啟動＋資料庫慢）：無法判斷，**不要**把使用者登出
+ *   refresh：有效、而且該換發時（舊格式，或簽發超過 7 天）給一個新的 cookie 值，呼叫端（middleware）寫進 cookie；否則 null
  */
-export async function verifySessionState(userId, signature) {
-  if (!userId || !signature) return 'invalid'
+export async function inspectSession(userId, value, { nowMs = Date.now() } = {}) {
+  const none = (state) => ({ state, refresh: null })
+  if (!userId || !value) return none('invalid')
   const id = String(userId)
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return 'invalid'
-  const key = `${id}:${signature}`
-  const hit = checked.get(key)
-  if (hit && hit.until > Date.now()) return hit.state
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return none('invalid')
+  const parsed = parseSession(value)
+  if (!parsed) return none('invalid')
 
-  const { version, unavailable } = await fetchVersion(id)
-  if (unavailable) {
-    // 短暫記住（2 秒）避免資料庫慢的時候每個請求都再等 3 秒；不記成無效
+  const nowSec = Math.floor(nowMs / 1000)
+  if (parsed.kind === 'legacy' && nowMs >= LEGACY_ACCEPT_UNTIL_MS) return none('invalid')
+  if (parsed.kind === 'v2' && (nowSec - parsed.iat > SESSION_MAX_AGE_SEC || parsed.iat - nowSec > CLOCK_SKEW_SEC)) return none('invalid')
+  const needsRefresh = parsed.kind === 'legacy' || nowSec - parsed.iat > SESSION_REFRESH_AFTER_SEC
+
+  const key = `${id}:${value}`
+  const hit = checked.get(key)
+  let state
+  if (hit && hit.until > nowMs) {
+    state = hit.state
+  } else {
+    const { version, epoch, unavailable } = await fetchVersion(id)
+    if (unavailable) {
+      // 短暫記住（2 秒）避免資料庫慢的時候每個請求都再等 3 秒；不記成無效
+      if (checked.size > 5000) checked.clear()
+      checked.set(key, { until: nowMs + UNAVAILABLE_TTL_MS, state: 'unavailable' })
+      return none('unavailable')
+    }
+    let ok = false
+    if (version) {
+      let expected
+      try {
+        expected = parsed.kind === 'legacy' ? await signUserId(id, version) : await signSessionV2(id, version, epoch, parsed.iat)
+      } catch (e) {
+        // 設定錯誤（正式環境沒有設定 SESSION_SECRET）：不能讓每個請求（含 /login）都 500。
+        // 當作「無法判斷」→ 這次請求視為訪客、不刪 cookie；錯誤記到 log（每分鐘最多一次）。
+        if (nowMs - lastConfigLog > 60_000) { lastConfigLog = nowMs; console.error('[session] 無法驗證 session：', e?.message) }
+        return none('unavailable')
+      }
+      ok = sameHex(expected, parsed.sig)
+    }
     if (checked.size > 5000) checked.clear()
-    checked.set(key, { until: Date.now() + UNAVAILABLE_TTL_MS, state: 'unavailable' })
-    return 'unavailable'
+    state = ok ? 'valid' : 'invalid'
+    checked.set(key, { until: nowMs + (ok ? OK_TTL_MS : FAIL_TTL_MS), state })
   }
-  let ok = false
-  if (version) {
-    let expected
-    try {
-      expected = await signUserId(id, version)
-    } catch (e) {
-      // 設定錯誤（正式環境沒有設定 SESSION_SECRET）：不能讓每個請求（含 /login）都 500。
-      // 當作「無法判斷」→ 這次請求視為訪客、不刪 cookie；錯誤記到 log（每分鐘最多一次）。
-      if (Date.now() - lastConfigLog > 60_000) { lastConfigLog = Date.now(); console.error('[session] 無法驗證 session：', e?.message) }
-      return 'unavailable'
-    }
-    if (expected.length === signature.length) {
-      // 固定時間比較，避免從回應時間推測簽章
-      let diff = 0
-      for (let i = 0; i < expected.length; i++) diff |= expected.charCodeAt(i) ^ signature.charCodeAt(i)
-      ok = diff === 0
-    }
+
+  if (state !== 'valid' || !needsRefresh) return none(state)
+  const last = lastVersion.get(id)
+  if (!last || !last.version) return none(state) // 沒有版本資料就這次不換發（下次請求再試）
+  try {
+    return { state, refresh: await issueSession(id, last.version, last.epoch, nowMs) }
+  } catch {
+    return none(state)
   }
-  if (checked.size > 5000) checked.clear()
-  const state = ok ? 'valid' : 'invalid'
-  checked.set(key, { until: Date.now() + (ok ? OK_TTL_MS : FAIL_TTL_MS), state })
-  return state
 }
 
-export async function verifySession(userId, signature) {
-  return (await verifySessionState(userId, signature)) === 'valid'
+export async function verifySessionState(userId, value) {
+  return (await inspectSession(userId, value)).state
+}
+
+export async function verifySession(userId, value) {
+  return (await verifySessionState(userId, value)) === 'valid'
 }
 
 // 測試用：清掉記憶體裡的驗證結果與密碼版本

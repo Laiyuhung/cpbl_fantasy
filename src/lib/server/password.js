@@ -2,7 +2,8 @@ import 'server-only'
 import bcrypt from 'bcryptjs'
 import supabase from '@/lib/server/supabaseAdmin'
 import { ApiError } from '@/lib/server/handler'
-import { passwordVersion, rememberSessionVersion, signUserId, SESSION_COOKIE } from '@/lib/shared/session'
+import { passwordVersion, rememberSessionVersion, issueSession, sessionCookieOptions, SESSION_COOKIE } from '@/lib/shared/session'
+import { sessionEpochOf } from '@/lib/server/sessionEpoch'
 
 export const MIN_PASSWORD_LENGTH = 6
 
@@ -44,14 +45,13 @@ export async function changePassword({ userId, currentPassword, newPassword }) {
   if (updErr) throw updErr
 
   const version = await passwordVersion(hashed)
-  rememberSessionVersion(userId, version)
-  return { session: await signUserId(userId, version) }
+  const epoch = await sessionEpochOf(userId)
+  rememberSessionVersion(userId, version, epoch)
+  return { session: await issueSession(userId, version, epoch) }
 }
 
 /** 把換發的新 session 寫進回應的 cookie（這個裝置不用重新登入） */
 export function setSessionCookie(response, session) {
-  response.cookies.set(SESSION_COOKIE, session, {
-    path: '/', maxAge: 60 * 60 * 24 * 365, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', httpOnly: true,
-  })
+  response.cookies.set(SESSION_COOKIE, session, sessionCookieOptions({ httpOnly: true }))
   return response
 }
