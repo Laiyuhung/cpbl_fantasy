@@ -40,7 +40,7 @@ async function requireLeagueTransferPermission(leagueId) {
     return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
   }
 
-  return { ok: true, userId };
+  return { ok: true, userId, role: memberRecord.role };
 }
 
 function normalizeId(value) {
@@ -280,6 +280,14 @@ export async function GET(request, { params }) {
       );
     }
 
+    // 副管理員的隊伍只有聯盟管理員（Commissioner）能移轉：副管理員不能把另一位副管理員的隊伍轉走（#175）
+    if (oldMemberRes.data.role === 'Co-Commissioner' && auth.role !== 'Commissioner') {
+      return NextResponse.json(
+        { success: false, error: '只有聯盟管理員可以移轉副管理員的隊伍' },
+        { status: 403 }
+      );
+    }
+
     if (newManagerRes.error) {
       return NextResponse.json(
         { success: false, error: friendlyError(newManagerRes.error, undefined, true) },
@@ -408,6 +416,14 @@ export async function POST(request, { params }) {
     if (oldMemberRes.data.role === 'Commissioner') {
       return NextResponse.json(
         { success: false, error: '管理員不能被移轉' },
+        { status: 403 }
+      );
+    }
+
+    // 副管理員的隊伍只有聯盟管理員（Commissioner）能移轉：副管理員不能把另一位副管理員的隊伍轉走（#175）
+    if (oldMemberRes.data.role === 'Co-Commissioner' && auth.role !== 'Commissioner') {
+      return NextResponse.json(
+        { success: false, error: '只有聯盟管理員可以移轉副管理員的隊伍' },
         { status: 403 }
       );
     }
