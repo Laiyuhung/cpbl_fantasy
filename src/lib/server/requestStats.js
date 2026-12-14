@@ -18,12 +18,17 @@ export function getStats() {
     return als.getStore() || null
 }
 
+// 伺服器端所有 Supabase 請求預設 10 秒逾時；呼叫端自己帶了 signal 就用自己的。
+// 資料庫慢的時候請求會失敗並回錯誤，而不是無限等下去把整站拖住。
+export const DB_TIMEOUT_MS = 10_000
+const withTimeout = (init) => (init?.signal ? init : { ...init, signal: AbortSignal.timeout(DB_TIMEOUT_MS) })
+
 export async function countedFetch(input, init) {
     const store = als.getStore()
-    if (!store) return fetch(input, init)
+    if (!store) return fetch(input, withTimeout(init))
     const start = Date.now()
     try {
-        return await fetch(input, init)
+        return await fetch(input, withTimeout(init))
     } finally {
         store.queries += 1
         store.dbMs += Date.now() - start

@@ -47,6 +47,7 @@ export async function signUserId(userId, version) {
 // 其他 instance 最多 30 秒後也會失效。簽章驗證失敗的結果記 5 秒，避免有人用亂湊的簽章狂打資料庫。
 const OK_TTL_MS = 30 * 1000
 const FAIL_TTL_MS = 5 * 1000
+const UNAVAILABLE_TTL_MS = 2 * 1000
 const STALE_VERSION_OK_MS = 10 * 60 * 1000 // 資料庫暫時查不到時，最多沿用這麼久以前查到的密碼版本
 const checked = new Map() // `${userId}:${signature}` → { until, ok }
 const lastVersion = new Map() // userId → { at, version }
@@ -58,6 +59,9 @@ export function rememberSessionVersion(userId, version) {
   lastVersion.set(id, { at: Date.now(), version })
 }
 
+// 回傳 { version } 或 { unavailable: true }。
+//   · 查到帳號：{ version: 密碼版本 }；查到「沒有這個帳號」：{ version: null }（真的無效）
+//   · 資料庫逾時／出錯：有不太舊的結果就沿用；沒有就回 unavailable —— 這不代表 session 無效，呼叫端不能因此把使用者登出
 async function fetchVersion(id) {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -66,29 +70,41 @@ async function fetchVersion(id) {
       const res = await fetch(`${url}/rest/v1/managers?manager_id=eq.${id}&select=password`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         cache: 'no-store',
+        signal: AbortSignal.timeout(3000), // 逾時就走下面「沿用舊結果」的流程
       })
       if (res.ok) {
         const rows = await res.json()
         const version = rows?.[0] ? await passwordVersion(rows[0].password) : null
         lastVersion.set(id, { at: Date.now(), version })
-        return version
+        return { version }
       }
     } catch { /* 往下沿用舊結果 */ }
   }
-  // 查不到（資料庫暫時有問題）：有不太舊的結果就沿用，沒有就當作無效（不承認登入）
   const last = lastVersion.get(id)
-  return last && Date.now() - last.at < STALE_VERSION_OK_MS ? last.version : null
+  if (last && Date.now() - last.at < STALE_VERSION_OK_MS) return { version: last.version }
+  return { unavailable: true }
 }
 
-export async function verifySession(userId, signature) {
-  if (!userId || !signature) return false
+/**
+ * 'valid'       簽章正確
+ * 'invalid'     簽章不符，或帳號不存在／密碼已改（要登出）
+ * 'unavailable' 資料庫暫時查不到而且沒有可沿用的結果（冷啟動＋資料庫慢）：無法判斷，**不要**把使用者登出
+ */
+export async function verifySessionState(userId, signature) {
+  if (!userId || !signature) return 'invalid'
   const id = String(userId)
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return false
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return 'invalid'
   const key = `${id}:${signature}`
   const hit = checked.get(key)
-  if (hit && hit.until > Date.now()) return hit.ok
+  if (hit && hit.until > Date.now()) return hit.state
 
-  const version = await fetchVersion(id)
+  const { version, unavailable } = await fetchVersion(id)
+  if (unavailable) {
+    // 短暫記住（2 秒）避免資料庫慢的時候每個請求都再等 3 秒；不記成無效
+    if (checked.size > 5000) checked.clear()
+    checked.set(key, { until: Date.now() + UNAVAILABLE_TTL_MS, state: 'unavailable' })
+    return 'unavailable'
+  }
   let ok = false
   if (version) {
     const expected = await signUserId(id, version)
@@ -100,6 +116,14 @@ export async function verifySession(userId, signature) {
     }
   }
   if (checked.size > 5000) checked.clear()
-  checked.set(key, { until: Date.now() + (ok ? OK_TTL_MS : FAIL_TTL_MS), ok })
-  return ok
+  const state = ok ? 'valid' : 'invalid'
+  checked.set(key, { until: Date.now() + (ok ? OK_TTL_MS : FAIL_TTL_MS), state })
+  return state
 }
+
+export async function verifySession(userId, signature) {
+  return (await verifySessionState(userId, signature)) === 'valid'
+}
+
+// 測試用：清掉記憶體裡的驗證結果與密碼版本
+export function _resetSessionCaches() { checked.clear(); lastVersion.clear() }

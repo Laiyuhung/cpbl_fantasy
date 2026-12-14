@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { verifySession, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
+import { verifySession, verifySessionState, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 
 // 登入身分把關：user_id cookie 必須搭配有效的 session 簽章才算數。
 // 簽章不符（手動偽造、或舊版登入留下的 cookie）時，把這兩個 cookie 從請求中拿掉，
@@ -9,7 +9,8 @@ async function enforceSession(request) {
   if (!userId) return null
 
   const signature = request.cookies.get(SESSION_COOKIE)?.value
-  if (await verifySession(userId, signature)) return null
+  const state = await verifySessionState(userId, signature)
+  if (state === 'valid') return null
 
   const remaining = request.cookies
     .getAll()
@@ -22,8 +23,11 @@ async function enforceSession(request) {
   else headers.delete('cookie')
 
   const response = NextResponse.next({ request: { headers } })
-  response.cookies.delete(USER_COOKIE)
-  response.cookies.delete(SESSION_COOKIE)
+  // 資料庫暫時查不到（冷啟動＋資料庫慢）時只是「這次請求當作未登入」，不能刪掉瀏覽器上的 cookie，否則使用者會被登出
+  if (state === 'invalid') {
+    response.cookies.delete(USER_COOKIE)
+    response.cookies.delete(SESSION_COOKIE)
+  }
   return response
 }
 
@@ -46,6 +50,7 @@ async function restGet(pathAndQuery) {
   return fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
     cache: 'no-store',
+    signal: AbortSignal.timeout(3000), // 每個請求都會經過這裡：資料庫慢時 3 秒就放棄，沿用上一次的結果
   })
 }
 
@@ -78,8 +83,15 @@ async function isAdminUser(userId) {
   let isAdmin = false
   try {
     const res = await restGet(`admin?manager_id=eq.${userId}&select=manager_id`)
-    if (res.ok) isAdmin = (await res.json()).length > 0
-  } catch { /* 查不到就當作不是管理員 */ }
+    if (!res.ok) throw new Error(`admin lookup ${res.status}`)
+    isAdmin = (await res.json()).length > 0
+  } catch {
+    // 逾時／出錯：不可快取成「不是管理員」，否則真正的管理員會在維護模式被擋一分鐘。
+    // 沿用上一次已知結果（沒有就當作不是），只記 2 秒後重查。
+    const prev = adminCache.get(userId)
+    adminCache.set(userId, { at: Date.now() - 58000, isAdmin: prev ? prev.isAdmin : false })
+    return prev ? prev.isAdmin : false
+  }
   adminCache.set(userId, { at: Date.now(), isAdmin })
   return isAdmin
 }
@@ -109,7 +121,8 @@ export async function middleware(request) {
   // session 簽章不符（偽造或過期的 cookie）的請求，當作訪客處理 —— 維護模式也要擋，不能因此繞過
   const blocked = await maintenanceGate(request, Boolean(sessionResponse))
   if (blocked) {
-    if (sessionResponse) {
+    // 只有「確定無效」才清 cookie（enforceSession 已在 sessionResponse 上標成刪除）；查不到（unavailable）時保留
+    if (sessionResponse && sessionResponse.cookies.get(USER_COOKIE)?.value === '') {
       blocked.cookies.delete(USER_COOKIE)
       blocked.cookies.delete(SESSION_COOKIE)
     }

@@ -42,3 +42,27 @@ test('Response 為不可變時不會讓請求失敗', async () => {
   const res = await withApi(async () => fetch('data:text/plain,hi'))(new Request('http://x/'), {})
   assert.equal(res.status, 200)
 })
+
+test('Supabase 請求預設 10 秒逾時（有 signal）；呼叫端自己帶了就用自己的', async () => {
+  const realFetch = globalThis.fetch; const seen = []
+  globalThis.fetch = async (_u, init) => { seen.push(init?.signal); return new Response('{}') }
+  try {
+    await countedFetch('http://x/a'); await countedFetch('http://x/b', { method: 'POST' })
+    assert.ok(seen[0] instanceof AbortSignal && seen[1] instanceof AbortSignal)
+    assert.equal(seen[0].aborted, false)
+    const mine = new AbortController()
+    await countedFetch('http://x/c', { signal: mine.signal }); assert.equal(seen[2], mine.signal)
+    await withApi(async () => { await countedFetch('http://x/d'); return {} })(new Request('http://x/'), {}) // 在 request 範圍內也一樣
+    assert.ok(seen[3] instanceof AbortSignal)
+  } finally { globalThis.fetch = realFetch }
+})
+
+test('逾時真的會中斷：慢到不回應的請求會失敗而不是永遠等', async () => {
+  const realFetch = globalThis.fetch
+  globalThis.fetch = (_u, init) => new Promise((_res, rej) => { init.signal.addEventListener('abort', () => rej(init.signal.reason)) })
+  try {
+    // 用已經中止的 signal 模擬「時間到」：這是呼叫端 signal 的路徑，確認 countedFetch 不會吞掉中止
+    const c = new AbortController(); setTimeout(() => c.abort(new Error('timeout')), 10)
+    await assert.rejects(countedFetch('http://x/slow', { signal: c.signal }), /timeout/)
+  } finally { globalThis.fetch = realFetch }
+})
