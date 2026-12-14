@@ -1,3 +1,5 @@
+import { cleanName, normalizeEmail, isValidEmail } from '@/lib/shared/accountInput';
+import { emailTaken } from '@/lib/server/managerByEmail';
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
@@ -63,23 +65,27 @@ export async function PUT(request) {
         let emailUpdateSuccess = false;
 
         // --- Handle Name Update ---
-        if (name && name !== currentUser.name) {
-            updateData.name = name;
+        if (name !== undefined && name !== null && name !== '') {
+            const cleaned = cleanName(name);
+            if (!cleaned.ok) return NextResponse.json({ success: false, error: cleaned.error }, { status: 400 });
+            if (cleaned.name !== currentUser.name) updateData.name = cleaned.name;
         }
 
         // --- Handle Email Update ---
-        if (email && email !== currentUser.email_address) {
-            // Check availability
-            const { data: existingUsers, error: checkError } = await supabaseAdmin
-                .from('managers')
-                .select('manager_id')
-                .eq('email_address', email);
-
-            if (checkError) {
+        const newEmail = typeof email === 'string' ? normalizeEmail(email) : '';
+        // 只有大小寫不同不算換信箱
+        if (email && newEmail !== String(currentUser.email_address || '').toLowerCase()) {
+            if (!isValidEmail(newEmail)) {
+                return NextResponse.json({ success: false, error: '電子信箱格式不正確' }, { status: 400 });
+            }
+            // 不分大小寫檢查有沒有別人在用（排除自己）
+            let taken;
+            try {
+                taken = await emailTaken(supabaseAdmin, newEmail, user_id);
+            } catch {
                 return NextResponse.json({ success: false, error: '資料庫發生錯誤' }, { status: 500 });
             }
-
-            if (existingUsers && existingUsers.length > 0) {
+            if (taken) {
                 return NextResponse.json({ success: false, error: '這個電子信箱已經被使用了' }, { status: 409 });
             }
 
@@ -109,7 +115,7 @@ export async function PUT(request) {
             const verification_token_expires = new Date();
             verification_token_expires.setHours(verification_token_expires.getHours() + 24);
 
-            updateData.email_address = email;
+            updateData.email_address = newEmail;
             updateData.email_verified = false;
             updateData.verification_token = verification_token;
             updateData.verification_token_expires = verification_token_expires.toISOString();
@@ -124,7 +130,7 @@ export async function PUT(request) {
             const verificationLink = `${baseUrl}/verify-email?token=${verification_token}`;
 
             try {
-                await sendVerificationEmail(email, verificationLink, name || currentUser.name || 'Manager');
+                await sendVerificationEmail(newEmail, verificationLink, updateData.name || currentUser.name || 'Manager');
             } catch (emailError) {
                 console.error('Failed to send verification email:', emailError);
             }

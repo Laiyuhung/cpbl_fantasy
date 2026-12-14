@@ -1,3 +1,4 @@
+import { requireCronSecret } from '@/lib/server/cronAuth'
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { ingestToday, ingestBackfill } from '@/lib/server/cpblIngest'
@@ -18,10 +19,8 @@ import { friendlyError } from '@/lib/shared/apiError'
 export const maxDuration = 60
 
 export async function GET(request) {
-  const secret = process.env.CPBL_INGEST_SECRET // 專屬變數：不跟 Vercel 上原本的 CRON_SECRET 共用
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-    return NextResponse.json({ success: false, error: '未授權' }, { status: 401 })
-  }
+  const denied = requireCronSecret(request)
+  if (denied) return denied
   try {
     const q = new URL(request.url).searchParams
     const dryRun = q.get('dry') === '1'

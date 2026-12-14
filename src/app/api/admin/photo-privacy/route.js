@@ -18,7 +18,8 @@ export async function GET() {
       forceDefaultPlayerPhoto: Boolean(config.forceDefaultPlayerPhoto),
     })
   } catch (err) {
-    return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
+    // 這支 GET 不用登入：不能把資料庫的原始錯誤訊息回給任何人
+    return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 })
   }
 }
 

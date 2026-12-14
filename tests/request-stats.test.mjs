@@ -20,13 +20,21 @@ test('請求之外呼叫 countedFetch 不會出錯也不計數', async () => {
   try { await countedFetch('http://x/'); assert.equal(getStats(), null) } finally { globalThis.fetch = realFetch }
 })
 
-test('production 沒帶 ?debug=1 不附 Server-Timing；帶了才附', async () => {
+test('production：沒帶 ?debug=1 不附；帶了但不是管理員（沒登入）也不附', async () => {
   const prev = process.env.NODE_ENV
   process.env.NODE_ENV = 'production'
   try {
     const h = withApi(async () => ({}))
     assert.equal((await h(new Request('http://x/a'), {})).headers.get('server-timing'), null)
-    assert.ok((await h(new Request('http://x/a?debug=1'), {})).headers.get('server-timing'))
+    assert.equal((await h(new Request('http://x/a?debug=1'), {})).headers.get('server-timing'), null)
+  } finally { process.env.NODE_ENV = prev }
+})
+
+test('非 production：一律附 Server-Timing', async () => {
+  const prev = process.env.NODE_ENV
+  process.env.NODE_ENV = 'development'
+  try {
+    assert.ok((await withApi(async () => ({}))(new Request('http://x/a'), {})).headers.get('server-timing'))
   } finally { process.env.NODE_ENV = prev }
 })
 

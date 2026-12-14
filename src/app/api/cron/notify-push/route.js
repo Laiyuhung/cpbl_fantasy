@@ -1,3 +1,4 @@
+import { requireCronSecret } from '@/lib/server/cronAuth'
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { flushPendingPushes } from '@/lib/server/push'
@@ -8,10 +9,8 @@ import { friendlyError } from '@/lib/shared/apiError'
 export const maxDuration = 30
 
 export async function GET(request) {
-  const secret = process.env.CPBL_INGEST_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-    return NextResponse.json({ success: false, error: '未授權' }, { status: 401 })
-  }
+  const denied = requireCronSecret(request)
+  if (denied) return denied
   try {
     const result = await flushPendingPushes(supabaseAdmin)
     return NextResponse.json({ success: true, ...result })

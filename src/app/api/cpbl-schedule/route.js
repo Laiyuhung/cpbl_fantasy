@@ -1,3 +1,4 @@
+import { isIsoDate, dateRangeError } from '@/lib/shared/queryInput';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -13,6 +14,10 @@ export async function GET(request) {
     const date = searchParams.get('date');
     const start = searchParams.get('start');
     const end = searchParams.get('end');
+
+    if ((date && !isIsoDate(date)) || ((start || end) && (!start || !end || dateRangeError(start, end)))) {
+        return NextResponse.json({ success: false, error: dateRangeError(start, end) || '日期格式必須是 YYYY-MM-DD' }, { status: 400 });
+    }
 
     try {
         let query = supabaseAdmin

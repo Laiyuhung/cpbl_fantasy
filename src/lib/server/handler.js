@@ -2,6 +2,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { friendlyError } from '@/lib/shared/apiError'
 import { runWithStats, getStats, shouldReportTiming, serverTimingValue } from '@/lib/server/requestStats'
+import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 
 // API route 共用的包裝：統一回應格式與錯誤處理，route 裡只需要寫商業邏輯。
 //
@@ -42,15 +43,25 @@ export function withTiming(handler) {
     return (request, context) => runWithStats(async () => {
         const started = Date.now()
         const response = await handler(request, context)
-        attachTiming(request, response, started)
+        await attachTiming(request, response, started)
         return response
     })
 }
 
 // 效能量測（#31）：回傳這個請求打了幾次資料庫、花多久
-function attachTiming(request, response, started) {
+// 正式環境只有站內管理員帶 ?debug=1 才看得到
+async function timingAllowed(request) {
+    if (!shouldReportTiming(request)) return false
+    if (process.env.NODE_ENV !== 'production') return true
     try {
-        if (response instanceof Response && shouldReportTiming(request)) {
+        const userId = await getSessionUserId()
+        return userId ? await isSiteAdmin(userId, { fresh: true }) : false
+    } catch { return false }
+}
+
+async function attachTiming(request, response, started) {
+    try {
+        if (response instanceof Response && await timingAllowed(request)) {
             response.headers.set('Server-Timing', serverTimingValue(getStats(), Date.now() - started))
         }
     } catch { /* 標頭不可寫（例如已是不可變的 Response）就略過，不影響回應 */ }
@@ -71,7 +82,7 @@ export function withApi(handler, { label, fallback } = {}) {
                 response = fail(500, friendlyError(err, fallback))
             }
         }
-        attachTiming(request, response, started)
+        await attachTiming(request, response, started)
         return response
     })
 }

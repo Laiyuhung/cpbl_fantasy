@@ -12,9 +12,33 @@ const IP_RULE = { max: 30, windowMin: 15, lockMin: 15 }
 export const LOGIN_LOCKED_MESSAGE = '登入失敗次數太多，請 15 分鐘後再試；如果這個信箱已註冊，我們也寄了解鎖連結到信箱，點開即可立即解除'
 const UNLOCK_TTL_MIN = 60
 
+// 用戶端 IP：Cloudflare 會填 cf-connecting-ip（用戶端無法偽造）；沒有時才退回其他標頭。
+// x-forwarded-for 的第一段是用戶端自己可以亂填的，所以只取最後一段（最靠近我們的那一層代理加的）。
+export function clientIpFromHeaders(get) {
+  const cf = (get('cf-connecting-ip') || '').trim()
+  if (cf) return cf
+  const real = (get('x-real-ip') || '').trim()
+  if (real) return real
+  const fwd = (get('x-forwarded-for') || '').split(',').map((x) => x.trim()).filter(Boolean)
+  return fwd.length ? fwd[fwd.length - 1] : 'unknown'
+}
 export function clientIp(request) {
-  const fwd = request.headers.get('x-forwarded-for')
-  return (fwd ? fwd.split(',')[0] : request.headers.get('x-real-ip') || '').trim() || 'unknown'
+  return clientIpFromHeaders((name) => request.headers.get(name))
+}
+
+// 註冊頻率限制：同一個 IP 每小時最多 20 次嘗試（每次都算，不論成功與否），超過鎖 1 小時。
+// 宿舍、教室、公司共用同一個 IP 很常見，所以不要設太嚴；主要目的是擋腳本大量註冊。
+// 資料庫函式沿用登入限制的那一組；資料庫查詢失敗時放行。
+const REG_RULE = { max: 20, windowMin: 60, lockMin: 60 }
+export const REGISTER_LIMITED_MESSAGE = '註冊太頻繁，請稍後再試'
+export async function registerRateLimited(ip) {
+  const key = `reg:${ip}`
+  try {
+    const { data } = await supabase.rpc('login_rate_status', { p_keys: [key] })
+    if (data && new Date(data) > new Date()) return true
+    await supabase.rpc('login_rate_fail', { p_key: key, p_max: REG_RULE.max, p_window_min: REG_RULE.windowMin, p_lock_min: REG_RULE.lockMin })
+    return false
+  } catch { return false }
 }
 
 const emailKey = (email) => `email:${String(email || '').trim().toLowerCase().slice(0, 254)}`

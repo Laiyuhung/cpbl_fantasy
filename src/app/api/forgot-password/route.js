@@ -1,3 +1,4 @@
+import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { NextResponse } from 'next/server'
 import crypto from 'crypto'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
@@ -20,11 +21,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: '請輸入電子信箱' }, { status: 400 })
     }
 
-    const { data } = await supabaseAdmin
-      .from('managers')
-      .select('manager_id, email_address, name, verification_email_sent_count, last_verification_email_sent_at')
-      .eq('email_address', email.trim())
-      .maybeSingle()
+    const { data } = await findManagerByEmail(supabaseAdmin, email, 'manager_id, email_address, name, verification_email_sent_count, last_verification_email_sent_at')
 
     if (!data) return NextResponse.json(NEUTRAL)
 

@@ -1,3 +1,4 @@
+import { sanitizeSearch } from '@/lib/shared/queryInput'
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin'
@@ -26,8 +27,9 @@ export async function GET(req) {
       .limit(1000) // 球員總數已超過 500（約 510），舊的 500 上限會把 add_date 最早的幾位截掉；Supabase 單次上限即 1000
 
     // 只在搜尋字串至少 1 個字元時才進行搜尋
-    if (search && search.length > 0) {
-      query = query.or(`name.ilike.%${search}%,original_name.ilike.%${search}%,english_last_name.ilike.%${search}%`)
+    const cleanSearch = sanitizeSearch(search)
+    if (cleanSearch) {
+      query = query.or(`name.ilike.%${cleanSearch}%,original_name.ilike.%${cleanSearch}%,english_last_name.ilike.%${cleanSearch}%`)
     }
     if (team) {
       query = query.eq('team', team)

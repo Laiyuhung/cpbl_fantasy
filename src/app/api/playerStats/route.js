@@ -1,3 +1,4 @@
+import { dateRangeError } from '@/lib/shared/queryInput'
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/shared/apiError'
@@ -24,9 +25,8 @@ async function fetchAll(tableName, columns, whereFn = null) {
     query = query.range(page * pageSize, (page + 1) * pageSize - 1)
 
     const { data, error } = await query
-    if (error) throw new Error(`❌ 讀取 ${tableName} 失敗: ${error.message}`)
+    if (error) throw error // 原始錯誤交給 friendlyError 轉成中文，不把資料庫訊息包進回應
 
-    console.log(`📄 ${tableName} 第 ${page + 1} 頁，拿到 ${data.length} 筆`)
     allData = allData.concat(data)
 
     if (data.length < pageSize) {
@@ -36,7 +36,6 @@ async function fetchAll(tableName, columns, whereFn = null) {
     }
   }
 
-  console.log(`✅ ${tableName} 全部讀取完成，共 ${allData.length} 筆`)
   return allData
 }
 
@@ -62,7 +61,6 @@ async function fetchAllStats(tableName, from, to, hideSim) {
 
     if (error) throw new Error(error.message)
 
-    console.log(`📄 第 ${page + 1} 頁，拿到 ${data.length} 筆`)
     allData = allData.concat(data)
 
     if (data.length < pageSize) {
@@ -72,7 +70,6 @@ async function fetchAllStats(tableName, from, to, hideSim) {
     }
   }
 
-  console.log('📊 全部查詢完成，總筆數:', allData.length)
   return allData
 }
 
@@ -81,11 +78,15 @@ export async function POST(req) {
     const { type, from, to } = await req.json()
 
     if (!type || !from || !to) {
-      console.error('❌ 缺少參數:', { type, from, to })
       return NextResponse.json({ success: false, error: '缺少必要參數' }, { status: 400 })
     }
+    if (type !== 'batter' && type !== 'pitcher') {
+      return NextResponse.json({ success: false, error: 'type 必須是 batter 或 pitcher' }, { status: 400 })
+    }
+    // 這支不用登入：日期範圍要有上限，不然一個請求就能掃整張成績表
+    const rangeError = dateRangeError(from, to)
+    if (rangeError) return NextResponse.json({ success: false, error: rangeError }, { status: 400 })
 
-    console.log('📥 接收到:', { type, from, to })
 
     // 撈 playerslist
     const playerList = await fetchAll(
@@ -100,11 +101,9 @@ export async function POST(req) {
     )
 
     if (filteredPlayers.length === 0) {
-      console.log('⚠️ 找不到符合類型的球員')
       return NextResponse.json({ success: false, error: '找不到符合類型的球員' }, { status: 400 })
     }
 
-    console.log('✅ 撈到符合球員數:', filteredPlayers.length)
 
     // 用分頁方式撈成績表
     const statsData = await fetchAllStats(
@@ -136,7 +135,6 @@ export async function POST(req) {
       const playerRows = statsByName.get(playerCleanName) || []
 
       if (playerRows.length === 0) {
-        console.log(`⚠️ ${rawName} 查無資料，回傳 0`)
         result.push(type === 'batter'
           ? { name: rawName, AB: 0, R: 0, H: 0, HR: 0, RBI: 0, SB: 0, K: 0, GIDP: 0, XBH: 0, TB: 0, BB: 0, HBP: 0, SF: 0, AVG: "0.000", OPS: "0.000" }
           : { name: rawName, W: 0, L: 0, HLD: 0, SV: 0, H: 0, ER: 0, K: 0, BB: 0, QS: 0, IP: "0.0", ERA: "0.00", WHIP: "0.00" }
@@ -206,7 +204,6 @@ export async function POST(req) {
       }
     }
 
-    console.log('✅ 全部統計完畢，球員數:', result.length)
     return NextResponse.json(result)
   } catch (err) {
     console.error('❌ summary 錯誤:', err)

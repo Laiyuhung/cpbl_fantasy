@@ -3,7 +3,11 @@ import supabase from '@/lib/server/supabaseAdmin'
 import bcrypt from 'bcryptjs'
 import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
+import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
+
+// 固定的 bcrypt 雜湊（cost 10），只用來讓「帳號不存在」也花一樣的時間
+const DUMMY_HASH = '$2b$10$KIRy5qf5CHz9Ilonl0wS0uaTMcoews5e28K4z4dA5YmgKG/b4nZaC'
 
 export async function POST(request) {
   const { email, password } = await request.json()
@@ -17,13 +21,13 @@ export async function POST(request) {
   }
 
   // First get the user by email
-  const { data, error } = await supabase
-    .from('managers')
-    .select('manager_id, name, email_address, password, must_change_password, email_verified')
-    .eq('email_address', email)
-    .single()
+  const cols = 'manager_id, name, email_address, password, must_change_password, email_verified'
+  // 不分大小寫找帳號（新註冊的信箱存小寫，舊帳號可能有大寫）
+  const { data, error } = await findManagerByEmail(supabase, email, cols)
 
   if (error || !data) {
+    // 帳號不存在也做一次密碼比對，回應時間才不會比「密碼錯誤」短，無法從時間差判斷信箱有沒有註冊
+    await bcrypt.compare(String(password ?? ''), DUMMY_HASH).catch(() => {})
     await recordLoginFailure(email, ip)
     return NextResponse.json({ success: false, error: '帳號或密碼錯誤' }, { status: 401 })
   }

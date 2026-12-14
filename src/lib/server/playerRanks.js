@@ -193,6 +193,7 @@ export async function getPlayerRanks(leagueId, playerId) {
 // 與舊版相同的欄位與計算，差別：資料分頁抓完、失敗自動重試、結果在伺服器記憶體快取 2 分鐘，
 // 同分的球員名次並列（與球員詳細視窗一致）。
 const LIST_TTL_MS = 120 * 1000;
+const LIST_CACHE_MAX = 200;
 const listCache = new Map(); // `${leagueId}|${timeWindow}` -> { at, rankings }
 const listInflight = new Map();
 let playerNamesCache = { at: 0, map: null };
@@ -326,7 +327,12 @@ export async function getRankedList(leagueId, timeWindow) {
     let pending = listInflight.get(key);
     if (!pending) {
         pending = computeRankedList(leagueId, timeWindow)
-            .then((rankings) => { listCache.set(key, { at: Date.now(), rankings }); return rankings; })
+            .then((rankings) => {
+                listCache.set(key, { at: Date.now(), rankings });
+                // 快取不能無限長：超過上限時清掉最舊的（Map 依寫入順序）
+                while (listCache.size > LIST_CACHE_MAX) listCache.delete(listCache.keys().next().value);
+                return rankings;
+            })
             .finally(() => listInflight.delete(key));
         listInflight.set(key, pending);
     }
