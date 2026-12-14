@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
+import { loadAddWindow } from '@/lib/server/addWindow'
 import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 
 function parseLimit(limitStr) {
@@ -122,21 +123,12 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: true, acquisitionsByManager });
     }
 
-    const { count: scheduleWeeksCount, error: weekCountError } = await supabase
-      .from('schedule_date')
-      .select('*', { count: 'exact', head: true })
-      .gte('week_start', weekData.week_start)
-      .lte('week_start', weekData.week_end);
+    // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
+    const win = await loadAddWindow(supabase, weekData, todayTw);
+    const effectiveLimit = baseLimit === Infinity ? Infinity : baseLimit * win.multiplier;
 
-    if (weekCountError) {
-      throw weekCountError;
-    }
-
-    const multiplier = scheduleWeeksCount && scheduleWeeksCount > 0 ? scheduleWeeksCount : 1;
-    const effectiveLimit = baseLimit === Infinity ? Infinity : baseLimit * multiplier;
-
-    const startTw = taiwanDayStart(weekData.week_start);
-    const endTw = taiwanDayEnd(weekData.week_end);
+    const startTw = taiwanDayStart(win.start);
+    const endTw = taiwanDayEnd(win.end);
 
     const { data: transactionRows, error: txError } = await supabase
       .from('transactions')
@@ -157,7 +149,7 @@ export async function POST(request, { params }) {
       usageMap[managerId] = (usageMap[managerId] || 0) + 1;
     });
 
-    const weekLabel = formatDateRange(weekData.week_start, weekData.week_end);
+    const weekLabel = formatDateRange(win.start, win.end);
 
     managerIds.forEach((managerId) => {
       const usage = usageMap[managerId] || 0;
