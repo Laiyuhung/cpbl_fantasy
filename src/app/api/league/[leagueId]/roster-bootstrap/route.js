@@ -5,6 +5,7 @@ import { requireLeagueMember } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { loadAddWindow } from '@/lib/server/addWindow'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
@@ -209,11 +210,13 @@ async function getWeeklyIp(leagueId, managerId, date, settings) {
     return { ip: 0, weekNumber: null, addCount: 0, weeklyAddLimit: null, weeklyAddWeek: '' };
   }
 
-  const startTw = taiwanDayStart(weekData.week_start);
-  const endTw = taiwanDayEnd(weekData.week_end);
+  // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
+  const win = await loadAddWindow(supabaseAdmin, weekData, date);
+  const startTw = taiwanDayStart(win.start);
+  const endTw = taiwanDayEnd(win.end);
 
-  // 週 IP、本週 Add 次數、本週涵蓋的賽程週數：三個查詢同時進行
-  const [statsRes, addRes, weekCountRes] = await Promise.all([
+  // 週 IP、本週 Add 次數：兩個查詢同時進行
+  const [statsRes, addRes] = await Promise.all([
     supabaseAdmin
       .from('v_weekly_manager_stats')
       .select('p_ip')
@@ -229,27 +232,16 @@ async function getWeeklyIp(leagueId, managerId, date, settings) {
       .in('transaction_type', ['ADD', 'WAIVER ADD'])
       .gte('transaction_time', startTw.toISOString())
       .lte('transaction_time', endTw.toISOString()),
-    supabaseAdmin
-      .from('schedule_date')
-      .select('*', { count: 'exact', head: true })
-      .gte('week_start', weekData.week_start)
-      .lte('week_start', weekData.week_end),
   ]);
 
-  if (weekCountRes.error) {
-    throw weekCountRes.error;
-  }
-
-  const scheduleWeeksCount = weekCountRes.count;
-  const multiplier = scheduleWeeksCount && scheduleWeeksCount > 0 ? scheduleWeeksCount : 1;
-  const weeklyAddLimit = baseLimit === Infinity ? null : baseLimit * multiplier;
+  const weeklyAddLimit = baseLimit === Infinity ? null : baseLimit * win.multiplier;
 
   return {
     ip: statsRes.data?.p_ip ?? 0,
     weekNumber: weekData.week_number,
     addCount: addRes.count || 0,
     weeklyAddLimit,
-    weeklyAddWeek: formatDateRange(weekData.week_start, weekData.week_end),
+    weeklyAddWeek: formatDateRange(win.start, win.end),
     weekStart: weekData.week_start,
     weekEnd: weekData.week_end,
   };

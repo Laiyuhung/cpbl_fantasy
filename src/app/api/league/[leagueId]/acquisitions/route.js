@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
+import { loadAddWindow } from '@/lib/server/addWindow'
 import { withTiming } from '@/lib/server/handler'
 import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 
@@ -65,35 +66,22 @@ async function handleGet(request, { params }) {
             if (weekData) {
                 weekInfo = weekData;
 
-                // Check for multi-week period (e.g. All Star or Playoffs)
-                const { count: scheduleWeeksCount, error: weekCountError } = await supabase
-                    .from('schedule_date')
-                    .select('*', { count: 'exact', head: true })
-                    .gte('week_start', weekData.week_start)
-                    .lte('week_start', weekData.week_end); // Count weeks starting in this period
-
-                if (weekCountError) {
-                    console.error('[Acquisitions API] Error counting schedule weeks:', weekCountError);
-                }
-
-                // Default to 1 if count is 0 or undefined
-                const multiplier = (scheduleWeeksCount && scheduleWeeksCount > 0) ? scheduleWeeksCount : 1;
-
-                // Update limit if it's not Infinity
+                // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
+                const win = await loadAddWindow(supabase, weekData, todayCommon);
                 if (limit !== Infinity) {
-                    limit = limit * multiplier;
+                    limit = limit * win.multiplier;
                 }
 
                 // Format Date Range: "MM/DD - MM/DD"
-                const startObj = new Date(weekData.week_start);
-                const endObj = new Date(weekData.week_end);
+                const startObj = new Date(win.start);
+                const endObj = new Date(win.end);
                 const startStr = `${startObj.getMonth() + 1}/${startObj.getDate()}`;
                 const endStr = `${endObj.getMonth() + 1}/${endObj.getDate()}`;
                 dateRange = `${startStr} - ${endStr}`;
 
-                // 3. Count add-type transactions in this week
-                const startTw = taiwanDayStart(weekData.week_start);
-                const endTw = taiwanDayEnd(weekData.week_end);
+                // 3. Count add-type transactions in this window
+                const startTw = taiwanDayStart(win.start);
+                const endTw = taiwanDayEnd(win.end);
 
                 const { count, error: countError } = await supabase
                     .from('transactions')
