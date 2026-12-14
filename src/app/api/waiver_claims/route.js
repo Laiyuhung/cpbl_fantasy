@@ -24,6 +24,9 @@ export async function POST(request) {
 
     // 要丟掉的球員必須是申請人自己的球員（不信任前端傳來的 drop_player_id）
     if (drop_player_id) {
+      if (typeof drop_player_id !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(drop_player_id)) {
+        return NextResponse.json({ success: false, error: '球員ID格式錯誤' }, { status: 400 });
+      }
       const { data: dropRow, error: dropError } = await supabase
         .from('league_player_ownership')
         .select('player_id')
