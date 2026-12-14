@@ -109,64 +109,13 @@ export async function DELETE(request) {
             return NextResponse.json({ success: false, error: '缺少 claim_id 或 manager_id' }, { status: 400 });
         }
 
-        // Verify ownership of the claim
-        const { data: claim, error: fetchError } = await supabase
-            .from('waiver_claims')
-            .select('id, off_waiver, league_id')
-            .eq('id', claim_id)
-            .eq('manager_id', manager_id)
-            .single();
-
-        if (fetchError || !claim) {
-            return NextResponse.json({ success: false, error: '找不到這筆申請，或你沒有權限' }, { status: 404 });
+        // 刪除與「同一個解凍日剩下的申請重編成 1..N」由資料庫函式 remove_waiver_claim 在同一個交易完成（只能刪自己的申請；#111）
+        const { data: result, error: rpcError } = await supabase.rpc('remove_waiver_claim', { p_manager_id: manager_id, p_claim_id: claim_id });
+        if (rpcError) {
+            return NextResponse.json({ success: false, error: friendlyError(rpcError) }, { status: 500 });
         }
-
-        // Delete the claim
-        const { error: deleteError } = await supabase
-            .from('waiver_claims')
-            .delete()
-            .eq('id', claim_id);
-
-        if (deleteError) {
-            return NextResponse.json({ success: false, error: friendlyError(deleteError) }, { status: 500 });
-        }
-
-        // Reorder remaining claims for the same off_waiver date
-        // Fetch remaining claims for this date/manager
-        const { data: remainingClaims, error: remainingError } = await supabase
-            .from('waiver_claims')
-            .select('id, personal_priority')
-            .eq('league_id', claim.league_id)
-            .eq('manager_id', manager_id)
-            .eq('status', 'pending');
-
-        // Allow off_waiver to be null (though unlikely for waivers) or match
-        let query = supabase.from('waiver_claims')
-            .select('id, personal_priority')
-            .eq('league_id', claim.league_id)
-            .eq('manager_id', manager_id)
-            .eq('status', 'pending');
-
-        if (claim.off_waiver) {
-            query = query.eq('off_waiver', claim.off_waiver);
-        } else {
-            query = query.is('off_waiver', null);
-        }
-
-        const { data: groupClaims, error: groupError } = await query.order('personal_priority', { ascending: true });
-
-        if (!groupError && groupClaims) {
-            // Re-assign priorities 1..N
-            for (let i = 0; i < groupClaims.length; i++) {
-                const c = groupClaims[i];
-                const newPrior = i + 1;
-                if (c.personal_priority !== newPrior) {
-                    await supabase
-                        .from('waiver_claims')
-                        .update({ personal_priority: newPrior })
-                        .eq('id', c.id);
-                }
-            }
+        if (!result?.ok) {
+            return NextResponse.json({ success: false, error: result?.error || '取消失敗' }, { status: result?.status || 500 });
         }
 
         return NextResponse.json({ success: true });
@@ -189,21 +138,18 @@ export async function PUT(request) {
             return NextResponse.json({ success: false, error: '請求內容格式錯誤' }, { status: 400 });
         }
 
-        // Validate all belong to manager
-        // (Simplified: just try update with manager_id filter)
-
-        for (const item of claims_order) {
-            const { error } = await supabase
-                .from('waiver_claims')
-                .update({ personal_priority: item.priority })
-                .eq('id', item.id)
-                .eq('manager_id', manager_id)
-                .eq('status', 'pending');
-
-            if (error) {
-                console.error('Reorder update failed for', item.id, error);
-                throw error;
-            }
+        // 依優先序排好後，整批交給資料庫函式 reorder_waiver_claims 一次改完（最多 100 筆、必須都是自己的待處理申請；#111）
+        const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        if (claims_order.length > 100 || claims_order.some((c) => !c || typeof c.id !== 'string' || !UUID_RE.test(c.id))) {
+            return NextResponse.json({ success: false, error: '請求內容格式錯誤' }, { status: 400 });
+        }
+        const orderedIds = [...claims_order].sort((a, b) => (Number(a.priority) || 0) - (Number(b.priority) || 0)).map((c) => c.id);
+        const { data: result, error: rpcError } = await supabase.rpc('reorder_waiver_claims', { p_manager_id: manager_id, p_claim_ids: orderedIds });
+        if (rpcError) {
+            return NextResponse.json({ success: false, error: friendlyError(rpcError) }, { status: 500 });
+        }
+        if (!result?.ok) {
+            return NextResponse.json({ success: false, error: result?.error || '排序失敗' }, { status: result?.status || 500 });
         }
 
         return NextResponse.json({ success: true });

@@ -66,60 +66,22 @@ export async function POST(request) {
       offWaiverDate = new Date(off_waiver).toISOString().split('T')[0];
     }
 
-    // 取得目前該 manager 在該 off_waiver 日期的最大 priority
-    // 如果 off_waiver 為 null (照理說 waiver claims 應該都有 off_waiver)，則只看 null? 
-    // 假設前端傳來的 off_waiver 格式正確
-
-    let query = supabase
-      .from('waiver_claims')
-      .select('personal_priority')
-      .eq('league_id', league_id)
-      .eq('manager_id', manager_id);
-
-    if (offWaiverDate) {
-      // 查詢同一天的 priority
-      query = query.eq('off_waiver', offWaiverDate);
-    } else {
-      query = query.is('off_waiver', null);
+    // 優先序（同一位經理人、同一個解凍日的最大值 +1）與寫入由資料庫函式 add_waiver_claim 在同一個交易完成，
+    // 對該經理人上鎖，兩個同時送出不會拿到相同順序（#111）。
+    const { data: result, error: rpcError } = await supabase.rpc('add_waiver_claim', {
+      p_league_id: league_id,
+      p_manager_id: manager_id,
+      p_player_id: player_id,
+      p_drop_player_id: drop_player_id || null,
+      p_off_waiver: offWaiverDate || null,
+    });
+    if (rpcError) {
+      return NextResponse.json({ success: false, error: friendlyError(rpcError) }, { status: 500 });
     }
-
-    const { data: existingClaims, error: fetchError } = await query;
-
-    if (fetchError) {
-      return NextResponse.json({ success: false, error: friendlyError(fetchError) }, { status: 500 });
+    if (!result?.ok) {
+      return NextResponse.json({ success: false, error: result?.error || '送出申請失敗' }, { status: result?.status || 500 });
     }
-
-    let nextPriority = 1;
-    if (existingClaims && existingClaims.length > 0) {
-      const maxPriority = Math.max(...existingClaims.map(c => c.personal_priority || 0));
-      nextPriority = maxPriority + 1;
-    }
-
-    // 寫入 waiver_claims
-    const { data, error } = await supabase
-      .from('waiver_claims')
-      .insert([
-        {
-          league_id,
-          manager_id,
-          player_id,
-          drop_player_id: drop_player_id || null,
-          off_waiver: offWaiverDate || null,
-          personal_priority: nextPriority
-        },
-      ])
-      .select();
-
-    if (error) {
-      if (error.message.includes('uniq_manager_claim_active')) {
-        return NextResponse.json({ success: false, error: '你已經對這位球員送出過 Waiver 申請了。' }, { status: 400 });
-      }
-      if (error.message.includes('idx_waiver_claims_pending_unique')) {
-        return NextResponse.json({ success: false, error: '你已經對這位球員送出過完全相同的 Waiver 申請。請更換要 Drop 的球員，或先取消現有的待處理 Waiver 申請。' }, { status: 400 });
-      }
-      return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
-    }
-    return NextResponse.json({ success: true, data: data[0] });
+    return NextResponse.json({ success: true, data: result.claim });
   } catch (err) {
     return NextResponse.json({ success: false, error: friendlyError(err) }, { status: 500 });
   }
