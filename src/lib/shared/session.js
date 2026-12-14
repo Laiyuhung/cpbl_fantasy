@@ -7,14 +7,22 @@
 export const USER_COOKIE = 'user_id'
 export const SESSION_COOKIE = 'session'
 
-function getSecret() {
-  // 優先用獨立的 SESSION_SECRET；沒設定時退回 service role key（同樣只存在伺服器端）
-  const secret = process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY
-  if (!secret) {
-    throw new Error('SESSION_SECRET 或 SUPABASE_SERVICE_ROLE_KEY 未設定，無法簽署登入 session')
+// 簽章金鑰：正式環境一定要設 SESSION_SECRET（至少 32 個字元），沒設就直接報錯，不再退回 service role key，
+// 免得一個金鑰同時管資料庫權限與登入簽章。本機開發與測試（NODE_ENV 不是 production）才允許退回 service role key。
+export const MIN_SECRET_LENGTH = 32
+export function getSessionSecret() {
+  const secret = process.env.SESSION_SECRET
+  if (process.env.NODE_ENV === 'production') {
+    if (!secret || secret.length < MIN_SECRET_LENGTH) {
+      throw new Error(`SESSION_SECRET 未設定或太短（正式環境至少 ${MIN_SECRET_LENGTH} 個字元），無法簽署登入 session`)
+    }
+    return secret
   }
-  return secret
+  const fallback = secret || process.env.SUPABASE_SERVICE_ROLE_KEY
+  if (!fallback) throw new Error('SESSION_SECRET 或 SUPABASE_SERVICE_ROLE_KEY 未設定，無法簽署登入 session')
+  return fallback
 }
+const getSecret = getSessionSecret
 
 const toHex = (buf) => Array.from(new Uint8Array(buf), b => b.toString(16).padStart(2, '0')).join('')
 
