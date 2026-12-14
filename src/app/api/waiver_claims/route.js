@@ -56,14 +56,19 @@ export async function POST(request) {
     if (!ownRow) {
       return NextResponse.json({ success: false, error: '這位球員已經是自由球員（FA），請直接 Add，不用申請 Waiver' }, { status: 409 });
     }
-    if (isWaiverClosed(ownRow?.off_waiver) || isWaiverClosed(off_waiver)) {
+    if (isWaiverClosed(ownRow?.off_waiver)) {
       return NextResponse.json({ success: false, error: WAIVER_CLOSED_TEXT }, { status: 400 });
     }
 
+    // 申請寫入的解凍日以資料庫為準（#203）：請求裡的 off_waiver 只用來比對，函式發現與資料庫不同會回 409 請使用者重新整理。
+    // 不能把它直接寫進去：送一個比真正解凍日更晚的日期，就能把球員凍結到自己挑的日子再獨得。
     let offWaiverDate = null;
     if (off_waiver) {
-      // 確保只存日期 (YYYY-MM-DD)，忽略時間
-      offWaiverDate = new Date(off_waiver).toISOString().split('T')[0];
+      const d = new Date(off_waiver);
+      if (Number.isNaN(d.getTime())) {
+        return NextResponse.json({ success: false, error: '解凍日格式錯誤' }, { status: 400 });
+      }
+      offWaiverDate = d.toISOString().split('T')[0]; // 只留日期 (YYYY-MM-DD)
     }
 
     // 優先序（同一位經理人、同一個解凍日的最大值 +1）與寫入由資料庫函式 add_waiver_claim 在同一個交易完成，
