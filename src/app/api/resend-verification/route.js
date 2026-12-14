@@ -1,7 +1,7 @@
 import { clientIp, mailRateLimited, MAIL_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { findManagerByEmail } from '@/lib/server/managerByEmail';
 import { newToken, hashToken } from '@/lib/server/emailToken'
-import { NextResponse } from 'next/server';
+import { NextResponse, after } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { sendVerificationEmail } from '@/lib/server/email';
 import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
@@ -38,32 +38,34 @@ export async function POST(request) {
             return NextResponse.json(NEUTRAL, { status: 200 });
         }
 
-        // 3. Generate new token
-        const verification_token = newToken();
-        const verification_token_expires = new Date();
-        verification_token_expires.setHours(verification_token_expires.getHours() + 24);
+        // 3. 寫入新 token 並寄信：放到背景（回應先送出），這樣「帳號存在」與「不存在」的回應時間才一致（#178）
+        after(async () => {
+            try {
+                const verification_token = newToken();
+                const verification_token_expires = new Date();
+                verification_token_expires.setHours(verification_token_expires.getHours() + 24);
 
-        // 4. Update user record
-        const { error: updateError } = await supabaseAdmin
-            .from('managers')
-            .update({
-                verification_token: hashToken(verification_token),
-                verification_token_expires: verification_token_expires.toISOString(),
-                verification_email_sent_count: quota.nextCount,
-                last_verification_email_sent_at: new Date().toISOString()
-            })
-            .eq('manager_id', user.manager_id);
+                const { error: updateError } = await supabaseAdmin
+                    .from('managers')
+                    .update({
+                        verification_token: hashToken(verification_token),
+                        verification_token_expires: verification_token_expires.toISOString(),
+                        verification_email_sent_count: quota.nextCount,
+                        last_verification_email_sent_at: new Date().toISOString()
+                    })
+                    .eq('manager_id', user.manager_id);
 
-        if (updateError) {
-            console.error('Error updating verification token:', updateError);
-            return NextResponse.json({ success: false, error: '更新驗證狀態失敗，請稍後再試' }, { status: 500 });
-        }
+                if (updateError) {
+                    console.error('Error updating verification token:', updateError);
+                    return;
+                }
 
-        // 5. Send Email
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
-        const verificationLink = `${baseUrl}/verify-email?token=${verification_token}`;
-
-        await sendVerificationEmail(email, verificationLink, user.name);
+                const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+                await sendVerificationEmail(email, `${baseUrl}/verify-email?token=${verification_token}`, user.name);
+            } catch (e) {
+                console.error('Resend verification email failed:', e);
+            }
+        });
 
         return NextResponse.json(NEUTRAL, { status: 200 });
 

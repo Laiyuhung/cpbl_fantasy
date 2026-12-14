@@ -1,7 +1,7 @@
 import { clientIp, mailRateLimited, MAIL_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
-import { NextResponse } from 'next/server'
+import { NextResponse, after } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { sendPasswordResetLinkEmail } from '@/lib/server/email'
 import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit'
@@ -35,30 +35,34 @@ export async function POST(request) {
     const quota = checkDailyEmailQuota(data)
     if (!quota.allowed) return NextResponse.json(NEUTRAL)
 
-    const token = newToken()
-    const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000)
+    // 寫入 token 與寄信放到背景（回應先送出）：「帳號存在」與「不存在」兩條路徑的回應時間才不會差一次資料庫更新＋寄信，
+    // 別人無法從回應時間判斷哪些信箱有註冊（#178）。
+    after(async () => {
+      try {
+        const token = newToken()
+        const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000)
 
-    const { error: updErr } = await supabaseAdmin
-      .from('managers')
-      .update({
-        verification_token: RESET_TOKEN_PREFIX + hashToken(token),
-        verification_token_expires: expires.toISOString(),
-        verification_email_sent_count: quota.nextCount,
-        last_verification_email_sent_at: new Date().toISOString(),
-      })
-      .eq('manager_id', data.manager_id)
+        const { error: updErr } = await supabaseAdmin
+          .from('managers')
+          .update({
+            verification_token: RESET_TOKEN_PREFIX + hashToken(token),
+            verification_token_expires: expires.toISOString(),
+            verification_email_sent_count: quota.nextCount,
+            last_verification_email_sent_at: new Date().toISOString(),
+          })
+          .eq('manager_id', data.manager_id)
 
-    if (updErr) {
-      console.error('Password reset token error:', updErr)
-      return NextResponse.json(NEUTRAL)
-    }
+        if (updErr) {
+          console.error('Password reset token error:', updErr)
+          return
+        }
 
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
-    try {
-      await sendPasswordResetLinkEmail(data.email_address, data.name, `${baseUrl}/reset-password?token=${token}`)
-    } catch (e) {
-      console.error('Password reset email failed:', e)
-    }
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
+        await sendPasswordResetLinkEmail(data.email_address, data.name, `${baseUrl}/reset-password?token=${token}`)
+      } catch (e) {
+        console.error('Password reset email failed:', e)
+      }
+    })
 
     return NextResponse.json(NEUTRAL)
   } catch (e) {
