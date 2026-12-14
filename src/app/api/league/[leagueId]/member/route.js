@@ -21,9 +21,11 @@ export async function DELETE(request, { params }) {
     if (!sessionUserId) {
       return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
+    let actorRole = null;
     if (String(manager_id) !== sessionUserId) {
-      const { errorResponse: roleError } = await requireLeagueRole(leagueId);
+      const { errorResponse: roleError, role } = await requireLeagueRole(leagueId);
       if (roleError) return roleError;
+      actorRole = role;
     }
 
     // Check if league is finalized (record exists = finalized)
@@ -53,6 +55,14 @@ export async function DELETE(request, { params }) {
       return NextResponse.json(
         { success: false, error: '找不到這位成員' },
         { status: 404 }
+      );
+    }
+
+    // 副管理員不能移除另一位副管理員（只有管理員可以；自己退出不受限，#180）
+    if (actorRole && member.role === 'Co-Commissioner' && actorRole !== 'Commissioner') {
+      return NextResponse.json(
+        { success: false, error: '只有管理員可以移除共同管理員' },
+        { status: 403 }
       );
     }
 

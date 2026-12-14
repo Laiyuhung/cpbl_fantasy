@@ -92,6 +92,14 @@ export async function PATCH(request, { params }) {
       );
     }
 
+    // 副管理員之間不能互相調整：只有管理員（Commissioner）能動副管理員（#180）
+    if (targetMember.role === 'Co-Commissioner' && currentMember.role !== 'Commissioner') {
+      return NextResponse.json(
+        { success: false, error: '只有管理員可以調整共同管理員的角色' },
+        { status: 403 }
+      );
+    }
+
     // Prevent setting role to Commissioner (only one Commissioner per league)
     if (role === 'Commissioner') {
       return NextResponse.json(

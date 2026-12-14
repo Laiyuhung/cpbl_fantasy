@@ -33,6 +33,14 @@ export async function isTestLeague(leagueId) {
   return (await getTestLeagueIds()).has(leagueId)
 }
 
+/** 現在登入的人是不是這個聯盟的成員 */
+async function viewerIsMember(leagueId) {
+  const userId = await getSessionUserId()
+  if (!userId) return false
+  const { data } = await supabaseAdmin.from('league_members').select('manager_id').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle()
+  return Boolean(data)
+}
+
 /** 現在登入的人是不是網站管理員 */
 export async function viewerIsSiteAdmin() {
   const userId = await getSessionUserId()
@@ -43,11 +51,14 @@ export async function viewerIsSiteAdmin() {
 /**
  * 這次請求看得到模擬賽季資料嗎？
  *   · 全站性的請求（沒有聯盟脈絡）：只有網站管理員
- *   · 在某個聯盟裡的請求（帶 leagueId）：該聯盟是測試聯盟、或請求者是網站管理員
+ *   · 在某個聯盟裡的請求（帶 leagueId）：該聯盟是測試聯盟且請求者是成員、或請求者是網站管理員
  */
 // anonymous：把檢視者當成一般玩家（內部呼叫用；只會減少看得到的資料，所以可以放在網址參數 ?hide_test=1）
 export async function viewerSeesTestData(leagueId = null, { anonymous = false } = {}) {
-  if (leagueId && (await isTestLeague(leagueId))) return true
+  // 測試聯盟的模擬資料：只有該聯盟的成員或網站管理員看得到（league_id 是請求帶來的，不能只憑 id 就放行；#180）
+  if (leagueId && (await isTestLeague(leagueId))) {
+    if (await viewerIsMember(leagueId)) return true
+  }
   if (anonymous) return false
   return viewerIsSiteAdmin()
 }
