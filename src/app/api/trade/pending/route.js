@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/shared/tradeDeadline';
@@ -88,6 +88,10 @@ export const GET = withApi(async (request) => {
   if (!league_id || !manager_id) {
     throw new ApiError(400, '缺少聯盟編號或玩家編號');
   }
+
+  // 必須是這個聯盟的成員：下面會回傳「已接受、等待審核期」的交易（含雙方球員與名單），不能讓非成員看到
+  const { errorResponse: memberError } = await requireLeagueMember(league_id);
+  if (memberError) return memberError;
 
   // Fetch league settings for roster positions and stat categories
   const { data: settings, error: settingsError } = await supabase

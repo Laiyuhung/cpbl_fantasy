@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -9,7 +9,7 @@ export async function GET(request) {
         const { searchParams } = new URL(request.url);
         const leagueId = searchParams.get('league_id');
         const managerId = searchParams.get('manager_id');
-        const { errorResponse: authError } = await requireSelf(managerId);
+        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
 
         if (!leagueId || !managerId) {
@@ -44,7 +44,7 @@ export async function POST(request) {
     try {
         const body = await request.json();
         const { league_id, manager_id, player_id } = body;
-        const { errorResponse: authError } = await requireSelf(manager_id);
+        const { errorResponse: authError } = await requireSelfInLeague(manager_id, league_id);
         if (authError) return authError;
 
         if (!league_id || !manager_id || !player_id) {

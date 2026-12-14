@@ -40,6 +40,20 @@ export async function requireSelf(claimedId) {
   return { userId }
 }
 
+/**
+ * 寫入類 API 用：登入者必須是 claimedId 本人（防冒名），而且是這個聯盟的成員（或網站管理員）。
+ * 只做 requireSelf 的話，任何登入的人都能帶著自己的 id 對別人的聯盟寫入（#65）。
+ * 回傳 { userId, role, isSiteAdmin } 或 { errorResponse }；之後一律用回傳的 userId，不要用 body 裡的 id。
+ */
+export async function requireSelfInLeague(claimedId, leagueId) {
+  const self = await requireSelf(claimedId)
+  if (self.errorResponse) return self
+  if (!leagueId) {
+    return { errorResponse: NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 }) }
+  }
+  return requireLeagueMember(leagueId)
+}
+
 export const LEAGUE_ADMIN_ROLES = ['Commissioner', 'Co-Commissioner']
 
 /**

@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
@@ -16,7 +16,7 @@ export const POST = withApi(async (req) => {
     // 1. Fetch Trade
     const { data: trade, error: fetchError } = await supabase
         .from('pending_trade')
-        .select('league_id, status, veto_votes')
+        .select('league_id, status, veto_votes, initiator_manager_id, recipient_manager_id')
         .eq('id', trade_id)
         .single();
 
@@ -46,19 +46,17 @@ export const POST = withApi(async (req) => {
         throw new ApiError(400, '這個聯盟沒有開啟否決功能');
     }
 
-    // 3. Fetch Member Role
-    const { data: member } = await supabase
-        .from('league_members')
-        .select('role')
-        .eq('league_id', trade.league_id)
-        .eq('manager_id', manager_id)
-        .single();
+    // 3. 必須是這個聯盟的成員（查不到成員不再預設當成一般成員，直接拒絕）
+    const { role, errorResponse: memberError } = await requireLeagueMember(trade.league_id);
+    if (memberError) return memberError;
 
-    const role = member?.role || 'member';
-    const isCommish = role === 'Commissioner';
+    // 交易的當事人（發起人與接收人）不能否決自己的交易
+    if (manager_id === trade.initiator_manager_id || manager_id === trade.recipient_manager_id) {
+        throw new ApiError(403, '交易的雙方不能否決自己的交易');
+    }
 
-    // 4. Validate Permission
-    if (reviewRule === 'Commissioner reviews' && !isCommish) {
+    // 4. Validate Permission：「由管理員審核」時，Commissioner 與 Co-Commissioner 都可以（與其他地方的角色判斷一致）
+    if (reviewRule === 'Commissioner reviews' && !LEAGUE_ADMIN_ROLES.includes(role)) {
         throw new ApiError(403, '只有管理員可以否決交易');
     }
 

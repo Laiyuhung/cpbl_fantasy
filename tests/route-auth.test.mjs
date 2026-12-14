@@ -94,3 +94,27 @@ test('文件與註解引用的 src/ 路徑都存在', () => {
   }
   assert.deepEqual(missing, [])
 })
+
+// 'use server' 是給 Server Actions 用的：寫在 route 檔會把匯出的 GET／POST 變成可被偽造的 server action 呼叫（#177）
+test("src/app/api 底下的 route 不得出現 'use server'", () => {
+  const bad = routes.filter((r) => /^\s*['"]use server['"]/m.test(r.src)).map((r) => r.rel)
+  assert.deepEqual(bad, [])
+})
+
+// 會寫入聯盟資料的 route：不能只確認「id 是本人」，還要確認是這個聯盟的成員（#65／#173）。
+// 這裡只檢查檔案裡有呼叫 requireSelfInLeague／requireLeagueMember／requireLeagueRole；逐個方法的檢查見 #179。
+const LEAGUE_WRITE_ROUTES = [
+  'league/[leagueId]/ownership/route.js',
+  'league/[leagueId]/transaction/add-drop/route.js',
+  'league/[leagueId]/draft/queue/route.js',
+  'waiver_claims/route.js',
+  'watched/route.js',
+  'trade/respond/route.js',
+  'trade/veto/route.js',
+  'trade/pending/route.js',
+]
+test('聯盟寫入類 route 都有檢查聯盟成員', () => {
+  const byRel = new Map(routes.map((r) => [r.rel, r]))
+  const missing = LEAGUE_WRITE_ROUTES.filter((k) => !/requireSelfInLeague|requireLeagueMember|requireLeagueRole/.test(byRel.get(k)?.src || ''))
+  assert.deepEqual(missing, [])
+})

@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
@@ -27,6 +27,12 @@ export const POST = withApi(async (request) => {
 
     if (trade.status !== 'pending') {
         throw new ApiError(400, '這筆交易已經處理完畢');
+    }
+
+    // 必須還是這個聯盟的成員（已退出聯盟的人不能再回應交易）
+    if (trade.league_id) {
+        const { errorResponse: memberError } = await requireLeagueMember(trade.league_id);
+        if (memberError) return memberError;
     }
 
     // Check if either party is eliminated

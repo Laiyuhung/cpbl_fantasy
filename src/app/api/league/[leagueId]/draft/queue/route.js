@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -7,7 +7,7 @@ export async function GET(request, { params }) {
     const { leagueId } = await params;
     const { searchParams } = new URL(request.url);
     const managerId = searchParams.get('managerId');
-    const { errorResponse: authError } = await requireSelf(managerId);
+    const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
     if (authError) return authError;
 
     if (!managerId) {
@@ -74,7 +74,7 @@ export async function POST(request, { params }) {
     try {
         const body = await request.json();
         const { managerId, playerId } = body;
-        const { errorResponse: authError } = await requireSelf(managerId);
+        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
 
         // Get max rank
