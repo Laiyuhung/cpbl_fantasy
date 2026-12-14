@@ -60,52 +60,33 @@ export async function PATCH(request, { params }) {
     }
 
     if (is_finalized) {
-      // Finalize: Check member count and insert record
-      const { data: members, error: countError } = await supabase
-        .from('league_members')
-        .select('manager_id')
-        .eq('league_id', leagueId);
-
-      if (countError) {
-        return NextResponse.json(
-          { success: false, error: '無法確認成員人數，請稍後再試' },
-          { status: 500 }
-        );
-      }
-
-      if (members.length % 2 !== 0) {
-        return NextResponse.json(
-          { success: false, error: `成員人數需要是偶數才能鎖定隊伍（目前 ${members.length} 位）` },
-          { status: 400 }
-        );
-      }
-
-      // Insert record (existence = finalized)
-      const { data: statusRecord, error: statusError } = await supabase
-        .from('league_finalized_status')
-        .insert({
-          league_id: leagueId,
-          updated_by: currentUserId
-        })
-        .select()
-        .single();
-
-      // 23505：這個聯盟已經鎖定過了（例如重複按、或另一個視窗已經鎖定）→ 目標狀態已達成，當作成功
-      if (statusError?.code === '23505') {
-        return NextResponse.json({ success: true, alreadyFinalized: true, message: '隊伍已經是鎖定狀態' });
-      }
-
-      if (statusError) {
-        console.error('Error inserting finalized status:', statusError);
+      // 確認偶數人數、寫入鎖定紀錄由資料庫函式在同一個交易完成，並和「加入／退出聯盟」共用同一把聯盟鎖，
+      // 鎖定的同時有人加入或退出不會變成「已鎖定、人數是奇數」（#209）。
+      const { data: result, error: rpcError } = await supabase.rpc('finalize_league_teams', {
+        p_league_id: leagueId,
+        p_manager_id: currentUserId,
+      });
+      if (rpcError) {
+        console.error('Error finalizing league teams:', rpcError);
         return NextResponse.json(
           { success: false, error: '鎖定隊伍失敗，請稍後再試' },
           { status: 500 }
         );
       }
+      if (!result?.ok) {
+        return NextResponse.json(
+          { success: false, error: result?.error || '鎖定隊伍失敗，請稍後再試' },
+          { status: result?.status || 500 }
+        );
+      }
+      // 已經鎖定過了（例如重複按、或另一個視窗已經鎖定）→ 目標狀態已達成，當作成功
+      if (result.alreadyFinalized) {
+        return NextResponse.json({ success: true, alreadyFinalized: true, message: '隊伍已經是鎖定狀態' });
+      }
 
       return NextResponse.json({
         success: true,
-        data: statusRecord,
+        data: result.record,
         message: '隊伍已鎖定'
       });
     } else {

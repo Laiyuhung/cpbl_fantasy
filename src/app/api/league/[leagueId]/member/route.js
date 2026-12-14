@@ -74,18 +74,24 @@ export async function DELETE(request, { params }) {
       );
     }
 
-    // Delete the member
-    const { error: deleteError } = await supabase
-      .from('league_members')
-      .delete()
-      .eq('league_id', leagueId)
-      .eq('manager_id', manager_id);
+    // Delete the member：在「鎖定隊伍名單」與「加入聯盟」共用的聯盟鎖內，重新確認未鎖定、不是主委再刪除（#209）。
+    // 上面的檢查只是為了先給友善的訊息；以資料庫函式為準。
+    const { data: removed, error: deleteError } = await supabase.rpc('remove_league_member', {
+      p_league_id: leagueId,
+      p_manager_id: manager_id,
+    });
 
     if (deleteError) {
       console.error('Error deleting member:', deleteError);
       return NextResponse.json(
         { success: false, error: '移除聯盟成員失敗' },
         { status: 500 }
+      );
+    }
+    if (!removed?.ok) {
+      return NextResponse.json(
+        { success: false, error: removed?.error || '移除聯盟成員失敗' },
+        { status: removed?.status || 500 }
       );
     }
 
