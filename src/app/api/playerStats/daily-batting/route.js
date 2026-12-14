@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { cleanPlayerName } from '@/lib/shared/derivedStats'
 import supabase from '@/lib/server/supabaseAdmin'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
@@ -8,9 +9,6 @@ import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 const getTaiwanToday = taiwanToday
 
-function cleanName(name) {
-  return (name || '').replace(/[#◎＊*]/g, '').trim()
-}
 
 export async function POST(req) {
   try {
@@ -35,7 +33,7 @@ export async function POST(req) {
     }
     const playerMap = new Map()
     for (const row of (rawData || [])) {
-      const playerName = cleanName(row.name)
+      const playerName = cleanPlayerName(row.name)
       if (!playerName) continue
       const playerId = row.player_id || null
       if (!playerMap.has(playerName)) {

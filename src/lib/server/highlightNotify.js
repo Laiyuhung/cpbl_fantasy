@@ -1,4 +1,5 @@
 import 'server-only'
+import { cleanPlayerName } from '../shared/derivedStats.js'
 // 球員表現通知：持有的球員「投手三振達 7 次」或「打者打出全壘打」→ 只通知持有他的那位經理（一場一人一種事件只推一次）。
 // 只看即時同步抓進資料庫的官網 box（cpbl_game_boxscores），不碰手動登錄的 batting_stats／pitching_stats。
 // 這個檔案不使用 '@/' 別名（和 cpblLiveSync.js 一樣，Next.js 與 node 測試腳本都能直接用）。
@@ -7,7 +8,7 @@ const MAX_AGE_MS = 36 * 3600 * 1000 // 只處理最近的比賽，避免補抓�
 
 const toNum = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 const canonTeam = (n) => (String(n || '').includes('統一') ? '統一獅' : String(n || '').trim())
-const cleanName = (name) => String(name || '').replace(/[#◎＊*]/g, '').trim()
+const cleanName = cleanPlayerName
 
 /** 從一場 box 的 data 找出達標的球員：[{ team, name, type: 'k' | 'hr', value }]（純函式，方便測試） */
 export function findHighlights(data) {

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
@@ -7,17 +8,6 @@ import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 import { withTiming } from '@/lib/server/handler'
 
 const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';
-
-function getTaiwanDateString() {
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  });
-
-  return formatter.format(new Date());
-}
 
 async function handleGet() {
   try {

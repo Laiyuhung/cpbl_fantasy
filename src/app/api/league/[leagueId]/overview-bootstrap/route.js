@@ -8,22 +8,8 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
-import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
-
-function getTaiwanDateString(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-
-  const year = parts.find((p) => p.type === 'year')?.value;
-  const month = parts.find((p) => p.type === 'month')?.value;
-  const day = parts.find((p) => p.type === 'day')?.value;
-  return `${year}-${month}-${day}`;
-}
 
 async function handleGet(request, { params }) {
   try {

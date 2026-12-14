@@ -1,4 +1,5 @@
 import { requireSelf } from '@/lib/server/auth';
+import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getActiveRosterLimit } from '@/lib/shared/rosterSlots';
@@ -131,15 +132,7 @@ export async function POST(request, { params }) {
         // Set deadline for pick 1 if live_draft_time is configured
         if (settings.live_draft_time && settings.live_draft_pick_time) {
             // Parse live_draft_pick_time (e.g., "1 Minute", "30 Seconds")
-            const pickTimeStr = settings.live_draft_pick_time.toLowerCase();
-            let durationSeconds = 60; // Default 1 minute
-
-            if (pickTimeStr.includes('second')) {
-                durationSeconds = parseInt(pickTimeStr) || 30;
-            } else if (pickTimeStr.includes('minute')) {
-                durationSeconds = (parseInt(pickTimeStr) || 1) * 60;
-            }
-            durationSeconds += 10;
+            const durationSeconds = draftPickDurationSeconds(settings.live_draft_pick_time); // 含 10 秒緩衝
 
             // Calculate deadline = live_draft_time + pick_time
             const startTime = new Date(settings.live_draft_time);
