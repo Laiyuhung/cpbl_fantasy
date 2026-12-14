@@ -43,13 +43,7 @@ const PUBLIC_ROUTES = {
   'cron/cpbl-probe-hkg/route.js': '委派 handler.js（requireCronSecret）',
   'cron/cpbl-probe-hnd/route.js': '委派 handler.js（requireCronSecret）',
   'cron/cpbl-probe-sin/route.js': '委派 handler.js（requireCronSecret）',
-  // 已知缺口：聯盟內資料的 GET 沒有「可讀」檢查，等 #69／#70 (C04/C05) 處理後從這裡移除
-  'draft-timeline/route.js': '待處理：C04（#69）',
-  'league-settings/start-dates/route.js': '待處理：C04（#69）',
-  'league/[leagueId]/draft/roster/route.js': '待處理：C04（#69）',
-  'league/[leagueId]/player-detail/route.js': '待處理：C04（#69）',
-  'league/[leagueId]/playoff-matchups/route.js': '待處理：C04（#69）',
-  'league/[leagueId]/rankings/route.js': '待處理：C04（#69）',
+  'league-settings/start-dates/route.js': '開季日期選項（不涉及任何聯盟的資料，建立聯盟表單用）',
 }
 
 function routeFiles(dir, out = []) {

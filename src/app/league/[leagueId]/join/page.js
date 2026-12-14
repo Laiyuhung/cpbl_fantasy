@@ -57,7 +57,7 @@ export default function JoinLeaguePage() {
         }
 
         // Fetch league settings
-        const response = await fetch(`/api/league/${leagueId}`);
+        const response = await fetch(`/api/league/${leagueId}${getInviteCode() ? `?code=${encodeURIComponent(getInviteCode())}` : ''}`);
         const result = await response.json();
 
         if (response.ok && result.success) {

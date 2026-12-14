@@ -1,4 +1,5 @@
 import supabase from '@/lib/server/supabaseAdmin';
+import { requireSelf } from '@/lib/server/auth'
 import { NextResponse } from 'next/server';
 import { SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, loadDraftSchedule, leaguesInSlot, isDraftSlotMs } from '@/lib/shared/draftSlots';
 
@@ -7,6 +8,9 @@ const TIMELINE_DAYS = 7;
 // 選秀時段規則見 src/lib/shared/draftSlots.js：只能整點／半點，同一時段最多 2 個聯盟，沒有間隔限制。
 export async function GET(request) {
   try {
+    // 建立聯盟時看選秀時程用：要先登入（不涉及特定聯盟的私有資料）
+    const { errorResponse: authError } = await requireSelf();
+    if (authError) return authError;
     const url = new URL(request.url);
     const proposedDraftTime = url.searchParams.get('proposedTime');
     const excludeLeagueId = url.searchParams.get('excludeLeagueId');

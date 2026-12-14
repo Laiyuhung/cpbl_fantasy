@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireLeagueReadable } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getPlayerRanks } from '@/lib/server/playerRanks';
 import { GET as getPlayerStats } from '@/app/api/playerStats/player/[playerId]/route';
@@ -19,6 +20,9 @@ export async function GET(request, { params }) {
     if (!leagueId || !playerId || playerId === 'undefined' || playerId === 'null') {
       return NextResponse.json({ success: false, error: '缺少聯盟或球員' }, { status: 400 });
     }
+
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+    if (readError) return readError;
 
     const origin = new URL(request.url).origin;
     const statsQuery = new URLSearchParams({ league_id: leagueId });

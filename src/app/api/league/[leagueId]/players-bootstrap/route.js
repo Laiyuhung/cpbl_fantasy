@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/server/auth'
+import { requireLeagueMember } from '@/lib/server/auth'
 import { callRoute } from '@/lib/server/internalApi'
 import { getStatsSummary } from '@/lib/server/statsSummary'
 import { GET as getPlayersList } from '@/app/api/playerslist/route'
@@ -23,11 +23,9 @@ async function handleGet(request, { params }) {
       return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
     }
 
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: '尚未登入' }, { status: 401 });
-    }
+    // 必須是這個聯盟的成員（或網站管理員）；原本只檢查「有登入」，任何登入的人都能讀別人聯盟的資料（#70）
+    const { userId, errorResponse: memberError } = await requireLeagueMember(leagueId)
+    if (memberError) return memberError
 
     const origin = new URL(request.url).origin;
     const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });

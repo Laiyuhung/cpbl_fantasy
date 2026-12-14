@@ -1,4 +1,5 @@
 import { computeDraftLayout } from '@/lib/server/draftAutoLayout';
+import { requireLeagueReadable } from '@/lib/server/auth'
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 
@@ -11,6 +12,9 @@ export async function GET(request, { params }) {
     if (!leagueId || !managerId) {
         return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
     }
+
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+    if (readError) return readError;
 
     try {
         const [picksRes, settingsRes] = await Promise.all([

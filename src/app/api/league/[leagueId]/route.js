@@ -1,19 +1,22 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
-import { requireLeagueRole } from '@/lib/server/auth';
+import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { withTiming } from '@/lib/server/handler'
 
 async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
+    // 成員、網站管理員、公開聯盟、被邀請的人才能讀（#69）；原本沒有任何檢查
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true, inviteCode: new URL(request.url).searchParams.get('code') || '' });
+    if (readError) return readError;
     const payload = await getLeagueOverviewData(supabase, leagueId);
 
     return NextResponse.json(
       payload,
       {
         headers: {
-          'Cache-Control': 'public, s-maxage=15, stale-while-revalidate=45'
+          'Cache-Control': 'private, max-age=0, must-revalidate'
         }
       }
     );

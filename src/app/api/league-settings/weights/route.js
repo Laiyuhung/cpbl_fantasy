@@ -1,5 +1,5 @@
 import supabase from '@/lib/server/supabaseAdmin';
-import { requireLeagueRole } from '@/lib/server/auth';
+import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { friendlyError } from '@/lib/shared/apiError'
 
 // GET: 獲取聯盟的統計類別權重
@@ -14,6 +14,9 @@ export async function GET(request) {
         { status: 400 }
       );
     }
+
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true });
+    if (readError) return readError;
 
     const { data, error } = await supabase
       .from('league_stat_category_weights')

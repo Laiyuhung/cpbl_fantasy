@@ -54,6 +54,37 @@ export async function requireSelfInLeague(claimedId, leagueId) {
   return requireLeagueMember(leagueId)
 }
 
+/**
+ * 讀取聯盟私有資料的 GET 用（#69）：要先登入，而且符合其中一項才放行——
+ *   · 這個聯盟的成員、或網站管理員
+ *   · 聯盟設為「公開」（make_league_publicly_viewable = 'Yes'）且不是測試聯盟
+ *   · allowInvited: true 時，被邀請（待處理）的人、或帶著今天有效邀請碼（inviteCode）的人也可以（邀請頁、加入頁要先看到聯盟資訊）
+ * 回傳 { userId, role, isSiteAdmin } 或 { errorResponse }。
+ */
+export async function requireLeagueReadable(leagueId, { allowInvited = false, inviteCode = '' } = {}) {
+  const base = await requireLeagueMember(leagueId)
+  if (!base.errorResponse) return base
+  if (base.errorResponse.status !== 403) return base // 沒登入（401）等其他錯誤照原樣
+  const userId = await getSessionUserId()
+
+  const [{ data: settings }, invited] = await Promise.all([
+    supabaseAdmin.from('league_settings').select('make_league_publicly_viewable').eq('league_id', leagueId).maybeSingle(),
+    allowInvited
+      ? supabaseAdmin.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('manager_id', userId).eq('status', 'pending').limit(1)
+      : Promise.resolve({ data: [] }),
+  ])
+  if (invited.data?.length) return { userId, role: null, isSiteAdmin: false }
+  if (allowInvited && inviteCode) {
+    const { isValidInviteCode } = await import('@/lib/server/inviteCode')
+    if (isValidInviteCode(leagueId, String(inviteCode).trim())) return { userId, role: null, isSiteAdmin: false }
+  }
+  if (settings?.make_league_publicly_viewable === 'Yes') {
+    const { isTestLeague } = await import('@/lib/server/testData')
+    if (!(await isTestLeague(leagueId))) return { userId, role: null, isSiteAdmin: false }
+  }
+  return base
+}
+
 export const LEAGUE_ADMIN_ROLES = ['Commissioner', 'Co-Commissioner']
 
 /**
