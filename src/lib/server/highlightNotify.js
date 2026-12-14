@@ -49,7 +49,10 @@ export async function notifyHighlights(supabase, games, now = new Date()) {
   if (pe) { res.errors.push(pe.message); return res }
   const index = new Map((players || []).map((p) => [`${p.team}|${cleanName(p.name)}`, p.player_id]))
 
+  // 先把這一輪所有候選通知算出來（不在迴圈裡打資料庫），再一次濾掉已經存在的、一次寫入（#230）：
+  // 查詢數與聯盟數、比賽輪數無關（以前是每筆各呼叫一次 notify_one，而且比賽剩下的每一輪都把整批重打一遍）。
   const leagueName = new Map()
+  const candidates = []
   for (const { box, items } of perBox) {
     const found = items.map((i) => ({ ...i, player_id: index.get(`${i.team}|${i.name}`) })).filter((i) => i.player_id)
     res.hits += found.length
@@ -66,15 +69,38 @@ export async function notifyHighlights(supabase, games, now = new Date()) {
     for (const h of held || []) {
       for (const it of found.filter((f) => f.player_id === h.player_id)) {
         const lg = leagueName.get(h.league_id) || '聯盟'
-        const title = it.type === 'k' ? `${lg}：${it.name} 三振達 ${K_THRESHOLD} 次` : `${lg}：${it.name} 打出全壘打`
-        const body = it.type === 'k' ? `你持有的 ${it.name}（${it.team}）本場已經三振 ${it.value} 次` : `你持有的 ${it.name}（${it.team}）本場打出全壘打`
-        const { error: ne } = await supabase.rpc('notify_one', {
-          p_manager: h.manager_id, p_league: h.league_id, p_kind: 'highlight', p_title: title, p_body: body,
-          p_link: `/league/${h.league_id}/roster`, p_dedupe: `hl:${it.type}:${gameKey}:${it.player_id}:${h.league_id}`,
-        })
-        if (ne) res.errors.push(ne.message); else res.notified++
+        candidates.push(buildNotification({ it, h, lg, gameKey }))
       }
     }
   }
+  if (!candidates.length) return res
+
+  const fresh = await dropExisting(supabase, candidates, res)
+  if (!fresh.length) return res
+  const { data: inserted, error: ne } = await supabase.rpc('notify_many', { p_rows: fresh })
+  if (ne) res.errors.push(ne.message)
+  else res.notified += typeof inserted === 'number' ? inserted : fresh.length
   return res
+}
+
+/** 一筆候選通知（欄位名稱對應資料庫函式 notify_many）。 */
+export function buildNotification({ it, h, lg, gameKey }) {
+  const title = it.type === 'k' ? `${lg}：${it.name} 三振達 ${K_THRESHOLD} 次` : `${lg}：${it.name} 打出全壘打`
+  const body = it.type === 'k' ? `你持有的 ${it.name}（${it.team}）本場已經三振 ${it.value} 次` : `你持有的 ${it.name}（${it.team}）本場打出全壘打`
+  return {
+    manager: h.manager_id, league: h.league_id, kind: 'highlight', title, body,
+    link: `/league/${h.league_id}/roster`, dedupe: `hl:${it.type}:${gameKey}:${it.player_id}:${h.league_id}`,
+  }
+}
+
+// dedupe_key 已經存在的不再送（同一個事件在比賽剩下的每一輪都會被找到）；查詢失敗就全部送，資料庫的 on conflict 仍會擋掉重複。
+async function dropExisting(supabase, candidates, res) {
+  const keys = [...new Set(candidates.map((c) => c.dedupe))]
+  const have = new Set()
+  for (let i = 0; i < keys.length; i += 50) {
+    const { data, error } = await supabase.from('notifications').select('dedupe_key').in('dedupe_key', keys.slice(i, i + 50))
+    if (error) { res.errors.push(error.message); return candidates }
+    for (const r of data || []) have.add(r.dedupe_key)
+  }
+  return candidates.filter((c) => !have.has(c.dedupe))
 }
