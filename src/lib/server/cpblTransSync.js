@@ -151,8 +151,12 @@ export async function registerFromRows(supabase, scraped, { apply = false } = {}
     if (!apply) { rows.push({ ...base, status: 'new', note }); existing.add(key); continue }
     const { data: st } = await supabase.from('real_life_player_status').select('status').eq('player_id', playerId).limit(1).maybeSingle()
     const prev = st?.status || 'UNREGISTERED'
-    const { error: insErr } = await supabase.from('real_life_transactions').insert({ player_id: playerId, transaction_date: r.date, transaction_type: type, notes: `[PREV:${prev}] ${r.player} - ${r.reason}（自動登錄）` })
+    // #217：有唯一索引 (球員, 日期, 類型)；和手動匯入或另一輪同步同時寫入時，ignoreDuplicates 讓後到的那一筆安靜略過而不是寫兩次
+    const { data: ins, error: insErr } = await supabase.from('real_life_transactions')
+      .upsert({ player_id: playerId, transaction_date: r.date, transaction_type: type, notes: `[PREV:${prev}] ${r.player} - ${r.reason}（自動登錄）` }, { onConflict: 'player_id,transaction_date,transaction_type', ignoreDuplicates: true })
+      .select('id')
     if (insErr) { rows.push({ ...base, status: 'error', note: friendlyError(insErr, undefined, true) }); continue }
+    if (!ins?.length) { existing.add(key); rows.push({ ...base, status: 'existing', note }); continue }
     existing.add(key); inserted++
     rows.push({ ...base, status: 'inserted', note })
   }

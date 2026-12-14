@@ -60,13 +60,22 @@ export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
   if (error) throw error
   if (!rows?.length) return { status: 'idle', sent: 0, processed: 0 }
   const ids = [...new Set(rows.map((r) => r.manager_id))]
-  const [{ data: subs }, { data: prefs }] = await Promise.all([
+  const [subsRes, prefsRes] = await Promise.all([
     supabase.from('push_subscriptions').select('id, manager_id, endpoint, p256dh, auth').in('manager_id', ids),
     supabase.from('notification_prefs').select('manager_id, push_enabled').in('manager_id', ids),
   ])
+  // 讀訂閱或偏好失敗（例如資料庫逾時）：這批已經被認領、標成 pushed，不處理的話通知會直接消失（讀訂閱失敗）、
+  // 或送給已經關閉推播的人（讀偏好失敗）。把認領放回去（pushed_at 設回 null），丟出錯誤讓 cron 回 500 留下紀錄；下一輪再認領（#210）。
+  const readError = subsRes.error || prefsRes.error
+  if (readError) {
+    const { error: releaseError } = await supabase.from('notifications').update({ pushed_at: null }).in('id', rows.map((r) => r.id))
+    if (releaseError) console.error('推播：讀取失敗後放回認領也失敗，這批通知不會再送出:', releaseError)
+    throw readError
+  }
+  const subs = subsRes.data, prefs = prefsRes.data
   const subsBy = new Map(), off = new Set((prefs || []).filter((p) => p.push_enabled === false).map((p) => p.manager_id))
   for (const s of subs || []) { if (!subsBy.has(s.manager_id)) subsBy.set(s.manager_id, []); subsBy.get(s.manager_id).push(s) }
-  let sent = 0
+  let sent = 0, writeErrors = 0
   for (let i = 0; i < rows.length; i += FLUSH_CONCURRENCY) {
     const chunk = rows.slice(i, i + FLUSH_CONCURRENCY)
     const results = await Promise.all(chunk.map((n) => {
@@ -78,10 +87,13 @@ export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
     sent += results.reduce((a, r) => a + r.sent, 0)
     // 每一批只寫 2 次資料庫（通知已在認領時標記，不用再寫）
     const now = new Date().toISOString()
-    await Promise.all([
+    const writes = await Promise.all([
       okSubIds.length ? supabase.from('push_subscriptions').update({ last_ok_at: now }).in('id', okSubIds) : null,
       goneSubIds.length ? supabase.from('push_subscriptions').delete().in('id', goneSubIds) : null,
     ])
+    for (const w of writes) {
+      if (w?.error) { writeErrors++; console.error('推播：更新裝置狀態失敗:', w.error) }
+    }
   }
-  return { status: 'ok', sent, processed: rows.length }
+  return { status: 'ok', sent, processed: rows.length, ...(writeErrors ? { writeErrors } : {}) }
 }

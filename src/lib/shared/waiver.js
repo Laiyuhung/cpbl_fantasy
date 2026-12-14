@@ -43,6 +43,7 @@ export const WAIVER_FAIL_REASONS = {
   'Player Locked in Trade': '要 Drop 的球員交易中',
   'Major on NA': '陣容有一軍球員放在 NA 格',
   'Eliminated': '隊伍已被淘汰，不能異動',
+  'Expired': '已過處理日，未被處理',
 }
 
 export function waiverStatusText(status) {

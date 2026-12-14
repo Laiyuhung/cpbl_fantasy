@@ -26,6 +26,7 @@ test('waiverStatusText：各種結果文字', () => {
   assert.equal(waiverStatusText('pending'), '處理中')
   assert.equal(waiverStatusText('Fail (Low Priority)'), '失敗：順位低於其他玩家')
   assert.equal(waiverStatusText('Fail (Eliminated)'), '失敗：隊伍已被淘汰，不能異動')
+  assert.equal(waiverStatusText('Fail (Expired)'), '失敗：已過處理日，未被處理')
   assert.equal(waiverStatusText('Fail (Something New)'), '失敗：Something New')
   assert.equal(waiverStatusText('weird'), '失敗：weird')
   assert.equal(waiverStatusText(''), '失敗')

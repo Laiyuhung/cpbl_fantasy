@@ -26,11 +26,11 @@ const BASE = process.env.SWEEP_BASE || 'http://localhost:3000'
 const NAME = process.env.SWEEP_MANAGER_NAME
 if (!NAME) { console.error('請設定 SWEEP_MANAGER_NAME（用哪個帳號的身分呼叫）'); process.exit(2) }
 
-const { signUserId, passwordVersion } = await import('../src/lib/shared/session.js')
+const { issueSession, passwordVersion } = await import('../src/lib/shared/session.js')
 const db = createClient(process.env.NEXT_PUBLIC_SUPABASE_URL, process.env.SUPABASE_SERVICE_ROLE_KEY)
 const { data: me } = await db.from('managers').select('manager_id,password').eq('name', NAME).single()
 if (!me) { console.error('找不到帳號', NAME); process.exit(2) }
-const cookie = `user_id=${me.manager_id}; session=${await signUserId(me.manager_id, await passwordVersion(me.password))}`
+const cookie = `user_id=${me.manager_id}; session=${await issueSession(me.manager_id, await passwordVersion(me.password))}`
 const { data: lm } = await db.from('league_members').select('league_id').eq('manager_id', me.manager_id).limit(1)
 const { data: pl } = await db.from('player_list').select('player_id').limit(1)
 const LEAGUE = lm?.[0]?.league_id || '00000000-0000-0000-0000-000000000000'

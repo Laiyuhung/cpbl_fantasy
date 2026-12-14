@@ -54,7 +54,7 @@ test('正式環境缺 SESSION_SECRET：verifySessionState 回 unavailable，不�
   _resetSessionCaches()
   const origErr = console.error; console.error = () => {}
   try {
-    assert.equal(await verifySessionState('11111111-2222-3333-4444-555555555555', 'c'.repeat(64)), 'unavailable')
+    assert.equal(await verifySessionState('11111111-2222-3333-4444-555555555555', `v2.${Math.floor(Date.now() / 1000)}.${'c'.repeat(64)}`), 'unavailable')
   } finally {
     console.error = origErr; globalThis.fetch = origFetch
     process.env.NODE_ENV = saved.n; if (saved.s) process.env.SESSION_SECRET = saved.s

@@ -1,16 +1,17 @@
 import { NextResponse } from 'next/server'
-import { verifySession, verifySessionState, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
+import { verifySession, inspectSession, sessionCookieOptions, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 
 // 登入身分把關：user_id cookie 必須搭配有效的 session 簽章才算數。
 // 簽章不符（手動偽造、或舊版登入留下的 cookie）時，把這兩個 cookie 從請求中拿掉，
 // 後面的頁面與 API 就會一律把這個請求視為未登入，並順便清掉瀏覽器上的 cookie。
+// 回傳 { response, refresh }：response 非 null＝這個請求要當作訪客；refresh＝有效但該換發（舊格式或簽發超過 7 天）的新 session 值（#131）。
 async function enforceSession(request) {
   const userId = request.cookies.get(USER_COOKIE)?.value
-  if (!userId) return null
+  if (!userId) return { response: null, refresh: null }
 
   const signature = request.cookies.get(SESSION_COOKIE)?.value
-  const state = await verifySessionState(userId, signature)
-  if (state === 'valid') return null
+  const { state, refresh } = await inspectSession(userId, signature)
+  if (state === 'valid') return { response: null, refresh }
 
   const remaining = request.cookies
     .getAll()
@@ -28,7 +29,7 @@ async function enforceSession(request) {
     response.cookies.delete(USER_COOKIE)
     response.cookies.delete(SESSION_COOKIE)
   }
-  return response
+  return { response, refresh: null }
 }
 
 // ── 維護模式 ─────────────────────────────────────────────────────────────
@@ -116,7 +117,7 @@ async function maintenanceGate(request, treatAsGuest = false) {
 }
 
 export async function middleware(request) {
-  const sessionResponse = await enforceSession(request)
+  const { response: sessionResponse, refresh } = await enforceSession(request)
 
   // session 簽章不符（偽造或過期的 cookie）的請求，當作訪客處理 —— 維護模式也要擋，不能因此繞過
   const blocked = await maintenanceGate(request, Boolean(sessionResponse))
@@ -129,7 +130,13 @@ export async function middleware(request) {
     return blocked
   }
 
-  return sessionResponse ?? NextResponse.next()
+  const response = sessionResponse ?? NextResponse.next()
+  if (refresh) {
+    // 滑動換發：常用的人不會被登出（user_id cookie 一起延長，兩個 cookie 的期限要一致）
+    response.cookies.set(SESSION_COOKIE, refresh, sessionCookieOptions({ httpOnly: true }))
+    response.cookies.set(USER_COOKIE, request.cookies.get(USER_COOKIE).value, sessionCookieOptions({ httpOnly: false }))
+  }
+  return response
 }
 
 export const config = {

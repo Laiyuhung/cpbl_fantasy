@@ -68,6 +68,7 @@ export default function ProfilePage() {
     const [nameSaving, setNameSaving] = useState(false);
     const [emailSaving, setEmailSaving] = useState(false);
     const [passwordSaving, setPasswordSaving] = useState(false);
+    const [loggingOutOthers, setLoggingOutOthers] = useState(false);
 
     // Profile State
     const [name, setName] = useState('');
@@ -235,6 +236,24 @@ export default function ProfilePage() {
             setMessage({ type: 'error', text: '發生未預期的錯誤，請稍後再試。' });
         } finally {
             setPasswordSaving(false);
+        }
+    };
+
+    // 登出其他所有裝置（#132）：這個裝置維持登入，其他裝置（包含被複製出去的 cookie）立刻失效
+    const handleLogoutOthers = async () => {
+        if (!window.confirm('確定要登出其他所有裝置嗎？這個裝置會維持登入，其他裝置需要重新登入。')) return;
+        setLoggingOutOthers(true);
+        setMessage({ type: '', text: '' });
+        try {
+            const res = await fetch('/api/logout-all', { method: 'POST' });
+            const data = await res.json();
+            setMessage(data.success
+                ? { type: 'success', text: data.message || '已登出其他所有裝置。' }
+                : { type: 'error', text: data.error || '操作失敗，請稍後再試。' });
+        } catch (error) {
+            setMessage({ type: 'error', text: '發生未預期的錯誤，請稍後再試。' });
+        } finally {
+            setLoggingOutOthers(false);
         }
     };
 
@@ -413,6 +432,23 @@ export default function ProfilePage() {
                             <p className="text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置會登出，請用新密碼重新登入（其他裝置已登入的狀態也會一併登出）。</p>
                         </form>
                     </Panel>
+                    <div className="mt-5">
+                    <Panel>
+                        <header className="flex items-center gap-3 border-b border-slate-200 px-4 py-4 dark:border-white/10 sm:px-6">
+                            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-slate-500/15 text-slate-600 dark:text-slate-300"><Icon d={ICONS.lock} /></span>
+                            <div>
+                                <h2 className="text-base font-black text-slate-900 dark:text-white">登出其他所有裝置</h2>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">懷疑帳號被別人登入，或在別人的電腦上忘了登出時使用</p>
+                            </div>
+                        </header>
+                        <div className="space-y-3 p-4 sm:p-6">
+                            <p className="text-xs text-slate-500 dark:text-slate-400">登入狀態最多保留 180 天；閒置超過就需要重新登入。按下後，這個裝置維持登入，其他裝置的登入立刻失效。</p>
+                            <button type="button" onClick={handleLogoutOthers} disabled={loggingOutOthers} className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-300 px-6 py-2.5 text-sm font-bold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-white/20 dark:text-slate-200 dark:hover:bg-white/10">
+                                {loggingOutOthers ? <><Spinner />處理中…</> : '登出其他所有裝置'}
+                            </button>
+                        </div>
+                    </Panel>
+                    </div>
                 </div>
             )}
         </div>

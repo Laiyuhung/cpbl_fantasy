@@ -1,4 +1,5 @@
 'use client';
+import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
 
@@ -282,7 +283,8 @@ export default function LeaguePage() {
 
   // Fetch draft reset status
   useEffect(() => {
-    if (!leagueId || leagueStatus !== 'pre-season') {
+    // 被重置的選秀：聯盟狀態是 pre-draft、選秀時間被清空（由 API 依資料判斷，見 lib/shared/draftReset.js，#219）
+    if (!leagueId || leagueStatus !== DRAFT_RESET_STATUS) {
       setDraftResetNeeded(false);
       return;
     }

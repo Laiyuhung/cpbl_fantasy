@@ -2,6 +2,7 @@ import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
+import { loadAddWindow } from '@/lib/server/addWindow'
 import { addTaiwanDays, getTaiwanDateString } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { syncRosterForward } from '@/lib/server/rosterSync';
@@ -82,24 +83,11 @@ export async function POST(request, { params }) {
                     .single();
 
                 if (weekData) {
-                    const startTw = taiwanDayStart(weekData.week_start);
-                    const endTw = taiwanDayEnd(weekData.week_end);
-
-                    // Check for multi-week period (e.g. All Star or Playoffs)
-                    // We count how many 'schedule_date' rows fall within this matchup period.
-                    const { count: scheduleWeeksCount, error: weekCountError } = await supabase
-                        .from('schedule_date')
-                        .select('*', { count: 'exact', head: true })
-                        .gte('week_start', weekData.week_start)
-                        .lte('week_start', weekData.week_end); // Count weeks starting in this period
-
-                    if (weekCountError) {
-                        console.error('[AddDrop API] Error counting schedule weeks:', weekCountError);
-                    }
-
-                    // Default to 1 if count is 0 or undefined
-                    const multiplier = (scheduleWeeksCount && scheduleWeeksCount > 0) ? scheduleWeeksCount : 1;
-                    const currentAllotedLimit = maxAcquisitions * multiplier;
+                    // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
+                    const win = await loadAddWindow(supabase, weekData, todayTw);
+                    const startTw = taiwanDayStart(win.start);
+                    const endTw = taiwanDayEnd(win.end);
+                    const currentAllotedLimit = maxAcquisitions * win.multiplier;
 
                     const { count, error: countError } = await supabase
                         .from('transactions')
