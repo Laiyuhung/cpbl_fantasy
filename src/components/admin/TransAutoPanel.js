@@ -1,5 +1,5 @@
 'use client'
-// 升降登錄「自動登錄」面板：開關、狀態、手動預覽／抓取、最近結果。排程在資料庫 pg_cron → /api/cron/cpbl-ingest?mode=live（和即時同步同一個心跳）。
+// 升降登錄「自動登錄」面板：開關、狀態、手動預覽／抓取、最近結果。排程在資料庫 pg_cron（cpbl_trans_tick，開賽前窗口內才呼叫）→ /api/cron/cpbl-ingest?mode=trans。
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
 

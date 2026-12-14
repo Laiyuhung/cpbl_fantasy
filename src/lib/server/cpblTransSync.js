@@ -227,7 +227,7 @@ async function logRun(supabase, rec) {
 }
 
 /**
- * 執行一輪。opts：{ now, trigger: 'cron'|'manual', apply（預設 true）, force（手動：忽略開關與時間窗口）, fetchHtml（測試用）}
+ * 執行一輪。opts：{ now, budgetMs（時間預算，毫秒；用完就不再抓下一個月份）, trigger: 'cron'|'manual', apply（預設 true）, force（手動：忽略開關與時間窗口）, fetchHtml（測試用）}
  * 回傳 { status, message, ... }：ok／idle／disabled／paused／capped／low_credits／locked／error／dry
  */
 export async function runTransTick(supabase, opts = {}) {
@@ -268,7 +268,12 @@ export async function runTransTick(supabase, opts = {}) {
   const u0 = getScrapeDoUsage()
   try {
     let scraped = []
-    for (const { year, month } of months) {
+    const budgetMs = opts.budgetMs || 0
+    let skippedMonths = 0
+    for (let i = 0; i < months.length; i++) {
+      const { year, month } = months[i]
+      // #232：有時間預算時，用完就不再開始下一個月份（已抓到的照常登錄，剩下的留給下一輪）
+      if (i > 0 && budgetMs && Date.now() - t0 > budgetMs) { skippedMonths = months.length - i; break }
       const html = opts.fetchHtml ? await opts.fetchHtml(year, month) : await fetchTransHtml(year, month)
       scraped = scraped.concat(parseTransHtml(html))
     }
@@ -277,7 +282,7 @@ export async function runTransTick(supabase, opts = {}) {
     const remaining = u1.calls > u0.calls ? u1.remaining : null
     await setLastFetch(supabase, now)
     const reg = await registerFromRows(supabase, scraped, { apply })
-    const parts = [`官網 ${scraped.length} 筆`, `${apply ? '新登錄' : '會新登錄'} ${apply ? reg.inserted : reg.newCount}`, `已有 ${reg.existing}`]
+    const parts = [`官網 ${scraped.length} 筆`, ...(skippedMonths ? [`時間預算用完，${skippedMonths} 個月份留到下一輪`] : []), `${apply ? '新登錄' : '會新登錄'} ${apply ? reg.inserted : reg.newCount}`, `已有 ${reg.existing}`]
     if (reg.unmatched) parts.push(`找不到球員 ${reg.unmatched}`)
     if (reg.errors) parts.push(`失敗 ${reg.errors}`)
     const res = out(reg.errors && !reg.inserted ? 'error' : apply ? 'ok' : 'dry', parts.join('，'), { fetched: true, scraped: scraped.length, inserted: reg.inserted, newCount: reg.newCount, existing: reg.existing, unmatched: reg.unmatched, unknown: reg.unknown, errors: reg.errors, credits, remaining, rows: reg.rows })
