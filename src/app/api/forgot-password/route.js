@@ -1,3 +1,4 @@
+import { clientIp, mailRateLimited, MAIL_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
 import { NextResponse } from 'next/server'
@@ -19,6 +20,11 @@ export async function POST(request) {
     const { email } = await request.json()
     if (!email || typeof email !== 'string') {
       return NextResponse.json({ success: false, error: '請輸入電子信箱' }, { status: 400 })
+    }
+
+    // 每個 IP 每小時最多 10 次：避免有人對別人的信箱狂按，把對方當天的寄信額度用光
+    if (await mailRateLimited(clientIp(request))) {
+      return NextResponse.json({ success: false, error: MAIL_LIMITED_MESSAGE }, { status: 429 })
     }
 
     const { data } = await findManagerByEmail(supabaseAdmin, email, 'manager_id, email_address, name, verification_email_sent_count, last_verification_email_sent_at')
