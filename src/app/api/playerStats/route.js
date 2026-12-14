@@ -1,18 +1,10 @@
 import { dateRangeError } from '@/lib/shared/queryInput'
+import { cleanPlayerName, formatIpFromOuts } from '@/lib/shared/derivedStats'
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats } from '@/lib/server/testData'
 
-function formatIP(outs) {
-  const fullInnings = Math.floor(outs / 3)
-  const remainder = outs % 3
-  return `${fullInnings}.${remainder}`
-}
-
-function cleanName(name) {
-  return (name || '').replace(/[#◎＊*]/g, '').trim()
-}
 async function fetchAll(tableName, columns, whereFn = null) {
   const pageSize = 1000
   let allData = []
@@ -116,7 +108,7 @@ export async function POST(req) {
     // 整理 statsData，每一筆加上 cleanName
     const cleanStats = (statsData || []).map(row => ({
       ...row,
-      cleanName: cleanName(row.name || row.player_name)
+      cleanName: cleanPlayerName(row.name || row.player_name)
     }))
 
     // 依名字分組一次（原本每位球員都 filter 整張表，O(球員數 × 列數)）
@@ -131,7 +123,7 @@ export async function POST(req) {
     // 一個一個 player 跑
     for (const player of filteredPlayers) {
       const rawName = player.Name
-      const playerCleanName = cleanName(rawName)
+      const playerCleanName = cleanPlayerName(rawName)
       const playerRows = statsByName.get(playerCleanName) || []
 
       if (playerRows.length === 0) {
@@ -196,7 +188,7 @@ export async function POST(req) {
 
         result.push({
           name: rawName, W, L, HLD, SV, H, ER, K, BB, QS,
-          IP: formatIP(OUT),
+          IP: formatIpFromOuts(OUT),
           OUT, // 新增 OUT 欄位
           ERA: ERA,
           WHIP: WHIP

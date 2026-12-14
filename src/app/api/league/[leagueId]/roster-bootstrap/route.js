@@ -1,3 +1,4 @@
+import { loadStartingStatus } from '@/lib/server/loaders/startingStatus';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/server/auth'
@@ -14,22 +15,8 @@ import {
   calculateFantasyPoints,
 } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
-import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
-
-function getTaiwanDateString(date = new Date()) {
-  const parts = new Intl.DateTimeFormat('en-US', {
-    timeZone: 'Asia/Taipei',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).formatToParts(date);
-
-  const year = parts.find((p) => p.type === 'year')?.value;
-  const month = parts.find((p) => p.type === 'month')?.value;
-  const day = parts.find((p) => p.type === 'day')?.value;
-  return `${year}-${month}-${day}`;
-}
 
 function getInitialDateFromSchedule(schedule) {
   if (!Array.isArray(schedule) || schedule.length === 0) {
@@ -203,34 +190,6 @@ async function getRosterForManager(leagueId, managerId, gameDate, filters) {
   }).sort((a, b) => (positionOrder[a.position] || 99) - (positionOrder[b.position] || 99));
 
   return roster;
-}
-
-async function getStartingStatus(date) {
-  const [lineupRes, pitcherRes] = await Promise.all([
-    supabaseAdmin.from('starting_lineup').select('team, player_id, batting_no').eq('date', date),
-    supabaseAdmin.from('starting_pitcher').select('player_id').eq('date', date),
-  ]);
-
-  if (lineupRes.error) throw lineupRes.error;
-  if (pitcherRes.error) throw pitcherRes.error;
-
-  const lineupByPlayerId = {};
-  const lineupTeams = new Set();
-
-  (lineupRes.data || []).forEach((row) => {
-    if (row.team) lineupTeams.add(row.team);
-    if (row.player_id && row.batting_no != null) {
-      lineupByPlayerId[String(row.player_id)] = Number(row.batting_no);
-    }
-  });
-
-  const pitcherPlayerIds = (pitcherRes.data || []).map((row) => String(row.player_id)).filter(Boolean);
-
-  return {
-    lineup_by_player_id: lineupByPlayerId,
-    lineup_teams: Array.from(lineupTeams),
-    pitcher_player_ids: pitcherPlayerIds,
-  };
 }
 
 async function getWeeklyIp(leagueId, managerId, date, settings) {
@@ -615,7 +574,7 @@ async function handleGet(request, { params }) {
 
     const [roster, startingStatus, weeklyIp, playersBootstrap, dailyStats, transactionsBootstrap, slimExtras, slimPercentageMap] = await Promise.all([
       getRosterForManager(leagueId, managerId, initialSelectedDate, filters),
-      getStartingStatus(initialSelectedDate),
+      loadStartingStatus(initialSelectedDate),
       getWeeklyIp(leagueId, managerId, getTaiwanDateString(), settings), // 每週額度永遠是「台灣今天」所在的那一週
       slim ? Promise.resolve(null) : getPlayersBootstrap(),
       getPlayerRosterAndStats(leagueId, initialSelectedDate, filters, settings),

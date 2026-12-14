@@ -2,7 +2,7 @@ import { requireLeagueMember } from '@/lib/server/auth';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
+import { DRAFT_STAT_WINDOW, draftPickDurationSeconds } from '@/lib/shared/draftConfig';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
 import { getRankedList } from '@/lib/server/playerRanks';
@@ -192,9 +192,7 @@ async function handleGet(request, { params }) {
             // 順位是在產生選秀順序時就寫入時限的，之後如果選秀時間被改過（例如改設定、排程調整），
             // 舊的時限會留著，倒數就會跳出幾小時甚至幾天。這裡每次都校正，與資料庫函式、舊流程無關。
             if (startTime && totalPicks > 0 && remainingPicks === totalPicks) {
-                const pt = (settings?.live_draft_pick_time || '').toLowerCase();
-                const secs = pt.includes('minute') ? parseInt(pt) * 60 : pt.includes('second') ? parseInt(pt) : 60;
-                const expected = new Date(startTime.getTime() + ((Number.isFinite(secs) ? secs : 60) + 10) * 1000);
+                const expected = new Date(startTime.getTime() + draftPickDurationSeconds(settings?.live_draft_pick_time) * 1000);
                 const stored = currentPick.deadline ? new Date(currentPick.deadline) : null;
                 if (!stored || Math.abs(stored.getTime() - expected.getTime()) > 2000) {
                     const { error: fixErr } = await supabaseAdmin
@@ -208,19 +206,7 @@ async function handleGet(request, { params }) {
 
             // ── 以下是舊的 JavaScript 流程（資料庫函式不存在時的備援）──
             if (!sqlEngine) {
-            // Get Pick Duration
-            let duration = 60; // Default
-            if (settings?.live_draft_pick_time) {
-                const timeStr = settings.live_draft_pick_time.toLowerCase();
-                if (timeStr.includes('minute')) {
-                    // "1 Minute", "2 Minutes", "3 Minutes" -> 1, 2, 3 * 60
-                    duration = parseInt(timeStr) * 60;
-                } else if (timeStr.includes('second')) {
-                    // "30 Seconds" -> 30
-                    duration = parseInt(timeStr);
-                }
-            }
-            duration += 10;
+            const duration = draftPickDurationSeconds(settings?.live_draft_pick_time); // 含 10 秒緩衝，與資料庫函式一致
 
             // Init Deadline if needed
             if (!currentPick.deadline) {

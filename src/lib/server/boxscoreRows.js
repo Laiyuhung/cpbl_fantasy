@@ -1,4 +1,5 @@
 import 'server-only'
+import { cleanPlayerName } from '@/lib/shared/derivedStats'
 // 「官網數據」來源：把某一天的 cpbl_game_boxscores（爬官網的逐局資料）轉成和 batting_stats／pitching_stats 同樣欄位的資料列，
 // 讓 /roster 的每日數據、合計、本週 IP 可以切換成用官網資料計算（欄位名稱本來就和資料庫一致，其餘計算邏輯不用改）。
 // 球員對應：官網的 playerCode 不是資料庫的 player_id，所以用「球隊＋姓名」對 player_list；模擬資料的 playerCode 本身就是 player_id（uuid）。
@@ -6,7 +7,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const canonTeam = (n) => (String(n || '').includes('統一') ? '統一獅' : String(n || '').trim());
-export const cleanName = (name) => String(name || '').replace(/[#◎＊*]/g, '').trim();
+export const cleanName = cleanPlayerName;
 
 const toNumber = (v) => {
   const n = Number(v);

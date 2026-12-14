@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { cleanPlayerName, formatIpFromOuts } from '@/lib/shared/derivedStats'
 import supabase from '@/lib/server/supabaseAdmin'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
@@ -7,15 +8,6 @@ import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/s
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 const getTaiwanToday = taiwanToday
-
-function cleanName(name) {
-  return (name || '').replace(/[#◎＊*]/g, '').trim()
-}
-function formatIP(outs) {
-  const fullInnings = Math.floor(outs / 3)
-  const remainder = outs % 3
-  return `${fullInnings}.${remainder}`
-}
 
 function ratioOrInf(numerator, denominator, decimals = 2) {
   if (denominator > 0) {
@@ -47,7 +39,7 @@ export async function POST(req) {
     }
     const playerMap = new Map()
     for (const row of (rawData || [])) {
-      const playerName = cleanName(row.name)
+      const playerName = cleanPlayerName(row.name)
       if (!playerName) continue
       const playerId = row.player_id || null
       if (!playerMap.has(playerName)) {
@@ -121,7 +113,7 @@ export async function POST(req) {
         app: p.app,
         gs: p.gs,
         rapp: p.rapp,
-        ip: formatIP(p.out),
+        ip: formatIpFromOuts(p.out),
         out: p.out,
         tbf: p.tbf,
         pc: p.pc,

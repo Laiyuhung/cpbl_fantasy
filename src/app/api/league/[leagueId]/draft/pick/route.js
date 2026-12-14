@@ -1,4 +1,5 @@
 import { requireSelf } from '@/lib/server/auth';
+import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -114,18 +115,7 @@ export async function POST(request, { params }) {
             .limit(1);
 
         if (nextPicks && nextPicks.length > 0) {
-            let duration = 60; // Default
-            if (settings?.live_draft_pick_time) {
-                const timeStr = settings.live_draft_pick_time.toLowerCase();
-                if (timeStr.includes('minute')) {
-                    // "1 Minute", "2 Minutes", "3 Minutes" -> 1, 2, 3 * 60
-                    duration = parseInt(timeStr) * 60;
-                } else if (timeStr.includes('second')) {
-                    // "30 Seconds" -> 30
-                    duration = parseInt(timeStr);
-                }
-            }
-            duration += 10;
+            const duration = draftPickDurationSeconds(settings?.live_draft_pick_time); // 含 10 秒緩衝，與資料庫函式一致
 
             const nextDeadline = new Date(now.getTime() + duration * 1000);
             await supabase
