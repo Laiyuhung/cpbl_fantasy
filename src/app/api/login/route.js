@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin'
 import bcrypt from 'bcryptjs'
 import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
+import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
 
 // 固定的 bcrypt 雜湊（cost 10），只用來讓「帳號不存在」也花一樣的時間
@@ -21,12 +22,8 @@ export async function POST(request) {
 
   // First get the user by email
   const cols = 'manager_id, name, email_address, password, must_change_password, email_verified'
-  let { data, error } = await supabase.from('managers').select(cols).eq('email_address', email).maybeSingle()
-  // 新註冊的信箱一律存成小寫；使用者輸入大小寫不同時，再用小寫找一次
-  const lower = typeof email === 'string' ? email.trim().toLowerCase() : ''
-  if (!error && !data && lower && lower !== email) {
-    ;({ data, error } = await supabase.from('managers').select(cols).eq('email_address', lower).maybeSingle())
-  }
+  // 不分大小寫找帳號（新註冊的信箱存小寫，舊帳號可能有大寫）
+  const { data, error } = await findManagerByEmail(supabase, email, cols)
 
   if (error || !data) {
     // 帳號不存在也做一次密碼比對，回應時間才不會比「密碼錯誤」短，無法從時間差判斷信箱有沒有註冊

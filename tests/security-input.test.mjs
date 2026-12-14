@@ -92,3 +92,47 @@ test('排程密鑰：正確才通過；沒設定、缺、錯、不同長度都�
     assert.equal(requireCronSecret(req({ authorization: 'Bearer undefined' })).status, 401)
   } finally { if (old === undefined) delete process.env.CPBL_INGEST_SECRET; else process.env.CPBL_INGEST_SECRET = old }
 })
+
+// ── 信箱不分大小寫查詢 ──
+const { findManagerByEmail, emailTaken, escapeLike } = await import('../src/lib/server/managerByEmail.js')
+function fakeManagers(rows) {
+  const seen = []
+  return {
+    seen,
+    from: () => {
+      let like = null, excl = null
+      const q = {
+        select(cols) { seen.push({ cols }); return q },
+        ilike(_c, v) { like = v; return q }, neq(_c, v) { excl = v; return q }, limit() { return q },
+        then(res) {
+          const re = new RegExp('^' + like.replace(/\\(.)/g, '\u0001$1').replace(/[.*+?^${}()|[\]\\]/g, (m) => (m === '\\' ? m : '\\' + m)).replace(/%/g, '.*').replace(/_/g, '.').replace(/\u0001(.)/g, (_m, c) => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')) + '$', 'i')
+          seen.push({ like })
+          return Promise.resolve({ data: rows.filter((r) => re.test(r.email_address) && r.manager_id !== excl), error: null }).then(res)
+        },
+      }
+      return q
+    },
+  }
+}
+test('找帳號：大小寫不同也找得到；多筆時優先完全相同；一定帶 email_address 欄位', async () => {
+  const db = fakeManagers([{ manager_id: 'a', email_address: 'Foo@Example.com' }, { manager_id: 'b', email_address: 'foo@example.com' }])
+  assert.equal((await findManagerByEmail(db, 'foo@example.com', 'manager_id')).data.manager_id, 'b')
+  assert.equal((await findManagerByEmail(db, 'Foo@Example.com', 'manager_id')).data.manager_id, 'a')
+  assert.equal((await findManagerByEmail(db, 'FOO@EXAMPLE.COM', 'manager_id')).data.manager_id, 'a')
+  assert.equal((await findManagerByEmail(db, 'nobody@example.com', 'manager_id')).data, null)
+  assert.ok(db.seen.some((s) => s.cols === 'manager_id, email_address'))
+  assert.deepEqual(await findManagerByEmail(db, '  ', 'manager_id'), { data: null, error: null })
+})
+test('找帳號：% 與 _ 不能當萬用字元', async () => {
+  assert.equal(escapeLike('a%b_c\\d'), 'a\\%b\\_c\\\\d')
+  const db = fakeManagers([{ manager_id: 'a', email_address: 'abc@x.com' }])
+  assert.equal((await findManagerByEmail(db, 'a%c@x.com', 'manager_id')).data, null)
+  assert.equal((await findManagerByEmail(db, '_bc@x.com', 'manager_id')).data, null)
+})
+test('改信箱的唯一性檢查：不分大小寫，排除自己', async () => {
+  const db = fakeManagers([{ manager_id: 'a', email_address: 'Taken@Example.com' }, { manager_id: 'me', email_address: 'me@example.com' }])
+  assert.equal(await emailTaken(db, 'taken@example.com', 'me'), true)
+  assert.equal(await emailTaken(db, 'TAKEN@EXAMPLE.COM', 'me'), true)
+  assert.equal(await emailTaken(db, 'me@example.com', 'me'), false)
+  assert.equal(await emailTaken(db, 'free@example.com', 'me'), false)
+})

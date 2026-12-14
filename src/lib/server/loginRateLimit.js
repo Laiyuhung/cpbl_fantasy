@@ -26,9 +26,10 @@ export function clientIp(request) {
   return clientIpFromHeaders((name) => request.headers.get(name))
 }
 
-// 註冊頻率限制：同一個 IP 每小時最多 5 次嘗試（每次都算，不論成功與否），超過鎖 1 小時。
+// 註冊頻率限制：同一個 IP 每小時最多 20 次嘗試（每次都算，不論成功與否），超過鎖 1 小時。
+// 宿舍、教室、公司共用同一個 IP 很常見，所以不要設太嚴；主要目的是擋腳本大量註冊。
 // 資料庫函式沿用登入限制的那一組；資料庫查詢失敗時放行。
-const REG_RULE = { max: 5, windowMin: 60, lockMin: 60 }
+const REG_RULE = { max: 20, windowMin: 60, lockMin: 60 }
 export const REGISTER_LIMITED_MESSAGE = '註冊太頻繁，請稍後再試'
 export async function registerRateLimited(ip) {
   const key = `reg:${ip}`
