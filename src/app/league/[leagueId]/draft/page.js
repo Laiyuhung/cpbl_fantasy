@@ -17,6 +17,7 @@ import supabase from '@/lib/client/supabase';
 import { useMaintenanceStatus } from '../../../../hooks/useMaintenanceStatus';
 import { isNaSlotLabel } from '@/lib/shared/rosterSlots';
 import { notify } from '@/lib/client/notice';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // ── 版面小元件與常數（只管外觀）────────────────────────────────────────
 const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };
@@ -51,7 +52,7 @@ function ForeignChip({ className = '' }) {
     );
 }
 
-const isForeignPlayer = (p) => (p?.identity || '').toLowerCase() === 'foreigner';
+const isForeignPlayer = (p) => isForeigner(p);
 
 const formatTime = (seconds) => {
     if (seconds >= 86400) return `${Math.floor(seconds / 86400)}天 ${Math.floor((seconds % 86400) / 3600)}時`;
@@ -750,8 +751,7 @@ export default function DraftPage() {
         picks.forEach(p => {
             if (!p.player_id) return;
             const mid = String(p.manager_id);
-            const id = (p.player?.identity || p.identity || '').toLowerCase();
-            if (id === 'foreigner' || id === 'f') {
+            if (isForeigner(p.player?.identity ?? p.identity)) {
                 managerForeignerCounts[mid] = (managerForeignerCounts[mid] || 0) + 1;
             }
         });
@@ -832,9 +832,9 @@ export default function DraftPage() {
             if (filterTeam !== 'All' && (filterTeam === 'FA' ? !!p.team : p.team !== filterTeam)) return false;
 
             if (filterIdentity !== 'All') {
-                const isForeigner = p.identity?.toLowerCase() === 'foreigner';
-                if (filterIdentity === 'Foreign' && !isForeigner) return false;
-                if (filterIdentity === 'Local' && isForeigner) return false;
+                const playerIsForeign = isForeigner(p);
+                if (filterIdentity === 'Foreign' && !playerIsForeign) return false;
+                if (filterIdentity === 'Local' && playerIsForeign) return false;
             }
 
             return true;

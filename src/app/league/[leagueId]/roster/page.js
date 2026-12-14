@@ -22,6 +22,7 @@ import { applyBoxToMatchups, buildTodayDelta } from '@/lib/shared/matchupBoxDelt
 import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { errMsg } from '@/lib/client/clientError'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。
@@ -1486,7 +1487,7 @@ export default function RosterPage() {
         if (player.player_id === 'empty') return null;
         const badges = [];
 
-        if (player.identity && player.identity.toLowerCase() === 'foreigner') {
+        if (isForeigner(player)) {
             badges.push(<span key="f" title="Foreign Player" className="w-5 h-5 flex items-center justify-center rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">F</span>);
         }
         const status = (player.real_life_status || '').toUpperCase();

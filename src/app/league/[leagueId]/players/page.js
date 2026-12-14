@@ -16,6 +16,7 @@ import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { shiftToTaiwan, taiwanNow } from '@/lib/shared/taiwanDate'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -1232,7 +1233,7 @@ export default function PlayersPage() {
     const rosterConfig = settings.roster_positions || {};
     const totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + count, 0);
 
-    const foreigners = futureRosterWithIncoming.filter(p => p.identity?.toLowerCase() === 'foreigner');
+    const foreigners = futureRosterWithIncoming.filter(p => isForeigner(p));
     const foreignerCount = foreigners.length;
     const foreignerLimit = parseInt(settings.foreigner_on_team_limit) || 999;
 
@@ -1251,7 +1252,7 @@ export default function PlayersPage() {
       })
       .reduce((sum, [_, count]) => sum + count, 0);
 
-    const activeForeigners = activePlayers.filter(p => p.identity?.toLowerCase() === 'foreigner');
+    const activeForeigners = activePlayers.filter(p => isForeigner(p));
     const activeForeignerCount = activeForeigners.length;
     const activeForeignerLimit = parseInt(settings.foreigner_active_limit) || 999;
 

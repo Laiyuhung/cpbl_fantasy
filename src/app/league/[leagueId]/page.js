@@ -31,6 +31,7 @@ import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDea
 import { notify } from '@/lib/client/notice';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import { shiftToTaiwan } from '@/lib/shared/taiwanDate'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // Playoff Bracket Cards Component
 const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {
@@ -935,7 +936,7 @@ export default function LeaguePage() {
     const rosterConfig = settings.roster_positions || {};
     const totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + count, 0);
 
-    const foreigners = futureRosterWithIncoming.filter((player) => player.identity?.toLowerCase() === 'foreigner');
+    const foreigners = futureRosterWithIncoming.filter((player) => isForeigner(player));
     const foreignerCount = foreigners.length;
     const foreignerLimit = parseInt(settings.foreigner_on_team_limit) || 999;
 
@@ -952,7 +953,7 @@ export default function LeaguePage() {
       })
       .reduce((sum, [, count]) => sum + count, 0);
 
-    const activeForeigners = activePlayers.filter((player) => player.identity?.toLowerCase() === 'foreigner');
+    const activeForeigners = activePlayers.filter((player) => isForeigner(player));
     const activeForeignerCount = activeForeigners.length;
     const activeForeignerLimit = parseInt(settings.foreigner_active_limit) || 999;
 

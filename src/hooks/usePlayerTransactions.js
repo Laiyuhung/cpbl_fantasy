@@ -12,6 +12,7 @@ import PlayerAvatar from '@/components/PlayerAvatar'
 import { getNaLimit } from '@/lib/shared/rosterSlots'
 import { notify } from '@/lib/client/notice'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 const NA_ELIGIBLE_STATUSES = new Set(['NA', 'NR', 'DR', 'MINOR', 'UNREGISTERED', 'DEREGISTERED'])
 const isNaEligibleStatus = (status) => NA_ELIGIBLE_STATUSES.has(String(status || '').trim().toUpperCase())
@@ -195,7 +196,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       const totalRosterLimit = Object.values(cfg).reduce((sum, count) => sum + count, 0)
       const activeRosterLimit = Object.entries(cfg).filter(([key]) => !['Minor', 'NA'].includes(key)).reduce((sum, [, count]) => sum + count, 0)
 
-      const isForeigner = player.identity?.toLowerCase() === 'foreigner'
+      const addingForeigner = isForeigner(player)
       const status = (player.real_life_status || 'Active').toUpperCase()
       const isNaEligible = isNaEligibleStatus(status)
       const minorLimit = getNaLimit(cfg)
@@ -215,8 +216,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       const violations = []
       const addViolation = (text, type) => violations.push({ text, type })
 
-      if (isForeigner) {
-        const currentForeigners = myRoster.filter((p) => p.identity?.toLowerCase() === 'foreigner')
+      if (addingForeigner) {
+        const currentForeigners = myRoster.filter((p) => isForeigner(p))
         const activeForeigners = currentForeigners.filter((p) => !['NA', 'Minor'].includes(p.position))
         if (currentForeigners.length + 1 > onTeamLimit) {
           addViolation(`外籍球員名單已達上限（上限 ${onTeamLimit} 位）`, 'foreigner_limit')

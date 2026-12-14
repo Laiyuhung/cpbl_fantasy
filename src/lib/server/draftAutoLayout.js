@@ -3,11 +3,11 @@ import 'server-only'
 // 做法與陣容頁「Start Active」相同：以守位資格做二分圖配對，求出最多人能先發的排法
 // （配對時守位較少的球員先排；同一位球員優先放專屬守位，其次 CI/MI/OF，最後 Util/P）。
 import { isNaSlotKey } from '@/lib/shared/rosterSlots'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // 先發格位的優先順序（越前面越「專屬」）
 export const ACTIVE_POSITIONS_ORDER = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'SP', 'RP', 'P']
 
-const isForeigner = (player) => ['foreigner', 'f'].includes(String(player?.identity || '').toLowerCase())
 
 /** 格位鍵：同一守位有多格時加編號（C、1B… 單格不加，SP1、SP2… 多格加） */
 export function slotKeysOf(rosterPositions) {

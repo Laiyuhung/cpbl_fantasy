@@ -7,6 +7,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
 import { getRankedList } from '@/lib/server/playerRanks';
 import { pickBestAvailable } from '@/lib/server/draftAutoPick';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 
 // 選秀的「推進」（開始選秀、設時限、時限到了自動選秀）優先交給資料庫的 draft_tick_league：
@@ -280,10 +281,7 @@ async function handleGet(request, { params }) {
                         .eq('manager_id', currentPick.manager_id)
                         .not('player_id', 'is', null);
 
-                    const myForeignerCount = myPicks?.filter(p => {
-                        const id = (p.player?.identity || '').toLowerCase();
-                        return id === 'foreigner' || id === 'f';
-                    }).length || 0;
+                    const myForeignerCount = myPicks?.filter(p => isForeigner(p.player)).length || 0;
 
                     if (myForeignerCount >= foreignerLimit) {
                         excludeForeigners = true;
@@ -295,7 +293,7 @@ async function handleGet(request, { params }) {
                         const { data: fPlayers } = await supabaseAdmin
                             .from('player_list')
                             .select('player_id')
-                            .or('identity.ilike.foreigner,identity.ilike.f');
+                            .eq('identity', 'foreigner');
 
                         fPlayers?.forEach(fp => foreignIds.add(fp.player_id));
                     }
@@ -326,8 +324,7 @@ async function handleGet(request, { params }) {
 
                         // Skip if foreigner limit reached and player is foreigner
                         if (excludeForeigners) {
-                            const pIdentity = (item.player?.identity || '').toLowerCase();
-                            if (pIdentity === 'foreigner' || pIdentity === 'f') {
+                            if (isForeigner(item.player)) {
                                 console.log(`[Draft] Skipping queued foreigner ${item.player_id} due to limit.`);
                                 continue;
                             }
