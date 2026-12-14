@@ -5,13 +5,16 @@ on:
     branches:
       - main  # 當你 push 到 main 分支時觸發
 
+permissions:
+  contents: read   # 只讀原始碼；部署用的權杖放在 secrets
+
 jobs:
   deploy:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repo
-        uses: actions/checkout@v3
+        uses: actions/checkout@v4
 
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
