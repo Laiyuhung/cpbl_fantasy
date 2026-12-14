@@ -21,7 +21,11 @@ import AuthShell, {
 const afterLoginPath = () => {
   try {
     const r = new URLSearchParams(window.location.search).get('redirect')
-    if (r && r.startsWith('/') && !r.startsWith('//') && !r.includes('\\')) return r
+    if (r) {
+      // 用瀏覽器自己的解析方式判斷（像 /%09/evil.com 這種寫法會被解成外部網址），只接受同網域
+      const u = new URL(r, window.location.origin)
+      if (u.origin === window.location.origin && r.startsWith('/') && !r.startsWith('//') && !r.includes('\\')) return u.pathname + u.search + u.hash
+    }
   } catch (e) { }
   return '/home'
 }

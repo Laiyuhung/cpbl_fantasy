@@ -25,7 +25,7 @@ async function fetchAll(tableName, columns, whereFn = null) {
     query = query.range(page * pageSize, (page + 1) * pageSize - 1)
 
     const { data, error } = await query
-    if (error) throw new Error(`❌ 讀取 ${tableName} 失敗: ${error.message}`)
+    if (error) throw error // 原始錯誤交給 friendlyError 轉成中文，不把資料庫訊息包進回應
 
     allData = allData.concat(data)
 
