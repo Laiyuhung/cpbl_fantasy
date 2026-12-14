@@ -4,6 +4,7 @@ import { requireSiteAdmin } from '@/lib/server/auth'
 import { CURRENT_TABLE, CPBL_TEAMS, STAGES, tableForDate, tableForYear, tablesForRange } from '@/lib/shared/cpblScheduleTables';
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanDateTimeToUtc, taiwanDateOfMs } from '@/lib/shared/taiwanDate'
 
 // 後台中職賽程（資料表 cpbl_schedule，所有賽季都在這張）。
 // 輸入的日期時間都是台灣時間，資料庫存 UTC timestamp。
@@ -11,7 +12,7 @@ const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const TIME_RE = /^\d{2}:\d{2}$/
 const EDITABLE = ['game_no', 'date', 'time', 'away', 'home', 'stadium', 'major_game', 'stage', 'is_postponed', 'remark', 'away_team_score', 'home_team_score']
 
-const toUtc = (date, time) => new Date(`${date}T${time}:00+08:00`).toISOString()
+const toUtc = (date, time) => taiwanDateTimeToUtc(date, time).toISOString()
 const twHHmm = (iso) => new Date(iso).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' })
 const fail = (error, status = 400, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status })
 
@@ -167,8 +168,7 @@ export async function GET(request) {
         let to = searchParams.get('to');
         if (dateParam) { from = dateParam; to = dateParam; }
         if (!from || !to) {
-            const base = Date.now() + 8 * 3600 * 1000;
-            const d = (n) => new Date(base + n * 86400000).toISOString().slice(0, 10);
+            const d = (n) => taiwanDateOfMs(Date.now() + n * 86400000);
             from = d(-30); to = d(30);
         }
         if (!DATE_RE.test(from) || !DATE_RE.test(to)) return fail('日期格式不正確');

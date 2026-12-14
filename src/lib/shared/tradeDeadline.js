@@ -1,3 +1,4 @@
+import { taiwanDateOfMs } from './taiwanDate.js'
 // 交易截止日（前後端共用）。
 //   · 值的格式是英文日期字串 'August 8, 2027'（存在 league_settings.trade_end_date），或 'No trade deadline'；畫面上會翻成中文。
 //   · 「這天之後不能再交易」：截止日當天（台灣時間）還可以，過了當天 24:00 就不行。
@@ -27,7 +28,7 @@ export function parseTradeDeadline(value) {
 }
 
 /** 台灣今天的日期 'YYYY-MM-DD' */
-export const taiwanToday = (now = Date.now()) => new Date(now + 8 * 3600 * 1000).toISOString().slice(0, 10)
+export const taiwanToday = (now = Date.now()) => taiwanDateOfMs(now)
 
 /** 交易截止日已經過了嗎？（台灣日期的今天 > 截止日；截止日當天還沒過。沒有截止日、格式看不懂 → false） */
 export function isTradeDeadlinePassed(value, now = Date.now()) {

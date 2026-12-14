@@ -2,13 +2,13 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // /roster 頁首「本週對戰」用：登入者在「某一天所屬那一週」的對戰（只有自己這一場，比整頁對戰資料輕很多）。
 //   GET /api/league/<id>/matchups/mine?date=YYYY-MM-DD   （date 預設台灣時間今天）
 //   回傳 { week:{ week_number, week_start, week_end }|null, matchup:null | { id, score_a, score_b, manager1_id, manager2_id, manager1, manager2, manager1_stats, manager2_stats }, settings }
 //   · 沒有這一週、或這一週自己沒有對戰（輪空以外）→ matchup 為 null，前端顯示「無比賽」
 //   · manager_stats 是 v_weekly_manager_stats 的原始欄位（b_xxx／p_xxx），「官網數據」模式在前端用它加上今天的差額後重算比分
-const taiwanToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
 
 export async function GET(request, { params }) {
   const { leagueId } = await params;

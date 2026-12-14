@@ -3,7 +3,7 @@ import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { addTaiwanDays, getTaiwanDateString } from '@/lib/shared/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate';
 import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -80,8 +80,8 @@ export async function POST(req, { params }) {
           .single();
 
         if (weekData) {
-          const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-          const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+          const startTw = taiwanDayStart(weekData.week_start);
+          const endTw = taiwanDayEnd(weekData.week_end);
 
           // Check for multi-week period (e.g. All Star or Playoffs)
           // We count how many 'schedule_date' rows fall within this matchup period.

@@ -5,6 +5,7 @@ import 'server-only'
 //   「公開加入」（從公開聯盟頁進來）不需要邀請碼，見 /api/league/[leagueId]/join。
 import crypto from 'crypto'
 import { taiwanToday } from '@/lib/shared/tradeDeadline'
+import { taiwanDayStart } from '@/lib/shared/taiwanDate'
 import { getSessionSecret } from '@/lib/shared/session'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // 32 個字元
@@ -31,5 +32,5 @@ export function isValidInviteCode(leagueId, code) {
 /** 今天的碼什麼時候失效：台灣明天 00:00（ISO 字串） */
 export function inviteCodeExpiresAt(now = Date.now()) {
   const today = taiwanToday(now)
-  return new Date(Date.parse(`${today}T00:00:00+08:00`) + 24 * 3600 * 1000).toISOString()
+  return new Date(taiwanDayStart(today).getTime() + 24 * 3600 * 1000).toISOString()
 }

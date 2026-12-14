@@ -1,5 +1,5 @@
 // 意見反映：字數限制、每日上限、輸入檢查（前後端共用，真正擋的是伺服器與資料庫）
-import { getTaiwanDateString } from './taiwanDate.js'
+import { getTaiwanDateString, taiwanDayStart } from './taiwanDate.js'
 
 export const FEEDBACK_DAILY_LIMIT = 5
 export const MAX_SUBJECT = 80
@@ -26,5 +26,5 @@ export function validateReply(reply) {
 
 /** 「今天」（台灣時間）從什麼時候開始，ISO 字串；每日上限以台灣日期計算 */
 export function taiwanDayStartIso(now = new Date()) {
-  return new Date(`${getTaiwanDateString(now)}T00:00:00+08:00`).toISOString()
+  return taiwanDayStart(getTaiwanDateString(now)).toISOString()
 }
