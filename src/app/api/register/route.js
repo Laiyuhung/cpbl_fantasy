@@ -117,6 +117,11 @@ export async function POST(request) {
       .select();
 
     if (error) {
+      // 23505：同一個信箱的另一個請求搶先建立了（資料庫的唯一索引 managers_email_lower_uniq 擋下）。
+      // 回應要和「信箱已註冊」「註冊成功」完全相同，不能因為競態而洩漏這個信箱有帳號（#176、#211）。
+      if (error.code === '23505') {
+        return NextResponse.json({ success: true, message: REGISTER_OK_MESSAGE }, { status: 201 });
+      }
       console.error('Error creating user:', error);
       return NextResponse.json(
         { success: false, error: '建立帳號失敗，請稍後再試' },
