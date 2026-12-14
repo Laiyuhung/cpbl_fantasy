@@ -518,6 +518,13 @@ export default function DraftPage() {
                 if (payload?.new?.status) { lastConfirmRef.current = Date.now(); setLeagueStatus(payload.new.status); }
                 onChange();
             })
+            // 資料庫觸發器送出的 Broadcast（20270128_draft_broadcast.sql）：只通知「有變動」，內容不含選秀資料（#142）。
+            // 收回 anon 讀取權限（20270129）之後，上面兩個 postgres_changes 不會再收到東西，只靠這個和 5 秒輪詢。
+            .on('broadcast', { event: 'draft_changed' }, (msg) => {
+                const st = msg?.payload?.status;
+                if (st) { lastConfirmRef.current = Date.now(); setLeagueStatus(st); }
+                onChange();
+            })
             .subscribe((status) => {
                 if (status !== 'SUBSCRIBED') {
                     realtimeLiveRef.current = false;
