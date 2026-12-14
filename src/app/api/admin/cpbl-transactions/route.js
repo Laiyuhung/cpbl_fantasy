@@ -217,80 +217,27 @@ export async function POST(req) {
         }
 
         // ==========================================
-        // Step 1: 回滾舊資料的狀態變更（分次插入模式時跳過）
+        // 刪除當天舊資料＋寫入新資料：整個動作在資料庫的同一個交易內完成（#217）
+        //   · 球員的一軍／二軍狀態由觸發器 trg_sync_cpbl_status 依剩下的紀錄重算，不再在這裡手動還原
+        //   · 分次插入模式（batchMode）不刪舊資料，只新增；已存在的 (球員, 日期, 類型) 會略過
         // ==========================================
-        if (!batchMode) {
-            for (const d of uniqueDates) {
-                // 讀取該日既有的 transactions（含 notes 裡的前一個狀態）
-                const { data: oldRecords } = await supabase
-                    .from('real_life_transactions')
-                    .select('player_id, notes')
-                    .eq('transaction_date', d)
-
-                if (oldRecords && oldRecords.length > 0) {
-                    for (const old of oldRecords) {
-                        // 從 notes 解析 [PREV:XXX]
-                        const match = old.notes?.match(/\[PREV:(\w+)\]/)
-                        if (match) {
-                            const prevStatus = match[1]
-                            // 恢復該球員的 real_life_player_status 到前一個狀態
-                            await supabase
-                                .from('real_life_player_status')
-                                .update({
-                                    status: prevStatus,
-                                    updated_at: new Date().toISOString(),
-                                })
-                                .eq('player_id', old.player_id)
-                        }
-                    }
-                }
-
-                // 刪除該日舊資料
-                const { error: deleteError } = await supabase
-                    .from('real_life_transactions')
-                    .delete()
-                    .eq('transaction_date', d)
-
-                if (deleteError) {
-                    console.error('❌ 刪除舊資料錯誤:', deleteError)
-                    return NextResponse.json({ success: false, error: friendlyError(deleteError, undefined, true) }, { status: 500 })
-                }
-            }
+        const rows = parsed.map(({ _name, _action, ...rest }) => ({ ...rest, label: `${_name} - ${_action}` }))
+        const { data: res, error: rpcError } = await supabase.rpc('replace_real_life_transactions', {
+            p_dates: [...uniqueDates],
+            p_rows: rows,
+            p_replace: !batchMode,
+        })
+        if (rpcError) {
+            console.error('❌ 寫入升降登錄錯誤:', rpcError)
+            return NextResponse.json({ success: false, error: friendlyError(rpcError, undefined, true) }, { status: 500 })
         }
-
-        // ==========================================
-        // Step 2: 查詢每位球員的「當前狀態」寫入 notes
-        // ==========================================
-        for (const record of parsed) {
-            const { data: statusRow } = await supabase
-                .from('real_life_player_status')
-                .select('status')
-                .eq('player_id', record.player_id)
-                .limit(1)
-                .single()
-
-            const currentStatus = statusRow?.status || 'UNREGISTERED'
-            record.notes = `[PREV:${currentStatus}] ${record._name} - ${record._action}`
+        if (res && res.ok === false) {
+            return NextResponse.json({ success: false, error: res.error || '寫入失敗' }, { status: res.status || 500 })
         }
-
-        // 移除暫時欄位，準備插入
-        const insertData = parsed.map(({ _name, _action, ...rest }) => rest)
-
-        // ==========================================
-        // Step 3: 插入新資料（trigger 會自動更新狀態）
-        // ==========================================
-        const { error: insertError } = await supabase
-            .from('real_life_transactions')
-            .insert(insertData)
-
-        if (insertError) {
-            console.error('❌ 插入新資料錯誤:', insertError)
-            return NextResponse.json({ success: false, error: friendlyError(insertError, undefined, true) }, { status: 500 })
-        }
-
         return NextResponse.json({
             success: true,
-            inserted: insertData.length,
+            inserted: res?.inserted ?? rows.length,
+            skipped: res?.skipped ?? 0,
             dates: [...uniqueDates],
             warnings,
             batchMode,
