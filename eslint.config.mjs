@@ -16,6 +16,8 @@ const eslintConfig = [
     files: ["src/**/*.js"],
     ignores: ["src/lib/client/supabase.js", "src/lib/server/supabaseAdmin.js"],
     rules: {
+      // 用到沒 import 的名稱（例如重構時漏補 import）要在 lint 就擋下，不能等到執行時才 ReferenceError（add-drop 曾因此回 500）
+      "no-undef": "error",
       "no-restricted-imports": ["error", {
         paths: [{
           name: "@supabase/supabase-js",
