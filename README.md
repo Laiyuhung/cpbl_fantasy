@@ -62,7 +62,7 @@ npm run dev                  # http://localhost:3000
 |---|---|---|
 | `NEXT_PUBLIC_SUPABASE_URL`、`NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase 連線（anon，前端用） | 是 |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase service role（只在伺服器端，會略過 RLS） | **機密** |
-| `SESSION_SECRET` | 登入 session 簽章密鑰（沒設定時退回 service role key） | **機密** |
+| `SESSION_SECRET` | 登入 session 簽章密鑰，**正式環境必設、至少 32 字元**（未設定時登入會失敗；只有本機開發／測試才會退回 service role key） | **機密** |
 | `NEXT_PUBLIC_BASE_URL` | 網站網址 | 是 |
 | `EMAIL_USER`、`EMAIL_PASS` | 寄信（nodemailer）帳號 | **機密** |
 | `CPBL_INGEST_SECRET` | 排程呼叫 `/api/cron/*` 的密鑰 | **機密** |
