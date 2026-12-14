@@ -41,3 +41,23 @@ test('同一個金鑰簽出的 session 驗得過，換金鑰就失效', async ()
   const other = await withEnv({ NODE_ENV: 'production', SESSION_SECRET: 'z'.repeat(40) }, () => signUserId('u1', 'v1'))
   assert.equal(sig, same); assert.notEqual(sig, other)
 })
+
+test('正式環境缺 SESSION_SECRET：verifySessionState 回 unavailable，不丟錯', async () => {
+  const { verifySessionState, _resetSessionCaches } = await import('../src/lib/shared/session.js')
+  const saved = { n: process.env.NODE_ENV, s: process.env.SESSION_SECRET, u: process.env.NEXT_PUBLIC_SUPABASE_URL, k: process.env.SUPABASE_SERVICE_ROLE_KEY }
+  const origFetch = globalThis.fetch
+  process.env.NODE_ENV = 'production'
+  delete process.env.SESSION_SECRET
+  process.env.NEXT_PUBLIC_SUPABASE_URL = 'http://db.test'
+  process.env.SUPABASE_SERVICE_ROLE_KEY = 'k'.repeat(40)
+  globalThis.fetch = async () => ({ ok: true, json: async () => [{ password: '$2a$10$abcdefghijklmnopqrstuv' }] })
+  _resetSessionCaches()
+  const origErr = console.error; console.error = () => {}
+  try {
+    assert.equal(await verifySessionState('11111111-2222-3333-4444-555555555555', 'c'.repeat(64)), 'unavailable')
+  } finally {
+    console.error = origErr; globalThis.fetch = origFetch
+    process.env.NODE_ENV = saved.n; if (saved.s) process.env.SESSION_SECRET = saved.s
+    process.env.NEXT_PUBLIC_SUPABASE_URL = saved.u ?? ''; process.env.SUPABASE_SERVICE_ROLE_KEY = saved.k ?? ''
+  }
+})

@@ -55,6 +55,7 @@ export async function signUserId(userId, version) {
 // 其他 instance 最多 30 秒後也會失效。簽章驗證失敗的結果記 5 秒，避免有人用亂湊的簽章狂打資料庫。
 const OK_TTL_MS = 30 * 1000
 const FAIL_TTL_MS = 5 * 1000
+let lastConfigLog = 0
 const UNAVAILABLE_TTL_MS = 2 * 1000
 const STALE_VERSION_OK_MS = 10 * 60 * 1000 // 資料庫暫時查不到時，最多沿用這麼久以前查到的密碼版本
 const checked = new Map() // `${userId}:${signature}` → { until, ok }
@@ -115,7 +116,15 @@ export async function verifySessionState(userId, signature) {
   }
   let ok = false
   if (version) {
-    const expected = await signUserId(id, version)
+    let expected
+    try {
+      expected = await signUserId(id, version)
+    } catch (e) {
+      // 設定錯誤（正式環境沒有設定 SESSION_SECRET）：不能讓每個請求（含 /login）都 500。
+      // 當作「無法判斷」→ 這次請求視為訪客、不刪 cookie；錯誤記到 log（每分鐘最多一次）。
+      if (Date.now() - lastConfigLog > 60_000) { lastConfigLog = Date.now(); console.error('[session] 無法驗證 session：', e?.message) }
+      return 'unavailable'
+    }
     if (expected.length === signature.length) {
       // 固定時間比較，避免從回應時間推測簽章
       let diff = 0
