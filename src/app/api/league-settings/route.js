@@ -11,6 +11,7 @@ import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
+import { normalizeSchedule } from '@/lib/shared/leagueSchedule'
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
 const sortRosterPositions = normalizeRosterPositions;
@@ -142,6 +143,19 @@ function hasInvalidWeights(categoryWeights) {
   return false;
 }
 
+// 把前端傳來的 { batter: {名稱: 權重}, pitcher: {...} } 轉成資料表的列
+function buildWeightRows(leagueId, categoryWeights) {
+  const rows = [];
+  for (const type of ['batter', 'pitcher']) {
+    const group = categoryWeights?.[type];
+    if (!group || typeof group !== 'object') continue;
+    for (const [categoryName, weight] of Object.entries(group)) {
+      rows.push({ league_id: leagueId, category_type: type, category_name: categoryName, weight: parseFloat(weight) || 1.0 });
+    }
+  }
+  return rows;
+}
+
 export async function POST(request) {
   try {
     const body = await request.json();
@@ -230,6 +244,14 @@ export async function POST(request) {
     }
 
     // 從額度帳本扣一點（原子操作；餘額不足會回 null）。後面建立失敗時會退回。續開聯盟不扣額度。
+    // 前端可以帶自己算好的賽程；先驗證格式，不合格直接擋下（還沒扣額度、沒寫任何東西）
+    let clientSchedule = null;
+    if (Array.isArray(bodySchedule) && bodySchedule.length > 0) {
+      const checked = normalizeSchedule(bodySchedule);
+      if (checked.error) return NextResponse.json({ success: false, error: checked.error }, { status: 400 });
+      clientSchedule = checked.rows;
+    }
+
     const { ledgerId, error: quotaError } = renewFrom ? { ledgerId: null, error: null } : await consumeQuota(manager_id);
     if (quotaError) {
       console.error('Failed to consume quota:', quotaError);
@@ -327,17 +349,22 @@ export async function POST(request) {
     // 建立預設狀態為 pre-draft
     const leagueId = data[0].league_id;
     if (ledgerId) await attachQuotaToLeague(ledgerId, leagueId);
+
+    // 聯盟設定寫進去之後，任何一步失敗都要把半個聯盟刪掉（相關的列都設了 ON DELETE CASCADE）並退回額度，
+    // 否則會留下沒有成員／沒有賽程的聯盟，還佔著選秀時段。
+    const abortCreate = async (step, err, message) => {
+      console.error(`建立聯盟失敗（${step}）：`, err);
+      const { error: delError } = await supabase.from('league_settings').delete().eq('league_id', leagueId);
+      if (delError) console.error('清理半個聯盟失敗，需要手動處理：', leagueId, delError);
+      if (ledgerId) await refundQuota(ledgerId, `建立聯盟失敗（${step}），退回額度`);
+      return NextResponse.json({ success: false, error: message }, { status: 500 });
+    };
+
     const { error: statusError } = await supabase
       .from('league_statuses')
       .insert([{ league_id: leagueId, status: 'pre-draft' }]);
 
-    if (statusError) {
-      console.error('Supabase status error:', statusError);
-      return NextResponse.json(
-        { success: false, error: '建立聯盟狀態失敗' },
-        { status: 500 }
-      );
-    }
+    if (statusError) return abortCreate('寫入聯盟狀態', statusError, '建立聯盟狀態失敗');
 
     // 將創建者加入 league_members 並設為 Commissioner（重用前面已查到的 managerData）
     const { error: memberError } = await supabase
@@ -349,86 +376,32 @@ export async function POST(request) {
         role: 'Commissioner'
       }]);
 
-    if (memberError) {
-      console.error('Failed to add creator as Commissioner:', memberError);
-      return NextResponse.json(
-        { success: false, error: '加入聯盟成員失敗' },
-        { status: 500 }
-      );
-    }
+    if (memberError) return abortCreate('加入創建者', memberError, '加入聯盟成員失敗');
 
     // 生成並插入周次數據
-    let scheduleData;
-    if (bodySchedule && Array.isArray(bodySchedule) && bodySchedule.length > 0) {
-      scheduleData = bodySchedule;
-    } else {
-      const { schedule: generated } = generateLeagueSchedule(
-        settings.scoring['Start Scoring On'],
-        settings.playoffs['Playoffs start'],
-        settings.playoffs['Playoffs']
-      );
-      scheduleData = generated;
-    }
-
-    if (scheduleData && scheduleData.length > 0) {
-      const scheduleRecords = scheduleData.map(week => ({
-        league_id: leagueId,
-        week_number: week.week_number,
-        week_type: week.week_type,
-        week_start: week.week_start,
-        week_end: week.week_end,
-        week_label: week.week_label
-      }));
-
+    // （開始計分日解析不出來時產生器回傳空賽程：和以前一樣不寫賽程）
+    const generated = clientSchedule ? null : generateLeagueSchedule(
+      settings.scoring['Start Scoring On'],
+      settings.playoffs['Playoffs start'],
+      settings.playoffs['Playoffs']
+    ).schedule;
+    if (clientSchedule || generated.length > 0) {
+      const scheduleChecked = clientSchedule ? { rows: clientSchedule } : normalizeSchedule(generated);
+      if (scheduleChecked.error) return abortCreate('產生賽程', scheduleChecked.error, '建立聯盟賽程失敗');
       const { error: scheduleInsertError } = await supabase
         .from('league_schedule')
-        .insert(scheduleRecords);
-
-      if (scheduleInsertError) {
-        console.error('Supabase schedule error:', scheduleInsertError);
-        console.warn('Failed to create league schedule:', scheduleInsertError.message);
-      }
+        .insert(scheduleChecked.rows.map(week => ({ league_id: leagueId, ...week })));
+      if (scheduleInsertError) return abortCreate('寫入賽程', scheduleInsertError, '建立聯盟賽程失敗');
     }
 
     // 如果是 Head-to-Head Fantasy Points 模式，處理權重
     if (settings.general['Scoring Type'] === 'Head-to-Head Fantasy Points' && categoryWeights) {
-      // 準備權重記錄
-      const weightsToInsert = [];
-
-      // 處理 batter 權重
-      if (categoryWeights.batter && typeof categoryWeights.batter === 'object') {
-        Object.entries(categoryWeights.batter).forEach(([categoryName, weight]) => {
-          weightsToInsert.push({
-            league_id: leagueId,
-            category_type: 'batter',
-            category_name: categoryName,
-            weight: parseFloat(weight) || 1.0,
-          });
-        });
-      }
-
-      // 處理 pitcher 權重
-      if (categoryWeights.pitcher && typeof categoryWeights.pitcher === 'object') {
-        Object.entries(categoryWeights.pitcher).forEach(([categoryName, weight]) => {
-          weightsToInsert.push({
-            league_id: leagueId,
-            category_type: 'pitcher',
-            category_name: categoryName,
-            weight: parseFloat(weight) || 1.0,
-          });
-        });
-      }
-
-      // 插入權重
+      const weightsToInsert = buildWeightRows(leagueId, categoryWeights);
       if (weightsToInsert.length > 0) {
         const { error: weightError } = await supabase
           .from('league_stat_category_weights')
           .insert(weightsToInsert);
-
-        if (weightError) {
-          console.error('Error inserting weights:', weightError);
-          console.warn('Failed to save category weights:', weightError.message);
-        }
+        if (weightError) return abortCreate('寫入項目權重', weightError, '建立聯盟項目權重失敗');
       }
     }
 
@@ -503,6 +476,14 @@ export async function PUT(request) {
         }
       }
       return NextResponse.json({ success: true, league_id, onlyNameUpdated: true });
+    }
+
+    // 前端帶來的賽程先驗證格式（空的＝由伺服器依設定重新產生）
+    let clientSchedule = null;
+    if (Array.isArray(bodySchedule) && bodySchedule.length > 0) {
+      const checked = normalizeSchedule(bodySchedule);
+      if (checked.error) return NextResponse.json({ success: false, error: checked.error }, { status: 400 });
+      clientSchedule = checked.rows;
     }
 
     // Check if Max Teams is valid (not less than current member count)
@@ -647,90 +628,35 @@ export async function PUT(request) {
       );
     }
 
-    // 刪除舊的周次數據
-    await supabase
-      .from('league_schedule')
-      .delete()
-      .eq('league_id', league_id);
-
-    // 重新生成並插入周次數據
-    let scheduleData;
-    if (bodySchedule && Array.isArray(bodySchedule) && bodySchedule.length > 0) {
-      scheduleData = bodySchedule;
-    } else {
-      const { schedule: generated } = generateLeagueSchedule(
-        settings.scoring['Start Scoring On'],
-        settings.playoffs['Playoffs start'],
-        settings.playoffs['Playoffs']
-      );
-      scheduleData = generated;
-    }
-
-    if (scheduleData && scheduleData.length > 0) {
-      const scheduleRecords = scheduleData.map(week => ({
-        league_id: league_id,
-        week_number: week.week_number,
-        week_type: week.week_type,
-        week_start: week.week_start,
-        week_end: week.week_end,
-        week_label: week.week_label
-      }));
-
-      const { error: scheduleInsertError } = await supabase
-        .from('league_schedule')
-        .insert(scheduleRecords);
-
-      if (scheduleInsertError) {
-        console.error('Supabase schedule error:', scheduleInsertError);
-        console.warn('Failed to update league schedule:', scheduleInsertError.message);
+    // 賽程：刪舊＋寫新在資料庫的同一個交易內完成（#107）；寫入失敗整個回滾，聯盟不會變成沒有任何週次
+    // （開始計分日解析不出來時產生器回傳空賽程：不動現有賽程，而不是像以前一樣刪光）
+    const generated = clientSchedule ? null : generateLeagueSchedule(
+      settings.scoring['Start Scoring On'],
+      settings.playoffs['Playoffs start'],
+      settings.playoffs['Playoffs']
+    ).schedule;
+    if (clientSchedule || generated.length > 0) {
+      const scheduleChecked = clientSchedule ? { rows: clientSchedule } : normalizeSchedule(generated);
+      if (scheduleChecked.error) {
+        console.error('Schedule error:', scheduleChecked.error);
+        return NextResponse.json({ success: false, error: '設定已儲存，但賽程產生失敗，請再儲存一次' }, { status: 500 });
+      }
+      const { data: schedRes, error: schedError } = await supabase.rpc('replace_league_schedule', { p_league_id: league_id, p_rows: scheduleChecked.rows });
+      if (schedError || schedRes?.ok === false) {
+        console.error('Supabase schedule error:', schedError || schedRes);
+        return NextResponse.json({ success: false, error: '設定已儲存，但賽程更新失敗（原本的賽程沒有被動到），請再儲存一次' }, { status: 500 });
       }
     }
 
-    // 如果是 Head-to-Head Fantasy Points 模式，處理權重
+    // 如果是 Head-to-Head Fantasy Points 模式，處理權重（同樣刪舊＋寫新在同一個交易內）
     if (newScoringType === 'Head-to-Head Fantasy Points' && categoryWeights) {
-      // 先刪除舊的權重
-      await supabase
-        .from('league_stat_category_weights')
-        .delete()
-        .eq('league_id', league_id);
-
-      // 準備新的權重記錄
-      const weightsToInsert = [];
-
-      // 處理 batter 權重
-      if (categoryWeights.batter && typeof categoryWeights.batter === 'object') {
-        Object.entries(categoryWeights.batter).forEach(([categoryName, weight]) => {
-          weightsToInsert.push({
-            league_id: league_id,
-            category_type: 'batter',
-            category_name: categoryName,
-            weight: parseFloat(weight) || 1.0,
-          });
-        });
-      }
-
-      // 處理 pitcher 權重
-      if (categoryWeights.pitcher && typeof categoryWeights.pitcher === 'object') {
-        Object.entries(categoryWeights.pitcher).forEach(([categoryName, weight]) => {
-          weightsToInsert.push({
-            league_id: league_id,
-            category_type: 'pitcher',
-            category_name: categoryName,
-            weight: parseFloat(weight) || 1.0,
-          });
-        });
-      }
-
-      // 插入新的權重
-      if (weightsToInsert.length > 0) {
-        const { error: weightError } = await supabase
-          .from('league_stat_category_weights')
-          .insert(weightsToInsert);
-
-        if (weightError) {
-          console.error('Error inserting weights:', weightError);
-          console.warn('Failed to save category weights:', weightError.message);
-        }
+      const { data: wRes, error: weightError } = await supabase.rpc('replace_league_weights', {
+        p_league_id: league_id,
+        p_rows: buildWeightRows(league_id, categoryWeights).map(({ category_type, category_name, weight }) => ({ category_type, category_name, weight })),
+      });
+      if (weightError || wRes?.ok === false) {
+        console.error('Error saving weights:', weightError || wRes);
+        return NextResponse.json({ success: false, error: '設定已儲存，但項目權重更新失敗（原本的權重沒有被動到），請再儲存一次' }, { status: 500 });
       }
     }
 
