@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
+import { makeTradeTransition } from '@/lib/server/tradeTransition';
 
 export const POST = withApi(async (request) => {
     const { trade_id, action, manager_id } = await request.json();
@@ -41,6 +42,8 @@ export const POST = withApi(async (request) => {
         }
     }
 
+    const transition = makeTradeTransition(supabase, trade_id);
+
     // 2. Auth check
     const isInitiator = trade.initiator_manager_id === manager_id;
     const isRecipient = trade.recipient_manager_id === manager_id;
@@ -48,24 +51,14 @@ export const POST = withApi(async (request) => {
     if (action === 'cancel') {
         if (!isInitiator) throw new ApiError(403, '只有發起人可以取消');
 
-        const { error: updateError } = await supabase
-            .from('pending_trade')
-            .update({ status: 'cancelled', updated_at: new Date() })
-            .eq('id', trade_id);
-
-        if (updateError) throw updateError;
+        await transition({ status: 'cancelled' });
         return { status: 'cancelled' };
     }
 
     if (action === 'reject') {
         if (!isRecipient) throw new ApiError(403, '只有收到提案的人可以拒絕');
 
-        const { error: updateError } = await supabase
-            .from('pending_trade')
-            .update({ status: 'rejected', updated_at: new Date() })
-            .eq('id', trade_id);
-
-        if (updateError) throw updateError;
+        await transition({ status: 'rejected' });
         return { status: 'rejected' };
     }
 
@@ -86,7 +79,7 @@ export const POST = withApi(async (request) => {
 
         // 交易截止日過了（台灣日期）就不能再接受；這筆交易也不會履行，直接標成「超過交易大限自動取消」（和資料庫的 auto_cancel_expired_trades 同一個狀態）
         if (isTradeDeadlinePassed(leagueSettings.trade_end_date)) {
-            await supabase.from('pending_trade').update({ status: 'auto canceled - deadline past', updated_at: new Date() }).eq('id', trade_id);
+            await transition({ status: 'auto canceled - deadline past' }).catch((e) => { if (!(e instanceof ApiError)) console.error('[trade/respond] deadline cancel failed', e); });
             throw new ApiError(400, TRADE_DEADLINE_PASSED_MESSAGE);
         }
 
@@ -111,22 +104,13 @@ export const POST = withApi(async (request) => {
         // Update pending_trade
         // "然後不用trade_reject_time" -> We exclude trade_reject_time column update
         // "status改成accepted & pending votes" -> status: 'accepted'
-        const { error: updateError } = await supabase
-            .from('pending_trade')
-            .update({
-                status: 'accepted',
-                updated_at: new Date(),
-                accepted_at: new Date(),
-                process_at: processAt,
-                trade_review: tradeReview,
-                trade_reject_percentage: tradeRejectPercentage
-            })
-            .eq('id', trade_id);
-
-        if (updateError) {
-            console.error('Update pending_trade error:', updateError);
-            throw updateError;
-        }
+        await transition({
+            status: 'accepted',
+            accepted_at: new Date(),
+            process_at: processAt,
+            trade_review: tradeReview,
+            trade_reject_percentage: tradeRejectPercentage
+        });
 
         return { status: 'accepted', message: '交易已接受，等待審核' };
     }

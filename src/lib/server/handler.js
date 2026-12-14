@@ -67,18 +67,54 @@ async function attachTiming(request, response, started) {
     } catch { /* 標頭不可寫（例如已是不可變的 Response）就略過，不影響回應 */ }
 }
 
+// request.json() 解析失敗（body 不是 JSON、或是空的）一律回 400，不要被當成 500 或被轉成「登入已失效」。
+// route 照舊呼叫 request.json()，不用改；自己有 .catch() 的 route 也不受影響。
+function guardJson(request) {
+    if (!request || typeof request.json !== 'function') return request
+    return new Proxy(request, {
+        get(target, key) {
+            if (key === 'json') {
+                return async () => {
+                    try {
+                        return await target.json()
+                    } catch (e) {
+                        if (e instanceof SyntaxError || e?.name === 'SyntaxError') throw new ApiError(400, '請求內容格式不正確')
+                        throw e
+                    }
+                }
+            }
+            const v = Reflect.get(target, key, target)
+            return typeof v === 'function' ? v.bind(target) : v
+        },
+    })
+}
+
+function logLabel(request, label) {
+    if (label) return label
+    try { return new URL(request.url).pathname } catch { return 'api' }
+}
+
 export function withApi(handler, { label, fallback } = {}) {
     return (request, context) => runWithStats(async () => {
         const started = Date.now()
         let response
         try {
-            const result = await handler(request, context)
-            response = result instanceof Response ? result : ok(result)
+            const result = await handler(guardJson(request), context)
+            if (result instanceof Response) {
+                response = result
+            } else if (result === null || result === undefined) {
+                response = ok({})
+            } else if (typeof result !== 'object' || Array.isArray(result)) {
+                // 展開陣列／字串／數字會得到 { 0: …, 1: … } 這種壞掉的回應；直接擋下，讓開發時就發現
+                throw new Error('withApi handler must return a plain object (wrap lists as { items }), got ' + (Array.isArray(result) ? 'array' : typeof result))
+            } else {
+                response = ok(result)
+            }
         } catch (err) {
             if (err instanceof ApiError) {
                 response = fail(err.status, err.message)
             } else {
-                if (label) console.error(`[${label}]`, err)
+                console.error(`[${logLabel(request, label)}]`, err) // 沒有 label 也記 log，用請求路徑當前綴
                 response = fail(500, friendlyError(err, fallback))
             }
         }

@@ -6,6 +6,8 @@ export function escapeHtml(v) {
   return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
 }
 
+let cachedTransport = null
+
 function getTransporter() {
   const user = process.env.EMAIL_USER
   const pass = process.env.EMAIL_PASS
@@ -14,13 +16,21 @@ function getTransporter() {
     throw new Error('EMAIL_USER 或 EMAIL_PASS 未設定在環境變數中')
   }
 
-  return {
-    user,
-    transporter: nodemailer.createTransport({
-      service: 'gmail',
-      auth: { user, pass },
-    }),
+  // 重用同一個 transport（帳號沒變就不重建），並設定逾時：SMTP 預設要等好幾分鐘，會讓請求一直卡住
+  if (!cachedTransport || cachedTransport.user !== user || cachedTransport.pass !== pass) {
+    cachedTransport = {
+      user,
+      pass,
+      transporter: nodemailer.createTransport({
+        service: 'gmail',
+        auth: { user, pass },
+        connectionTimeout: 10_000,
+        greetingTimeout: 10_000,
+        socketTimeout: 15_000,
+      }),
+    }
   }
+  return { user, transporter: cachedTransport.transporter }
 }
 
 /**

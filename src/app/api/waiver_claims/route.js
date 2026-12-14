@@ -22,6 +22,23 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: reason || '這支隊伍已被淘汰' }, { status: 403 });
     }
 
+    // 要丟掉的球員必須是申請人自己的球員（不信任前端傳來的 drop_player_id）
+    if (drop_player_id) {
+      const { data: dropRow, error: dropError } = await supabase
+        .from('league_player_ownership')
+        .select('player_id')
+        .eq('league_id', league_id)
+        .eq('player_id', drop_player_id)
+        .eq('manager_id', manager_id)
+        .maybeSingle();
+      if (dropError) {
+        return NextResponse.json({ success: false, error: friendlyError(dropError) }, { status: 500 });
+      }
+      if (!dropRow) {
+        return NextResponse.json({ success: false, error: '要丟掉的球員不是你隊上的球員' }, { status: 400 });
+      }
+    }
+
     // 解凍日已經是台灣時間今天（或更早）就不能再申請：以資料庫裡球員目前的解凍日為準，不信任前端傳來的值
     const { data: ownRow } = await supabase
       .from('league_player_ownership')

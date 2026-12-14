@@ -66,6 +66,7 @@ async function fetchVersion(id) {
       const res = await fetch(`${url}/rest/v1/managers?manager_id=eq.${id}&select=password`, {
         headers: { apikey: key, Authorization: `Bearer ${key}` },
         cache: 'no-store',
+        signal: AbortSignal.timeout(3000), // 逾時就走下面「沿用舊結果」的流程
       })
       if (res.ok) {
         const rows = await res.json()

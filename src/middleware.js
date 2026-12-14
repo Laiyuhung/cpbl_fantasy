@@ -46,6 +46,7 @@ async function restGet(pathAndQuery) {
   return fetch(`${SUPABASE_URL}/rest/v1/${pathAndQuery}`, {
     headers: { apikey: SERVICE_KEY, Authorization: `Bearer ${SERVICE_KEY}` },
     cache: 'no-store',
+    signal: AbortSignal.timeout(3000), // 每個請求都會經過這裡：資料庫慢時 3 秒就放棄，沿用上一次的結果
   })
 }
 

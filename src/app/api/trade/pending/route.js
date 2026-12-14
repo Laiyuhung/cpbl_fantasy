@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
+import { validateTradeShape, validateTradeParties } from '@/lib/shared/tradeValidation';
 
 // POST: 建立 pending trade
 export const POST = withApi(async (request) => {
@@ -24,6 +25,28 @@ export const POST = withApi(async (request) => {
   if (!Array.isArray(initiator_player_ids) || !Array.isArray(recipient_player_ids)) {
     throw new ApiError(400, '球員ID格式錯誤');
   }
+
+  // 雙方都必須是這個聯盟的成員，交易的球員必須各自屬於提案的那一方（不信任前端傳來的名單）
+  const shapeError = validateTradeShape({ initiatorId: initiator_manager_id, recipientId: recipient_manager_id, initiatorIds: initiator_player_ids, recipientIds: recipient_player_ids });
+  if (shapeError) throw new ApiError(shapeError.status, shapeError.error);
+  const allIds = [...initiator_player_ids, ...recipient_player_ids];
+  const [{ data: memberRows, error: memberError }, { data: ownRows, error: ownError }] = await Promise.all([
+    supabase.from('league_members').select('manager_id').eq('league_id', league_id).in('manager_id', [initiator_manager_id, recipient_manager_id]),
+    allIds.length
+      ? supabase.from('league_player_ownership').select('player_id, manager_id').eq('league_id', league_id).in('player_id', allIds)
+      : Promise.resolve({ data: [], error: null }),
+  ]);
+  if (memberError) throw memberError;
+  if (ownError) throw ownError;
+  const partyError = validateTradeParties({
+    initiatorId: initiator_manager_id,
+    recipientId: recipient_manager_id,
+    initiatorIds: initiator_player_ids,
+    recipientIds: recipient_player_ids,
+    memberIds: (memberRows || []).map((m) => m.manager_id),
+    owners: new Map((ownRows || []).map((r) => [String(r.player_id), r.manager_id])),
+  });
+  if (partyError) throw new ApiError(partyError.status, partyError.error);
 
   // 檢查聯盟設定中的交易截止日
   // （截止日當天還可以，過了當天就不行；一律用台灣日期，和資料庫的 auto_cancel_expired_trades／process_accepted_trades 一致）
