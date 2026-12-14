@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
-import supabase from '@/lib/server/supabaseAdmin';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -36,13 +35,13 @@ async function handleGet() {
     }
 
     const [managerRes, siteAdmin, leagues] = await Promise.all([
-      supabase
+      supabaseAdmin
         .from('managers')
         .select('name, email_verified, must_change_password')
         .eq('manager_id', userId)
         .single(),
       isSiteAdmin(userId),
-      getManagerLeagues(supabase, userId, { light: true }),
+      getManagerLeagues(supabaseAdmin, userId, { light: true }),
     ]);
 
     if (managerRes.error || !managerRes.data) {

@@ -4,7 +4,7 @@ import { SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, loadDraftSchedule, 
 
 const TIMELINE_DAYS = 7;
 
-// 選秀時段規則見 src/lib/draftSlots.js：只能整點／半點，同一時段最多 2 個聯盟，沒有間隔限制。
+// 選秀時段規則見 src/lib/shared/draftSlots.js：只能整點／半點，同一時段最多 2 個聯盟，沒有間隔限制。
 export async function GET(request) {
   try {
     const url = new URL(request.url);

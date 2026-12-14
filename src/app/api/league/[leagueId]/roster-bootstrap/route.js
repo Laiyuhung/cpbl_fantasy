@@ -1,4 +1,3 @@
-import supabase from '@/lib/server/supabaseAdmin';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId } from '@/lib/server/auth'
@@ -580,14 +579,14 @@ async function handleGet(request, { params }) {
     }
 
     const [overview, eliminatedRes, archivedRes, filters] = await Promise.all([
-      getLeagueOverviewData(supabase, leagueId),
+      getLeagueOverviewData(supabaseAdmin, leagueId),
       supabaseAdmin
         .from('league_playoff_eliminated')
         .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
       // 已封存的賽季（見 supabase/migrations/20261201）：只保留最後一天的陣容
-      supabase.from('archived_leagues').select('league_id').eq('league_id', leagueId).maybeSingle(),
+      supabaseAdmin.from('archived_leagues').select('league_id').eq('league_id', leagueId).maybeSingle(),
       testDataFilters(leagueId), // 整個請求只算一次，傳給各個 helper
     ]);
 

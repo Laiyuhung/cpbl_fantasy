@@ -1,5 +1,4 @@
 import { getClinchedManagerIds } from '@/lib/server/clinchedPlayoffs';
-import supabase from '@/lib/server/supabaseAdmin';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
@@ -35,20 +34,20 @@ async function handleGet(request, { params }) {
       return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
     }
 
-    const payload = await getLeagueOverviewData(supabase, leagueId);
+    const payload = await getLeagueOverviewData(supabaseAdmin, leagueId);
     const currentWeek = getCurrentWeekFromSchedule(payload.schedule);
 
     const todayDate = getTaiwanDateString();
     const tdf = await testDataFilters(leagueId);
 
     const [managerRes, siteAdmin, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
-      supabase
+      supabaseAdmin
         .from('managers')
         .select('name, email_verified')
         .eq('manager_id', userId)
         .maybeSingle(),
       isSiteAdmin(userId),
-      supabase
+      supabaseAdmin
         .from('league_matchups')
         .select('*')
         .eq('league_id', leagueId)
@@ -58,7 +57,7 @@ async function handleGet(request, { params }) {
         .select('*')
         .eq('league_id', leagueId)
         .order('round_number', { ascending: true }),
-      supabase
+      supabaseAdmin
         .from('v_league_standings')
         .select('*')
         .eq('league_id', leagueId)
@@ -68,7 +67,7 @@ async function handleGet(request, { params }) {
         .select('*')
         .eq('league_id', leagueId)
         .order('rank', { ascending: true }),
-      supabase
+      supabaseAdmin
         .from('waiver_priority')
         .select('manager_id, rank')
         .eq('league_id', leagueId),
@@ -119,7 +118,7 @@ async function handleGet(request, { params }) {
         .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
-      supabase
+      supabaseAdmin
         .from('league_settings')
         .select('lock_eliminated_teams')
         .eq('league_id', leagueId)
@@ -182,7 +181,7 @@ async function handleGet(request, { params }) {
     });
 
     // 已確定晉級季後賽（只看結算戰績；即時戰績不標示）
-    const clinchedIds = await getClinchedManagerIds(supabase, leagueId, { standings: standingsRes.data, league: payload.league, status: payload.status });
+    const clinchedIds = await getClinchedManagerIds(supabaseAdmin, leagueId, { standings: standingsRes.data, league: payload.league, status: payload.status });
     const standingsWithWaiver = (standingsRes.data || []).map((team) => {
       const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id);
       return {

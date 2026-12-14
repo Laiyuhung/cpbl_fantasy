@@ -3,7 +3,7 @@ import { requireLeagueMember } from '@/lib/server/auth';
 import { getTeamRankings } from '@/lib/server/playerRanks';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
 
-// 玩家（隊伍）排名：每位玩家已選球員的各項 Z 分數加總，與其他玩家比較。算法見 src/lib/playerRanks.js。
+// 玩家（隊伍）排名：每位玩家已選球員的各項 Z 分數加總，與其他玩家比較。算法見 src/lib/server/playerRanks.js。
 const ALLOWED_WINDOWS = new Set(['2025 Season', '2026 Season', '2027 Spring Training', '2027 Season']);
 
 export async function GET(request, { params }) {

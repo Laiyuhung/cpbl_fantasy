@@ -1,5 +1,5 @@
 // 打者／投手的數據項目（建立聯盟、編輯聯盟、伺服器端驗證共用同一份），以及「最多選幾項」的規則。
-//   項目名稱是英文全名加縮寫（資料庫存的也是這個）；畫面上的中文名稱見 src/lib/statNames.js。
+//   項目名稱是英文全名加縮寫（資料庫存的也是這個）；畫面上的中文名稱見 src/lib/shared/statNames.js。
 export const MAX_STAT_CATEGORIES = 30 // 打者＋投手合計最多 30 項
 
 export const BATTER_STAT_CATEGORIES = [

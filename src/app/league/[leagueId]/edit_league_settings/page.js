@@ -93,7 +93,7 @@ const settingOptions = {
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
   'Max Teams': ['4', '6', '8', '10'],
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
-  'Trade Deadline': TRADE_DEADLINE_OPTIONS, // 2027 賽季；舊聯盟目前的值不在清單內時，下面會另外列出（見 src/lib/tradeDeadline.js）
+  'Trade Deadline': TRADE_DEADLINE_OPTIONS, // 2027 賽季；舊聯盟目前的值不在清單內時，下面會另外列出（見 src/lib/shared/tradeDeadline.js）
   'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
   'Allow non-major players from waivers or free agents to be added directly to the NA slot': ['Yes', 'No'],
   'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],

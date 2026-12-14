@@ -3,8 +3,8 @@ import 'server-only'
 // 規則：球員那天所屬的球隊「已經登錄」當天的比賽數據，但球員自己沒有數據 → 未上場。
 //   · 已登錄：cpbl_schedule 當天的一軍比賽（沒延賽），每一場在 stats_entry_log（唯讀視圖，從數據推算）都有該隊的紀錄。
 //     （雙重賽要兩場都登錄完才算，否則可能是還沒登錄到他上場的那一場。）
-//   · 球員那天所屬的球隊：player_team_history（轉隊紀錄，見 src/lib/playerTeams.js）。沒有紀錄時退回 player_list.team。
-//   · 球員「那一天」的軍別看升降紀錄（見 src/lib/realLifeStatusHistory.js）：
+//   · 球員那天所屬的球隊：player_team_history（轉隊紀錄，見 src/lib/server/playerTeams.js）。沒有紀錄時退回 player_list.team。
+//   · 球員「那一天」的軍別看升降紀錄（見 src/lib/server/realLifeStatusHistory.js）：
 //       一軍期間 → 未上場（dnp_player_ids）；二軍期間 → 標示「二軍」（minor_player_ids）；註銷、未註冊都不標。
 //     沒有任何升降紀錄的球員，才退回舊的猜法（目前是一軍，或前 14 天內一軍出賽過）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
