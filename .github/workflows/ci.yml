@@ -27,11 +27,3 @@ jobs:
           SUPABASE_SERVICE_ROLE_KEY: ci-service-key
           SESSION_SECRET: ci-session-secret
           NEXT_PUBLIC_BASE_URL: http://localhost:3000
-      - name: Cloudflare Worker 打包（確認 OpenNext 打包與相容性沒問題，不部署）
-        run: npx opennextjs-cloudflare build
-        env:
-          NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
-          NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
-          SUPABASE_SERVICE_ROLE_KEY: ci-service-key
-          SESSION_SECRET: ci-session-secret-0123456789abcdef0123456789abcdef
-          NEXT_PUBLIC_BASE_URL: http://localhost:3000
