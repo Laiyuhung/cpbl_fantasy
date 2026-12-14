@@ -10,6 +10,7 @@ import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCateg
 import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
+import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
 const sortRosterPositions = normalizeRosterPositions;
@@ -160,6 +161,12 @@ export async function POST(request) {
         { success: false, error: '缺少玩家 ID' },
         { status: 400 }
       );
+    }
+
+    // 「停用建立聯盟」開關：要在伺服器端擋（只灰掉按鈕擋不住直接呼叫 API）。續開聯盟另有 renew_enabled。
+    {
+      const gate = await checkCreateLeagueOpen({ userId: manager_id, renewFrom });
+      if (!gate.ok) return NextResponse.json({ success: false, error: gate.error }, { status: gate.status });
     }
 
     // 先找到管理員 email，後續用來檢查可用額度
