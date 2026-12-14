@@ -22,3 +22,17 @@ test('中途出錯：回傳 error，不回傳半份資料', async () => {
   const { data, error } = await pagedQuery(fake(2500, 1))
   assert.equal(data, null); assert.equal(error.message, 'boom')
 })
+
+test('inChunks：每批最多 100 個、結果合併；空清單不查；任一批錯誤就回錯誤', async () => {
+  const { inChunks } = await import('../src/lib/server/pagedQuery.js')
+  const sizes = []
+  const ids = Array.from({ length: 250 }, (_, i) => i)
+  const ok = await inChunks(ids, async (c) => { sizes.push(c.length); return { data: c.map((id) => ({ id })), error: null } })
+  assert.deepEqual(sizes, [100, 100, 50]); assert.equal(ok.data.length, 250); assert.equal(ok.error, null)
+  let called = 0
+  const empty = await inChunks([], async () => { called++; return { data: [], error: null } })
+  assert.equal(called, 0); assert.deepEqual(empty.data, [])
+  let n = 0
+  const bad = await inChunks(ids, async () => (++n === 2 ? { data: null, error: { message: 'x' } } : { data: [], error: null }))
+  assert.equal(bad.data, null); assert.equal(bad.error.message, 'x'); assert.equal(n, 2)
+})

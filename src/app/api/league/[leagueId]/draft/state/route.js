@@ -1,4 +1,5 @@
 import { requireLeagueMember } from '@/lib/server/auth';
+import { pagedQuery } from '@/lib/server/pagedQuery'
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
@@ -33,10 +34,12 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = []) {
     const takenIds = taken ? taken.map(p => p.player_id) : [];
     const allExcluded = new Set([...takenIds, ...excludePlayerIds]);
 
-    const { data: allPlayers } = await supabaseAdmin
+    // player_list 可能超過 1000 筆：分頁讀（固定用主鍵排序），否則會靜靜地少球員
+    const { data: allPlayers } = await pagedQuery(() => supabaseAdmin
         .from('player_list')
         .select('player_id')
-        .eq('available', true);
+        .eq('available', true)
+        .order('player_id'));
 
     const validPlayers = allPlayers?.filter(p => !allExcluded.has(p.player_id)) || [];
     // 依聯盟的計分項目取排名最前面的可選球員（直接呼叫排名函式，不再用 HTTP 打自己）；拿不到排名就隨機

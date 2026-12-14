@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { inChunks } from '@/lib/server/pagedQuery'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 
@@ -54,10 +55,10 @@ export async function GET(request) {
 
     const teamByPlayerId = {}
     if (playerIds.length > 0) {
-      const { data: players, error: playersError } = await supabase
+      const { data: players, error: playersError } = await inChunks(playerIds, (chunk) => supabase
         .from('player_list')
         .select('player_id, team')
-        .in('player_id', playerIds)
+        .in('player_id', chunk))
 
       if (playersError) {
         return NextResponse.json({ success: false, error: friendlyError(playersError, undefined, true) }, { status: 500 })
