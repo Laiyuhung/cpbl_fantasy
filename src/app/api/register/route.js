@@ -17,7 +17,7 @@ export async function POST(request) {
       );
     }
 
-    // 先擋頻率（每個 IP 每小時 5 次），避免有人用腳本大量註冊把寄信額度用光
+    // 先擋頻率（每個 IP 每小時 20 次），避免有人用腳本大量註冊把寄信額度用光
     if (await registerRateLimited(clientIp(request))) {
       return NextResponse.json({ success: false, error: REGISTER_LIMITED_MESSAGE }, { status: 429 });
     }

@@ -1,3 +1,4 @@
+import { findManagerByEmail } from '@/lib/server/managerByEmail';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { sendVerificationEmail } from '@/lib/server/email';
@@ -13,11 +14,7 @@ export async function POST(request) {
         }
 
         // 1. Check user status
-        const { data: user, error: userError } = await supabaseAdmin
-            .from('managers')
-            .select('manager_id, name, email_verified, verification_email_sent_count, last_verification_email_sent_at')
-            .eq('email_address', email)
-            .single();
+        const { data: user, error: userError } = await findManagerByEmail(supabaseAdmin, email, 'manager_id, name, email_verified, verification_email_sent_count, last_verification_email_sent_at');
 
         // 回應一律中性（不透露這個信箱有沒有註冊、是否已驗證、是否超過寄信上限）
         const NEUTRAL = { success: true, message: '如果這個信箱已註冊且尚未驗證，驗證信會在幾分鐘內寄出' };
