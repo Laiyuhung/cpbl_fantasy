@@ -48,12 +48,15 @@ export async function pushNotification(supabase, n, subs) {
 // 同時送出的通知數：Workers 上 web-push 的加密吃 CPU，一次不要開太多；也不要 200 筆全部循序等待
 const FLUSH_CONCURRENCY = 10
 
-/** 處理所有還沒推播的通知（最近 1 天、一次最多 200 筆）。 */
+/**
+ * 處理所有還沒推播的通知（最近 1 天、一次最多 200 筆）。
+ * 先用資料庫函式 claim_pending_pushes「認領」：在同一個交易裡把這批的 pushed_at 填成現在並回傳（for update skip locked），
+ * 所以上一輪還沒跑完、或兩輪同時跑時，不會撈到同一批、不會重複送（#108）。
+ * 取捨：改成最多送一次——認領之後程序當掉，那批不會重送。
+ */
 export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
   if (!pushConfigured()) return { status: 'not_configured', sent: 0, processed: 0 }
-  const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
-  const { data: rows, error } = await supabase.from('notifications').select('id, manager_id, kind, title, body, link')
-    .is('pushed_at', null).gte('created_at', since).order('created_at', { ascending: true }).limit(limit)
+  const { data: rows, error } = await supabase.rpc('claim_pending_pushes', { p_limit: limit })
   if (error) throw error
   if (!rows?.length) return { status: 'idle', sent: 0, processed: 0 }
   const ids = [...new Set(rows.map((r) => r.manager_id))]
@@ -73,12 +76,11 @@ export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
     const okSubIds = results.flatMap((r) => r.okSubIds)
     const goneSubIds = results.flatMap((r) => r.goneSubIds)
     sent += results.reduce((a, r) => a + r.sent, 0)
-    // 每一批只寫 3 次資料庫（原本每個訂閱、每筆通知各一次）
+    // 每一批只寫 2 次資料庫（通知已在認領時標記，不用再寫）
     const now = new Date().toISOString()
     await Promise.all([
       okSubIds.length ? supabase.from('push_subscriptions').update({ last_ok_at: now }).in('id', okSubIds) : null,
       goneSubIds.length ? supabase.from('push_subscriptions').delete().in('id', goneSubIds) : null,
-      supabase.from('notifications').update({ pushed_at: now }).in('id', chunk.map((n) => n.id)),
     ])
   }
   return { status: 'ok', sent, processed: rows.length }

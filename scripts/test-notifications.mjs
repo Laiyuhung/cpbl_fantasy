@@ -15,6 +15,12 @@ function fakeDb({ notifications, subs, prefs }) {
   }
   return {
     updates,
+    // claim_pending_pushes：認領＝把這批標成已推播並回傳（記成一次 pushed_at 更新，保持下面的檢查不變）
+    rpc(name) {
+      const rows = notifications
+      if (rows.length) updates.push({ t: 'notifications', patch: { pushed_at: 'claimed' }, ids: rows.map((r) => r.id), id: rows[0].id })
+      return Promise.resolve({ data: rows, error: null })
+    },
     from(t) {
       if (t === 'notifications') {
         const q = mk(notifications)
