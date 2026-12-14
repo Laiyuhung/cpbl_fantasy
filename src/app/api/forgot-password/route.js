@@ -1,6 +1,6 @@
 import { findManagerByEmail } from '@/lib/server/managerByEmail'
+import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
 import { NextResponse } from 'next/server'
-import crypto from 'crypto'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { sendPasswordResetLinkEmail } from '@/lib/server/email'
 import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit'
@@ -29,13 +29,13 @@ export async function POST(request) {
     const quota = checkDailyEmailQuota(data)
     if (!quota.allowed) return NextResponse.json(NEUTRAL)
 
-    const token = crypto.randomBytes(32).toString('hex')
+    const token = newToken()
     const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000)
 
     const { error: updErr } = await supabaseAdmin
       .from('managers')
       .update({
-        verification_token: RESET_TOKEN_PREFIX + token,
+        verification_token: RESET_TOKEN_PREFIX + hashToken(token),
         verification_token_expires: expires.toISOString(),
         verification_email_sent_count: quota.nextCount,
         last_verification_email_sent_at: new Date().toISOString(),

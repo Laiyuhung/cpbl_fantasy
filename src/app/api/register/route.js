@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
+import { newToken, hashToken } from '@/lib/server/emailToken'
 import supabase from '@/lib/server/supabaseAdmin';
-import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { sendVerificationEmail } from '@/lib/server/email';
 import { clientIp, registerRateLimited, REGISTER_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit';
@@ -76,7 +76,7 @@ export async function POST(request) {
     }
 
     // Generate verification token
-    const verification_token = crypto.randomBytes(32).toString('hex');
+    const verification_token = newToken();
     const verification_token_expires = new Date();
     verification_token_expires.setHours(verification_token_expires.getHours() + 24); // 24 hours expiry
 
@@ -94,7 +94,7 @@ export async function POST(request) {
           password: hashedPassword,
           must_change_password: false,
           email_verified: false,
-          verification_token,
+          verification_token: hashToken(verification_token),
           verification_token_expires: verification_token_expires.toISOString()
         }
       ])

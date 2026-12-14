@@ -1,9 +1,9 @@
 import { cleanName, normalizeEmail, isValidEmail } from '@/lib/shared/accountInput';
+import { newToken, hashToken } from '@/lib/server/emailToken'
 import { emailTaken } from '@/lib/server/managerByEmail';
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import crypto from 'crypto';
 import { sendVerificationEmail } from '@/lib/server/email';
 
 // GET: Fetch user profile
@@ -111,13 +111,13 @@ export async function PUT(request) {
             }
 
             // Prepare verification data
-            const verification_token = crypto.randomBytes(32).toString('hex');
+            const verification_token = newToken();
             const verification_token_expires = new Date();
             verification_token_expires.setHours(verification_token_expires.getHours() + 24);
 
             updateData.email_address = newEmail;
             updateData.email_verified = false;
-            updateData.verification_token = verification_token;
+            updateData.verification_token = hashToken(verification_token);
             updateData.verification_token_expires = verification_token_expires.toISOString();
             updateData.verification_email_sent_count = currentCount + 1;
             updateData.last_verification_email_sent_at = new Date().toISOString(); // Store UTC for timestamp

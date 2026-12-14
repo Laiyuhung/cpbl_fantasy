@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server'
+import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
 import bcrypt from 'bcryptjs'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
@@ -8,7 +9,7 @@ const RESET_TOKEN_PREFIX = 'pwreset:'
 export async function POST(request) {
   try {
     const { token, password } = await request.json()
-    if (!token || typeof token !== 'string' || !/^[0-9a-f]{64}$/.test(token)) {
+    if (!token || typeof token !== 'string' || !isTokenFormat(token)) {
       return NextResponse.json({ success: false, error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
     }
     if (!password || typeof password !== 'string' || password.length < 6) {
@@ -18,7 +19,7 @@ export async function POST(request) {
     const { data: user } = await supabaseAdmin
       .from('managers')
       .select('manager_id, verification_token_expires')
-      .eq('verification_token', RESET_TOKEN_PREFIX + token)
+      .eq('verification_token', RESET_TOKEN_PREFIX + hashToken(token))
       .maybeSingle()
 
     if (!user || !user.verification_token_expires || new Date(user.verification_token_expires) < new Date()) {
@@ -37,7 +38,7 @@ export async function POST(request) {
         verification_token_expires: null,
       })
       .eq('manager_id', user.manager_id)
-      .eq('verification_token', RESET_TOKEN_PREFIX + token)
+      .eq('verification_token', RESET_TOKEN_PREFIX + hashToken(token))
       .select('manager_id')
 
     if (error || !updated || updated.length === 0) {
