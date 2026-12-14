@@ -2,11 +2,13 @@ import { NextResponse } from 'next/server';
 import { newToken, hashToken } from '@/lib/server/emailToken'
 import supabase from '@/lib/server/supabaseAdmin';
 import bcrypt from 'bcryptjs';
-import { sendVerificationEmail } from '@/lib/server/email';
+import { sendVerificationEmail, sendAccountExistsEmail } from '@/lib/server/email';
+import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
 import { clientIp, registerRateLimited, REGISTER_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit';
 import { normalizeEmail, isValidEmail, cleanName } from '@/lib/shared/accountInput';
 
 const REGISTRATION_DISABLED = false;
+const REGISTER_OK_MESSAGE = '註冊成功！請到信箱收取驗證信。';
 
 export async function POST(request) {
   try {
@@ -57,7 +59,7 @@ export async function POST(request) {
     // Check if email already exists
     const { data: existingUsers, error: checkError } = await supabase
       .from('managers')
-      .select('manager_id')
+      .select('manager_id, name, email_address, verification_email_sent_count, last_verification_email_sent_at')
       .ilike('email_address', email_address.replace(/[\\%_]/g, (c) => '\\' + c)); // 舊帳號可能有大寫，不分大小寫比對
 
     if (checkError) {
@@ -68,11 +70,25 @@ export async function POST(request) {
       );
     }
 
+    // 信箱已經註冊過：回應與「註冊成功」完全相同（不透露哪些信箱有帳號，#176），
+    // 另外寄一封「你已經有帳號」給帳號本人。為了讓兩條路徑耗時相近，同樣做一次密碼雜湊。
     if (existingUsers && existingUsers.length > 0) {
-      return NextResponse.json(
-        { success: false, error: '這個電子信箱已經註冊過了' },
-        { status: 409 }
-      );
+      await bcrypt.hash(password, 10);
+      const existing = existingUsers[0];
+      const quota = checkDailyEmailQuota(existing); // 與驗證信、重設信合併計算每日上限
+      if (quota.allowed) {
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+        try {
+          await supabase
+            .from('managers')
+            .update({ verification_email_sent_count: quota.nextCount, last_verification_email_sent_at: new Date().toISOString() })
+            .eq('manager_id', existing.manager_id);
+          await sendAccountExistsEmail(existing.email_address, existing.name, `${baseUrl}/login`, `${baseUrl}/forgot-password`);
+        } catch (emailError) {
+          console.error('Failed to send account-exists email:', emailError);
+        }
+      }
+      return NextResponse.json({ success: true, message: REGISTER_OK_MESSAGE }, { status: 201 });
     }
 
     // Generate verification token
@@ -85,7 +101,7 @@ export async function POST(request) {
     const hashedPassword = await bcrypt.hash(password, saltRounds);
 
     // Insert new manager
-    const { data, error } = await supabase
+    const { error } = await supabase
       .from('managers')
       .insert([
         {
@@ -122,13 +138,7 @@ export async function POST(request) {
     return NextResponse.json(
       {
         success: true,
-        message: '註冊成功！請到信箱收取驗證信。',
-        user: {
-          manager_id: data[0].manager_id,
-          name: data[0].name,
-          email_address: data[0].email_address,
-          email_verified: false
-        }
+        message: REGISTER_OK_MESSAGE,
       },
       { status: 201 }
     );
