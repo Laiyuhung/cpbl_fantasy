@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { withTiming } from '@/lib/server/handler'
+import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 
 async function handleGet(request, { params }) {
     const { leagueId } = await params;
@@ -91,8 +92,8 @@ async function handleGet(request, { params }) {
                 dateRange = `${startStr} - ${endStr}`;
 
                 // 3. Count add-type transactions in this week
-                const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-                const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+                const startTw = taiwanDayStart(weekData.week_start);
+                const endTw = taiwanDayEnd(weekData.week_end);
 
                 const { count, error: countError } = await supabase
                     .from('transactions')

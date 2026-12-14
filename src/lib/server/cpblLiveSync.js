@@ -15,6 +15,7 @@ import 'server-only'
 // 同時只允許一輪在跑（鎖）。
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 測試腳本都能直接用。
+import { taiwanDayStart } from '../shared/taiwanDate.js'
 import { ingestGames, getBlockedUntil, keyOf, twDate, isMissingColumn } from './cpblIngest.js'
 import { syncGameLineups } from './lineupSync.js'
 import { notifyHighlights } from './highlightNotify.js'
@@ -167,11 +168,11 @@ export async function planNow(supabase, cfg, now = new Date()) {
 }
 
 // ── 用量 ──────────────────────────────────────────────────────────────
-const monthStartIso = (now) => new Date(`${twDate(now.getTime()).slice(0, 7)}-01T00:00:00+08:00`).toISOString()
+const monthStartIso = (now) => taiwanDayStart(`${twDate(now.getTime()).slice(0, 7)}-01`).toISOString()
 
 export async function loadUsage(supabase, now = new Date()) {
   const month = monthStartIso(now)
-  const dayStart = new Date(`${twDate(now.getTime())}T00:00:00+08:00`).toISOString()
+  const dayStart = taiwanDayStart(twDate(now.getTime())).toISOString()
   let monthCredits = 0, todayCredits = 0, runs = 0, from = 0
   const perDay = new Map()
   for (;;) {

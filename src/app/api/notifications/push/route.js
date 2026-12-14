@@ -4,6 +4,7 @@ import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/shared/apiError'
 import { pushConfigured, pushNotification } from '@/lib/server/push'
+import { taiwanDayStart, taiwanToday } from '@/lib/shared/taiwanDate'
 
 // 推播訂閱（只能操作自己的）
 //   POST   { subscription: PushSubscription JSON, user_agent? }   登記這台裝置（由使用者按按鈕觸發）
@@ -24,7 +25,7 @@ export async function POST(request) {
     const { data: subs } = await supabase.from('push_subscriptions').select('id, manager_id, endpoint, p256dh, auth').eq('manager_id', userId)
     if (!subs?.length) return NextResponse.json({ success: false, error: '這個帳號還沒有任何裝置開啟推播' }, { status: 400 })
     // 每天限量：數今天（台灣時間 00:00 起）已經送出的測試通知
-    const dayStart = new Date(`${new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00+08:00`).toISOString()
+    const dayStart = taiwanDayStart(taiwanToday()).toISOString()
     const { count: usedToday } = await supabase.from('notifications').select('id', { count: 'exact', head: true }).eq('manager_id', userId).eq('kind', 'system').eq('title', TEST_TITLE).gte('created_at', dayStart)
     if ((usedToday || 0) >= TEST_DAILY_LIMIT) return NextResponse.json({ success: false, limited: true, error: `今天的測試通知已達上限（${TEST_DAILY_LIMIT} 次），請明天再試` }, { status: 429 })
     const { data: n, error } = await supabase.from('notifications').insert({ manager_id: userId, kind: 'system', title: TEST_TITLE, body: '看到這則代表推播設定成功 🎉', link: '/notifications', pushed_at: new Date().toISOString() }).select('id, kind, title, body, link').single()

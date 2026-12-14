@@ -1,3 +1,4 @@
+import { taiwanDateTimeToUtc, shiftToTaiwan } from './taiwanDate.js'
 // 選秀時段規則（建立聯盟、修改設定、重排選秀、時間線查詢共用）：
 //   · 選秀時間只能是整點或半點（:00、:30）
 //   · 同一個時段（同一個時間點）最多 2 個聯盟，沒有其他間隔限制
@@ -33,7 +34,7 @@ export function draftSlotDbError(error) {
  */
 export function minDraftTimeLocal(now = Date.now()) {
   const ms = Math.ceil((now + MIN_LEAD_HOURS * 3600 * 1000) / SLOT_MS) * SLOT_MS
-  const tw = new Date(ms + 8 * 3600 * 1000)
+  const tw = shiftToTaiwan(ms)
   const p = (n) => String(n).padStart(2, '0')
   return `${tw.getUTCFullYear()}-${p(tw.getUTCMonth() + 1)}-${p(tw.getUTCDate())}T${p(tw.getUTCHours())}:${p(tw.getUTCMinutes())}`
 }
@@ -46,7 +47,7 @@ export function taiwanLocalToIso(dt) {
   if (typeof dt !== 'string') return null
   const m = dt.match(/^(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2})?$/)
   if (!m) return null
-  const d = new Date(`${m[1]}T${m[2]}:00+08:00`)
+  const d = taiwanDateTimeToUtc(m[1], m[2])
   return Number.isNaN(d.getTime()) ? null : d.toISOString()
 }
 

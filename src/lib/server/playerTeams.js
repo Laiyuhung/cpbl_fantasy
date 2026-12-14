@@ -5,6 +5,7 @@ import 'server-only'
 //     所以所有「看某一天」的顯示（每日數據、陣容、賽程、未上場…）都要用這裡的函式，不要直接拿 player_list.team 對日期。
 //   · 沒有轉隊紀錄的球員（絕大多數）沒有任何額外查詢成本：只撈「轉過隊的人」的紀錄，其他人退回 player_list.team。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { taiwanDateOfMs } from '../shared/taiwanDate.js'
 
 const TTL_MS = 30 * 1000
 const APPLY_RETRY_MS = 30 * 1000 // 失敗時 30 秒後再試
@@ -25,7 +26,7 @@ export function pickTeamOn(historyRows, date, fallbackTeam) {
 
 /** 台灣時間「今天」（YYYY-MM-DD）。 */
 export function taiwanToday() {
-  return new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+  return taiwanDateOfMs(Date.now())
 }
 
 /**

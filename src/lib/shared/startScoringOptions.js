@@ -1,3 +1,4 @@
+import { taiwanDateOfMs } from './taiwanDate.js'
 // 建立／編輯聯盟時「開始計分日」的可選日期，以及賽程預覽用的週次，都取自 schedule_week（見 supabase/migrations/20261123）。
 //   · 可選的開始計分日 = 目標賽季「對戰週（kind = 'matchup'）」的前 4 週的第一天，格式 'YYYY.M.D'（和表單其他日期一致）。
 //   · 目標賽季 = 前 4 週裡還有「尚未開始的週」的賽季：測試賽季優先，再來是最早的真正賽季；全部都已開始就用最新的真正賽季。
@@ -16,7 +17,7 @@ export const TEST_SEASON_LABEL = 'SIM'
 const simDatesEnabled = () => process.env.ENABLE_SIM_DATES === '1'
 const SIM_WEEK_ID_MIN = 9001 // 舊表 schedule_date 裡模擬週次的編號（9001 起）
 
-const taiwanToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+const taiwanToday = () => taiwanDateOfMs(Date.now())
 
 /** 'YYYY-MM-DD' → 'YYYY.M.D' */
 export const toDotDate = (d) => {

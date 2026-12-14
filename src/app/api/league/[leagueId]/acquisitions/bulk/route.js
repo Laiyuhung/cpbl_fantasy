@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
+import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 
 function parseLimit(limitStr) {
   const parsed = parseInt(limitStr, 10);
@@ -134,8 +135,8 @@ export async function POST(request, { params }) {
     const multiplier = scheduleWeeksCount && scheduleWeeksCount > 0 ? scheduleWeeksCount : 1;
     const effectiveLimit = baseLimit === Infinity ? Infinity : baseLimit * multiplier;
 
-    const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-    const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+    const startTw = taiwanDayStart(weekData.week_start);
+    const endTw = taiwanDayEnd(weekData.week_end);
 
     const { data: transactionRows, error: txError } = await supabase
       .from('transactions')

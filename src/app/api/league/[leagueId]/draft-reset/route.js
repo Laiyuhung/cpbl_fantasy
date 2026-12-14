@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 
 async function getLeagueStatus(leagueId) {
     const { data, error } = await supabase
@@ -90,8 +91,7 @@ export async function POST(request, { params }) {
         if (!datePart || !timePart) {
             return NextResponse.json({ success: false, error: '日期時間格式錯誤' }, { status: 400 });
         }
-        const iso = `${datePart}T${timePart}:00+08:00`;
-        const d = new Date(iso);
+        const d = taiwanDateTimeToUtc(datePart, timePart);
         if (isNaN(d.getTime())) {
             return NextResponse.json({ success: false, error: '日期時間格式錯誤' }, { status: 400 });
         }
