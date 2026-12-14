@@ -2,7 +2,7 @@
 
 站內通知（鈴鐺）＋手機／電腦推播（Web Push）。聯盟內的事件由**資料庫觸發器**自動產生通知，不用改任何 API。
 
-相關檔案：`supabase/migrations/20270103_notifications.sql`（本體）、`20270106_notifications_master_switch.sql`（總開關）、`src/lib/push.js`、`src/app/api/notifications/*`、`src/app/api/cron/notify-push`、`src/components/NotificationBell.js`、`src/app/notifications/*`、`public/sw.js`。
+相關檔案：`supabase/migrations/20270103_notifications.sql`（本體）、`20270106_notifications_master_switch.sql`（總開關）、`src/lib/server/push.js`、`src/app/api/notifications/*`、`src/app/api/cron/notify-push`、`src/components/NotificationBell.js`、`src/app/notifications/*`、`public/sw.js`。
 
 ## 整體流程
 

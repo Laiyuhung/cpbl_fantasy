@@ -256,7 +256,7 @@ export default function AdminLeagueRostersPage() {
         const key = parseStatKey(statKey).toLowerCase();
         const val = row[key];
         if (val === undefined || val === null) return '-';
-        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+        // 計算型數據走全站統一格式（src/lib/shared/statDisplayFormat.js）
         const shown = formatStatDisplayValue(val, parseStatKey(statKey));
         if (shown === val && Number(val) === 0) return <span className="text-slate-600 dark:text-slate-400">0</span>;
         return shown;

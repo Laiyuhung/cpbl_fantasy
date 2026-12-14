@@ -1,4 +1,3 @@
-import supabase from '@/lib/server/supabaseAdmin';
 import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
@@ -25,7 +24,7 @@ async function runDraftTick(leagueId) {
 
 // Helper: Pick Best Ranked Available Player
 async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = []) {
-    const { data: taken } = await supabase
+    const { data: taken } = await supabaseAdmin
         .from('draft_picks')
         .select('player_id')
         .eq('league_id', leagueId)
@@ -34,7 +33,7 @@ async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = []) {
     const takenIds = taken ? taken.map(p => p.player_id) : [];
     const allExcluded = new Set([...takenIds, ...excludePlayerIds]);
 
-    const { data: allPlayers } = await supabase
+    const { data: allPlayers } = await supabaseAdmin
         .from('player_list')
         .select('player_id')
         .eq('available', true);
@@ -56,21 +55,21 @@ async function handleGet(request, { params }) {
     try {
         // 1. Fetch core state in parallel
         const [statusRes, settingsRes, totalRes, remainingRes] = await Promise.all([
-            supabase
+            supabaseAdmin
                 .from('league_statuses')
                 .select('status')
                 .eq('league_id', leagueId)
                 .maybeSingle(),
-            supabase
+            supabaseAdmin
                 .from('league_settings')
                 .select('live_draft_time, live_draft_pick_time, foreigner_active_limit')
                 .eq('league_id', leagueId)
                 .single(),
-            supabase
+            supabaseAdmin
                 .from('draft_picks')
                 .select('*', { count: 'exact', head: true })
                 .eq('league_id', leagueId),
-            supabase
+            supabaseAdmin
                 .from('draft_picks')
                 .select('*', { count: 'exact', head: true })
                 .eq('league_id', leagueId)
@@ -114,20 +113,20 @@ async function handleGet(request, { params }) {
                 // Time arrived! Ensure status is 'drafting now'
                 if (!sqlEngine && leagueStatus !== 'drafting now') {
                     console.log('[DraftState] Time arrived. Switching to "drafting now"...');
-                    await supabase.from('league_statuses').update({ status: 'drafting now' }).eq('league_id', leagueId);
+                    await supabaseAdmin.from('league_statuses').update({ status: 'drafting now' }).eq('league_id', leagueId);
                     leagueStatus = 'drafting now';
                 }
             } else {
                 // Time NOT arrived yet — always treat as pre-draft
                 // Fetch "taken" picks (usually empty in pre-draft, but robust to check)
                 const [picksRes, nextPicksRes] = await Promise.all([
-                    supabase
+                    supabaseAdmin
                         .from('draft_picks')
                         .select('pick_id, pick_number, round_number, player_id, manager_id, picked_at, player:player_list(name, team, batter_or_pitcher, identity, original_name)')
                         .eq('league_id', leagueId)
                         .filter('player_id', 'not.is', null)
                         .order('pick_number', { ascending: true }),
-                    supabase
+                    supabaseAdmin
                         .from('draft_picks')
                         .select('pick_id, pick_number, round_number, manager_id')
                         .eq('league_id', leagueId)
@@ -142,8 +141,8 @@ async function handleGet(request, { params }) {
                     const playerIds = picks.map(p => p.player_id).filter(Boolean);
 
                     const [batterPosRes, pitcherPosRes] = await Promise.all([
-                        supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
-                        supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
+                        supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
+                        supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
                     ]);
 
                     const posMap = {};
@@ -171,7 +170,7 @@ async function handleGet(request, { params }) {
             // If we are here, we are active
 
             // Fetch Current Pick Logic
-            let { data: currentPicks } = await supabase
+            let { data: currentPicks } = await supabaseAdmin
                 .from('draft_picks')
                 .select('*')
                 .eq('league_id', leagueId)
@@ -195,7 +194,7 @@ async function handleGet(request, { params }) {
                 const expected = new Date(startTime.getTime() + ((Number.isFinite(secs) ? secs : 60) + 10) * 1000);
                 const stored = currentPick.deadline ? new Date(currentPick.deadline) : null;
                 if (!stored || Math.abs(stored.getTime() - expected.getTime()) > 2000) {
-                    const { error: fixErr } = await supabase
+                    const { error: fixErr } = await supabaseAdmin
                         .from('draft_picks')
                         .update({ deadline: expected.toISOString() })
                         .eq('pick_id', currentPick.pick_id)
@@ -226,7 +225,7 @@ async function handleGet(request, { params }) {
                 let baseTime = now;
 
                 // Find the most recent completed pick
-                const { data: lastPick } = await supabase
+                const { data: lastPick } = await supabaseAdmin
                     .from('draft_picks')
                     .select('picked_at, pick_number, player_id')
                     .eq('league_id', leagueId)
@@ -256,7 +255,7 @@ async function handleGet(request, { params }) {
                     calculatedDeadline: nextDeadline.toISOString(),
                     diff: `${diff}s`
                 });
-                const { data: updated, error: updateError } = await supabase
+                const { data: updated, error: updateError } = await supabaseAdmin
                     .from('draft_picks')
                     .update({ deadline: nextDeadline.toISOString() })
                     .eq('pick_id', currentPick.pick_id)
@@ -285,7 +284,7 @@ async function handleGet(request, { params }) {
 
                 if (foreignerLimit !== null && foreignerLimit !== undefined) {
                     // Count current foreigners for this manager
-                    const { data: myPicks } = await supabase
+                    const { data: myPicks } = await supabaseAdmin
                         .from('draft_picks')
                         .select('player_id, player:player_list(identity)')
                         .eq('league_id', leagueId)
@@ -304,7 +303,7 @@ async function handleGet(request, { params }) {
                         // For random fallback we need IDs if we want to update the helper efficiently,
                         // or better: update helper to filter by property too? 
                         // Actually, easiest is to fetch all foreign IDs once if needed.
-                        const { data: fPlayers } = await supabase
+                        const { data: fPlayers } = await supabaseAdmin
                             .from('player_list')
                             .select('player_id')
                             .or('identity.ilike.foreigner,identity.ilike.f');
@@ -314,7 +313,7 @@ async function handleGet(request, { params }) {
                 }
 
                 // 1. Check Draft Queue
-                const { data: queueItems } = await supabase
+                const { data: queueItems } = await supabaseAdmin
                     .from('draft_queues')
                     .select('player_id, queue_id, player:player_list(identity)')
                     .eq('league_id', leagueId)
@@ -325,7 +324,7 @@ async function handleGet(request, { params }) {
                 let usedQueueId = null;
 
                 if (queueItems && queueItems.length > 0) {
-                    const { data: taken } = await supabase
+                    const { data: taken } = await supabaseAdmin
                         .from('draft_picks')
                         .select('player_id')
                         .eq('league_id', leagueId)
@@ -361,7 +360,7 @@ async function handleGet(request, { params }) {
                 if (pickedPlayerId) {
                     // Use optimistic locking: only update if player_id is still NULL
                     // This prevents race conditions when multiple requests try to auto-pick
-                    const { data: updateResult, error: updateError } = await supabase
+                    const { data: updateResult, error: updateError } = await supabaseAdmin
                         .from('draft_picks')
                         .update({
                             player_id: pickedPlayerId,
@@ -377,7 +376,7 @@ async function handleGet(request, { params }) {
                         console.log(`[Draft] Pick ${currentPick.pick_number} already picked by another request. Skipping.`);
                         // Another request already handled this pick, just continue
                         // Re-fetch current state
-                        const { data: refreshPicks } = await supabase
+                        const { data: refreshPicks } = await supabaseAdmin
                             .from('draft_picks')
                             .select('*')
                             .eq('league_id', leagueId)
@@ -391,10 +390,10 @@ async function handleGet(request, { params }) {
                     } else {
                         console.log(`[Draft] Successfully auto-picked player ${pickedPlayerId} for pick ${currentPick.pick_number}`);
 
-                        if (usedQueueId) await supabase.from('draft_queues').delete().eq('queue_id', usedQueueId);
+                        if (usedQueueId) await supabaseAdmin.from('draft_queues').delete().eq('queue_id', usedQueueId);
 
                         // Fetch next immediately to update return
-                        const { data: nextPicks } = await supabase
+                        const { data: nextPicks } = await supabaseAdmin
                             .from('draft_picks')
                             .select('*')
                             .eq('league_id', leagueId)
@@ -405,7 +404,7 @@ async function handleGet(request, { params }) {
                         if (nextPicks && nextPicks.length > 0) {
                             currentPick = nextPicks[0];
                             const nextDeadline = new Date(now.getTime() + duration * 1000);
-                            const { data: nextUpdated, error: nextUpError } = await supabase
+                            const { data: nextUpdated, error: nextUpError } = await supabaseAdmin
                                 .from('draft_picks')
                                 .update({ deadline: nextDeadline.toISOString() })
                                 .eq('pick_id', currentPick.pick_id)
@@ -422,7 +421,7 @@ async function handleGet(request, { params }) {
                         } else {
                             // Finished just now
                             console.log('[DraftState] Last pick made. Finished.');
-                            // await supabase.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
+                            // await supabaseAdmin.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
                             return NextResponse.json({ success: true, status: 'completed' });
                         }
                     }
@@ -433,13 +432,13 @@ async function handleGet(request, { params }) {
 
             // Return Active State
             const [picksRes, nextPicksRes] = await Promise.all([
-                supabase
+                supabaseAdmin
                     .from('draft_picks')
                     .select('pick_id, pick_number, round_number, player_id, manager_id, picked_at, player:player_list(name, team, batter_or_pitcher, identity, original_name)')
                     .eq('league_id', leagueId)
                     .filter('player_id', 'not.is', null)
                     .order('pick_number', { ascending: true }),
-                supabase
+                supabaseAdmin
                     .from('draft_picks')
                     .select('pick_id, pick_number, round_number, manager_id')
                     .eq('league_id', leagueId)
@@ -456,8 +455,8 @@ async function handleGet(request, { params }) {
 
                 // Fetch all relevant positions in parallel
                 const [batterPosRes, pitcherPosRes] = await Promise.all([
-                    supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
-                    supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
+                    supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
+                    supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
                 ]);
 
                 const batterPos = batterPosRes?.data;
@@ -496,10 +495,10 @@ async function handleGet(request, { params }) {
         if (remainingPicks === 0 && totalPicks > 0) {
             if (leagueStatus !== 'post-draft & pre-season' && leagueStatus !== 'in-season') {
                 console.log('[DraftState] All picks done. Updating to post-draft & pre-season.');
-                // await supabase.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
+                // await supabaseAdmin.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
             }
 
-            const { data: picks } = await supabase
+            const { data: picks } = await supabaseAdmin
                 .from('draft_picks')
                 .select('pick_id, pick_number, round_number, player_id, manager_id, picked_at, player:player_list(name, team, batter_or_pitcher, identity, original_name)')
                 .eq('league_id', leagueId)
@@ -512,8 +511,8 @@ async function handleGet(request, { params }) {
 
                 // Fetch all relevant positions in parallel
                 const [{ data: batterPos }, { data: pitcherPos }] = await Promise.all([
-                    supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
-                    supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
+                    supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
+                    supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
                 ]);
 
                 const posMap = {};

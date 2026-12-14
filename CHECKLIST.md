@@ -11,7 +11,7 @@
 ### 歷史賽季頁（/history）
 - [x] 側邊欄「歷史賽季」→ `/history`：跨賽季「我的歷年成績」（參加聯盟、冠軍數、最佳名次、累計戰績）、賽季分頁、各聯盟卡片（冠軍、我的名次與戰績）；管理員可勾選「顯示測試聯盟」
 - [x] `/history/[leagueId]` 六個分頁：戰績（含最終名次）、每週對戰（點開看各類別兩隊數值與勝負；積分制顯示各項得分）、季後賽對戰圖、異動紀錄（依類型／玩家／球員名稱篩選，交易合併成一則）、選秀結果（依順位／依玩家）、當年設定
-- [x] 誰能看：該聯盟的成員、網站管理員（和現有聯盟頁一致）；一般玩家只看得到自己參加過的聯盟。API：`/api/history`、`/api/history/[leagueId]`（`/matchups`、`/transactions`、`/draft`），共用 `src/lib/history.js`
+- [x] 誰能看：該聯盟的成員、網站管理員（和現有聯盟頁一致）；一般玩家只看得到自己參加過的聯盟。API：`/api/history`、`/api/history/[leagueId]`（`/matchups`、`/transactions`、`/draft`），共用 `src/lib/server/history.js`
 - [x] 資料全是已封存的固定資料，不依賴每日陣容；`20261201` 執行前用「已結束的聯盟」代替，只是「各類別比分」要等封存後才有（頁面會顯示「還沒封存」）
 - [x] 異動紀錄把「玩家」（聯盟裡的人）與「球員」（棒球選手）分成各自標示的欄位：桌面版有欄位標題，手機版每列標「玩家」「球員」；交易分成雙方各一格「玩家 ○○／得到球員」
 - [x] 從聯盟頁進歷史：已結束並封存的聯盟，總覽頁最上面有「查看我的歷史 →」按鈕（`/api/history/[leagueId]/available` 判斷），側邊欄該聯盟的子選單也有「歷史賽季 →」
@@ -24,7 +24,7 @@
 - [x] `20261201` 已執行（60,736 筆各類別資料）：全部封存聯盟 3,249 場對戰的各類別得分加總都等於對戰比分（0 筆不一致）；非管理員玩家的畫面展開對戰可看到各類別兩隊數值與勝負（快照 `nonadmin-matchup-categories*.png`）
 
 ### 官網比賽數據頁（/admin/cpbl-box，管理員）
-- [x] 把 `cpbl_schedule_2026`（2026，719 場）與 `cpbl_schedule`（2027，360 場）合在一起列出：一軍 A／二軍 D／春訓 G（`stage=spring_training`→G、`major_game=false`→D、其餘→A；官網網址 `box?year=&kindCode=&gameSno=` 的 gameSno＝`game_no`）。API：`GET /api/admin/cpbl-box-games`（只有管理員；可依賽季／賽事／狀態／球隊／日期篩選），共用 `src/lib/cpblBoxGames.js`
+- [x] 把 `cpbl_schedule_2026`（2026，719 場）與 `cpbl_schedule`（2027，360 場）合在一起列出：一軍 A／二軍 D／春訓 G（`stage=spring_training`→G、`major_game=false`→D、其餘→A；官網網址 `box?year=&kindCode=&gameSno=` 的 gameSno＝`game_no`）。API：`GET /api/admin/cpbl-box-games`（只有管理員；可依賽季／賽事／狀態／球隊／日期篩選），共用 `src/lib/server/cpblBoxGames.js`
 - [x] 每場有狀態：可查看／尚未開打／延賽（原場次官網沒有數據，數據在補賽）／官網尚未建立（賽季裡沒有任何一場有比分＝官網還沒建立，例如 2027）。**官網還沒有的不給網址、不給「查看數據」**，改顯示原因（「聯盟尚未建立…開打後才會有數據」），不會再點進去只看到「不存在」；賽季一有第一場比分就自動變成可查看，不用改程式
 - [x] 「查看數據」彈窗：逐局比分（R/H/E）、勝敗救援投手、雙方打者與投手成績（走 `/api/cpbl/live`）；後台首頁加入「官網比賽數據」入口
 - [x] 彈窗加上：打者的**棒次**與**守位**（英文代碼 P/C/1B/2B/3B/SS/LF/CF/RF/DH，換防顯示 `2B → 3B`，代打 `PH`，替補縮排、棒次欄空白）、投手的**出賽順序**；投手欄位為中文（順序、投手、局數、被安打、三振、四壞、失分、自責、球數…），投手後面標 `SP`／`RP`，**W／L／S／H 是醒目的色塊**（綠／紅／藍／黃）。資料來自官網 `FirstSnoJson`（整場先發與換人紀錄），已用 #308 逐項核對
@@ -43,7 +43,7 @@
 - [x] 賽程表資料修正：2026-09-09 台鋼@樂天原本誤記為 #318、比分 台鋼 4–樂天 0，已改為官網的 **#319**、台鋼 0–樂天 4（已確認 2026 年沒有其他「兩場正常比賽共用同一編號」的情形）
 
 ### CPBL 即時數據（官網 box 頁）
-- [x] `src/lib/cpblLive.js`：抓 `https://www.cpbl.com.tw/box?year=&kindCode=&gameSno=` 的數據。頁面只有 Vue 模板，實際數據來自頁面載入後的 `POST /box/getlive`（要帶表單防偽 token + cookie）；官網前面還有 CDN 驗證（308 轉回同網址並發 `__chtcdn` cookie），所以手動處理轉址、累積 cookie
+- [x] `src/lib/server/cpblLive.js`：抓 `https://www.cpbl.com.tw/box?year=&kindCode=&gameSno=` 的數據。頁面只有 Vue 模板，實際數據來自頁面載入後的 `POST /box/getlive`（要帶表單防偽 token + cookie）；官網前面還有 CDN 驗證（308 轉回同網址並發 `__chtcdn` cookie），所以手動處理轉址、累積 cookie
 - [x] `GET /api/cpbl/live?year=2026&kindCode=A&gameSno=308`（要登入）：回傳比賽狀態、逐局比分（R/H/E）、勝敗救援投手、目前局面（局數、出局、好壞球、壘上、打者／投手）、最近 15 筆文字轉播、每位打者／投手的單場數據（欄位命名對應現有 `batting_stats`／`pitching_stats`：at_bats、hits、rbis、innings_pitched、earned_runs…）、當天其他場次簡表
 - [x] 同一場 10 秒內共用結果（比賽結束後 10 分鐘），同時多個請求只打一次官網
 - [x] 用 2026 年 308 號（統一 11–0 台鋼）核對：計分板、打者逐人加總（11 分 14 安／0 分 4 安）、投手局數與勝敗都和官網一致
@@ -86,7 +86,7 @@
 
 ### 帳號安全
 - [x] 登入身分加上伺服器簽章（`session` cookie），手動偽造 `user_id` cookie 無法冒充他人
-- [x] 所有 API 統一用 `src/lib/auth.js` 判斷「現在登入的是誰」
+- [x] 所有 API 統一用 `src/lib/server/auth.js` 判斷「現在登入的是誰」
   - [x] 31 支原本自己讀 cookie 的 API
   - [x] 43 處原本相信請求內容裡 ID 的地方（交易、waiver、觀察名單、新增／釋出、陣容、選秀、個人資料等）
 - [x] 聯盟管理 API 補上權限檢查（原本任何人都能操作任何聯盟）：修改設定、權重、重設選秀時間、刪除聯盟、踢成員
@@ -97,7 +97,7 @@
 
 ### 介面改版（左側導覽列／角色名稱／總覽頁）
 - [x] 導覽列移到左側（桌面固定側邊欄、手機抽屜），目前聯盟自動展開並反白所在子頁
-- [x] 角色名稱改為：管理員／共同管理員／玩家（資料庫值不變，統一由 `src/lib/roles.js` 轉換）
+- [x] 角色名稱改為：管理員／共同管理員／玩家（資料庫值不變，統一由 `src/lib/shared/roles.js` 轉換）
 - [x] 中職賽程的「今天」按鈕移進日曆彈窗（「回到今天」）
 - [x] 聯盟總覽頁重新設計（`src/components/overview/`）：頁首、對戰、排行、動態、選秀面板、成員、賽程
 - [x] 快照圖集每張加上擷取時間與距今多久（超過 6 小時標示琥珀色）
@@ -108,16 +108,16 @@
 - [x] /roster 頁重新設計（頁首、工具列、當天合計、打者／投手卡片列、各視窗中文化，深淺色皆可）；頭像改用 PlayerAvatar（遵守後台照片開關，不顯示時用姓氏＋球隊色）
 - [x] /roster 載入優化：roster-bootstrap 加 `?slim=1`（292KB → 約 34KB）、`?date=` 可指定日期；位置／狀態表只查陣容內球員；週 IP 查詢改平行；layout 預先載入 bootstrap（不再等權限檢查）；每日數據請求共用（切日 4 次 → 2 次）
 - [x] /roster 修 bug：交易鎖定（進行中交易的球員不能 Drop）原本永遠是空的，改直接讀 pending_trade；移除怪寫法 `get headers()` 與頁面自己的照片請求；球員詳細視窗不會因為呼叫端每次傳新物件而重設分頁
-- [x] 球員詳細視窗重新設計並加速：新 API `/api/league/[leagueId]/player-detail` 一次回傳設定＋數據＋名次＋近期比賽（原本 4 支 API，其中名次要抓 8 次完整排行榜），名次在伺服器快取 2 分鐘（`src/lib/playerRanks.js`，同分並列、斷線自動重試），視窗端快取 45 秒、載入時顯示骨架畫面
+- [x] 球員詳細視窗重新設計並加速：新 API `/api/league/[leagueId]/player-detail` 一次回傳設定＋數據＋名次＋近期比賽（原本 4 支 API，其中名次要抓 8 次完整排行榜），名次在伺服器快取 2 分鐘（`src/lib/server/playerRanks.js`，同分並列、斷線自動重試），視窗端快取 45 秒、載入時顯示骨架畫面
 - [x] /players 球員頁重新設計：貼頂篩選列、桌面表格（動作＋球員兩欄固定）、手機卡片＋排序選單、一次只畫 50 位（「顯示更多」）、頭像改用 `PlayerAvatar`（遵守後台照片開關，不顯示時用姓氏＋球隊色，且只解析畫面上的球員）、加入／放棄／已達上限／交易／守位資格視窗全部中文＋新風格、滑鼠移到球員名稱就預取詳細視窗資料；送出的資料與邏輯不變
-- [x] /players 加速：`/rankings` 改用 `src/lib/playerRanks.js`（伺服器快取 2 分鐘＋分頁＋斷線重試，同分名次並列）、打者／投手統計彙總 API 快取 60 秒（`src/lib/statsSummary.js`）、`/api/playerslist` 查詢改平行並快取 15 秒（新增球員會清快取）、`players-bootstrap` 三批請求合成一批，並修正 `startingStatus` 一直是 null（欄位取錯位置，前端因此多打一次）
+- [x] /players 加速：`/rankings` 改用 `src/lib/server/playerRanks.js`（伺服器快取 2 分鐘＋分頁＋斷線重試，同分名次並列）、打者／投手統計彙總 API 快取 60 秒（`src/lib/server/statsSummary.js`）、`/api/playerslist` 查詢改平行並快取 15 秒（新增球員會清快取）、`players-bootstrap` 三批請求合成一批，並修正 `startingStatus` 一直是 null（欄位取錯位置，前端因此多打一次）
 - [x] 圖例（Legend）、Waiver 申請、交易、移動球員視窗重新設計並中文化（共用 `src/components/ModalShell.js`：portal、Esc 關閉、手機從下方升起）；圖例內容對照系統現況重寫，並列出統一的計算型數據格式與各數據的中文名稱
 - [x] 其餘頁面改版（新風格＋繁體中文，行為不變）：加入聯盟、公開聯盟、個人資料、公告、維護頁、根頁面載入畫面；日期選擇器改青色／中文／跟隨主題
 - [x] 選秀時間線（DraftTimeline／DraftTimelineInline）拿掉寫死的「~ 4/20」截止，改顯示今天起所有已排選秀時間
 - [x] 選秀時間三條規則的前端提示（選擇當下＋送出時）已實測並截圖（圖庫「選秀時間三條規則的提示」，30 項檢查）：日期選擇器日曆下方固定顯示「最早可選：…（距離現在至少 48 小時）」，選到太早的時間會自動拉回並在欄位下方顯示黃色說明（原本是悄悄拉回、沒有說明），分鐘被調整時也會說明；同時段已滿顯示「時間衝突」並列出聯盟，底部提示改成新規則文字（修掉殘留的舊「1.5 小時間隔規則」），換成沒衝突的時間後提示會收掉；送出被擋會顯示「❌ …」，伺服器拒絕顯示「❌ 更新失敗：…」。「已滿」「伺服器拒絕」用攔截回應模擬（檔名帶 MOCK），「選完之後時間過了」用撥快頁面時鐘模擬
 - [x] 開始計分日、季後賽開始日改取 `schedule_week`（見下方「週次表」一節）。**更正**：這裡原本寫「建立聯盟會一律被擋」是錯的——當時建立頁傳進去的是模擬賽季日期（2026.12.5 起），真正寫死 2026 春季日期（`2026.3.28、4.6、4.13、4.20`）的只有編輯頁與建立表單裡沒用到的預設值，現在都已移除
-- [x] 選秀時間規則改版（建立聯盟、修改設定、重排選秀共用 `src/lib/draftSlots.js`）：**只能整點或半點（:00、:30）、同一時段最多 2 個聯盟，取消 90 分鐘間隔**。日期選擇器分鐘只剩 00／30（`AmericanDatePicker` 新增 `minuteOptions`，送出的值一律對齊）；伺服器端 `POST／PUT /api/league-settings`、`POST /api/league/[id]/draft-reset` 都會驗證（不是整點／半點 400、時段已滿 409；建立聯盟在扣額度之前驗證）。修改設定時「沒改動的舊時間」不重新檢查（舊規則排的 :15 不會卡住其他設定的儲存）。**選秀時間必須距離現在至少 48 小時**（取代原本的「至少明天 00:00」）：選擇器最早可選時間 = 現在 +48 小時進位到半點（以台灣時間算，不受使用者時區影響；`minDraftTimeLocal()`），之前的日期停用、選到太早的時間會自動拉回最早時間；表單送出前再檢查，`POST／PUT /api/league-settings` 與 `draft-reset` 伺服器端也檢查（`validateDraftTime`，剛好 48 小時算通過）。選秀重排也套用同一條規則。修改設定時沒改動的時間不檢查。**資料庫層防護（`20261204_draft_slot_guard.sql`，要先執行）**：`league_settings`／`draft_reschedule_slots` 加觸發器，寫入前先對該時段上交易鎖再數數量，同一時段的寫入排隊，兩人同時搶同一個空位不可能都成功（違規丟 `DRAFT_SLOT_FULL`／`DRAFT_SLOT_INVALID`，API 轉成 409／400）；只在選秀時間或方式有改動時檢查，舊資料不受影響。資料庫層只管「整點／半點」與「同時段最多 2 個」，48 小時是時間規則，只在 API／表單檢查（人工在 SQL 裡修時間不會被擋）。測試：資料庫防護 29 項（含 10 條連線同時搶位子恰好 2 個成功）、規則與 API 49 項（台灣／日本／紐約／紐西蘭四個時區各跑一次）、選擇器 10 項。**尚未驗證**：SQL 還沒在正式資料庫執行，觸發器在正式資料表上只做過交易內 dry-run；「已滿 409」的 API 實測因為資料庫裡已滿的時段都在過去而無法打到，由假資料庫與資料庫測試覆蓋
-- [x] 計算型數據全站統一格式（`src/lib/statDisplayFormat.js`）：AVG/OBP/SLG/OPS/OBPA/WIN% → .333（3 位、省略開頭 0）；ERA/WHIP/K/9/BB/9/H/9/K/BB/FP → 2 位；IP → 9.1（局.出局數）。後台的 league-monitor（對戰、陣容）、stats-entry、stats-verify、playoff-schedule 的 WIN% 也改用共用函式
+- [x] 選秀時間規則改版（建立聯盟、修改設定、重排選秀共用 `src/lib/shared/draftSlots.js`）：**只能整點或半點（:00、:30）、同一時段最多 2 個聯盟，取消 90 分鐘間隔**。日期選擇器分鐘只剩 00／30（`AmericanDatePicker` 新增 `minuteOptions`，送出的值一律對齊）；伺服器端 `POST／PUT /api/league-settings`、`POST /api/league/[id]/draft-reset` 都會驗證（不是整點／半點 400、時段已滿 409；建立聯盟在扣額度之前驗證）。修改設定時「沒改動的舊時間」不重新檢查（舊規則排的 :15 不會卡住其他設定的儲存）。**選秀時間必須距離現在至少 48 小時**（取代原本的「至少明天 00:00」）：選擇器最早可選時間 = 現在 +48 小時進位到半點（以台灣時間算，不受使用者時區影響；`minDraftTimeLocal()`），之前的日期停用、選到太早的時間會自動拉回最早時間；表單送出前再檢查，`POST／PUT /api/league-settings` 與 `draft-reset` 伺服器端也檢查（`validateDraftTime`，剛好 48 小時算通過）。選秀重排也套用同一條規則。修改設定時沒改動的時間不檢查。**資料庫層防護（`20261204_draft_slot_guard.sql`，要先執行）**：`league_settings`／`draft_reschedule_slots` 加觸發器，寫入前先對該時段上交易鎖再數數量，同一時段的寫入排隊，兩人同時搶同一個空位不可能都成功（違規丟 `DRAFT_SLOT_FULL`／`DRAFT_SLOT_INVALID`，API 轉成 409／400）；只在選秀時間或方式有改動時檢查，舊資料不受影響。資料庫層只管「整點／半點」與「同時段最多 2 個」，48 小時是時間規則，只在 API／表單檢查（人工在 SQL 裡修時間不會被擋）。測試：資料庫防護 29 項（含 10 條連線同時搶位子恰好 2 個成功）、規則與 API 49 項（台灣／日本／紐約／紐西蘭四個時區各跑一次）、選擇器 10 項。**尚未驗證**：SQL 還沒在正式資料庫執行，觸發器在正式資料表上只做過交易內 dry-run；「已滿 409」的 API 實測因為資料庫裡已滿的時段都在過去而無法打到，由假資料庫與資料庫測試覆蓋
+- [x] 計算型數據全站統一格式（`src/lib/shared/statDisplayFormat.js`）：AVG/OBP/SLG/OPS/OBPA/WIN% → .333（3 位、省略開頭 0）；ERA/WHIP/K/9/BB/9/H/9/K/BB/FP → 2 位；IP → 9.1（局.出局數）。後台的 league-monitor（對戰、陣容）、stats-entry、stats-verify、playoff-schedule 的 WIN% 也改用共用函式
 - [x] 選秀室（/draft）重新設計與中文化（只改畫面，選秀流程與寫入內容不變）：新版倒數與順位列、球員池（桌面表格／手機卡片、顯示更多）、右側面板、陣容指定與聯盟陣容；頭像改用 PlayerAvatar（照片開關對選秀室也有效）、計算型數據改用共用格式；載入加速：6 支初始請求同時發出、聯盟 layout 對選秀頁改用輕量成員檢查、`draft/roster` GET 只查已指定球員的位置（到第一列球員出現約 13–15 秒 → 約 2.9 秒，dev 模式）
 - [x] 對戰、紀錄、聯盟設定三頁重新設計並中文化（含權限管理、轉移隊伍、鎖定隊伍、刪除／退出聯盟等視窗，確認用的英文句子維持原樣）；計算型數據全站統一格式（AVG/OBP/SLG/OPS/OBPA/WIN% 為 .333、ERA/WHIP/K/9 等為 3.45、IP 為 9.1）
 - [x] 速度：對戰頁首次載入從「兩段先後請求」改成一次（頁面 783ms → 327ms），對戰 API 內部查詢改為同時進行（621ms → 256ms）；聯盟設定頁的設定與成員資料改同時抓、選秀順位的守位只查有選到的球員、移除多餘的照片請求
@@ -134,7 +134,7 @@
   - **下一季（2027）怎麼封存**：聯盟全部結束後，先 `select public.archive_season(2027);`（把新結束的聯盟寫成固定資料，要在刪陣容之前），驗證後再仿照 20261202 的做法清理。檢視不用再改
 - [x] **已執行（修正刪除球員，已確認資料庫的 `delete_player_cascade` 是修正後版本）**：`supabase/migrations/20261130_delete_player_with_status_history.sql`。**沒執行前，有升降紀錄／季初登錄／開季一軍的球員，後台刪除會失敗**（錯誤 `fk_rlps_player`）；重置新球季（20261129）後新匯入的球員也會碰到。已用「交易＋回滾」重現錯誤並驗證修正
 - [x] 已執行：`20261129_reset_cpbl_status_for_new_season.sql`（新球季重置；2026 的資料封存在 `*_2026` 表，球員狀態全為 UNREGISTERED）
-- [x] 球員「那一天」在一軍還是二軍：依升降紀錄逐日推算（現在這一季在 `real_life_transactions`，換季重置後上一季在封存表 `real_life_transactions_<年>`，見 `src/lib/realLifeStatusHistory.js`）。一軍期間沒上場標「未上場」、二軍期間標「二軍」，註銷／未註冊不標；近期比賽、單日數據（球員頁今天／昨天、每日陣容、球員詳細視窗）都套用。沒有任何升降紀錄的球員才退回舊猜法
+- [x] 球員「那一天」在一軍還是二軍：依升降紀錄逐日推算（現在這一季在 `real_life_transactions`，換季重置後上一季在封存表 `real_life_transactions_<年>`，見 `src/lib/server/realLifeStatusHistory.js`）。一軍期間沒上場標「未上場」、二軍期間標「二軍」，註銷／未註冊不標；近期比賽、單日數據（球員頁今天／昨天、每日陣容、球員詳細視窗）都套用。沒有任何升降紀錄的球員才退回舊猜法
 - [x] **已執行（轉隊生效日，已確認三個函式與 `apply-player-transfers` 排程都在）**：`supabase/migrations/20261128_player_transfer_scheduling.sql`（轉隊可指定過去／今天／未來的生效日；新增 `apply_due_player_transfers`、`cancel_player_transfer`、`set_player_initial_team`；排程 `apply-player-transfers` 每天台灣 00:05 把到期的轉隊換過去）。已用「交易＋回滾」測過 27 項。**沒執行前**後台「轉隊」只能補登過去／今天，未來日期會被擋下並提示；「撤銷」「更改初始球隊」也要等它。見下方「球員轉隊生效日」
 - [x] **已執行（選秀即時推送與自動選秀，已確認 `draft_room_state`、`draft_tick_*` 函式、`draft-tick` 排程都在，`draft_picks`／`league_statuses` 已在即時發布清單）**：`supabase/migrations/20261118_draft_realtime_and_autopick.sql`（新增 draft_room_state 表、自動選秀函式、每 10 秒的 `draft-tick` 排程、把 draft_picks／league_statuses 加進即時發布清單）。已用「交易＋回滾」完整測試通過；套用後可跑 `scratchpad/dbtools/draft-realtime-e2e.js` 驗證推送與排程
 - [x] **RLS 資安修正的程式端已完成**：後端 88 個檔案全部改用 service role（不再用公開金鑰查資料）；前端 5 處直接查資料庫改走新 API（`schedule-dates`、`draft-order`、`draft-picks`、`playoff-matchups`、`admin/leagues/[id]/members`）；`auth.js` 新增 `requireLeagueMember`、`requireSiteAdmin`
@@ -143,7 +143,7 @@
 - [x] 使用者寫入／敏感資料類 API 補上身分檢查（資料庫鎖起來後 API 是唯一入口）：`lib/auth.js` 新增 `requireLeagueMember`（聯盟成員或網站管理員）；聯盟內部讀取（roster、weekly-ip、standings、matchups、matchups/stats、matchups/player-stats、record-book、transactions、final-standings、draft/state、acquisitions、acquisitions/bulk）需登入且為成員；`trade/add`、舊版 `waiver` 驗證發起人／manager 為登入者；沒有呼叫端的舊路由（managers、managers/update、transaction/load、waiver/cancel_waiver、waiver/swap_priority、playerslist POST）限網站管理員；`players-bootstrap` 轉呼叫 roster／acquisitions 時轉送登入 cookie
 - [x] 公開流程的帳號洩漏（見回報）：login 在驗密碼前就回「請先完成信箱驗證」、forgot-password／resend-verification／register 會告知帳號是否存在、forgot-password 任何人只要知道 email 就能把對方密碼重設成臨時密碼（2026-12-09 重新檢查：login 先驗密碼才回信箱未驗證、forgot-password 與 resend-verification 回應一律相同、忘記密碼改寄重設連結；register 仍會回「已註冊過」，另列於下一項）
 - [x] 端對端實測腳本（真的測試帳號，64 項全過，測完自動清除）：`scratchpad/dbtools/e2e-real-accounts.js`。涵蓋登入／信箱驗證、額度扣除與帳本、建立／加入／修改／退出／刪除聯盟、聯盟資料的存取權限（成員／非成員／訪客）、冒用他人身分、後台與資料登錄 API 的擋法、偽造 cookie
-- [x] 資安待辦（帳號探測，2026-12-09 完成）：登入加上次數限制（`20261226_login_rate_limit.sql`＋`src/lib/loginRateLimit.js`：同信箱 15 分鐘內輸錯 5 次、同 IP 輸錯 30 次 → 鎖 15 分鐘回 429，不存在的信箱也計次）；register 回「已註冊過」**決定維持現狀**（小型聯盟，信箱不算敏感）。forgot-password 只有每日寄信上限，沒有另外加次數限制。被鎖時會寄「解鎖信」給帳號信箱（`20261227_login_unlock.sql`＋`/unlock-login` 頁：點連結再按按鈕立即解除，連結 1 小時有效、只能用一次、每帳號每小時最多一封）
+- [x] 資安待辦（帳號探測，2026-12-09 完成）：登入加上次數限制（`20261226_login_rate_limit.sql`＋`src/lib/server/loginRateLimit.js`：同信箱 15 分鐘內輸錯 5 次、同 IP 輸錯 30 次 → 鎖 15 分鐘回 429，不存在的信箱也計次）；register 回「已註冊過」**決定維持現狀**（小型聯盟，信箱不算敏感）。forgot-password 只有每日寄信上限，沒有另外加次數限制。被鎖時會寄「解鎖信」給帳號信箱（`20261227_login_unlock.sql`＋`/unlock-login` 頁：點連結再按按鈕立即解除，連結 1 小時有效、只能用一次、每帳號每小時最多一封）
 - [x] 刪除了 `/create_league/special`（特別賽季建立聯盟頁，沒有任何連結指向它，在 dev server 反覆編譯卡死）；備份在 scratchpad/bak/create-special-page.deleted.js，要恢復只要建一個傳入不同開始計分日選項的外殼即可
 - [x] RLS 已在資料庫套用（48 張表全開、公開金鑰已無法讀取 managers）。本機以真實 RLS 狀態完整重測：端對端 75 項全過、全站頁面煙霧測試與快照全數正常
 - [ ] 🚨 **（2026-12-09：資料庫 RLS 全開；正式站目前是維護模式，登入 API 對錯誤帳密回「帳號或密碼錯誤」＝讀資料庫正常。真實登入沒測，登入正常的話可直接勾掉）** 原本記錄：正式站目前登入是壞的：正式站仍跑舊版程式（新 API 都是 404），舊程式用公開金鑰查資料被 RLS 擋下。必須「部署新版程式」；來不及的話先執行 `supabase/migrations/20261119_rls_hardening_rollback.sql` 讓網站恢復，部署完再重新執行 `20261119_rls_hardening.sql`
@@ -159,7 +159,7 @@
 ### 陣容（Roster）
 - [x] 修正：先排未來某天的守位、再改今天，未來日期會出現兩人擠同一個守位
   - 規則：任何異動（移動、新增、釋出）之後，那一天的完整陣容會覆蓋到之後每一天
-  - 實作在 `src/lib/rosterSync.js`，移動、新增、釋出、新增並釋出四支 API 都會呼叫
+  - 實作在 `src/lib/server/rosterSync.js`，移動、新增、釋出、新增並釋出四支 API 都會呼叫
 - [x] 新增／釋出球員後，今天以後每一天的守位一併同步
 - [x] 讀取陣容 API 加速（本機實測 1735 → 424 毫秒，回傳內容不變）
 - [x] 移動球員 API 加速（本機實測約 1800 → 850 毫秒）
@@ -167,14 +167,14 @@
 
 ### NA 格統一命名（程式碼部分）
 - [x] 「放非一軍球員」的格位統一叫 `NA`（原本聯盟設定叫 `Minor`、陣容資料叫 `NA`，兩邊對不上）
-- [x] 共用定義在 `src/lib/rosterSlots.js`：舊資料的 `Minor` 讀取時自動當成 `NA`，所以舊聯盟不用改資料
+- [x] 共用定義在 `src/lib/shared/rosterSlots.js`：舊資料的 `Minor` 讀取時自動當成 `NA`，所以舊聯盟不用改資料
 - [x] 後端 13 處改用共用函式（設定存取、移動、新增／釋出、選秀輪數、交易、各 bootstrap API）
 - [x] 前端：建立聯盟、特別建立、編輯設定三頁改名，並在格位設定下方加上 NA 格說明；聯盟設定頁顯示說明；選秀頁、移動視窗、球員頁一併改用共用判斷
 
 ### 首頁（/home）
 - [x] 改成與登入頁同一套風格，全面繁體中文
 - [x] 重新設計：主視覺面板（訪客是歡迎＋註冊，登入後是個人數據）、聯盟改成計分板式卡片、社群連結卡片
-- [x] 支援深／淺色；主題邏輯抽成全站共用（`src/lib/theme.js`），切換鈕放進導覽列
+- [x] 支援深／淺色；主題邏輯抽成全站共用（`src/lib/client/theme.js`），切換鈕放進導覽列
 - [x] 手機版排版
 - [x] 中職賽程元件、公告橫幅同步改版；賽程元件在聯盟頁維持深色（`forceDark`）
 
@@ -203,7 +203,7 @@
 - 測試聯盟 SIM1205 已被清掉，目前資料庫沒有「還沒選秀」的聯盟，所以「修改設定（PUT）」「選秀重排」的 API 實測（選秀時間、季後賽日期規則）暫時只能由規則函式與資料庫演練覆蓋，要實測請先重新生成測試資料並建立一個測試聯盟
 
 ### 週次表 `schedule_week`（建立／編輯聯盟的日期）與舊表 `schedule_date`／`add_date`
-- [x] **開始計分日**＝目標賽季「對戰週（kind = matchup）」前 4 週的第一天（2027：3/27、4/5、4/12、4/19）；`GET /api/league-settings/start-dates`，建立頁、編輯頁、伺服器端（POST／PUT）用同一份（`src/lib/startScoringOptions.js`）。目標賽季＝前 4 週還沒過完的賽季，測試賽季優先、其次最早的真正賽季
+- [x] **開始計分日**＝目標賽季「對戰週（kind = matchup）」前 4 週的第一天（2027：3/27、4/5、4/12、4/19）；`GET /api/league-settings/start-dates`，建立頁、編輯頁、伺服器端（POST／PUT）用同一份（`src/lib/shared/startScoringOptions.js`）。目標賽季＝前 4 週還沒過完的賽季，測試賽季優先、其次最早的真正賽季
 - [x] **季後賽開始日**＝對戰週「倒數第 7 週～倒數第 1 週」的第一天（2027：第 18～24 週，8/16～9/27 共 7 個）；預設＝預設賽制（4 隊 2 週）放得下的最晚一週（第 22 週 9/13）
 - [x] **季後賽之後一定要留 1 週準備週，放不下就不給過**（這條規則維持，而且補強了）：賽程結構是「例行賽 → 補賽準備週（季後賽開始日的前一週）→ 季後賽 W 週 → 準備週（一定要有）」，從第 p 週開始需要 p＋W 週都在範圍內且後面還有 1 週。2027 賽季（24 週）：2 隊 1 週最晚第 23 週、4 隊 2 週最晚第 22 週、6／8 隊 3 週最晚第 21 週；第 24 週任何季後賽都放不下。建立聯盟送出前、修改設定送出前、伺服器端（POST／PUT）都會擋，訊息例如「季後賽（2 週）加上之後的 1 週準備週，超出可使用的週次範圍：這個賽制最晚要從第 22 週（2027.9.13）開始」。同時修掉兩個既有問題：①建立表單的預覽雖然會算出「放不下」，但那個錯誤從來沒有拿去擋送出；②預覽只檢查季後賽週數、沒檢查後面有沒有準備週，也把 schedule_week 的第 23 週當成舊的「補賽保留週」跳過（舊表的 week_id 23 才是保留週，現在用 `legacy` 標記區分）
 - 測試：規則 67 項（含 2027 真實 24 週的各賽制邊界）、畫面 38 項（建立頁選到放不下的週會被擋、編輯頁載入時放不下的季後賽會停用儲存）
@@ -224,7 +224,7 @@
   - `process_accepted_trades()`（每 5 分鐘履行交易）以前自己不檢查截止日，只靠每天 00:00 的清理；兩個排程同一分鐘跑、順序不固定，截止日剛過的 00:00～00:05 有機會把交易履行掉 → 每筆 accepted 的交易先檢查截止日，過了就取消
   - `auto_cancel_expired_trades()` 用 `TO_DATE(...)` 直接轉日期：只要有一個聯盟的截止日字串格式不對，而且那個聯盟有待處理／已接受的交易，整個函式就會報錯、全部清理停擺（演練重現過：`invalid value "garbage-date" for "Month"`）→ 改用安全的解析函式 `trade_deadline_date()`：看不懂的格式當成沒有截止日
   - 少了年份的 `August 8` 會被 `to_date` 解成**西元前 1 年**、`August 8, 27` 變西元 27 年，都會被當成「早就過了」而把交易全取消（舊版 `TO_DATE` 也有同樣風險）→ 解析函式嚴格要求「英文月份 日, 四位數年份」
-  - 網站 API 以前用**伺服器時區**判斷截止日當天，和資料庫的台灣日期差 8 小時 → 提出交易（`api/trade/pending`）、接受交易（`api/trade/respond`）、前端四處隱藏交易按鈕的判斷，全部改用同一個函式（`src/lib/tradeDeadline.js`，台灣日期）
+  - 網站 API 以前用**伺服器時區**判斷截止日當天，和資料庫的台灣日期差 8 小時 → 提出交易（`api/trade/pending`）、接受交易（`api/trade/respond`）、前端四處隱藏交易按鈕的判斷，全部改用同一個函式（`src/lib/shared/tradeDeadline.js`，台灣日期）
   - 接受交易時如果截止日已過：回「已超過交易截止日，無法再交易」，並把這筆標成 `auto canceled - deadline past`
   - 「這天」當天（台灣時間）還可以交易，過了當天 24:00 才不行
 - 測試：規則 21 項（含 JS 與資料庫對 22 種輸入的解析結果完全一致）、畫面 10 項、資料庫演練 19 項（以交易套用遷移檔、放假交易，最後回滾：截止日已過 → pending 與 accepted 都取消且沒有任何球員所有權或交易紀錄被改動；截止日當天、未來、無截止日、格式看不懂 → 不取消；重複執行不出錯）
@@ -235,17 +235,17 @@
 
 ### 額度管理（後台）、數據項目上限、設定頁用詞
 - [x] **建立聯盟額度本來就是獨立的表**：`league_quota_ledger`（帳本，每次增減一列，餘額＝加總）＋視圖 `league_quota_balance`，只有後端（service role）讀得到。表裡早就預留了 `reason = 'admin_adjust'`（管理員調整），但**一直沒有任何程式或頁面能寫入它**——這次補上，**不需要執行任何 SQL**
-- [x] **後台「額度管理」** `/admin/quota`（後台首頁有入口；只有網站管理員能進，非管理員看到「只有網站管理員可以使用」）：沒有搜尋時只列有額度紀錄的玩家（全站有 1317 位，不整張列出），搜尋名稱或 Email 找其他人；每位顯示餘額、購買、已用、管理員調整；操作：＋1／－1／調整…（站內視窗，預覽調整後餘額）／明細。API：`GET／POST /api/admin/quota`、`GET /api/admin/quota/history`（`src/lib/leagueQuota.js` 的 `adjustQuota`、`listQuotaManagers`）。規則：一次最多 ±50 點、不能是 0 或小數、扣回不能讓餘額變負數、備註最多 100 字；每次調整寫一筆帳本紀錄，備註記著「管理員 ○○ 補發／扣回：原因」
+- [x] **後台「額度管理」** `/admin/quota`（後台首頁有入口；只有網站管理員能進，非管理員看到「只有網站管理員可以使用」）：沒有搜尋時只列有額度紀錄的玩家（全站有 1317 位，不整張列出），搜尋名稱或 Email 找其他人；每位顯示餘額、購買、已用、管理員調整；操作：＋1／－1／調整…（站內視窗，預覽調整後餘額）／明細。API：`GET／POST /api/admin/quota`、`GET /api/admin/quota/history`（`src/lib/server/leagueQuota.js` 的 `adjustQuota`、`listQuotaManagers`）。規則：一次最多 ±50 點、不能是 0 或小數、扣回不能讓餘額變負數、備註最多 100 字；每次調整寫一筆帳本紀錄，備註記著「管理員 ○○ 補發／扣回：原因」
 - [x] **已補發 1 點給賴昱宏本人**（2026-12-05，用上面的 API；帳本只多一筆 +1，其他玩家沒動）。現在建立聯盟頁讀到的額度是 1
 - 測試：API 34 項（未登入 401、非管理員 403 且不會留下紀錄、清單算式、特殊字元搜尋、所有驗證都在寫入前擋下、補發）、畫面 28 項。`quota-admin-test.mjs` 的補發步驟要設定環境變數 `GRANT=1` 才會執行，避免重跑測試就重複補發
 - [x] 額度帳本「操作者」欄位（2026-12-10 已做：`created_by` 欄位＋額度管理頁的紀錄顯示「操作者」；**SQL `supabase/migrations/20261230_quota_ledger_created_by.sql` 尚未執行**，執行前程式會自動退回只寫備註，不會壞）
 - [x] **資料庫的 `admin`（網站管理員）表裡有一個疑似測試殘留的帳號 `__test__auth_1bf351_p12@example.invalid`（名稱「_」）**，是之前驗證權限時留下的，它有管理員權限、可以進這個額度頁。建議刪掉（`delete from admin where manager_id = '836ef263-c344-4fa7-937b-f2db3053d06f'`，視情況再刪 managers 那一列），我沒有動（2026-12-09 重新檢查：admin、managers 表都已查無這個帳號，admin 表現在只有 1 人）
-- [x] **數據項目最多 30 項（打者＋投手合計），所有地方一致**：原本只有編輯頁有（建立頁沒傳，可以全選 60 項；伺服器端兩邊都沒檢查）。現在建立頁、編輯頁都顯示「共 N / 30」、到達上限其餘項目停用；伺服器端（建立、修改設定）也會檢查：合計 ≤ 30、每項都是合法項目、不重複、打者投手各至少 1 項。打者 25 項、投手 35 項的清單抽成共用的 `src/lib/statCategories.js`。修改設定時**項目沒有改動就不檢查**：資料庫裡「文保景站著被三振」這個聯盟選了 60 項，不會被卡住，但只要想改項目就得縮到 30 項以內。測試：規則與 API 19 項、畫面 20 項
-- [x] 統計項目上限 30（2026-12-10 確認：出處查不到，不影響功能；上限集中在 `src/lib/statCategories.js` 的 `MAX_STAT_CATEGORIES`，要改只改這一處，建立／編輯頁與伺服器端都讀這個值）
-- [x] **數據項目名稱**：中文在上、英文在下，兩行後面都接簡寫（「打席 (PA)」「Plate Appearances (PA)」）；60 個項目都有中文（沿用圖例原有的對照，投手的 H／HR／K／BB 另外處理成被安打／被全壘打／奪三振／保送），勾選清單可用中文、英文、縮寫搜尋；聯盟設定、加入聯盟、歷史賽季設定、後台聯盟監控也是同樣顯示（`src/lib/statNames.js`、`src/components/StatName.js`）
+- [x] **數據項目最多 30 項（打者＋投手合計），所有地方一致**：原本只有編輯頁有（建立頁沒傳，可以全選 60 項；伺服器端兩邊都沒檢查）。現在建立頁、編輯頁都顯示「共 N / 30」、到達上限其餘項目停用；伺服器端（建立、修改設定）也會檢查：合計 ≤ 30、每項都是合法項目、不重複、打者投手各至少 1 項。打者 25 項、投手 35 項的清單抽成共用的 `src/lib/shared/statCategories.js`。修改設定時**項目沒有改動就不檢查**：資料庫裡「文保景站著被三振」這個聯盟選了 60 項，不會被卡住，但只要想改項目就得縮到 30 項以內。測試：規則與 API 19 項、畫面 20 項
+- [x] 統計項目上限 30（2026-12-10 確認：出處查不到，不影響功能；上限集中在 `src/lib/shared/statCategories.js` 的 `MAX_STAT_CATEGORIES`，要改只改這一處，建立／編輯頁與伺服器端都讀這個值）
+- [x] **數據項目名稱**：中文在上、英文在下，兩行後面都接簡寫（「打席 (PA)」「Plate Appearances (PA)」）；60 個項目都有中文（沿用圖例原有的對照，投手的 H／HR／K／BB 另外處理成被安打／被全壘打／奪三振／保送），勾選清單可用中文、英文、縮寫搜尋；聯盟設定、加入聯盟、歷史賽季設定、後台聯盟監控也是同樣顯示（`src/lib/shared/statNames.js`、`src/components/StatName.js`）
 - [x] **設定頁用詞統一成 Active**：「先發格合計 16 / 25」→「Active 格合計 16 / 25」；「外籍球員先發上限」→「外籍球員 Active 上限」（說明：Active 名單＝全部位置、排除 NA 格，先發和板凳都算）；錯誤訊息、NA 格說明裡的「活躍名單」、陣容頁移動球員時的錯誤訊息也一併改成 Active。陣容頁／圖例裡指「先發球員 vs 板凳」的「先發」是另一個概念，沒改
 - [x] 說明文字：Waiver 期間（設定 0 天＝沒有 Waiver，只要有人釋出就能馬上以 FA 資格 Add）；同分排名規則（只有季後賽會使用，例行賽有和局）；交易截止日（含「已接受但尚未正式成立的交易也不會履行」）
-- [x] 0 天 Waiver 兩條路徑寫法不同（2026-12-10 重新檢查：加／丟與單純釋出其實早就一致，0 天都是直接刪除持有紀錄成為 FA；真正不一致的是後台新增球員，0 天時仍建立 Waiver 紀錄。已修：三條路徑改共用 `src/lib/waiverDays.js` 的 `parseWaiverDays`，0 天時新增的球員直接是 FA）
+- [x] 0 天 Waiver 兩條路徑寫法不同（2026-12-10 重新檢查：加／丟與單純釋出其實早就一致，0 天都是直接刪除持有紀錄成為 FA；真正不一致的是後台新增球員，0 天時仍建立 Waiver 紀錄。已修：三條路徑改共用 `src/lib/shared/waiver.js` 的 `parseWaiverDays`，0 天時新增的球員直接是 FA）
 
 ### 選秀室、淺色米色主題（2026-12-06）
 - [x] **要在 Supabase SQL Editor 執行的 SQL（依序，都已在交易內試跑過並回滾）**：（2026-12-09 查資料庫確認已套用）
@@ -257,7 +257,7 @@ ollback_scoring_views.sql`
   5. `supabase/migrations/20261206_stats_windows_2027.sql`（球員數據時間區間：新增「2027 Spring Training」「2027 Season」，「2026 Season」加上結束日 2026-11-30；12 月起的模擬資料歸在 2027 球季）。/players 的下拉選單改成 2026 球季、2027 春訓、2027 球季，預設 2027 球季——**沒執行這份之前 2027 區間沒有任何資料列**
 - [x] 第 4 份執行前就已經被舊流程處理過的聯盟（陣容全是板凳），用 `select * from public.repair_draft_roster_positions('聯盟ID');` 補救（只改整季每天都還是 BN 的球員）。模擬聯盟 SIM1205 就是這種情況（2026-12-09 查資料庫確認已套用）
 - [x] **先**執行 `supabase/migrations/20261207_drop_2026_suffix.sql`（`batting_stats_2026`→`batting_stats`、`pitching_stats_2026`→`pitching_stats`、`stats_entry_log_2026`→`stats_entry_log`、`transactions_2026`→`transactions`；視圖自動跟著走、3 個函式內的舊表名一起改、舊名稱留相容視圖）。**一定要先跑這份再部署／重整新版程式**，新版程式只認新名稱。改名前的資料與定義備份在 `C:\Users\laiyu\cpbl_fantasy_notes\backups\drop-2026-suffix\`；要還原跑 `rollback_drop_2026_suffix.sql`（2026-12-09 查資料庫確認已套用）
-- [x] 執行 `supabase/migrations/20261211_matchup_infinite_rates.sql`（對戰判定：0 局有失分的 ERA／WHIP／BB9／H9 是無限大＝最差，不再被當成 0.00 贏過別人；改 update_matchup_scores 與 archive_matchup_categories 兩個函式，點數制不套用）。程式端的 INF 顯示在 `src/lib/statDisplayFormat.js` 的 `isInfiniteRate`，要隨新版程式一起部署（2026-12-09 查資料庫確認已套用）
+- [x] 執行 `supabase/migrations/20261211_matchup_infinite_rates.sql`（對戰判定：0 局有失分的 ERA／WHIP／BB9／H9 是無限大＝最差，不再被當成 0.00 贏過別人；改 update_matchup_scores 與 archive_matchup_categories 兩個函式，點數制不套用）。程式端的 INF 顯示在 `src/lib/shared/statDisplayFormat.js` 的 `isInfiniteRate`，要隨新版程式一起部署（2026-12-09 查資料庫確認已套用）
 - [x] 依序執行 `20261212_waiver_reset_per_claim_flags.sql`（修正 process_daily_waivers 的旗標跨聯盟污染）、`20261213_run_waiver_cycle.sql`（Waiver 處理合併成 run_waiver_cycle()：一次呼叫跑完所有輪次再清理，排程 5 個換成 1 個 waiver-cycle；還原用 rollback_run_waiver_cycle.sql）（2026-12-09 查資料庫確認已套用）
 - [x] 排程整合 `20261214_consolidate_cron_jobs.sql`（13 個排程變 10 個：排名刷新 2→1、選秀維護 2→1、交易 2→1；還原用 rollback_consolidate_cron_jobs.sql）（2026-12-09 查資料庫確認已套用）
 - [x] 選配 `20261215_drop_dead_functions.sql`（清掉 4 個沒人用的函式，定義備份在 rollback_drop_dead_functions.sql）；函式索引見 `supabase/FUNCTIONS.md`（新增／移除函式時請一併更新）（2026-12-09 查資料庫確認已套用）
@@ -269,7 +269,7 @@ ollback_scoring_views.sql`
 - [x] 執行 `supabase/migrations/20261207_position_eligibility_2026_2027.sql`（守位資格改成 2026＋2027 例行賽聯集、一二軍都算、不含春訓、不再用 2025；重建 v_batter_positions／v_pitcher_positions，建好就等於重算完成，之後每天 16:30 排程會再刷新）。打者約 59 人、投手 34 人守位會變。春訓日期改了要把這份的兩個日期一起改再重跑（2026-12-09 查資料庫確認已套用）
 - [ ] 2027 春訓的日期暫定 2027-02-15～2027-03-25（寫在 `20261206_stats_windows_2027.sql` 的兩個日期），真正的春訓日期確定後要改；2027 球季 ＝ 2026-12-01 起扣掉春訓那段。`Today`、近 7／14／30 天這幾個區間沒有結束日，12 月的模擬資料會算進去（原本就是這樣）
 - [ ] /players 以外的地方（球員詳細視窗、陣容頁、交易視窗）的區間選單是「新增 2027 兩項、保留舊的」，預設改成 2027 球季；選秀頁的數據區間維持 2026 球季／2026 春訓／2025 球季（選秀前還沒有 2027 數據）
-- [x] 自動選秀的排名區間有兩處要一起改：網頁 `src/lib/draftConfig.js` 的 `DRAFT_STAT_WINDOW` 與資料庫函式的 `v_window`（2026-12-09 重新檢查：網頁 DRAFT_STAT_WINDOW 與資料庫 v_window 都是 2026 Season，兩邊一致）
+- [x] 自動選秀的排名區間有兩處要一起改：網頁 `src/lib/shared/draftConfig.js` 的 `DRAFT_STAT_WINDOW` 與資料庫函式的 `v_window`（2026-12-09 重新檢查：網頁 DRAFT_STAT_WINDOW 與資料庫 v_window 都是 2026 Season，兩邊一致）
 - [ ] 選秀結束後要等「最後一手後 15 分鐘」且排程跑到才會鎖定選秀室、寫入陣容、產生對戰組合；排程每 15 分鐘一次，所以最晚約 30 分鐘
 - [x] 選秀室：玩家排名分頁（各項 Z 總和與相對排名、可切數據區間）、願望清單（原「隊列」）、各表格標頭固定、輪到自己時倒數卡片變黃橘色、「還有 N 位輪到你」、Realtime 為主的更新（備援輪詢 60 秒、背景分頁不輪詢）、鎖定畫面依狀態顯示「尚未開放」或「已關閉」、鎖住後停止輪詢與 Realtime
 - [x] **淺色模式改成米色（全站）**：色票在 `src/app/globals.css` 的「淺色模式配色：米色」一段，只在淺色模式生效（`:root:not(.dark)`）：Tailwind 的 slate 50～300 與 gray 50～300 換成米色、`bg-white`（含 /90 /80 等）換成奶油米色、shadcn 變數與捲軸也換；另外在 `@theme` 新增 `beige-50`～`beige-900` 色階，新畫面可直接用 `bg-beige-100`。深色模式色票完全沒動（已驗證）。頁面背景的光暈、格線也改成暖色（guard.js、AuthShell）
@@ -283,7 +283,7 @@ ollback_scoring_views.sql`
 - [x] 變更密碼後其他裝置已登入的狀態不會失效（2026-12-10 已做：session 簽章改成「使用者編號＋密碼版本」，密碼版本是目前密碼雜湊的 SHA-256 前 16 碼；改密碼、管理員重設、忘記密碼重設後，所有舊裝置的登入失效。中介層記憶體只快取「已驗證過的簽章」30 秒，沒看過的簽章一律現場問資料庫一次，所以剛登入或剛換發的新 session 馬上可用，舊 session 最多 30 秒內失效。用暫時帳號實測：兩台裝置登入→一台改密碼→32 秒後兩台都被登出→新密碼登入可用；`/api/change-password` 會替目前裝置換發新 session。**部署後所有人要重新登入一次**（舊格式簽章不再被承認）；個人設定頁的說明文字已更新）
 - [x] 同一位球員重複送出 Waiver 申請，結果不一致（2026-12-10 實測釐清：**不是 bug**。資料庫有 `idx_waiver_claims_pending_unique`（聯盟、玩家、球員、要 Drop 的球員，NULL 視為相同，只對待處理的申請生效）：完全相同的申請一律 400（含同時送兩次，只有一筆會成功）；同一位球員但「要 Drop 的球員不同」是設計上允許的備案，所以會寫入多筆。實測 3 種情況結果固定）；「Add 計數」沒即時更新沒能重現，已加固：兩個重新讀取（持有狀態、本週 Add 次數）改成各自獨立、任一個失敗另一個照樣更新，並加 `cache: 'no-store'` 與回應的 `Cache-Control: no-store`
 - [x] 聯盟設定頁小問題（2026-12-10 已修）：① 「權限已更新」提示被別的提示計時器提早關掉：所有提示改用同一個可取消的計時器（`hideNoticeLater`）；② 站內管理員不是成員時身分顯示「玩家」：改顯示「網站管理員（非成員）」，一般非成員不顯示身分；③ 聯盟監控列表的「賽程」連結改叫「對戰」，和分頁名稱一致
-- [x] API 錯誤訊息中文化（2026-12-10 全站檢查兩輪：① 靜態掃描 `src/app/api` 與 `src/lib` 所有回應用的字串，約 450 處英文訊息全部改成中文（含 `Unauthorized`、`Server error`、`Failed to …`、各種 `… is required`）；② 新增 `src/lib/apiError.js` 的 `friendlyError()`：約 235 處原本直接回傳 `error.message`（會漏出資料庫或程式的英文技術訊息）改成中文說明，原始訊息只印在伺服器 log（站內管理員用的 API 會附在中文後面方便除錯）；前端新增 `src/lib/clientError.js` 的 `errMsg()` 處理瀏覽器的 `Failed to fetch` 等，並把頁面上寫死的英文後備訊息（約 40 處）也改成中文。動態檢查：用腳本打遍 178 支 API（未登入、登入後帶錯誤參數、登入後讀取），回應裡沒有任何英文錯誤訊息；順便修了 `/api/starting-lineup/teams` 查詢失敗時回傳非 JSON 的 500。保留英文的只有資料值與程式判斷用的字串（例如 `No Maximum`、`WAIVER ADD`、狀態與角色名稱），`details` 欄位也保持原始技術訊息但前端不顯示）
+- [x] API 錯誤訊息中文化（2026-12-10 全站檢查兩輪：① 靜態掃描 `src/app/api` 與 `src/lib` 所有回應用的字串，約 450 處英文訊息全部改成中文（含 `Unauthorized`、`Server error`、`Failed to …`、各種 `… is required`）；② 新增 `src/lib/shared/apiError.js` 的 `friendlyError()`：約 235 處原本直接回傳 `error.message`（會漏出資料庫或程式的英文技術訊息）改成中文說明，原始訊息只印在伺服器 log（站內管理員用的 API 會附在中文後面方便除錯）；前端新增 `src/lib/client/clientError.js` 的 `errMsg()` 處理瀏覽器的 `Failed to fetch` 等，並把頁面上寫死的英文後備訊息（約 40 處）也改成中文。動態檢查：用腳本打遍 178 支 API（未登入、登入後帶錯誤參數、登入後讀取），回應裡沒有任何英文錯誤訊息；順便修了 `/api/starting-lineup/teams` 查詢失敗時回傳非 JSON 的 500。保留英文的只有資料值與程式判斷用的字串（例如 `No Maximum`、`WAIVER ADD`、狀態與角色名稱），`details` 欄位也保持原始技術訊息但前端不顯示）
 - [ ] 邀請碼與公開加入審核（2026-12-10 新增，**SQL `supabase/migrations/20261228_join_invite_approval.sql` 尚未執行**）：邀請連結帶每天（台灣日期）更換的 10 碼邀請碼（不存資料庫）；從公開聯盟頁加入不需要邀請碼；新設定「公開加入需管理員審核」（預設否），開啟後公開加入只送出申請，管理員與共同管理員都能在聯盟首頁核准／拒絕；設定在申請後改變（審核關掉、聯盟鎖定或開打、已用邀請連結加入）會自動結案。已驗證：lint、build、設定頁與錯誤畫面截圖；**還沒用真實資料測過整段加入流程**（目前沒有選秀前的聯盟），SQL 執行後要建一個選秀前的聯盟實測
 
 ### 資料庫（2026-11-16 盤點，原始碼存於 `supabase/dump/`）
@@ -302,7 +302,7 @@ ollback_scoring_views.sql`
 - [ ] Vercel 上的 `CRON_SECRET` 環境變數沒有任何程式在用，可以刪除（2026-12-09 重新檢查：程式裡確實沒有使用 `CRON_SECRET`；Vercel 環境變數那邊我看不到）
 - [ ] 專案放在 OneDrive 內會反覆出現檔案佔位、熱更新失效的問題，建議搬到 OneDrive 以外的資料夾
 - [x] 獨立的 `SESSION_SECRET`：正式環境現在**必須**設定（至少 32 字元，Cloudflare 與 Vercel 都要設），沒設定時登入會失敗、其他請求當訪客；只有本機開發／測試才退回 service role key（#167）
-- [x] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/draftAutoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定（2026-12-09 重新檢查：update_league_lifecycle 已改用 draft_roster_layout 排位，不再一律寫 BN）
+- [x] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/server/draftAutoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定（2026-12-09 重新檢查：update_league_lifecycle 已改用 draft_roster_layout 排位，不再一律寫 BN）
 
 ### 尚未驗證
 - [ ] 在球季進行中的聯盟實際測試新增／釋出球員後的陣容同步（測試聯盟已結束，新增不會產生陣容資料，這段只用模擬資料驗證過同步邏輯）
@@ -363,7 +363,7 @@ ollback_scoring_views.sql`
 - [ ] deep link：驗證信、重設密碼的連結要能開啟 App；登入 cookie 在內嵌網頁的行為要實測
 
 ### 透過 Scrape.do 抓取（雲端免機器；2026-11-30 實測通過）
-- [x] 官網擋雲端機房 IP（Vercel／Supabase／Google Cloud 都回 404 NOT FOUND），但**放行台灣家用 IP**。Scrape.do 的機房 IP 兩種都被擋，**只有家用 IP（`super=true&geoCode=tw`）通過**，每個請求扣 10 credits。設環境變數 `CPBL_FETCH_VIA=scrapedo` ＋ `SCRAPE_DO_TOKEN` 就走這條路（沒設就直連官網）：`src/lib/cpblLive.js` 的 `fetchRawViaScrapeDo`／`fetchCpblBoxes`
+- [x] 官網擋雲端機房 IP（Vercel／Supabase／Google Cloud 都回 404 NOT FOUND），但**放行台灣家用 IP**。Scrape.do 的機房 IP 兩種都被擋，**只有家用 IP（`super=true&geoCode=tw`）通過**，每個請求扣 10 credits。設環境變數 `CPBL_FETCH_VIA=scrapedo` ＋ `SCRAPE_DO_TOKEN` 就走這條路（沒設就直連官網）：`src/lib/server/cpblLive.js` 的 `fetchRawViaScrapeDo`／`fetchCpblBoxes`
 - [x] 流程：同一個 `sessionId`（同一個 IP，Scrape.do 自己保管官網的 cookie；**不能用 `setCookies`，它不能跟 `customHeaders` 一起用，會回 400**）→ GET box 頁拿驗證 token → POST `/box/getlive` 要資料。token 跟 session 綁、不綁場次，所以同一個 session 可以給很多場共用
 - [x] **批次抓取（避免 Vercel 逾時）**：一次不只一場時，頁面只打一次、各場資料請求並行（上限 3）。實測 3 場 13.9 秒、40 credits（一場一場抓約 40 秒、60 credits）；一場 10.7 秒、20 credits。時間不隨場數加長。另外一場一場抓時有 45 秒時間預算，超過就留給下一輪
 - [x] Vercel 逾時規定：新制（Fluid compute）Hobby 預設與上限 300 秒；舊制 Hobby 預設 10 秒、上限 60 秒。`vercel.json` 把兩個抓取路由（`/api/cron/cpbl-ingest`、`/api/admin/cpbl-box-games/ingest`）設為 60 秒，兩制都合法。Scrape.do 單一請求逾時 25 秒；pg_net 等待上限改為 60 秒（SQL 檔已改，重新貼才會更新）
@@ -372,9 +372,9 @@ ollback_scoring_views.sql`
 - [ ] 還沒做：每月 credits 額度保護、只輪詢一軍＋春訓（二軍賽後各抓一次）、token 跨輪詢暫存（**單場抓取已做**，預設 45 分鐘；實測 token 60 分鐘仍有效，見「比賽中即時同步」）、面板顯示本月 Scrape.do 用量、Supabase 排程恢復（目前已停）；也還沒決定每天賽後一次（免費）或每月 $29 的即時輪詢
 
 ### 即時同步已實作（v27.10.0，待執行 SQL 20261231 後實測）
-- [x] 每分鐘心跳（pg_cron `cpbl-live-tick`）→ `/api/cron/cpbl-ingest?mode=live` → `src/lib/cpblLiveSync.js`：賽前 40 分起每 5 分、開賽後每 3 分、結束後每 5 分持續 30 分；二軍可選（開賽 3 小時後每 30 分）。預設關閉，後台 `/admin/live-sync` 開關、調頻率、額度保護（本月上限、剩餘下限）、每場現況、執行紀錄。測試 `node --no-warnings scripts/test-live-sync.mjs`（120 項，記憶體假資料庫）；SQL 已在交易＋rollback 驗證 35 項
+- [x] 每分鐘心跳（pg_cron `cpbl-live-tick`）→ `/api/cron/cpbl-ingest?mode=live` → `src/lib/server/cpblLiveSync.js`：賽前 40 分起每 5 分、開賽後每 3 分、結束後每 5 分持續 30 分；二軍可選（開賽 3 小時後每 30 分）。預設關閉，後台 `/admin/live-sync` 開關、調頻率、額度保護（本月上限、剩餘下限）、每場現況、執行紀錄。測試 `node --no-warnings scripts/test-live-sync.mjs`（120 項，記憶體假資料庫）；SQL 已在交易＋rollback 驗證 35 項
 - [x] 延賽／雨延：官網狀態含「延賽、取消、不比賽、雨天」→ 停止；開賽後 40 分鐘比分／局數／出局／球數都沒變 → 降成每 15 分（超過 150 分鐘每 30 分）；PDF 說明：下載資料夾 `cpbl-live-sync-flow.pdf`
-- [x] 先發打序自動登錄（`src/lib/lineupSync.js`）：賽前 40 分到開賽後 10 分，依「場次」對應（雙重賽分開）；已登錄且官網沒更動不覆寫、官網有更動才覆寫；後台打序頁改成先選場次。用真實資料比對 810 個球隊場次：0 對不到、708 一致、9 筆差異（6 筆手動錯誤、3 筆 1–2／3–4 棒對調）。**待執行 `20270101_lineup_by_game_and_progress.sql`**
+- [x] 先發打序自動登錄（`src/lib/server/lineupSync.js`）：賽前 40 分到開賽後 10 分，依「場次」對應（雙重賽分開）；已登錄且官網沒更動不覆寫、官網有更動才覆寫；後台打序頁改成先選場次。用真實資料比對 810 個球隊場次：0 對不到、708 一致、9 筆差異（6 筆手動錯誤、3 筆 1–2／3–4 棒對調）。**待執行 `20270101_lineup_by_game_and_progress.sql`**
 - [x] 球員「設為自由球員」（無下家）：後台球員管理雙擊球隊欄 → 轉隊視窗的紅色按鈕，按下去即日起生效、不能撤銷（要簽進球隊用「轉隊」）；球隊篩選（聯盟球員頁、選秀頁、後台球員管理、數據核對）新增「自由球員（無球隊）」。SQL 交易＋ROLLBACK 驗證 19 項全過。**待執行 `20270102_player_release.sql`**（rollback_player_release.sql 可還原）
 - [x] 通知系統（站內通知＋Web Push 推播＋加到主畫面教學）：資料庫觸發器自動產生（球員異動 transactions、交易 pending_trade、我的 Waiver 結果 waiver_claims、公開加入申請），不用改任何 API；導覽列 🔔 未讀數、`/notifications`（列表、已讀、清除、種類篩選）與設定（4 種開關、靜音聯盟、推播總開關、本機裝置開關、測試通知）、`/notifications/guide` 教學（iPhone／Android／電腦、常見問題）；PWA：manifest、圖示、Service Worker（只做推播，不快取）。SQL 交易＋ROLLBACK 驗證 21 項、推播流程邏輯 7 項全過。**待做：執行 `20270103_notifications.sql`；Vercel 加環境變數 `VAPID_PUBLIC_KEY`、`NEXT_PUBLIC_VAPID_PUBLIC_KEY`、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`（值在 .env.local）；部署後用真實手機測：加到主畫面 → 開啟推播 → 測試通知 → 互相加退球員／提交易看是否跳通知**
 - [ ] 通知還沒做的種類：選秀輪到你了、陣容即將鎖定提醒、聯盟公告／邀請（資料庫已有 `notify_one`／`notify_league_members` 可直接呼叫）；通知頁沒有登入狀態下的真實畫面驗證（瀏覽器工具未安裝）
@@ -398,7 +398,7 @@ ollback_scoring_views.sql`
 ### CPBL 比賽數據進資料庫（玩家只讀資料庫，不碰官網；需先執行 20261204）
 - [x] `supabase/migrations/20261204_cpbl_game_boxscores.sql`（**要先在 Supabase 執行**，可重複執行；我已在 2026-11-30 用本機連線執行過一次，目前兩張表都是空的）：`cpbl_game_boxscores`（主鍵 season + kind_code + game_no；data＝整理好的 JSON、finished、fetched_at、finished_at、fetch_count、last_error）與 `cpbl_scrape_state`（斷路器 blocked_until）。RLS 開啟，只有 service role 能讀寫（已驗證 anon／authenticated 讀不到）
 - [x] **玩家端 `/api/cpbl/live` 只讀資料庫**，絕對不打官網（瀏覽器端也沒有任何請求送到 cpbl.com.tw）；沒有資料回 404 + `pending: true`；彈窗顯示「資料更新於 …（比賽已結束，不再更新／比賽進行中，每 5 分鐘更新）」
-- [x] **排程每 5 分鐘**抓「今天（台灣日期）、已過開賽時間、資料庫顯示未結束（或還沒抓過）」的比賽（`src/lib/cpblIngest.js` 的 `ingestToday`）：一次一場、場間隔 4–5 秒、一次最多 5（API）／15（腳本）場；結束（官網 GameStatus＝3）後存下就不再抓；開賽超過 8 小時還沒結束的不再抓（避免取消／保留的比賽永遠重試）；單場「官網還沒有」只記錄 last_error、繼續下一場
+- [x] **排程每 5 分鐘**抓「今天（台灣日期）、已過開賽時間、資料庫顯示未結束（或還沒抓過）」的比賽（`src/lib/server/cpblIngest.js` 的 `ingestToday`）：一次一場、場間隔 4–5 秒、一次最多 5（API）／15（腳本）場；結束（官網 GameStatus＝3）後存下就不再抓；開賽超過 8 小時還沒結束的不再抓（避免取消／保留的比賽永遠重試）；單場「官網還沒有」只記錄 last_error、繼續下一場
 - [x] **斷路器**：被官網擋（轉回首頁／token／403／429／503）就立刻停手並在 `cpbl_scrape_state` 記下暫停 60 分鐘，期間排程一個請求都不打（回 `{ paused: true }`）
 - [x] 兩種觸發方式（效果相同）：(1) `GET /api/cron/cpbl-ingest`，Header `Authorization: Bearer <CPBL_INGEST_SECRET>`（沒設定或不符一律 401；維護模式期間也放行）——**專屬環境變數 `CPBL_INGEST_SECRET`**（不跟 Vercel 上原本的 `CRON_SECRET` 共用）：`.env.local` 已設定，**Vercel 上也要新增一樣的值並重新部署**；(2) **`node --no-warnings scripts/cpbl-ingest.mjs`**（或 `npm run cpbl:ingest`）在沒被官網擋住的電腦排程（Windows 工作排程器每 5 分鐘；步驟寫在腳本開頭註解）。官網擋 IP，所以**建議用 (2) 放在沒被擋的電腦**；(1) 在 Vercel（機房 IP）上會不會被擋要實際試
 - [x] 腳本參數：`--dry-run`（只列出不打官網）、`--date 2026-09-04`（補某一天）、`--backfill --limit 30`（補歷史：已打完但資料庫沒有的比賽，由舊到新；2026 年約 628 場，每場間隔 ≥ 3 秒，建議一次 30 場分次跑）、`--delay`（最小 3000ms）。被擋時結束碼 2
@@ -406,7 +406,7 @@ ollback_scoring_views.sql`
 - [x] 驗證（用假資料，因為官網目前擋住這台）：抓取邏輯 22 項（只選已開打的、進行中的下次還會抓、結束後不再抓、找不到只記錄、被擋時第 2 場停手並暫停、暫停期間不打、期滿恢復、maxGames、8 小時上限、補歷史 628 場由舊到新）＋API／畫面／腳本 27 項全過；測試資料已全部刪除
 - [x] **用 Supabase 排程補歷史**（`supabase/migrations/20261205_cpbl_backfill_cron.sql`，貼到 SQL Editor 執行，換掉檔案裡 ★ 兩個值：網站網址、網站 Vercel 的 CPBL_INGEST_SECRET）：`pg_cron` 每 10 分鐘執行 `cpbl_backfill_tick()`，用 `pg_net` 呼叫 `/api/cron/cpbl-ingest?mode=backfill&limit=1`，由網站補 1 場「已打完但資料庫還沒有」的歷史比賽，**執行當下立刻先跑第一次**；全部補完自動取消排程；官網擋住期間（斷路器）不呼叫；網址與密碼存在 Vault。**前提：新版網站要先部署到 Vercel、Vercel 要新增 CPBL_INGEST_SECRET。** 2026 年 628 場每 10 分鐘 1 場約 4～5 天。SQL 已在「交易＋rollback」驗證 11 項（重複執行、立刻送出請求、斷路器、補完自動停止、權限、不留痕跡）。網站端新增 `mode=backfill&limit=N`（最多 5）與 `dry=1`（只列不抓），補歷史時**最近 6 小時內失敗過的比賽先跳過**（避免一場永遠抓不到的比賽卡住進度），9 項驗證通過
 - [x] **後台「官網比賽數據」頁新增「資料庫寫入狀況」面板**（`GET /api/admin/cpbl-box-games/ingest`，只讀資料庫、不打官網）：已寫入 X / 628 場已打完的比賽＋進度條＋一軍／二軍／春訓各自進度、待補幾場（與預估時間）、進行中（已抓未結束）幾場、最近寫入的時間（「N 分鐘前」會動）與最近 6 筆（第幾次寫入、進行中／已結束）、抓取失敗幾場（點開看每場的原因）、官網斷路器（正常，或「官網擋住中・暫停到 hh:mm」＋原因）。**每 30 秒自動更新**，有新資料寫入時下面的比賽清單也會自動刷新（維持目前的篩選與頁碼）；也可按「立即更新」。用假資料驗證 16 項（含頁面開著時寫入一場，26 秒內自己從 3 變 4），測試資料已清除
-- [x] **手動抓取（後台 `/admin/cpbl-box`）**：面板的「手動抓取」區有「抓下一場（補歷史）」按鈕與「賽季／賽事／場次 → 抓取這一場」表單；清單每一列也有按鈕——「尚未抓取」的列有黃色「抓取」，已寫入的列有「重新抓取」（更新資料）。API：`POST /api/admin/cpbl-box-games/ingest`，body `{ mode: 'next' }` 或 `{ season, kindCode, gameNo }`（`src/lib/cpblIngest.js` 的 `manualIngest`）。保護：只有管理員；一次一場；**連按太快（8 秒內）回 429**；官網暫停期間回 409，畫面會先跳確認視窗「仍要強制嘗試嗎？」，同意才帶 `force: true` 硬試；賽程表沒有的場次直接 404、不去官網；「下一場」會跳過 6 小時內失敗過的比賽（不卡住）。抓完面板與清單自動刷新。驗證 49 項：後端邏輯 25 項用**記憶體假資料庫**（賽程表唯讀取自正式資料庫）、畫面 24 項（所有抓取請求都被瀏覽器攔截，沒有送到伺服器）。**注意：`cpbl_game_boxscores`／`cpbl_scrape_state` 已經是正式資料（排程在寫），之後測試不要再對它們做清空**
+- [x] **手動抓取（後台 `/admin/cpbl-box`）**：面板的「手動抓取」區有「抓下一場（補歷史）」按鈕與「賽季／賽事／場次 → 抓取這一場」表單；清單每一列也有按鈕——「尚未抓取」的列有黃色「抓取」，已寫入的列有「重新抓取」（更新資料）。API：`POST /api/admin/cpbl-box-games/ingest`，body `{ mode: 'next' }` 或 `{ season, kindCode, gameNo }`（`src/lib/server/cpblIngest.js` 的 `manualIngest`）。保護：只有管理員；一次一場；**連按太快（8 秒內）回 429**；官網暫停期間回 409，畫面會先跳確認視窗「仍要強制嘗試嗎？」，同意才帶 `force: true` 硬試；賽程表沒有的場次直接 404、不去官網；「下一場」會跳過 6 小時內失敗過的比賽（不卡住）。抓完面板與清單自動刷新。驗證 49 項：後端邏輯 25 項用**記憶體假資料庫**（賽程表唯讀取自正式資料庫）、畫面 24 項（所有抓取請求都被瀏覽器攔截，沒有送到伺服器）。**注意：`cpbl_game_boxscores`／`cpbl_scrape_state` 已經是正式資料（排程在寫），之後測試不要再對它們做清空**
 - [x] **診斷網址（確認 Vercel 能不能連上官網）**：`GET /api/cron/cpbl-probe?game=G-1`，Header `Authorization: Bearer <CPBL_INGEST_SECRET>`，讓 Vercel 伺服器實際打官網並逐步回報：Vercel 機房與出口 IP、首頁狀態、box 頁每一次 GET（狀態碼、轉址、發的 cookie、重要回應標頭、頁面 title 與前 200 字）、有沒有拿到 token、getlive 是否成功、最陽春 UA 的對照，最後給 `verdict`（通／被擋 404／403／被轉址／連線失敗）。同樣的診斷有固定機房的版本：`/cpbl-probe-hkg`（香港）、`-hnd`（東京）、`-sin`（新加坡），用來比較哪個機房能連上。不回傳比賽數據、不寫資料庫、輸出沒有 token；維護模式放行 `/api/cron/cpbl-*`。用假的官網回應驗證 18 項。**起因**：2026-11-30 18:50 第一次排程與手動按鈕，Vercel（預設在美國 iad1）打官網 box 頁都回 HTTP 404，推測官網擋海外／機房 IP（未證實，用這個診斷確認）
 - [ ] **還沒用真實官網資料驗證抓取程式**（這台被擋）：要在沒被擋的電腦先跑 `node --no-warnings scripts/cpbl-ingest.mjs --backfill --limit 5` 確認能抓、能存、頁面能看
 - [ ] **官網會限流**（2026-11-30 發現）：我用 6 個並發掃 628 場，只成功 33 場（約 66 個請求）後，這台的 IP（140.116.86.6）所有內頁（賽程、比賽）都被 307 轉回首頁，首頁還能開；同學校另一個 IP（140.116.86.51）沒被擋，所以是針對單一 IP。門檻很低（約一分鐘幾十個請求），解除時間不明。解除前這台不要再打官網
@@ -427,7 +427,7 @@ ollback_scoring_views.sql`
 - [x] 邀請先占席位（席位 = 成員 + 邀請中，`checkSeatFor`／`loadReservedIds`）：邀請碼加入、公開加入／送出申請、核准申請都要「成員 + 別人的邀請 < 上限」，被邀請的人自己的席位保留；發邀請要「成員 + 邀請中 + 新邀請 ≤ 上限」；公開聯盟列表扣掉預留席位；調低隊伍數上限不能低於 成員 + 邀請中；加入頁顯示「名額已被邀請預留」。已驗證判斷邏輯（7 種情境）與 API 讀取，沒有用真實多人聯盟實測擋人
 - [x] 續開聯盟開關（`/admin` 首頁滑動開關，`/api/admin/renew-switch`，`system_settings.renew_enabled`，預設關閉）：關閉時聯盟頁只顯示「續開尚未開放」、`renew-info` 與建立聯盟 API 都擋（reason `closed`）；網站管理員不受限。已驗證開關讀寫與畫面，沒有用一般聯盟管理員身分實測被擋的情況
 - [x] 週次管理「順延」（`/admin/schedule-weeks` 對戰週每列的按鈕，`POST /api/admin/schedule-weeks`，邏輯 `delayFromWeek`／`planLeagueDelay`）：視窗選「從哪一週開始延長」與「用掉哪一週」，區間內每週改用下一週的日期、被用掉那週移除、後面編號往前補，區間之後（季後賽等）不動；異動週日期不動（只改所屬對戰週）。同一個視窗列出已建立的聯盟，勾選後一併改各自的 league_schedule／league_matchups：每個聯盟用自己的補賽週（week_type = makeup）當被用掉的那週，找不到對應週／沒有補賽週／該週已出結果或已開始的聯盟會列出原因並跳過。聯盟賽程由資料庫函式 `apply_league_schedule_delay`（`20270110_league_schedule_delay.sql`，**要先執行**）在單一交易內寫入。已驗證：視窗與 dry-run、函式在可回復交易內（含對戰週改號、已有對戰的週拒絕被用掉），尚未對正式資料套用
-- [x] CPBL 升降登錄全自動（`/admin/cpbl-transactions` 頂端「自動登錄」面板，`src/lib/cpblTransSync.js`，`/api/admin/cpbl-transactions/auto`，開關 `system_settings.cpbl_trans_auto`，預設關閉）：用 Scrape.do 打官網 `/player/trans`（先 GET 取 token 與 cookie 再 POST 當月，約 20 credits，token 快取 45 分鐘），每場開賽前 40 分鐘起每 5 分鐘一次、開賽後不抓、二軍場不算、多場窗口重疊共用一次（沿用即時同步設定；掛在既有 `cpbl_live_tick` 之後，即時同步總開關要開）。只新增資料庫還沒有的異動（球員＋日期＋類型去重），舊資料不動，登錄後由 `trg_sync_cpbl_status` 更新球員狀態；找不到球員／不認得的異動類型只回報不寫入。額度低於 5,000 自動暫停，手動預覽／登錄保留 100 的底線。已驗證：真實抓 2026/10 共 138 筆全對得到球員（沒寫入）、窗口判斷、重疊共用、寫入路徑（暫時球員＋假 HTML，重跑不重複，測完清掉）；Scrape.do 額度剩約 438，需補充後自動才會跑
+- [x] CPBL 升降登錄全自動（`/admin/cpbl-transactions` 頂端「自動登錄」面板，`src/lib/server/cpblTransSync.js`，`/api/admin/cpbl-transactions/auto`，開關 `system_settings.cpbl_trans_auto`，預設關閉）：用 Scrape.do 打官網 `/player/trans`（先 GET 取 token 與 cookie 再 POST 當月，約 20 credits，token 快取 45 分鐘），每場開賽前 40 分鐘起每 5 分鐘一次、開賽後不抓、二軍場不算、多場窗口重疊共用一次（沿用即時同步設定；掛在既有 `cpbl_live_tick` 之後，即時同步總開關要開）。只新增資料庫還沒有的異動（球員＋日期＋類型去重），舊資料不動，登錄後由 `trg_sync_cpbl_status` 更新球員狀態；找不到球員／不認得的異動類型只回報不寫入。額度低於 5,000 自動暫停，手動預覽／登錄保留 100 的底線。已驗證：真實抓 2026/10 共 138 筆全對得到球員（沒寫入）、窗口判斷、重疊共用、寫入路徑（暫時球員＋假 HTML，重跑不重複，測完清掉）；Scrape.do 額度剩約 438，需補充後自動才會跑
 - [x] 選秀通知（新種類 `draft`，`supabase/migrations/20270112_draft_notify.sql`，**要先執行**，還原 `rollback_draft_notify.sql`）：選秀開始、或每一手被選走（含自動選人）時，資料庫觸發器通知「現在輪到的人」（含輪次、順位、每手時間）與「往後第 3 手的人」（再 3 手就輪到你，同順位只發一次，若同一人連續則不重複預告）；經過 `notify_one`（總開關、個別「選秀」開關、靜音聯盟都生效）；通知頁設定多一列「選秀」、篩選多「選秀」、教學頁補說明。已在可回復交易內驗證：第 1 手選走→第 2 順位收到輪到、第 5 順位收到預告；重複觸發不重發；關閉選秀開關的人收不到；選秀開始通知第 1 順位；SQL 可重複執行。**未執行 SQL 前，通知設定頁儲存會因缺少 draft 欄位而失敗**，上線順序：先跑 SQL 再部署
 - [x] 邀請通知強制送達（`supabase/migrations/20270113_invite_force_notify.sql`，**要先執行**，還原 `rollback_invite_force_notify.sql`）：`notify_one` 對 dedupe_key 以 `invite:`（邀請）、`invite-remind:`（再提醒）開頭的通知不看個別開關與靜音聯盟；管理員的全站通知總開關仍有效；邀請被接受／婉拒（給管理員）照舊遵守開關。再提醒的「沒送出」訊息改成只在總開關暫停時出現。已在可回復交易驗證 5 種情況
 - [x] 後台管理員監控「已滿」改算邀請中的人（`/api/admin/leagues` 回 `pending_invites`，聯盟列表顯示「+N 邀請中」、已滿判斷 = 成員 + 邀請中；聯盟詳細頁隊伍數旁顯示「＋N 位邀請中（先占席位）」）；只跑過 eslint，沒開頁面看
@@ -441,7 +441,7 @@ ollback_scoring_views.sql`
 
 ## 球員表現通知（持有球員三振 7 次／全壘打）
 - [x] 即時同步抓進 box 後（cpbl_game_boxscores，非手動登錄），投手三振 ≥ 7、打者全壘打 ≥ 1 → 只通知持有他的經理（league_roster_positions 當天），一場一人一種事件一位經理只推一次（dedupe）
-- [x] 通知設定多「球員表現」開關、列表多篩選與 ⚾ 圖示；檔案 src/lib/highlightNotify.js、cpblLiveSync.js 呼叫
+- [x] 通知設定多「球員表現」開關、列表多篩選與 ⚾ 圖示；檔案 src/lib/server/highlightNotify.js、cpblLiveSync.js 呼叫
 - [ ] 資料庫 migration `20270114_highlight_notify.sql` **尚未在正式站執行**（沒跑之前通知會寫入失敗但不影響抓取）；還原 rollback_highlight_notify.sql
 - 已測：真實 box 找得到達標球員、只通知持有人、舊比賽略過、SQL 重複寫入只一筆、關掉開關不產生（交易內回滾）
 

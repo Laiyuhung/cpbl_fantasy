@@ -133,7 +133,7 @@ export default function AdminMatchupsPage() {
             return '0';
         }
 
-        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）：.333、3.45、9.1
+        // 計算型數據走全站統一格式（src/lib/shared/statDisplayFormat.js）：.333、3.45、9.1
         return formatStatDisplayValue(val, cat);
     };
 
@@ -190,7 +190,7 @@ export default function AdminMatchupsPage() {
             return formatStatDisplayValue(stat.fp, 'FP');
         }
         const val = key === 'out' ? (stat.outs ?? stat.out) : stat[key];
-        // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+        // 計算型數據走全站統一格式（src/lib/shared/statDisplayFormat.js）
         if (['avg', 'obp', 'slg', 'ops', 'era', 'whip', 'k/9', 'bb/9', 'h/9', 'obpa', 'win%'].includes(key)) {
             return formatStatDisplayValue(val ?? 0, abbr);
         }

@@ -14,7 +14,8 @@
 |---|---|
 | `/api/cron/cpbl-ingest` | 資料庫排程（`cpbl_live_tick`、`cpbl_backfill_tick`），每分鐘 |
 | `/api/cron/notify-push` | 資料庫排程（`notify_push_tick`），每分鐘 |
-| `/api/league/[leagueId]/rankings` | 資料庫函式 `draft_choose_player`（選秀自動選人） |
+
+註：選秀自動選人（`draft_choose_player`）不是用 HTTP 呼叫 `/api/league/[leagueId]/rankings`，而是 SQL 函式自己用同樣的算法（各項 Z 分數 × 權重加總）重算一次排名，所以改 rankings 的算法時要同步檢查該函式。
 
 此外，Service Worker（`public/`）與推播通知裡的連結也是寫死的網址；改網址前先全專案搜尋舊網址。
 

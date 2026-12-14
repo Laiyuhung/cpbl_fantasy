@@ -857,7 +857,7 @@ export default function StatsEntryPage() {
   const formatExistingStatValue = (key, value) => {
     if (value === null || value === undefined || value === '') return '-'
     if (key === 'is_major') return value ? 'Y' : 'N'
-    // 計算型數據走全站統一格式（src/lib/statDisplayFormat.js）
+    // 計算型數據走全站統一格式（src/lib/shared/statDisplayFormat.js）
     if (key === 'avg') return formatStatDisplayValue(value, 'AVG')
     if (key === 'era') return formatStatDisplayValue(value, 'ERA')
     if (key === 'whip') return formatStatDisplayValue(value, 'WHIP')
