@@ -5,11 +5,13 @@ import 'server-only'
 //   「公開加入」（從公開聯盟頁進來）不需要邀請碼，見 /api/league/[leagueId]/join。
 import crypto from 'crypto'
 import { taiwanToday } from '@/lib/shared/tradeDeadline'
+import { getSessionSecret } from '@/lib/shared/session'
 
 const ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789' // 32 個字元
 const CODE_LENGTH = 10
 
-const secret = () => process.env.SESSION_SECRET || process.env.SUPABASE_SERVICE_ROLE_KEY || ''
+// 金鑰與登入簽章共用同一套規則；沒有金鑰時直接丟錯，絕不使用空字串當金鑰（否則邀請碼可以被任何人算出來）
+const secret = () => getSessionSecret()
 
 export function inviteCodeFor(leagueId, date = taiwanToday()) {
   const digest = crypto.createHmac('sha256', secret()).update(`invite:${leagueId}:${date}`).digest()
