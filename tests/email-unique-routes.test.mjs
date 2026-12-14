@@ -27,3 +27,16 @@ test('換信箱：兩封信都在 update 成功之後才寄；update 遇到 2350
   assert.ok(at23505 > update)
   assert.match(src.slice(at23505, at23505 + 250), /status: 409/)
 })
+
+// #178：「帳號存在」與「不存在」的回應時間要一致——寫入 token 與寄信必須在背景（after）做，不能在回應前 await。
+test('忘記密碼／重寄驗證信：寫 token 與寄信都在 after() 裡，不在回應前等待', () => {
+  for (const p of ['src/app/api/forgot-password/route.js', 'src/app/api/resend-verification/route.js']) {
+    const src = read(p)
+    const afterAt = src.indexOf('after(async')
+    assert.ok(afterAt > 0, `${p} 要用 after()`)
+    for (const needle of ['.update(', 'send']) {
+      const first = src.indexOf(needle, src.indexOf('export async function POST'))
+      assert.ok(first > afterAt, `${p}：${needle} 要在 after() 之內（之後）`)
+    }
+  }
+})
