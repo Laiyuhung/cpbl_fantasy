@@ -103,7 +103,8 @@ as $$
 declare
   v_own record;
 begin
-  if p_drop_player_id is not null and p_drop_mode not in ('delete', 'waiver') then
+  -- p_drop_mode 為 null 時「null not in (...)」會是 null（不成立），要用 coalesce，否則會落到 waiver 分支、解凍日變 null
+  if p_drop_player_id is not null and (coalesce(p_drop_mode, '') not in ('delete', 'waiver') or (p_drop_mode = 'waiver' and p_off_waiver is null)) then
     return jsonb_build_object('ok', false, 'status', 400, 'error', '丟人方式不正確');
   end if;
 
