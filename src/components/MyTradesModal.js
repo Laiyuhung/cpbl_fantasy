@@ -318,7 +318,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
         const labels = { rejected: '已拒絕', cancelled: '已取消', canceled: '已取消', vetoed: '已否決', expired: '已過期',
             'cancelled - Major on NA': '已取消：陣容有一軍球員放在 NA 格',
             'cancelled - roster limit exceeded': '已取消：陣容超過上限',
-            'auto canceled - deadline past': '已取消：已過交易截止日' };
+            'cancelled - ownership changed': '已取消：球員持有人已改變','auto canceled - deadline past': '已取消：已過交易截止日' };
         return [labels[status] || String(status).toUpperCase(), 'border-red-300 bg-red-100 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'];
     };
 
