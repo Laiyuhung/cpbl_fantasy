@@ -30,8 +30,8 @@ export function taiwanToday() {
 }
 
 /**
- * 把已經到生效日的轉隊反映到 player_list.team（資料庫每天 00:05 也會自動做；這裡是保險）。
- * 這是「讀取路徑上的寫入型 RPC」：每個台灣日期、每個執行個體只成功呼叫一次就夠了
+ * 把已經到生效日的轉隊反映到 player_list.team。資料庫每天台灣 00:05 會自動做（pg_cron），讀取路徑已不再呼叫（#114）；
+ * 這個函式留給需要手動／明確觸發的地方用。每個台灣日期、每個執行個體只成功呼叫一次就夠了
  * （立即生效的轉隊／釋出由 record_player_transfer 當場處理，不靠這裡）。失敗（例如還沒建函式）不影響頁面，30 秒後再試。
  */
 export async function applyDueTransfers() {
@@ -54,7 +54,7 @@ export async function applyDueTransfers() {
  * 只撈「不是單純初始那一列」的人：有結束日的、或起始日在 2000-01-01 之後的。
  */
 export async function getTeamHistory() {
-  await applyDueTransfers()
+  // #114：讀取路徑不再觸發寫入型 RPC；到期的轉隊由 pg_cron（每天台灣 00:05，apply_due_player_transfers）套用。
   if (historyCache && Date.now() - historyCache.at < TTL_MS) return historyCache.map
   const { data, error } = await supabaseAdmin
     .from('player_team_history')

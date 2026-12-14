@@ -29,7 +29,8 @@ export async function GET(request, { params }) {
 
         if (error) throw error;
 
-        // Auto-cleanup: Check if any queued players are already taken
+        // 已經被選走的球員不顯示（GET 只讀不寫，#114）；資料庫裡的舊列不在讀取時清理，
+        // 玩家重新排序（PUT）或移除（DELETE）時會自然整理，名次在回傳時重新編號。
         const { data: takenPicks } = await supabase
             .from('draft_picks')
             .select('player_id')
@@ -38,27 +39,8 @@ export async function GET(request, { params }) {
 
         if (takenPicks && takenPicks.length > 0) {
             const takenSet = new Set(takenPicks.map(p => p.player_id));
-            const validQueue = [];
-            const toDelete = [];
-
-            queue.forEach(item => {
-                if (takenSet.has(item.player_id)) {
-                    toDelete.push(item.queue_id);
-                } else {
-                    validQueue.push(item);
-                }
-            });
-
-            if (toDelete.length > 0) {
-                await supabase.from('draft_queues').delete().in('queue_id', toDelete);
-                // Re-assign ranks
-                const updates = validQueue.map((item, index) => ({
-                    queue_id: item.queue_id,
-                    rank_order: index + 1
-                }));
-                for (const up of updates) {
-                    await supabase.from('draft_queues').update({ rank_order: up.rank_order }).eq('queue_id', up.queue_id);
-                }
+            const validQueue = (queue || []).filter(item => !takenSet.has(item.player_id));
+            if (validQueue.length !== (queue || []).length) {
                 return NextResponse.json({ success: true, queue: validQueue.map((item, i) => ({ ...item, rank_order: i + 1 })) });
             }
         }
