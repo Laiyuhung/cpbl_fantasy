@@ -1,5 +1,6 @@
 import { safeTeamName } from '@/lib/shared/queryInput';
 import { NextResponse } from 'next/server';
+import { ratio } from '@/lib/shared/derivedStats';
 import { getRegisteredTeams } from '@/lib/server/gameDayStatus';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getTeamHistory, teamOn, teamSegments } from '@/lib/server/playerTeams';
@@ -27,12 +28,7 @@ function calcPitchingStats(g) {
     const outs = Math.floor(ip) * 3 + Math.round((ip * 10) % 10);
         const inningsDenominator = outs / 3;
 
-        const formatRatio = (numerator, denominator) => {
-            if (denominator > 0) {
-                return (numerator / denominator).toFixed(2);
-            }
-            return numerator > 0 ? 'INF' : '0.00';
-        };
+        const formatRatio = (numerator, denominator) => ratio(numerator, denominator, { text: true });
 
     // All calculations use outs/3 as the denominator
     // ERA = ER * 9 / (outs/3) = ER * 27 / outs

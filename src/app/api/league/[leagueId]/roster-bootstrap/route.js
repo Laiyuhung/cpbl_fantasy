@@ -15,6 +15,7 @@ import {
   calculateFantasyPoints,
 } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
+import { ratio } from '@/lib/shared/derivedStats'
 import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
 
@@ -362,13 +363,13 @@ async function getPlayerRosterAndStats(leagueId, gameDate, f, leagueSettings) {
   Object.values(pitchingMap).forEach((p) => {
     const ipRaw = p.out / 3;
     p.ip = `${Math.floor(p.out / 3)}.${p.out % 3}`;
-    p.era = ipRaw ? Number((9 * p.er / ipRaw).toFixed(2)) : 0;
-    p.whip = ipRaw ? Number(((p.bb + p.h) / ipRaw).toFixed(2)) : 0;
+    p.era = ratio(9 * p.er, ipRaw, { noDenominator: 'zero' });
+    p.whip = ratio(p.bb + p.h, ipRaw, { noDenominator: 'zero' });
     p['win%'] = (p.w + p.l) > 0 ? Number((p.w / (p.w + p.l)).toFixed(3)) : 0;
-    p['k/9'] = ipRaw ? Number((9 * p.k / ipRaw).toFixed(2)) : 0;
-    p['bb/9'] = ipRaw ? Number((9 * p.bb / ipRaw).toFixed(2)) : 0;
+    p['k/9'] = ratio(9 * p.k, ipRaw, { noDenominator: 'zero' });
+    p['bb/9'] = ratio(9 * p.bb, ipRaw, { noDenominator: 'zero' });
     p['k/bb'] = p.bb > 0 ? Number((p.k / p.bb).toFixed(2)) : Number(p.k.toFixed(2));
-    p['h/9'] = ipRaw ? Number((9 * p.h / ipRaw).toFixed(2)) : 0;
+    p['h/9'] = ratio(9 * p.h, ipRaw, { noDenominator: 'zero' });
     p.obpa = p.tbf > 0 ? Number(((p.h + p.bb + p.hbp) / p.tbf).toFixed(3)) : 0;
   });
 

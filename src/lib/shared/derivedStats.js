@@ -17,3 +17,27 @@ export function outsFromIp(ip) {
   const whole = Math.floor(n)
   return whole * 3 + Math.round((n - whole) * 10)
 }
+
+// 出局數 → 小數局數（19 出局 = 6.333… 局）。算 ERA／WHIP 這類「每局」比率時用的分母。
+export const inningsFromOuts = (outs) => (Number(outs) || 0) / 3
+
+/**
+ * 比率 = 分子 / 分母，四捨五入到 decimals 位。
+ *  · 分母 > 0：回傳比率（text: true 回字串 '3.50'，否則回數字 3.5）
+ *  · 分母 = 0（沒投到局數）：
+ *      noDenominator 'inf'（預設）→ 分子 > 0 回 'INF'，分子 = 0 回 0（或 '0.00'）
+ *      noDenominator 'zero'       → 一律回 0（或 '0.00'）
+ * ERA = ratio(自責分 * 9, 局數)；WHIP = ratio(保送 + 被安打, 局數)；K/9、BB/9、H/9 同理。
+ */
+export function ratio(numerator, denominator, { decimals = 2, text = false, noDenominator = 'inf' } = {}) {
+  const fmt = (v) => (text ? v.toFixed(decimals) : Number(v.toFixed(decimals)))
+  if (denominator > 0) return fmt(numerator / denominator)
+  if (noDenominator === 'inf' && numerator > 0) return 'INF'
+  return fmt(0)
+}
+
+/** ERA：9 局平均自責分 */
+export const era = (earnedRuns, outs, opts) => ratio(9 * earnedRuns, inningsFromOuts(outs), opts)
+
+/** WHIP：每局被上壘（保送＋被安打） */
+export const whip = (walks, hits, outs, opts) => ratio(walks + hits, inningsFromOuts(outs), opts)

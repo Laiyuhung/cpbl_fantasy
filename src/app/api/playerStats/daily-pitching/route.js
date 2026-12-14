@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server'
-import { cleanPlayerName, formatIpFromOuts } from '@/lib/shared/derivedStats'
+import { cleanPlayerName, formatIpFromOuts, ratio } from '@/lib/shared/derivedStats'
 import supabase from '@/lib/server/supabaseAdmin'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
@@ -9,12 +9,7 @@ import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 const getTaiwanToday = taiwanToday
 
-function ratioOrInf(numerator, denominator, decimals = 2) {
-  if (denominator > 0) {
-    return Number((numerator / denominator).toFixed(decimals))
-  }
-  return numerator > 0 ? 'INF' : 0
-}
+const ratioOrInf = (numerator, denominator, decimals = 2) => ratio(numerator, denominator, { decimals })
 
 export async function POST(req) {
   try {
