@@ -49,7 +49,7 @@ test('replace_starting_lineup 失敗時往上丟，不當作寫入成功', async
 
 test('自動登錄升降：upsert 帶 ignoreDuplicates，撞到唯一索引（別人先寫了）算 existing 不算 inserted', async () => {
   const scraped = [{ date: '2026-12-14', player: '王小明', team: '統一獅', reason: '升一軍' }]
-  const results = { player_list: { data: [{ player_id: 'pid1' }], error: null }, real_life_transactions: { data: [], error: null } }
+  const results = { player_list: { data: [{ player_id: 'pid1', name: '王小明', team: '統一獅' }], error: null }, real_life_transactions: { data: [], error: null } }
   const db = fakeDb({ results, upsertResult: { data: [], error: null } })
   const out = await registerFromRows(db, scraped, { apply: true })
   assert.equal(db.calls.upsert.length, 1)
@@ -60,4 +60,32 @@ test('自動登錄升降：upsert 帶 ignoreDuplicates，撞到唯一索引（�
   const db2 = fakeDb({ results, upsertResult: { data: [{ id: 'new' }], error: null } })
   const out2 = await registerFromRows(db2, scraped, { apply: true })
   assert.equal(out2.inserted, 1)
+})
+
+test('升降登錄：球員名單與狀態整批查，不是每列各查；比對規則（先名字＋球隊、再只比名字）不變', async () => {
+  const queries = []
+  const results = {
+    player_list: { data: [{ player_id: 'a1', name: '甲', team: '統一獅' }, { player_id: 'a2', name: '甲', team: '樂天桃猿' }, { player_id: 'b1', name: '乙', team: '富邦悍將' }], error: null },
+    real_life_transactions: { data: [], error: null },
+    real_life_player_status: { data: [{ player_id: 'a2', status: 'MAJOR' }], error: null },
+  }
+  const base = fakeDb({ results })
+  const db = { ...base, from: (t) => { queries.push(t); return base.from(t) } }
+  const scraped = [
+    { date: '2026-12-14', player: '甲', team: '樂天桃猿', reason: '升一軍' },
+    { date: '2026-12-14', player: '乙', team: '統一獅', reason: '升一軍' },
+    { date: '2026-12-14', player: '丙', team: '統一獅', reason: '升一軍' },
+    { date: '2026-12-14', player: '甲', team: '統一獅', reason: '亂寫' },
+  ]
+  const out = await registerFromRows(db, scraped, { apply: true })
+  const by = Object.fromEntries(out.rows.map((r) => [r.player + r.reason, r]))
+  assert.equal(by['甲升一軍'].status, 'inserted')
+  assert.equal(by['乙升一軍'].status, 'inserted')
+  assert.match(by['乙升一軍'].note, /改用不限球隊/)
+  assert.equal(by['丙升一軍'].status, 'unmatched')
+  assert.equal(by['甲亂寫'].status, 'unknown')
+  const notes = base.calls.upsert.map((u) => u.row.notes)
+  assert.match(notes[0] + notes[1], /PREV:MAJOR/)
+  assert.equal(queries.filter((t) => t === 'player_list').length, 1)
+  assert.equal(queries.filter((t) => t === 'real_life_player_status').length, 1)
 })

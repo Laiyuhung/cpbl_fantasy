@@ -18,6 +18,7 @@ import { scrapeDoFetch, newScrapeDoSession, getScrapeDoUsage, usingScrapeDo, CPB
 import { loadConfig, loadNearbyGames, loadUsage } from './cpblLiveSync.js'
 import { getBlockedUntil, twDate } from './cpblIngest.js'
 import { friendlyError } from '../shared/apiError.js'
+import { inChunks } from './pagedQuery.js'
 
 const MIN = 60 * 1000
 const SLACK_MS = 25 * 1000
@@ -130,27 +131,52 @@ export async function registerFromRows(supabase, scraped, { apply = false } = {}
     if (error) throw error
     for (const r of data || []) existing.add(`${r.player_id}|${String(r.transaction_date).slice(0, 10)}|${r.transaction_type}`)
   }
+  // #231：球員名單與狀態一次整批查（原本每一列各查 1～2 次）。比對規則不變：先「名字＋球隊」，找不到再「只比名字」。
+  const names = [...new Set(items.filter((r) => mapAction(r.reason)).map((r) => r.player))]
+  const byNameTeam = new Map()
+  const byName = new Map()
+  const { data: listRows, error: listErr } = await inChunks(names, (part) => supabase.from('player_list').select('player_id, name, team').in('name', part))
+  if (listErr) throw listErr
+  for (const p of listRows) {
+    if (!byNameTeam.has(`${p.name}|${p.team}`)) byNameTeam.set(`${p.name}|${p.team}`, p.player_id)
+    if (!byName.has(p.name)) byName.set(p.name, p.player_id)
+  }
+  const statusOf = new Map()
+  const loadStatuses = async (ids) => {
+    const need = ids.filter((id) => !statusOf.has(id))
+    const { data, error } = await inChunks(need, (part) => supabase.from('real_life_player_status').select('player_id, status').in('player_id', part))
+    if (error) throw error
+    for (const s of data) statusOf.set(s.player_id, s.status)
+    for (const id of need) if (!statusOf.has(id)) statusOf.set(id, null)
+  }
+  if (apply) {
+    const ids = new Set()
+    for (const r of items) {
+      const type = mapAction(r.reason)
+      if (!type) continue
+      const id = byNameTeam.get(`${r.player}|${normalizeTeam(r.team)}`) || byName.get(r.player)
+      if (id && !existing.has(`${id}|${r.date}|${type}`)) ids.add(id)
+    }
+    await loadStatuses([...ids])
+  }
   let inserted = 0
   for (const r of items) {
     const base = { date: r.date, player: r.player, team: r.team, reason: r.reason }
     const type = mapAction(r.reason)
     if (!type) { rows.push({ ...base, status: 'unknown', note: `不處理的異動類型「${r.reason}」` }); continue }
     const team = normalizeTeam(r.team)
-    let { data: found, error } = await supabase.from('player_list').select('player_id').eq('name', r.player).eq('team', team).limit(1)
-    if (error) throw error
     let note = ''
-    if (!found?.length) {
-      ;({ data: found, error } = await supabase.from('player_list').select('player_id').eq('name', r.player).limit(1))
-      if (error) throw error
-      if (found?.length) note = `在「${team}」找不到，改用不限球隊的結果`
+    let playerId = byNameTeam.get(`${r.player}|${team}`)
+    if (!playerId) {
+      playerId = byName.get(r.player)
+      if (playerId) note = `在「${team}」找不到，改用不限球隊的結果`
     }
-    if (!found?.length) { rows.push({ ...base, status: 'unmatched', note: '球員名單裡沒有這位球員' }); continue }
-    const playerId = found[0].player_id
+    if (!playerId) { rows.push({ ...base, status: 'unmatched', note: '球員名單裡沒有這位球員' }); continue }
     const key = `${playerId}|${r.date}|${type}`
     if (existing.has(key)) { rows.push({ ...base, status: 'existing', note }); continue }
     if (!apply) { rows.push({ ...base, status: 'new', note }); existing.add(key); continue }
-    const { data: st } = await supabase.from('real_life_player_status').select('status').eq('player_id', playerId).limit(1).maybeSingle()
-    const prev = st?.status || 'UNREGISTERED'
+    if (!statusOf.has(playerId)) await loadStatuses([playerId])
+    const prev = statusOf.get(playerId) || 'UNREGISTERED'
     // #217：有唯一索引 (球員, 日期, 類型)；和手動匯入或另一輪同步同時寫入時，ignoreDuplicates 讓後到的那一筆安靜略過而不是寫兩次
     const { data: ins, error: insErr } = await supabase.from('real_life_transactions')
       .upsert({ player_id: playerId, transaction_date: r.date, transaction_type: type, notes: `[PREV:${prev}] ${r.player} - ${r.reason}（自動登錄）` }, { onConflict: 'player_id,transaction_date,transaction_type', ignoreDuplicates: true })
@@ -158,6 +184,7 @@ export async function registerFromRows(supabase, scraped, { apply = false } = {}
     if (insErr) { rows.push({ ...base, status: 'error', note: friendlyError(insErr, undefined, true) }); continue }
     if (!ins?.length) { existing.add(key); rows.push({ ...base, status: 'existing', note }); continue }
     existing.add(key); inserted++
+    statusOf.delete(playerId) // 觸發器剛改了這位球員的狀態，下一筆要重新讀
     rows.push({ ...base, status: 'inserted', note })
   }
   const count = (s) => rows.filter((r) => r.status === s).length
