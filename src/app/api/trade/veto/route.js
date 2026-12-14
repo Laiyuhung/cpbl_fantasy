@@ -2,16 +2,15 @@ import { requireSelf, requireLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/serv
 import supabase from '@/lib/server/supabaseAdmin';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
+import { parseQuery, parseBody } from '@/lib/server/validate';
 
 export const POST = withApi(async (req) => {
-    const body = await req.json();
-    const { trade_id, manager_id } = body;
+    const { trade_id, manager_id } = parseBody(await req.json(), {
+        trade_id: { type: 'string', label: '交易編號', max: 100 },
+        manager_id: { type: 'uuid', label: '玩家編號' },
+    });
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
-
-    if (!trade_id || !manager_id) {
-        throw new ApiError(400, '缺少必要欄位');
-    }
 
     // 1. Fetch Trade
     const { data: trade, error: fetchError } = await supabase

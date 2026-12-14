@@ -3,28 +3,28 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { isTradeDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
+import { parseQuery, parseBody } from '@/lib/server/validate';
 import { validateTradeShape, validateTradeParties } from '@/lib/shared/tradeValidation';
 
 // POST: 建立 pending trade
 export const POST = withApi(async (request) => {
-  const body = await request.json();
   const {
     league_id,
     initiator_manager_id,
     recipient_manager_id,
     initiator_player_ids,
     recipient_player_ids
-  } = body;
+  } = parseBody(await request.json(), {
+    league_id: { type: 'uuid', label: '聯盟編號' },
+    initiator_manager_id: { type: 'uuid', label: '發起人編號' },
+    recipient_manager_id: { type: 'uuid', label: '交易對象編號' },
+    initiator_player_ids: { type: 'array', label: '球員ID', max: 50 },
+    recipient_player_ids: { type: 'array', label: '球員ID', max: 50 },
+  });
   // 發起交易的人必須是登入者本人
   const { errorResponse: initiatorAuthError } = await requireSelf(initiator_manager_id);
   if (initiatorAuthError) return initiatorAuthError;
 
-  if (!league_id || !initiator_manager_id || !recipient_manager_id) {
-    throw new ApiError(400, '缺少必要欄位');
-  }
-  if (!Array.isArray(initiator_player_ids) || !Array.isArray(recipient_player_ids)) {
-    throw new ApiError(400, '球員ID格式錯誤');
-  }
 
   // 雙方都必須是這個聯盟的成員，交易的球員必須各自屬於提案的那一方（不信任前端傳來的名單）
   const shapeError = validateTradeShape({ initiatorId: initiator_manager_id, recipientId: recipient_manager_id, initiatorIds: initiator_player_ids, recipientIds: recipient_player_ids });
@@ -78,16 +78,13 @@ export const POST = withApi(async (request) => {
 }, { label: 'trade/pending' });
 // GET: 取得 pending trades
 export const GET = withApi(async (request) => {
-  const { searchParams } = new URL(request.url);
-  const league_id = searchParams.get('league_id');
-  const manager_id = searchParams.get('manager_id');
+  const { league_id, manager_id, time_window } = parseQuery(request.url, {
+    league_id: { type: 'uuid', label: '聯盟編號' },
+    manager_id: { type: 'uuid', label: '玩家編號' },
+    time_window: { type: 'string', required: false, default: '2027 Season', max: 40 },
+  });
   const { errorResponse: authError } = await requireSelf(manager_id);
   if (authError) return authError;
-  const time_window = searchParams.get('time_window') || '2027 Season';
-
-  if (!league_id || !manager_id) {
-    throw new ApiError(400, '缺少聯盟編號或玩家編號');
-  }
 
   // 必須是這個聯盟的成員：下面會回傳「已接受、等待審核期」的交易（含雙方球員與名單），不能讓非成員看到
   const { errorResponse: memberError } = await requireLeagueMember(league_id);

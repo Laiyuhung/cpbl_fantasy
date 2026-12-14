@@ -3,16 +3,17 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
+import { parseQuery, parseBody } from '@/lib/server/validate';
 import { makeTradeTransition } from '@/lib/server/tradeTransition';
 
 export const POST = withApi(async (request) => {
-    const { trade_id, action, manager_id } = await request.json();
+    const { trade_id, action, manager_id } = parseBody(await request.json(), {
+        trade_id: { type: 'string', label: '交易編號', max: 100 },
+        action: { type: 'string', label: '動作', max: 20 },
+        manager_id: { type: 'uuid', label: '玩家編號' },
+    });
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
-
-    if (!trade_id || !action || !manager_id) {
-        throw new ApiError(400, '缺少必要欄位');
-    }
 
     // 1. Fetch trade details
     const { data: trade, error: fetchError } = await supabase
