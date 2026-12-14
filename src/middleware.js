@@ -83,8 +83,15 @@ async function isAdminUser(userId) {
   let isAdmin = false
   try {
     const res = await restGet(`admin?manager_id=eq.${userId}&select=manager_id`)
-    if (res.ok) isAdmin = (await res.json()).length > 0
-  } catch { /* 查不到就當作不是管理員 */ }
+    if (!res.ok) throw new Error(`admin lookup ${res.status}`)
+    isAdmin = (await res.json()).length > 0
+  } catch {
+    // 逾時／出錯：不可快取成「不是管理員」，否則真正的管理員會在維護模式被擋一分鐘。
+    // 沿用上一次已知結果（沒有就當作不是），只記 2 秒後重查。
+    const prev = adminCache.get(userId)
+    adminCache.set(userId, { at: Date.now() - 58000, isAdmin: prev ? prev.isAdmin : false })
+    return prev ? prev.isAdmin : false
+  }
   adminCache.set(userId, { at: Date.now(), isAdmin })
   return isAdmin
 }
