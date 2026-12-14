@@ -1,17 +1,15 @@
 import { requireSelf } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
-import { withApi, ApiError } from '@/lib/server/handler';
+import { withApi } from '@/lib/server/handler';
+import { parseQuery, parseBody } from '@/lib/server/validate';
 
 export const GET = withApi(async (request) => {
-    const { searchParams } = new URL(request.url);
-    const league_id = searchParams.get('league_id');
-    const manager_id = searchParams.get('manager_id');
+    const { league_id, manager_id } = parseQuery(request.url, {
+        league_id: { type: 'uuid', label: '聯盟編號' },
+        manager_id: { type: 'uuid', label: '玩家編號' },
+    });
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
-
-    if (!league_id || !manager_id) {
-        throw new ApiError(400, '缺少聯盟編號或玩家編號');
-    }
 
     // Fetch trades where the user is initiator or recipient
     // And status is pending or accepted

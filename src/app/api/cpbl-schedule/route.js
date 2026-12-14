@@ -5,10 +5,8 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 
 export async function GET(request) {
-    const bootstrapAccess = request.headers.get('x-bootstrap-request');
-    if (bootstrapAccess !== '1') {
-        return NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 });
-    }
+    // 中職賽程是公開資訊，不需要登入。（以前靠 x-bootstrap-request 標頭擋人，但標頭任何人都能自己加，等於沒擋；#195）
+    // 模擬賽季的假賽程另外由 viewerSeesTestData 過濾。
 
     const { searchParams } = new URL(request.url);
     const date = searchParams.get('date');
