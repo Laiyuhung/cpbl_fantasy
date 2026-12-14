@@ -15,7 +15,7 @@ export async function GET(request) {
       );
     }
 
-    const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true });
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true, inviteCode: searchParams.get('code') || '' });
     if (readError) return readError;
 
     const { data, error } = await supabase

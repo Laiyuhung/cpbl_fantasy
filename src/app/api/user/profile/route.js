@@ -4,7 +4,9 @@ import { emailTaken } from '@/lib/server/managerByEmail';
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { sendVerificationEmail } from '@/lib/server/email';
+import { sendVerificationEmail, sendEmailChangedNoticeEmail } from '@/lib/server/email';
+import bcrypt from 'bcryptjs';
+import { clientIp, loginLockedUntil, recordLoginFailure } from '@/lib/server/loginRateLimit';
 
 // GET: Fetch user profile
 export async function GET(request) {
@@ -40,7 +42,7 @@ export async function GET(request) {
 export async function PUT(request) {
     try {
         const body = await request.json();
-        const { user_id, name, email } = body;
+        const { user_id, name, email, currentPassword } = body;
         const { errorResponse: authError } = await requireSelf(user_id);
         if (authError) return authError;
 
@@ -51,7 +53,7 @@ export async function PUT(request) {
         // 1. Fetch current user data
         const { data: currentUser, error: fetchError } = await supabaseAdmin
             .from('managers')
-            .select('name, email_address, verification_email_sent_count, last_verification_email_sent_at')
+            .select('name, email_address, password, verification_email_sent_count, last_verification_email_sent_at')
             .eq('manager_id', user_id)
             .single();
 
@@ -78,6 +80,22 @@ export async function PUT(request) {
             if (!isValidEmail(newEmail)) {
                 return NextResponse.json({ success: false, error: '電子信箱格式不正確' }, { status: 400 });
             }
+            // 換信箱＝之後可以用「忘記密碼」接管帳號，所以必須再輸入一次目前的密碼（只有 session 不夠）。
+            // 輸錯的次數和登入失敗共用同一組計數，避免拿著別人的 session 在這裡猜密碼。
+            const ip = clientIp(request);
+            const lockedUntil = await loginLockedUntil(currentUser.email_address, ip);
+            if (lockedUntil && lockedUntil > new Date()) {
+                return NextResponse.json({ success: false, error: '密碼輸入錯誤次數太多，請稍後再試' }, { status: 429 });
+            }
+            if (typeof currentPassword !== 'string' || currentPassword === '') {
+                return NextResponse.json({ success: false, error: '更換信箱需要輸入目前的密碼', code: 'PASSWORD_REQUIRED' }, { status: 400 });
+            }
+            const passwordOk = await bcrypt.compare(currentPassword, currentUser.password || '').catch(() => false);
+            if (!passwordOk) {
+                await recordLoginFailure(currentUser.email_address, ip);
+                return NextResponse.json({ success: false, error: '目前的密碼不正確', code: 'PASSWORD_WRONG' }, { status: 403 });
+            }
+
             // 不分大小寫檢查有沒有別人在用（排除自己）
             let taken;
             try {
@@ -133,6 +151,12 @@ export async function PUT(request) {
                 await sendVerificationEmail(newEmail, verificationLink, updateData.name || currentUser.name || 'Manager');
             } catch (emailError) {
                 console.error('Failed to send verification email:', emailError);
+            }
+            // 通知舊信箱：不是本人操作時可以立刻發現
+            try {
+                await sendEmailChangedNoticeEmail(currentUser.email_address, currentUser.name || 'Manager', newEmail);
+            } catch (noticeError) {
+                console.error('Failed to send email-changed notice:', noticeError);
             }
         }
 

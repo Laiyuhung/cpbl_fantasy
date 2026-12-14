@@ -97,7 +97,7 @@ export default function JoinLeaguePage() {
 
     const fetchCategoryWeights = async () => {
       try {
-        const response = await fetch(`/api/league-settings/weights?league_id=${leagueId}`);
+        const response = await fetch(`/api/league-settings/weights?league_id=${leagueId}${getInviteCode() ? `&code=${encodeURIComponent(getInviteCode())}` : ''}`);
         const result = await response.json();
         if (result.success && result.data) {
           const batterWeights = {};

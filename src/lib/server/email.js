@@ -220,3 +220,24 @@ export async function sendLoginUnlockEmail(to, userName, unlockLink) {
   })
   return info
 }
+
+/** 信箱被更換的通知（寄給「舊信箱」）：不是本人操作時可以立刻發現並處理 */
+export function renderEmailChangedNoticeHtml(userName, newEmail) {
+  const masked = String(newEmail || '').replace(/^(.{2}).*(@.*)$/, '$1***$2')
+  const bodyHtml = `
+    <p style="margin:0 0 8px;">${escapeHtml(userName)} 你好！</p>
+    <p style="margin:0;">你的 CPBL Fantasy 帳號剛剛把登入信箱改成 <strong>${escapeHtml(masked)}</strong>（新信箱還需要驗證才會生效）。</p>
+    ${renderWarning('<strong>&#9888;&#65039; 如果這不是你本人操作的：</strong>請立刻用「忘記密碼」重設密碼，並聯絡網站管理員。如果是你自己改的，請忽略這封信。')}
+    <p style="margin:20px 0 0;">CPBL Fantasy 團隊 敬上</p>`
+  return renderEmailLayout({ heading: '帳號信箱已變更', bodyHtml })
+}
+
+export async function sendEmailChangedNoticeEmail(to, userName, newEmail) {
+  const { user, transporter } = getTransporter()
+  return transporter.sendMail({
+    from: user,
+    to,
+    subject: 'CPBL Fantasy - 你的帳號信箱已變更',
+    html: renderEmailChangedNoticeHtml(userName, newEmail),
+  })
+}

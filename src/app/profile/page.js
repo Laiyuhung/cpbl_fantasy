@@ -73,6 +73,7 @@ export default function ProfilePage() {
     const [name, setName] = useState('');
     const [email, setEmail] = useState('');
     const [emailVerified, setEmailVerified] = useState(false);
+    const [emailPassword, setEmailPassword] = useState(''); // 換信箱要再輸入一次目前的密碼
 
     // Resend State
     const [isResending, setIsResending] = useState(false);
@@ -156,6 +157,7 @@ export default function ProfilePage() {
             if (data.success) {
                 setMessage({ type: 'success', text: data.message || '已更新！' });
                 setEditing(null);
+                setEmailPassword('');
                 setUser((u) => (u ? { ...u, ...(type === 'name' ? { name: payload.name } : { email_address: payload.email }) } : u));
                 window.dispatchEvent(new Event('auth-changed'));
 
@@ -315,14 +317,18 @@ export default function ProfilePage() {
                             </InfoRow>
 
                             <InfoRow icon="mail" label="電子信箱" value={displayEmail} badge={verifiedBadge} editing={editing === 'email'}
-                                onEdit={() => { setEmail(displayEmail); setEditing('email'); }} onCancel={() => { setEmail(displayEmail); setEditing(null); }}>
-                                <form onSubmit={(e) => { e.preventDefault(); handleProfileUpdate('email', { email }); }} className="space-y-3">
+                                onEdit={() => { setEmail(displayEmail); setEmailPassword(''); setEditing('email'); }} onCancel={() => { setEmail(displayEmail); setEmailPassword(''); setEditing(null); }}>
+                                <form onSubmit={(e) => { e.preventDefault(); handleProfileUpdate('email', { email, currentPassword: emailPassword }); }} className="space-y-3">
                                     <div>
                                         <Label htmlFor="email">新的電子信箱</Label>
                                         <input id="email" name="email" type="email" required autoFocus value={email} onChange={(e) => setEmail(e.target.value)} className={INPUT} />
-                                        <Notice tone="info" className="mt-2 !py-2 text-xs">更換信箱後需要重新驗證；每個帳號每天最多寄 5 封系統信（驗證信與密碼重設信合計）。</Notice>
+                                        <Notice tone="info" className="mt-2 !py-2 text-xs">更換信箱後需要重新驗證；每個帳號每天最多寄 5 封系統信（驗證信與密碼重設信合計）。我們也會寄一封通知到舊信箱。</Notice>
                                     </div>
-                                    <button type="submit" disabled={emailSaving || !email.trim() || email === displayEmail} className={`${PRIMARY_BTN} w-full`}>
+                                    <div>
+                                        <Label htmlFor="email-current-password">目前的密碼</Label>
+                                        <input id="email-current-password" name="current-password" type="password" required autoComplete="current-password" value={emailPassword} onChange={(e) => setEmailPassword(e.target.value)} className={INPUT} />
+                                    </div>
+                                    <button type="submit" disabled={emailSaving || !email.trim() || email === displayEmail || !emailPassword} className={`${PRIMARY_BTN} w-full`}>
                                         {emailSaving ? <><Spinner />儲存中…</> : '儲存信箱'}
                                     </button>
                                 </form>
