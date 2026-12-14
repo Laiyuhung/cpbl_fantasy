@@ -19,3 +19,19 @@ test('不合法的賽程一律擋下', () => {
     assert.ok(normalizeSchedule(bad).error, JSON.stringify(bad).slice(0, 60))
   }
 })
+
+// 建立聯盟／修改設定的表單會產生「準備週」（preparation）；伺服器不能把它當成不合法的類型擋下（#262 審查時發現）
+test('準備週（preparation）是合法的賽程類型', () => {
+  const r = normalizeSchedule([week(1), week(2, { week_type: 'preparation', week_label: 'Preparation Week' })])
+  assert.equal(r.error, undefined)
+  assert.equal(r.rows[1].week_type, 'preparation')
+})
+
+test('程式碼裡寫進賽程的每一種 week_type 都在允許清單裡（避免日後新增類型卻忘了更新驗證）', async () => {
+  const { execSync } = await import('node:child_process')
+  const { SCHEDULE_WEEK_TYPES } = await import('../src/lib/shared/leagueSchedule.js')
+  const out = execSync(`git grep -hoE "week_type: '[a-z_]+'" -- src/app/api/league-settings src/components/leagueForm "src/app/league/[[]leagueId]/edit_league_settings" || true`, { encoding: 'utf8', shell: true })
+  const used = [...new Set([...out.matchAll(/week_type: '([a-z_]+)'/g)].map((m) => m[1]))]
+  assert.ok(used.includes('preparation'), '應該找得到表單產生的 preparation')
+  for (const t of used) assert.ok(SCHEDULE_WEEK_TYPES.includes(t), `${t} 不在允許清單`)
+})

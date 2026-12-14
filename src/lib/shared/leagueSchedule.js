@@ -1,5 +1,5 @@
 // 聯盟賽程（league_schedule）的整理與驗證：前端可以帶自己算好的賽程進來，伺服器不能照單全收。
-export const SCHEDULE_WEEK_TYPES = ['regular_season', 'makeup', 'playoffs']
+export const SCHEDULE_WEEK_TYPES = ['regular_season', 'makeup', 'playoffs', 'preparation']
 export const MAX_SCHEDULE_WEEKS = 60
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -11,7 +11,7 @@ const isRealDate = (s) => {
 
 /**
  * 驗證並整理賽程列。回傳 { rows } 或 { error }。
- * 規則：1～60 週；週次是不重複的正整數；類型只能是 regular_season／makeup／playoffs；
+ * 規則：1～60 週；週次是不重複的正整數；類型只能是 regular_season／makeup／playoffs／preparation（準備週，建立聯盟與修改設定的表單都會產生）；
  * 開始日與結束日是真實日期且開始不晚於結束；標籤是字串（最多 50 字）或沒有。
  */
 export function normalizeSchedule(weeks) {
