@@ -10,7 +10,12 @@ import { sendLoginUnlockEmail } from '@/lib/server/email'
 const DUMMY_HASH = '$2b$10$KIRy5qf5CHz9Ilonl0wS0uaTMcoews5e28K4z4dA5YmgKG/b4nZaC'
 
 export async function POST(request) {
-  const { email, password } = await request.json()
+  let body
+  try { body = await request.json() } catch { body = null }
+  if (!body || typeof body !== 'object' || typeof body.email !== 'string' || typeof body.password !== 'string') {
+    return NextResponse.json({ success: false, error: '請求格式錯誤' }, { status: 400 })
+  }
+  const { email, password } = body
   const ip = clientIp(request)
 
   // 失敗次數太多：先擋下（連密碼都不驗，也不查帳號是否存在）
