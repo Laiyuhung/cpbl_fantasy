@@ -5,6 +5,9 @@ import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSI
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
 
+// 固定的 bcrypt 雜湊（cost 10），只用來讓「帳號不存在」也花一樣的時間
+const DUMMY_HASH = '$2b$10$KIRy5qf5CHz9Ilonl0wS0uaTMcoews5e28K4z4dA5YmgKG/b4nZaC'
+
 export async function POST(request) {
   const { email, password } = await request.json()
   const ip = clientIp(request)
@@ -17,13 +20,17 @@ export async function POST(request) {
   }
 
   // First get the user by email
-  const { data, error } = await supabase
-    .from('managers')
-    .select('manager_id, name, email_address, password, must_change_password, email_verified')
-    .eq('email_address', email)
-    .single()
+  const cols = 'manager_id, name, email_address, password, must_change_password, email_verified'
+  let { data, error } = await supabase.from('managers').select(cols).eq('email_address', email).maybeSingle()
+  // 新註冊的信箱一律存成小寫；使用者輸入大小寫不同時，再用小寫找一次
+  const lower = typeof email === 'string' ? email.trim().toLowerCase() : ''
+  if (!error && !data && lower && lower !== email) {
+    ;({ data, error } = await supabase.from('managers').select(cols).eq('email_address', lower).maybeSingle())
+  }
 
   if (error || !data) {
+    // 帳號不存在也做一次密碼比對，回應時間才不會比「密碼錯誤」短，無法從時間差判斷信箱有沒有註冊
+    await bcrypt.compare(String(password ?? ''), DUMMY_HASH).catch(() => {})
     await recordLoginFailure(email, ip)
     return NextResponse.json({ success: false, error: '帳號或密碼錯誤' }, { status: 401 })
   }

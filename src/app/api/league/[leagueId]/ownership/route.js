@@ -349,10 +349,8 @@ export async function POST(req, { params }) {
         // Only accept Valid positions if needed, or trust frontend?
         if (requestedPosition === 'NA' && allowInjuredToInjurySlot && isNaEligible) {
           targetPos = 'NA';
-          console.log(`[AddPlayer] Using requested position: ${targetPos}`);
         } else if (requestedPosition === 'BN') {
           targetPos = 'BN';
-          console.log(`[AddPlayer] Using requested position: ${targetPos}`);
         } else {
           // Auto-calculate logic (Fallback)
 
@@ -370,9 +368,6 @@ export async function POST(req, { params }) {
           // 3. 球員真實狀態符合 'NA', 'DR', 'NR' (User request: "NR DR NA badge")
           // 4. 當天 Minor 格子未滿
 
-          console.log(`[AddPlayer] Checking Minor slot eligibility for player ${player_id}...`);
-          // console.log(`[AddPlayer] Setting - Allow Injured to Injury Slot: ${leagueSettings?.allow_injured_to_injury_slot}`);
-          // console.log(`[AddPlayer] Setting - Minor Slot Limit: ${leagueSettings?.roster_positions?.['Minor']}`);
 
           if (!settingsError && leagueSettings) {
             const allowDirectToMinor = leagueSettings.allow_injured_to_injury_slot === 'Yes';
@@ -387,16 +382,13 @@ export async function POST(req, { params }) {
                 .single();
 
               const playerStatus = playerStatusData?.status || 'Active';
-              // console.log(`[AddPlayer] Player Real Life Status: ${playerStatus}`);
 
               // User request: Only 'MAJOR' is NOT applicable for NA SLOT
               const isEligibleStatus = playerStatus.toUpperCase() !== 'MAJOR';
-              // console.log(`[AddPlayer] Is eligible status for Minor (Not MAJOR)? ${isEligibleStatus}`);
 
               if (isEligibleStatus) {
                 // 查詢 startDate 當天，該經理在 Minor 位置的球員數量
                 const checkDateStr = nowTaiwan.toISOString().split('T')[0];
-                // console.log(`[AddPlayer] Checking Minor usage for date: ${checkDateStr}`);
 
                 const { count, error: countError } = await supabase
                   .from('league_roster_positions')
@@ -407,27 +399,18 @@ export async function POST(req, { params }) {
                   .eq('position', 'NA');
 
                 if (!countError) {
-                  // console.log(`[AddPlayer] Current Minor (NA) usage: ${count} / ${minorLimit}`);
                   if (count < minorLimit) {
                     targetPos = 'NA';
-                    console.log(`[AddPlayer] >>> DECISION: Assign to NA slot.`);
                   } else {
-                    console.log(`[AddPlayer] >>> DECISION: Minor slot full. Assign to BN.`);
                   }
                 } else {
                   console.error('Failed to count minor usage:', countError);
                 }
-              } else {
-                console.log(`[AddPlayer] >>> DECISION: Status not eligible for Minor. Assign to BN.`);
               }
-            } else {
-              if (!allowDirectToMinor) console.log(`[AddPlayer] >>> DECISION: Settings do not allow direct to Minor.`);
-              else if (minorLimit <= 0) console.log(`[AddPlayer] >>> DECISION: League has no Minor slots.`);
             }
           }
         }
 
-        console.log(`[AddPlayer] Final Target Position: ${targetPos}`);
 
 
         // 生成每一天的資料：從今天（季前則從開季日）到本季最後一天，含頭尾
@@ -665,15 +648,8 @@ export async function DELETE(req, { params }) {
     const acquiredStr = getTaiwanDateString(acquiredUTC);
 
     // 判斷是否為同日 add & drop
-    console.log('=== Checking same day add & drop ===');
-    console.log('acquired_at (raw):', ownership.acquired_at);
-    console.log('acquired_at (UTC Date):', acquiredUTC);
-    console.log('acquired_at (Taiwan Date):', acquiredStr);
-    console.log('todayStr:', todayStr);
-    console.log('Is same day?:', acquiredStr === todayStr);
 
     if (acquiredStr === todayStr) {
-      console.log('→ Same day detected, deleting record...');
       // 同日 add & drop -> 直接刪除記錄（回到 FA）
       const { error: deleteError } = await supabase
         .from('league_player_ownership')
@@ -709,7 +685,6 @@ export async function DELETE(req, { params }) {
         action: 'deleted'
       });
     } else if (waiverDays === 0) {
-      console.log('→ Waiver Time is 0, performing Instant Drop (Delete)...');
       // Waiver Time = 0 -> Instant Drop (Delete record, return to FA)
       const { error: deleteError } = await supabase
         .from('league_player_ownership')
@@ -745,7 +720,6 @@ export async function DELETE(req, { params }) {
         action: 'deleted'
       });
     } else {
-      console.log('→ Different day detected, setting to Waiver...');
       // 非同日 -> 設為 Waiver，off_waiver = 台灣今天 + waiver_players_unfreeze_time + 1 天
       // 使用台灣時間計算 waiver 解凍日期
       const addDays = waiverDays > 0 ? waiverDays + 1 : 0;

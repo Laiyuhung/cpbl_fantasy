@@ -24,14 +24,8 @@ async function handleGet(request, { params }) {
         // If game_date is provided, use it directly
         if (gameDate) {
             gameDateStr = gameDate;
-            console.log('='.repeat(80));
-            console.log(`[Roster API] 📅 Using provided game_date: ${gameDateStr}`);
-            console.log('='.repeat(80));
         } else {
             // Otherwise, calculate today's date in Taiwan Time (UTC+8) and apply clamping logic
-            console.log('='.repeat(80));
-            console.log(`[Roster API] ⚠️  No game_date provided, calculating from today (Taiwan time)`);
-            console.log('='.repeat(80));
 
             const now = new Date();
             const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
@@ -110,7 +104,6 @@ async function handleGet(request, { params }) {
                 gameDateStr = `${year}-${month}-${day}`;
             }
 
-            console.log(`[Roster API] 📅 Calculated game_date: ${gameDateStr}`);
         }
 
         // 4. 第一階段：陣容本身，以及不需要知道陣容內容的查詢，全部同時發出

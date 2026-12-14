@@ -223,12 +223,6 @@
 | `/api/notifications/prefs` | GET, PUT |
 | `/api/notifications/push` | POST, DELETE |
 
-## /api/photo（1）
-
-| 網址 | 方法 |
-|---|---|
-| `/api/photo/resolve` | POST |
-
 ## /api/pitching-insert（1）
 
 | 網址 | 方法 |

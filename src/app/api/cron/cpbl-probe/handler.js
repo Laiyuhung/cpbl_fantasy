@@ -1,3 +1,4 @@
+import { requireCronSecret } from '@/lib/server/cronAuth'
 import { NextResponse } from 'next/server'
 import { probeCpbl } from '@/lib/server/cpblProbe'
 
@@ -7,10 +8,8 @@ import { probeCpbl } from '@/lib/server/cpblProbe'
 //   機房：/cpbl-probe（Vercel 預設，通常是美國 iad1）、/cpbl-probe-hkg（香港）、/cpbl-probe-hnd（東京）、/cpbl-probe-sin（新加坡）
 //   每次約 6～8 個請求，不要連續狂按。
 export async function probeHandler(request) {
-  const secret = process.env.CPBL_INGEST_SECRET
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
-    return NextResponse.json({ success: false, error: '未授權' }, { status: 401 })
-  }
+  const denied = requireCronSecret(request)
+  if (denied) return denied
   const m = /^([A-Z])-(\d{1,4})$/i.exec(new URL(request.url).searchParams.get('game') || 'G-1')
   const out = await probeCpbl({ kindCode: (m?.[1] || 'G').toUpperCase(), gameNo: Number(m?.[2] || 1) })
   return NextResponse.json(out, { headers: { 'Cache-Control': 'no-store' } })

@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { getRankedList } from '@/lib/server/playerRanks';
+import { getRankedList, RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
 import { friendlyError } from '@/lib/shared/apiError'
 
 // 聯盟球員排行榜（依聯盟設定的計分項目，把各項 Z 分數加總）。
@@ -9,6 +9,10 @@ export async function GET(request, { params }) {
         const { leagueId } = await params;
         const { searchParams } = new URL(request.url);
         const timeWindow = searchParams.get('time_window') || '2025 Season'; // Fallback
+
+        if (!RANK_TIME_WINDOWS.includes(timeWindow)) {
+            return NextResponse.json({ success: false, error: 'time_window 不在支援的範圍內' }, { status: 400 });
+        }
 
         if (!leagueId) {
             return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });

@@ -15,13 +15,11 @@ export async function POST(request, { params }) {
 
     try {
         const body = await request.json();
-        console.log('[AddDrop API] Body:', body);
 
         // Frontend sends 'targetSlot'
         const { managerId, addPlayerId, dropPlayerId, targetSlot: requestedSlot } = body;
         const { errorResponse: authError } = await requireSelf(managerId);
         if (authError) return authError;
-        console.log('[AddDrop API] Requested Slot:', requestedSlot);
 
         if (!managerId || !addPlayerId) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });

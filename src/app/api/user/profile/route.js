@@ -1,3 +1,4 @@
+import { cleanName } from '@/lib/shared/accountInput';
 import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
@@ -63,8 +64,10 @@ export async function PUT(request) {
         let emailUpdateSuccess = false;
 
         // --- Handle Name Update ---
-        if (name && name !== currentUser.name) {
-            updateData.name = name;
+        if (name !== undefined && name !== null && name !== '') {
+            const cleaned = cleanName(name);
+            if (!cleaned.ok) return NextResponse.json({ success: false, error: cleaned.error }, { status: 400 });
+            if (cleaned.name !== currentUser.name) updateData.name = cleaned.name;
         }
 
         // --- Handle Email Update ---

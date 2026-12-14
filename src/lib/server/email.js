@@ -1,6 +1,11 @@
 import 'server-only'
 import nodemailer from 'nodemailer'
 
+// 使用者自己填的文字（暱稱等）放進信件 HTML 前一律跳脫，避免有人用別人的信箱註冊、把暱稱寫成連結來釣魚
+export function escapeHtml(v) {
+  return String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]))
+}
+
 function getTransporter() {
   const user = process.env.EMAIL_USER
   const pass = process.env.EMAIL_PASS
@@ -38,7 +43,7 @@ function renderEmailLayout({ heading, bodyHtml }) {
         <div style="height:4px;background:linear-gradient(90deg,#22d3ee,#0284c7);"></div>
         <!-- Content -->
         <div style="background:#ffffff;border-radius:0 0 14px 14px;padding:32px 28px;color:#334155;line-height:1.8;font-size:15px;">
-          ${heading ? `<h2 style="margin:0 0 16px;color:#0f172a;font-size:19px;">${heading}</h2>` : ''}
+          ${heading ? `<h2 style="margin:0 0 16px;color:#0f172a;font-size:19px;">${escapeHtml(heading)}</h2>` : ''}
           ${bodyHtml}
         </div>
         <!-- Footer -->
@@ -55,7 +60,7 @@ function renderEmailLayout({ heading, bodyHtml }) {
 function renderButton(href, label) {
   return `
     <div style="text-align:center;margin:28px 0;">
-      <a href="${href}" style="display:inline-block;padding:14px 36px;background:#0891b2;color:#ffffff !important;text-decoration:none;border-radius:10px;font-weight:bold;font-size:15px;">${label}</a>
+      <a href="${href}" style="display:inline-block;padding:14px 36px;background:#0891b2;color:#ffffff !important;text-decoration:none;border-radius:10px;font-weight:bold;font-size:15px;">${escapeHtml(label)}</a>
     </div>`
 }
 
@@ -88,7 +93,7 @@ export async function sendTradeNotificationEmail(to, subject, message) {
 /** 信箱驗證信的完整 HTML（亦供預覽/測試使用） */
 export function renderVerificationEmailHtml(verificationLink, userName) {
   const bodyHtml = `
-    <p style="margin:0 0 8px;">${userName} 你好！&#128075;</p>
+    <p style="margin:0 0 8px;">${escapeHtml(userName)} 你好！&#128075;</p>
     <p style="margin:0;">感謝你註冊 CPBL Fantasy。請點擊下方按鈕驗證你的電子信箱，完成註冊：</p>
     ${renderButton(verificationLink, '驗證電子信箱')}
     <p style="margin:0 0 6px;color:#64748b;font-size:13px;">或複製以下連結到瀏覽器開啟：</p>
@@ -123,7 +128,7 @@ export async function sendVerificationEmail(to, verificationLink, userName) {
 /** 密碼重設信的完整 HTML（亦供預覽/測試使用） */
 export function renderPasswordResetEmailHtml(userName, tempPassword) {
   const bodyHtml = `
-    <p style="margin:0 0 8px;">${userName ? `${userName} 你好，` : '你好，'}</p>
+    <p style="margin:0 0 8px;">${userName ? `${escapeHtml(userName)} 你好，` : '你好，'}</p>
     <p style="margin:0;">我們收到你重設密碼的申請，已為你產生一組臨時密碼：</p>
     <div style="text-align:center;margin:26px 0;">
       <div style="display:inline-block;background:#ecfeff;border:2px dashed #06b6d4;border-radius:12px;padding:16px 40px;">
@@ -154,7 +159,7 @@ export async function sendPasswordResetEmail(to, userName, tempPassword) {
 /** 密碼重設連結信的完整 HTML（亦供預覽/測試使用）：點連結自己設定新密碼，不會動到現有密碼 */
 export function renderPasswordResetLinkEmailHtml(userName, resetLink) {
   const bodyHtml = `
-    <p style="margin:0 0 8px;">${userName ? `${userName} 你好，` : '你好，'}</p>
+    <p style="margin:0 0 8px;">${userName ? `${escapeHtml(userName)} 你好，` : '你好，'}</p>
     <p style="margin:0;">我們收到你重設密碼的申請。請點下方按鈕，設定一組新密碼：</p>
     ${renderButton(resetLink, '設定新密碼')}
     <p style="margin:0;font-size:13px;color:#64748b;">按鈕無法點擊時，請複製以下連結到瀏覽器：</p>
@@ -182,7 +187,7 @@ export async function sendPasswordResetLinkEmail(to, userName, resetLink) {
 /** 登入鎖定解鎖信的完整 HTML：同一個信箱連續輸錯密碼被暫時鎖住時寄給帳號本人 */
 export function renderLoginUnlockEmailHtml(userName, unlockLink) {
   const bodyHtml = `
-    <p style="margin:0 0 8px;">${userName ? `${userName} 你好，` : '你好，'}</p>
+    <p style="margin:0 0 8px;">${userName ? `${escapeHtml(userName)} 你好，` : '你好，'}</p>
     <p style="margin:0;">你的帳號剛剛連續輸入錯誤的密碼，為了保護帳號，已暫時鎖住登入 15 分鐘。如果是你本人，可以點下方按鈕立刻解除鎖定：</p>
     ${renderButton(unlockLink, '解除登入鎖定')}
     <p style="margin:0;font-size:13px;color:#64748b;">按鈕無法點擊時，請複製以下連結到瀏覽器：</p>

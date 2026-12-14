@@ -3,6 +3,8 @@ import supabase from '@/lib/server/supabaseAdmin';
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
 import { sendVerificationEmail } from '@/lib/server/email';
+import { clientIp, registerRateLimited, REGISTER_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit';
+import { normalizeEmail, isValidEmail, cleanName } from '@/lib/shared/accountInput';
 
 const REGISTRATION_DISABLED = false;
 
@@ -15,16 +17,33 @@ export async function POST(request) {
       );
     }
 
+    // 先擋頻率（每個 IP 每小時 5 次），避免有人用腳本大量註冊把寄信額度用光
+    if (await registerRateLimited(clientIp(request))) {
+      return NextResponse.json({ success: false, error: REGISTER_LIMITED_MESSAGE }, { status: 429 });
+    }
+
     const body = await request.json();
-    const { name, email, password } = body;
-    const email_address = email; // Map email to email_address
+    const { name: rawName, email, password } = body;
+    const email_address = normalizeEmail(email); // 信箱一律小寫，大小寫不同不能註冊兩個帳號
+    const nameCheck = cleanName(rawName);
+    const name = nameCheck.name;
 
     // Validate required fields
-    if (!name || !email_address || !password) {
+    if (!rawName || !email_address || !password) {
       return NextResponse.json(
         { success: false, error: '暱稱、電子信箱與密碼為必填' },
         { status: 400 }
       );
+    }
+
+    if (!nameCheck.ok) {
+      return NextResponse.json({ success: false, error: nameCheck.error }, { status: 400 });
+    }
+    if (!isValidEmail(email_address)) {
+      return NextResponse.json({ success: false, error: '電子信箱格式不正確' }, { status: 400 });
+    }
+    if (typeof password !== 'string') {
+      return NextResponse.json({ success: false, error: '密碼格式不正確' }, { status: 400 });
     }
 
     // Validate password length
@@ -39,7 +58,7 @@ export async function POST(request) {
     const { data: existingUsers, error: checkError } = await supabase
       .from('managers')
       .select('manager_id')
-      .eq('email_address', email_address);
+      .ilike('email_address', email_address.replace(/[\\%_]/g, (c) => '\\' + c)); // 舊帳號可能有大寫，不分大小寫比對
 
     if (checkError) {
       console.error('Error checking existing user:', checkError);

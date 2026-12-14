@@ -1,3 +1,4 @@
+import { safeTeamName } from '@/lib/shared/queryInput';
 import { NextResponse } from 'next/server';
 import { getRegisteredTeams } from '@/lib/server/gameDayStatus';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
@@ -145,12 +146,16 @@ function calcBattingStats(b) {
 export async function GET(request) {
     const { searchParams } = new URL(request.url);
     const playerId = searchParams.get('player_id');
-    const team = searchParams.get('team');
+    const rawTeam = searchParams.get('team');
+    const team = rawTeam === null ? null : safeTeamName(rawTeam); // 組進 .or() 的值，只接受正常的球隊名稱
     const type = searchParams.get('type'); // 'pitcher' or 'batter'
     const leagueId = searchParams.get('league_id');
 
     if (!playerId) {
         return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 });
+    }
+    if (rawTeam !== null && !team) {
+        return NextResponse.json({ success: false, error: 'team 格式不正確' }, { status: 400 });
     }
 
     try {

@@ -30,9 +30,14 @@ export async function countedFetch(input, init) {
     }
 }
 
-// 非 production 一律附上；production 只有明確帶 ?debug=1 才附（不含任何資料內容，只有次數與毫秒）。
+// 非 production 一律附上；production 只有帶 ?debug=1「而且是站內管理員」才附（不含任何資料內容，只有次數與毫秒）。
+// 這個函式只回答「要不要查管理員身分」：production 沒帶 debug=1 就直接 false，不多花一次資料庫查詢。
 export function shouldReportTiming(request) {
     if (process.env.NODE_ENV !== 'production') return true
+    return wantsDebugTiming(request)
+}
+
+export function wantsDebugTiming(request) {
     try {
         return new URL(request.url).searchParams.get('debug') === '1'
     } catch {

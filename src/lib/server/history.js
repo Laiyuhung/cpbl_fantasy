@@ -87,7 +87,7 @@ export async function requireSeriesAccess(leagueId) {
   if (!leagues.length) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
   const [{ data: mine }, siteAdmin] = await Promise.all([
     supabaseAdmin.from('league_members').select('league_id').eq('manager_id', userId).in('league_id', leagues.map((l) => l.league_id)),
-    isSiteAdmin(userId).catch(() => false),
+    isSiteAdmin(userId, { fresh: true }).catch(() => false),
   ])
   const joined = new Set((mine || []).map((m) => m.league_id))
   if (!joined.size && !siteAdmin) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }
@@ -105,7 +105,7 @@ export async function requireHistoryLeague(leagueId) {
   const [info, { data: member }, siteAdmin] = await Promise.all([
     getHistoryLeague(leagueId),
     supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle(),
-    isSiteAdmin(userId).catch(() => false),
+    isSiteAdmin(userId, { fresh: true }).catch(() => false),
   ])
   if (!info) return { errorResponse: NextResponse.json({ success: false, error: '找不到這個歷史聯盟' }, { status: 404 }) }
   if (!member && !siteAdmin) return { errorResponse: NextResponse.json({ success: false, error: '你沒有參加過這個聯盟' }, { status: 403 }) }

@@ -1,3 +1,4 @@
+import { isKnownPushEndpoint, MAX_PUSH_SUBSCRIPTIONS } from '@/lib/shared/queryInput'
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
@@ -34,8 +35,13 @@ export async function POST(request) {
 
   const sub = body?.subscription
   const endpoint = sub?.endpoint, p256dh = sub?.keys?.p256dh, auth = sub?.keys?.auth
-  if (typeof endpoint !== 'string' || !/^https:\/\//.test(endpoint) || endpoint.length > 1000 || !p256dh || !auth) {
+  if (typeof endpoint !== 'string' || endpoint.length > 1000 || !isKnownPushEndpoint(endpoint) || typeof p256dh !== 'string' || typeof auth !== 'string' || !p256dh || !auth) {
     return NextResponse.json({ success: false, error: '訂閱資料不正確' }, { status: 400 })
+  }
+  // 每人最多 MAX_PUSH_SUBSCRIPTIONS 個裝置（同一個 endpoint 重新訂閱不算新增）
+  const { data: mine } = await supabase.from('push_subscriptions').select('endpoint').eq('manager_id', userId)
+  if (!(mine || []).some((m) => m.endpoint === endpoint) && (mine || []).length >= MAX_PUSH_SUBSCRIPTIONS) {
+    return NextResponse.json({ success: false, error: `最多只能開啟 ${MAX_PUSH_SUBSCRIPTIONS} 個裝置的推播，請先取消不用的裝置` }, { status: 400 })
   }
   const { error } = await supabase.from('push_subscriptions').upsert({
     manager_id: userId, endpoint, p256dh, auth, user_agent: String(body.user_agent || '').slice(0, 200) || null,
