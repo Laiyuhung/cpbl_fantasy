@@ -60,16 +60,22 @@ export function checkSeatFor(joinable, managerId) {
   return { ok: true }
 }
 
-/** 把人加進聯盟（呼叫前要先通過 checkLeagueJoinable、且確認還沒滿、不是成員） */
+/** join_league 函式的回傳（或錯誤）→ 呼叫端用的 { ok } 或 { error, status }（純函式，方便測試） */
+export function mapJoinRpcResult(data, error) {
+  if (error) { console.error('[join_league]', error); return { error: '加入聯盟失敗', status: 500 } }
+  if (!data || typeof data !== 'object') return { error: '加入聯盟失敗', status: 500 }
+  if (data.ok) return { ok: true }
+  return { error: data.error || '加入聯盟失敗', status: Number(data.status) || 500 }
+}
+
+/**
+ * 把人加進聯盟。呼叫前 route 已經先用 checkLeagueJoinable／checkSeatFor 檢查過（為了給使用者清楚的訊息），
+ * 真正的「檢查名額＋新增成員」交給資料庫函式 join_league 在同一個交易、對這個聯盟上鎖後再做一次，
+ * 同時加入的人不會把人數擠過上限（#112）。
+ */
 export async function insertLeagueMember(leagueId, managerId) {
-  const { data: manager, error: managerError } = await supabaseAdmin
-    .from('managers').select('name').eq('manager_id', managerId).single()
-  if (managerError || !manager) return { error: '找不到這位玩家', status: 404 }
-  const { error: insertError } = await supabaseAdmin.from('league_members').insert({
-    league_id: leagueId, manager_id: managerId, nickname: manager.name, role: 'member', joined_at: new Date().toISOString(),
-  })
-  if (insertError) return { error: '加入聯盟失敗', details: insertError.message, status: 500 }
-  return { ok: true }
+  const { data, error } = await supabaseAdmin.rpc('join_league', { p_league_id: leagueId, p_manager_id: managerId })
+  return mapJoinRpcResult(data, error)
 }
 
 /**
