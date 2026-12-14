@@ -5,6 +5,14 @@ import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/shared/session
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
 /**
+ * 授權查詢本身失敗（資料庫逾時、暫時失敗）：回 500，不是 403。
+ * 「查無此人」才是 403；把基礎設施失敗說成「你不是成員」會讓真正的成員以為自己被踢出聯盟（#212）。
+ */
+function permissionCheckFailed() {
+  return NextResponse.json({ success: false, error: '權限檢查失敗，請稍後再試' }, { status: 500 })
+}
+
+/**
  * 取得「現在登入的是誰」。所有 API 都應該用這個函式，不要自己讀 cookie，
  * 也不要相信請求內容（body / query）裡自稱的 manager_id。
  * 會驗證 session 簽章，簽章不符或未登入時回傳 null。
@@ -61,18 +69,28 @@ export async function requireSelfInLeague(claimedId, leagueId) {
  *   · allowInvited: true 時，被邀請（待處理）的人、或帶著今天有效邀請碼（inviteCode）的人也可以（邀請頁、加入頁要先看到聯盟資訊）
  * 回傳 { userId, role, isSiteAdmin } 或 { errorResponse }。
  */
-export async function requireLeagueReadable(leagueId, { allowInvited = false, inviteCode = '' } = {}) {
+export async function requireLeagueReadable(leagueId, opts = {}) {
   const base = await requireLeagueMember(leagueId)
   if (!base.errorResponse) return base
-  if (base.errorResponse.status !== 403) return base // 沒登入（401）等其他錯誤照原樣
-  const userId = await getSessionUserId()
+  if (base.errorResponse.status !== 403) return base // 沒登入（401）、資料庫失敗（500）等其他錯誤照原樣
+  return checkLeagueReadable(await getSessionUserId(), leagueId, base, opts)
+}
 
-  const [{ data: settings }, invited] = await Promise.all([
+/**
+ * requireLeagueReadable 的後半：已確認「不是成員」（base 是 403），再看邀請、邀請碼與公開設定。
+ * 查詢失敗要回 500（說實話），不能退回 403 讓人以為自己被擋在聯盟外（#212）。
+ */
+export async function checkLeagueReadable(userId, leagueId, base, { allowInvited = false, inviteCode = '' } = {}) {
+  const [{ data: settings, error: settingsError }, invited] = await Promise.all([
     supabaseAdmin.from('league_settings').select('make_league_publicly_viewable').eq('league_id', leagueId).maybeSingle(),
     allowInvited
       ? supabaseAdmin.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('manager_id', userId).eq('status', 'pending').limit(1)
-      : Promise.resolve({ data: [] }),
+      : Promise.resolve({ data: [], error: null }),
   ])
+  if (settingsError || invited.error) {
+    console.error('requireLeagueReadable 查詢失敗:', settingsError || invited.error)
+    return { errorResponse: permissionCheckFailed() }
+  }
   if (invited.data?.length) return { userId, role: null, isSiteAdmin: false }
   if (allowInvited && inviteCode) {
     const { isValidInviteCode } = await import('@/lib/server/inviteCode')
@@ -98,13 +116,21 @@ export async function requireLeagueRole(leagueId, allowedRoles = LEAGUE_ADMIN_RO
       errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
     }
   }
+  return checkLeagueRole(userId, leagueId, allowedRoles)
+}
 
-  const { data: member } = await supabaseAdmin
+/** requireLeagueRole 的查詢部分（已知 userId）。查詢失敗回 500，查無此人或角色不符才回 403。 */
+export async function checkLeagueRole(userId, leagueId, allowedRoles = LEAGUE_ADMIN_ROLES) {
+  const { data: member, error } = await supabaseAdmin
     .from('league_members')
     .select('role')
     .eq('league_id', leagueId)
     .eq('manager_id', userId)
     .maybeSingle()
+  if (error) {
+    console.error('requireLeagueRole 查詢失敗:', error)
+    return { errorResponse: permissionCheckFailed() }
+  }
 
   if (!member || !allowedRoles.includes(member.role)) {
     return {
@@ -128,17 +154,36 @@ export async function requireLeagueMember(leagueId, { withAdminFlag = false } = 
       errorResponse: NextResponse.json({ success: false, error: '請先登入' }, { status: 401 }),
     }
   }
+  return checkLeagueMember(userId, leagueId, { withAdminFlag })
+}
 
-  const { data: member } = await supabaseAdmin
+/**
+ * requireLeagueMember 的查詢部分（已知 userId）。
+ * 成員查詢失敗、或「不是成員」時查管理員身分失敗 → 500；只有查詢成功且查無此人才回 403（#212）。
+ */
+export async function checkLeagueMember(userId, leagueId, { withAdminFlag = false } = {}) {
+  const { data: member, error } = await supabaseAdmin
     .from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', userId).maybeSingle()
-
+  if (error) {
+    console.error('requireLeagueMember 查詢失敗:', error)
+    return { errorResponse: permissionCheckFailed() }
+  }
 
   // 是成員就不需要再查管理員身分（省一次查詢）；只有「不是成員」才要確認是不是網站管理員。
   // 回傳的 isSiteAdmin 只有在 withAdminFlag: true 時才保證正確（邀請等需要知道成員是否同時是管理員的 API 才傳）。
   if (member && !withAdminFlag) {
     return { userId, role: member.role || null, isSiteAdmin: false }
   }
-  const siteAdmin = await isSiteAdmin(userId, { fresh: true }).catch(() => false) // 授權用：不吃快取
+  let siteAdmin = false
+  try {
+    siteAdmin = await isSiteAdmin(userId, { fresh: true }) // 授權用：不吃快取
+  } catch (e) {
+    // 是成員時，管理員身分查不到不影響放行；不是成員時查不到就無法判斷，要回 500 而不是 403
+    if (!member) {
+      console.error('requireLeagueMember 管理員查詢失敗:', e)
+      return { errorResponse: permissionCheckFailed() }
+    }
+  }
   if (!member && !siteAdmin) {
     return {
       errorResponse: NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 }),
@@ -185,9 +230,7 @@ export async function requireSiteAdmin() {
   try {
     admin = await isSiteAdmin(userId, { fresh: true })
   } catch {
-    return {
-      errorResponse: NextResponse.json({ success: false, error: '權限檢查失敗，請稍後再試' }, { status: 500 }),
-    }
+    return { errorResponse: permissionCheckFailed() }
   }
   if (!admin) {
     return {
