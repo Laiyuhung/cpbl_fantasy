@@ -1,4 +1,4 @@
-import { requireSelf, requireLeagueRole, isSiteAdmin } from '@/lib/server/auth'
+import { requireSelf, requireLeagueRole, isSiteAdmin, requireLeagueReadable, requireSiteAdmin } from '@/lib/server/auth'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
@@ -748,6 +748,9 @@ export async function GET(request) {
     const leagueId = searchParams.get('league_id');
 
     if (leagueId) {
+      // 成員、網站管理員、公開聯盟、被邀請的人才能讀（#69）
+      const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true });
+      if (readError) return readError;
       // 取得特定聯盟的設定
       const { data, error } = await supabase
         .from('league_settings')
@@ -778,7 +781,9 @@ export async function GET(request) {
 
       return NextResponse.json({ success: true, data, status });
     } else {
-      // 取得所有聯盟
+      // 列出所有聯盟：只有網站管理員（#69）
+      const { errorResponse: adminError } = await requireSiteAdmin();
+      if (adminError) return adminError;
       const { data, error } = await supabase
         .from('league_settings')
         .select('league_id, league_name, created_at, updated_at')

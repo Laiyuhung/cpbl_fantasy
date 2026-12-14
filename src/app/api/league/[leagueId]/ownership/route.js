@@ -1,4 +1,4 @@
-import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
+import { requireSelf, requireSelfInLeague, requireLeagueReadable } from '@/lib/server/auth';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
@@ -481,6 +481,10 @@ async function handleGet(req, { params }) {
         { status: 400 }
       );
     }
+
+    // 只有成員、網站管理員、公開聯盟的訪客能看（#69）
+    const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+    if (readError) return readError;
 
     // 獲取該聯盟所有球員的擁有權狀態
     const { data: ownerships, error } = await supabase

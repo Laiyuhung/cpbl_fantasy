@@ -1,6 +1,6 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { requireLeagueRole } from '@/lib/server/auth';
+import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { validateDraftTime, draftSlotDbError } from '@/lib/shared/draftSlots';
 import { friendlyError } from '@/lib/shared/apiError'
 
@@ -22,6 +22,8 @@ async function getLeagueStatus(leagueId) {
 export async function GET(request, { params }) {
     try {
         const { leagueId } = await params;
+        const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+        if (readError) return readError;
 
         const { status, error: statusError } = await getLeagueStatus(leagueId);
         if (statusError) {

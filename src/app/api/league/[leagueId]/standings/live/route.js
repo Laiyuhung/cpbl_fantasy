@@ -1,15 +1,13 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/server/auth'
+import { requireLeagueMember } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 
 export async function GET(request, { params }) {
   try {
     const { leagueId } = await params;
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
-    }
+    // 必須是這個聯盟的成員（或網站管理員）；原本只檢查「有登入」，任何登入的人都能讀別人聯盟的資料（#70）
+    const { userId, errorResponse: memberError } = await requireLeagueMember(leagueId)
+    if (memberError) return memberError
 
     // Fetch live standings from v_live_league_standings materialized view
     const { data: liveStandings, error: standingsError } = await supabaseAdmin

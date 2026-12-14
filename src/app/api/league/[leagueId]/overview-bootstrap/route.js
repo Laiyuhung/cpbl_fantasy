@@ -1,7 +1,7 @@
 import { getClinchedManagerIds } from '@/lib/server/clinchedPlayoffs';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
-import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { requireLeagueMember, isSiteAdmin } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
@@ -14,11 +14,9 @@ import { withTiming } from '@/lib/server/handler'
 async function handleGet(request, { params }) {
   try {
     const { leagueId } = await params;
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-      return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
-    }
+    // 必須是這個聯盟的成員（或網站管理員）；原本只檢查「有登入」，任何登入的人都能讀別人聯盟的資料（#70）
+    const { userId, errorResponse: memberError } = await requireLeagueMember(leagueId)
+    if (memberError) return memberError
 
     const payload = await getLeagueOverviewData(supabaseAdmin, leagueId);
     const currentWeek = getCurrentWeekFromSchedule(payload.schedule);

@@ -41,7 +41,12 @@ export default function LeagueLayout({ children }) {
         const access = await checkLeagueAccess({
           currentUserId,
           getUser: getCurrentUsername,
-          fetchMembers: async (fresh) => (await fetch(`/api/league/${leagueId}${fresh ? '?fresh=1' : ''}`)).json(),
+          fetchMembers: async (fresh) => {
+            const res = await fetch(`/api/league/${leagueId}${fresh ? '?fresh=1' : ''}`);
+            // 伺服器現在會對「不是成員、也不是公開聯盟」的人回 403：當成「成員名單裡沒有我」→ 擋下，不要放行
+            if (res.status === 403) return { success: true, members: [] };
+            return res.json();
+          },
           onAdminCheckError: (e) => console.error('Admin check failed:', e),
         });
 

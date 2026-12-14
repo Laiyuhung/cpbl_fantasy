@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { requireLeagueReadable } from '@/lib/server/auth'
 import { getRankedList, RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
 import { friendlyError } from '@/lib/shared/apiError'
 
@@ -7,6 +8,8 @@ import { friendlyError } from '@/lib/shared/apiError'
 export async function GET(request, { params }) {
     try {
         const { leagueId } = await params;
+        const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+        if (readError) return readError;
         const { searchParams } = new URL(request.url);
         const timeWindow = searchParams.get('time_window') || '2025 Season'; // Fallback
 
