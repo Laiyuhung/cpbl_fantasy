@@ -1,4 +1,5 @@
 import supabase from '@/lib/server/supabaseAdmin';
+import { inChunks } from '@/lib/server/pagedQuery'
 import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
@@ -84,10 +85,10 @@ export async function GET(request, { params }) {
 
     let playerMap = {};
     if (allPlayerIds.length > 0) {
-      const { data: players, error: playersError } = await supabase
+      const { data: players, error: playersError } = await inChunks(allPlayerIds, (chunk) => supabase
         .from('player_list')
         .select('player_id, name, team')
-        .in('player_id', allPlayerIds);
+        .in('player_id', chunk));
       
       if (!playersError && players) {
         players.forEach(p => {

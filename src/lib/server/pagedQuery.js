@@ -15,3 +15,16 @@ export async function pagedQuery(buildQuery) {
   }
   return { data: rows, error: null }
 }
+
+// .in('player_id', ids) 的 ids 太多時網址會過長而失敗：每 size 個一批，結果合併。
+//   const { data, error } = await inChunks(ids, (chunk) => supabase.from('t').select('a').in('id', chunk))
+export async function inChunks(ids, run, size = 100) {
+  const list = Array.from(ids || [])
+  const rows = []
+  for (let i = 0; i < list.length; i += size) {
+    const { data, error } = await run(list.slice(i, i + size))
+    if (error) return { data: null, error }
+    rows.push(...(data || []))
+  }
+  return { data: rows, error: null }
+}
