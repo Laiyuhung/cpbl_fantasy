@@ -65,6 +65,7 @@ export async function PUT(request) {
         const updateData = {};
         let message = '個人資料已更新';
         let emailUpdateSuccess = false;
+        let mailsAfterUpdate = null; // 換信箱要寄的信：update 成功之後才寄（#211）
 
         // --- Handle Name Update ---
         if (name !== undefined && name !== null && name !== '') {
@@ -143,21 +144,13 @@ export async function PUT(request) {
             message = '個人資料已更新，請到新信箱收驗證信（信件可能在垃圾郵件匣）';
             emailUpdateSuccess = true;
 
-            // Send Verification Email
+            // 信要等 update 成功才寄：update 可能因唯一索引（同信箱競態）失敗，
+            // 那時舊信箱不該收到一封其實沒有發生的「信箱已變更」通知。
             const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
-            const verificationLink = `${baseUrl}/verify-email?token=${verification_token}`;
-
-            try {
-                await sendVerificationEmail(newEmail, verificationLink, updateData.name || currentUser.name || 'Manager');
-            } catch (emailError) {
-                console.error('Failed to send verification email:', emailError);
-            }
-            // 通知舊信箱：不是本人操作時可以立刻發現
-            try {
-                await sendEmailChangedNoticeEmail(currentUser.email_address, currentUser.name || 'Manager', newEmail);
-            } catch (noticeError) {
-                console.error('Failed to send email-changed notice:', noticeError);
-            }
+            mailsAfterUpdate = {
+                verificationLink: `${baseUrl}/verify-email?token=${verification_token}`,
+                name: updateData.name || currentUser.name || 'Manager',
+            };
         }
 
         if (Object.keys(updateData).length === 0) {
@@ -170,8 +163,26 @@ export async function PUT(request) {
             .eq('manager_id', user_id);
 
         if (error) {
+            // 23505：換信箱時，另一個帳號同時搶先用了這個信箱（managers_email_lower_uniq）
+            if (error.code === '23505') {
+                return NextResponse.json({ success: false, error: '這個電子信箱已經被使用了' }, { status: 409 });
+            }
             console.error('Error updating profile:', error);
             return NextResponse.json({ success: false, error: '更新個人資料失敗' }, { status: 500 });
+        }
+
+        if (mailsAfterUpdate) {
+            try {
+                await sendVerificationEmail(updateData.email_address, mailsAfterUpdate.verificationLink, mailsAfterUpdate.name);
+            } catch (emailError) {
+                console.error('Failed to send verification email:', emailError);
+            }
+            // 通知舊信箱：不是本人操作時可以立刻發現
+            try {
+                await sendEmailChangedNoticeEmail(currentUser.email_address, currentUser.name || 'Manager', updateData.email_address);
+            } catch (noticeError) {
+                console.error('Failed to send email-changed notice:', noticeError);
+            }
         }
 
         return NextResponse.json({ success: true, message });
