@@ -16,10 +16,15 @@ export function pushConfigured() {
   return (configured = true)
 }
 
+// 單一推播端點最久等多久：端點卡住不能拖住整批（逾時算一般失敗，不刪訂閱）（#233）
+export const SEND_TIMEOUT_MS = 5000
+// 一次 flush 的總時間預算：要小於資料庫端 pg_net 的 30 秒逾時；用完就把還沒送的通知放回去，下一分鐘再送（#233）
+export const FLUSH_BUDGET_MS = 20000
+
 /** 送給一個訂閱。回傳 { ok, gone, status }。 */
 export async function sendToSubscription(sub, payload) {
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), { TTL: 60 * 60 * 24, urgency: 'normal' })
+    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(payload), { TTL: 60 * 60 * 24, urgency: 'normal', timeout: SEND_TIMEOUT_MS })
     return { ok: true }
   } catch (e) {
     const status = e?.statusCode || 0
@@ -54,7 +59,8 @@ const FLUSH_CONCURRENCY = 10
  * 所以上一輪還沒跑完、或兩輪同時跑時，不會撈到同一批、不會重複送（#108）。
  * 取捨：改成最多送一次——認領之後程序當掉，那批不會重送。
  */
-export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
+export async function flushPendingPushes(supabase, { limit = 200, send, budgetMs = FLUSH_BUDGET_MS } = {}) {
+  const startedAt = Date.now()
   if (!pushConfigured()) return { status: 'not_configured', sent: 0, processed: 0 }
   const { data: rows, error } = await supabase.rpc('claim_pending_pushes', { p_limit: limit })
   if (error) throw error
@@ -75,8 +81,16 @@ export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
   const subs = subsRes.data, prefs = prefsRes.data
   const subsBy = new Map(), off = new Set((prefs || []).filter((p) => p.push_enabled === false).map((p) => p.manager_id))
   for (const s of subs || []) { if (!subsBy.has(s.manager_id)) subsBy.set(s.manager_id, []); subsBy.get(s.manager_id).push(s) }
-  let sent = 0, writeErrors = 0
+  let sent = 0, writeErrors = 0, deferred = 0
   for (let i = 0; i < rows.length; i += FLUSH_CONCURRENCY) {
+    // 時間預算用完：把還沒送的通知放回去（pushed_at 設回 null），交給下一分鐘，而不是默默丟掉
+    if (Date.now() - startedAt >= budgetMs) {
+      const rest = rows.slice(i).map((r) => r.id)
+      const { error: releaseError } = await supabase.from('notifications').update({ pushed_at: null }).in('id', rest)
+      if (releaseError) console.error('推播：時間預算用完後放回認領失敗，這批通知不會再送出:', releaseError)
+      else deferred = rest.length
+      break
+    }
     const chunk = rows.slice(i, i + FLUSH_CONCURRENCY)
     const results = await Promise.all(chunk.map((n) => {
       const list = off.has(n.manager_id) ? [] : subsBy.get(n.manager_id) || []
@@ -95,5 +109,5 @@ export async function flushPendingPushes(supabase, { limit = 200, send } = {}) {
       if (w?.error) { writeErrors++; console.error('推播：更新裝置狀態失敗:', w.error) }
     }
   }
-  return { status: 'ok', sent, processed: rows.length, ...(writeErrors ? { writeErrors } : {}) }
+  return { status: 'ok', sent, processed: rows.length - deferred, ...(deferred ? { deferred } : {}), ...(writeErrors ? { writeErrors } : {}) }
 }

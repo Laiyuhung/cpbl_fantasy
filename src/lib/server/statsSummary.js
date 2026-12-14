@@ -5,6 +5,7 @@ import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError';
+import { RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
 
 const ROWS_TTL_MS = 60 * 1000;
 const SCORING_TTL_MS = 30 * 1000;
@@ -12,6 +13,15 @@ const rowsCache = new Map();
 const rowsInflight = new Map();
 const scoringCache = new Map();
 const scoringInflight = new Map();
+// 快取上限：超過就刪最舊的（Map 依寫入順序），避免有人換字串把 isolate 的記憶體撐大（#222）
+const ROWS_CACHE_MAX = 50;
+const SCORING_CACHE_MAX = 200;
+function setBounded(map, key, value, max) {
+    map.delete(key);
+    map.set(key, value);
+    while (map.size > max) map.delete(map.keys().next().value);
+}
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function loadRows(view, timeWindow) {
     const rows = [];
@@ -43,7 +53,7 @@ export async function getSummaryRows(view, timeWindow) {
     let pending = rowsInflight.get(key);
     if (!pending) {
         pending = loadRows(view, timeWindow)
-            .then((rows) => { rowsCache.set(key, { at: Date.now(), rows }); return rows; })
+            .then((rows) => { setBounded(rowsCache, key, { at: Date.now(), rows }, ROWS_CACHE_MAX); return rows; })
             .finally(() => rowsInflight.delete(key));
         rowsInflight.set(key, pending);
     }
@@ -72,7 +82,7 @@ export async function getLeagueScoring(leagueId) {
             }
             return { settings: settings || null, weightRows };
         })()
-            .then((value) => { scoringCache.set(leagueId, { at: Date.now(), value }); return value; })
+            .then((value) => { setBounded(scoringCache, leagueId, { at: Date.now(), value }, SCORING_CACHE_MAX); return value; })
             .finally(() => scoringInflight.delete(leagueId));
         scoringInflight.set(leagueId, pending);
     }
@@ -108,11 +118,16 @@ export async function getStatsSummary({ type, timeWindow, leagueId }) {
 export async function statsSummaryResponse(request, type) {
     try {
         const { searchParams } = new URL(request.url);
-        const stats = await getStatsSummary({
-            type,
-            timeWindow: searchParams.get('time_window') || undefined,
-            leagueId: searchParams.get('league_id'),
-        });
+        // 這兩支 API 不需要登入：time_window 只接受已知的區間、league_id 必須是 uuid，不然每換一個字串就會打一次資料庫、撐大快取（#222）
+        const timeWindow = searchParams.get('time_window') || undefined;
+        const leagueId = searchParams.get('league_id');
+        if (timeWindow !== undefined && !RANK_TIME_WINDOWS.includes(timeWindow)) {
+            return NextResponse.json({ success: false, error: '不支援的時間區間' }, { status: 400 });
+        }
+        if (leagueId && !UUID_RE.test(leagueId)) {
+            return NextResponse.json({ success: false, error: '聯盟編號格式不正確' }, { status: 400 });
+        }
+        const stats = await getStatsSummary({ type, timeWindow, leagueId });
         return NextResponse.json({ success: true, stats });
     } catch (err) {
         console.error('Unexpected error:', err);
