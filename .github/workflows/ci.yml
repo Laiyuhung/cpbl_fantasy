@@ -3,6 +3,8 @@ on:
   pull_request:
   push:
     branches: [main]
+permissions:
+  contents: read   # 只讀原始碼，不需要其他權限
 jobs:
   check:
     runs-on: ubuntu-latest

@@ -11,6 +11,7 @@
     "directory": ".open-next/assets",
     "binding": "ASSETS"
   },
+  "observability": { "enabled": true },
   "keep_vars": true,
   "vars": {
     "NEXT_PUBLIC_SUPABASE_URL": "https://zhspfsaugffkxmqgqgib.supabase.co",

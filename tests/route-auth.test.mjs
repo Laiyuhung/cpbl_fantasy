@@ -23,6 +23,7 @@ const PUBLIC_ROUTES = {
   'resend-verification/route.js': '重寄驗證信（回應一律相同）',
   'verify-email/route.js': '用信裡的 token 驗證',
   // 公開的聯盟與賽程資料
+  'health/route.js': '健康檢查（只回「資料庫通不通」與耗時，不含任何資料；監控服務要能不登入呼叫）',
   'announcements/route.js': '公告（維護模式下也要能讀）',
   'public-leagues/route.js': '公開聯盟列表',
   'cpbl-schedule/route.js': '中職公開賽程',
