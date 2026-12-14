@@ -1,5 +1,6 @@
 import 'server-only'
 import { cleanPlayerName } from '../shared/derivedStats.js'
+import { taiwanDayStart } from '../shared/taiwanDate.js'
 // 球員表現通知：持有的球員「投手三振達 7 次」或「打者打出全壘打」→ 只通知持有他的那位經理（一場一人一種事件只推一次）。
 // 只看即時同步抓進資料庫的官網 box（cpbl_game_boxscores），不碰手動登錄的 batting_stats／pitching_stats。
 // 這個檔案不使用 '@/' 別名（和 cpblLiveSync.js 一樣，Next.js 與 node 測試腳本都能直接用）。
@@ -38,7 +39,7 @@ export async function notifyHighlights(supabase, games, now = new Date()) {
     .eq('kind_code', 'A').in('game_no', main.map((g) => g.gameNo)).in('season', [...new Set(main.map((g) => g.season))])
   if (error) { res.errors.push(error.message); return res }
   const wanted = new Set(main.map((g) => `${g.season}-${g.gameNo}`))
-  const boxes = (rows || []).filter((r) => wanted.has(`${r.season}-${r.game_no}`) && r.data && r.game_date && now - new Date(`${r.game_date}T00:00:00+08:00`) < MAX_AGE_MS)
+  const boxes = (rows || []).filter((r) => wanted.has(`${r.season}-${r.game_no}`) && r.data && r.game_date && now - taiwanDayStart(r.game_date) < MAX_AGE_MS)
   res.checked = boxes.length
 
   const perBox = boxes.map((b) => ({ box: b, items: findHighlights(b.data) })).filter((x) => x.items.length)

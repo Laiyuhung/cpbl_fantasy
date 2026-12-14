@@ -16,7 +16,7 @@ import {
 } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
 import { ratio } from '@/lib/shared/derivedStats'
-import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
+import { taiwanToday, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
 
 function getInitialDateFromSchedule(schedule) {
@@ -209,8 +209,8 @@ async function getWeeklyIp(leagueId, managerId, date, settings) {
     return { ip: 0, weekNumber: null, addCount: 0, weeklyAddLimit: null, weeklyAddWeek: '' };
   }
 
-  const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-  const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+  const startTw = taiwanDayStart(weekData.week_start);
+  const endTw = taiwanDayEnd(weekData.week_end);
 
   // 週 IP、本週 Add 次數、本週涵蓋的賽程週數：三個查詢同時進行
   const [statsRes, addRes, weekCountRes] = await Promise.all([

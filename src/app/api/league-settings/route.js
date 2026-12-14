@@ -9,6 +9,7 @@ import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } fro
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
+import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
 const sortRosterPositions = normalizeRosterPositions;
@@ -21,8 +22,7 @@ const toTaiwanIso = (dt) => {
   if (!dt) return null;
   const [datePart, timePart] = dt.split('T');
   if (!datePart || !timePart) return null;
-  const iso = `${datePart}T${timePart}:00+08:00`;
-  const d = new Date(iso);
+  const d = taiwanDateTimeToUtc(datePart, timePart);
   return Number.isNaN(d.getTime()) ? null : d.toISOString();
 };
 

@@ -58,3 +58,26 @@ export function taiwanNow() {
 export function addDays(date, days) {
   return addTaiwanDays(date, days);
 }
+
+/** 毫秒時間戳 → 台灣日期字串 YYYY-MM-DD（不用 Intl，Node 腳本與 Worker 都可用） */
+export function taiwanDateOfMs(ms) {
+  return new Date(ms + TAIWAN_OFFSET_MS).toISOString().slice(0, 10);
+}
+
+/**
+ * 台灣的「日期＋時間」→ Date（時間點）。date: YYYY-MM-DD，time: HH:MM（預設 00:00）。
+ * 格式不對時回傳 Invalid Date（呼叫端自己檢查 isNaN(d.getTime())）。
+ */
+export function taiwanDateTimeToUtc(date, time = '00:00') {
+  return new Date(`${date}T${time}:00+08:00`);
+}
+
+/** 台灣某一天 00:00:00.000 的時間點 */
+export function taiwanDayStart(date) {
+  return new Date(`${date}T00:00:00+08:00`);
+}
+
+/** 台灣某一天 23:59:59.999 的時間點 */
+export function taiwanDayEnd(date) {
+  return new Date(`${date}T23:59:59.999+08:00`);
+}

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanDayStart, taiwanToday } from '@/lib/shared/taiwanDate'
 
 // 站內通知（只能看自己的）
 //   GET  ?limit=30&before=<ISO 時間>&unread=1&league_id=…   通知列表（新到舊）＋未讀數
@@ -52,7 +53,7 @@ export async function POST(request) {
   }
   if (action === 'delete') {
     // 今天的「測試通知」不能刪：每天測試次數是用它們來數的，刪掉就能重置額度
-    const dayStart = new Date(`${new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)}T00:00:00+08:00`).toISOString()
+    const dayStart = taiwanDayStart(taiwanToday()).toISOString()
     let q = supabase.from('notifications').delete().eq('manager_id', userId).or(`kind.neq.system,title.neq.測試通知,created_at.lt.${dayStart}`)
     if (all) q = q.not('read_at', 'is', null)
     else if (idList.length) q = q.in('id', idList)

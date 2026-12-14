@@ -12,12 +12,13 @@ import 'server-only'
 //   available 的意思是「資料庫裡有這場的數據」，玩家與後台都只讀資料庫，不會直接打官網。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { CURRENT_TABLE, kindCodeOf } from '@/lib/shared/cpblScheduleTables'
+import { taiwanDateOfMs } from '@/lib/shared/taiwanDate'
 
 export const KIND_LABEL = { A: '一軍', G: '熱身賽（春訓）', D: '二軍' }
 export const STATUS_LABEL = { available: '可查看', upcoming: '尚未開打', postponed: '延賽', not_created: '官網尚未建立', not_stored: '尚未抓取' }
 const COLS = 'uuid, date, game_no, time, away, home, stadium, is_postponed, remark, away_team_score, home_team_score, major_game, stage'
 
-const todayTW = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10)
+const todayTW = () => taiwanDateOfMs(Date.now())
 export { kindCodeOf }
 export const boxUrlOf = (season, kindCode, gameSno) => `https://www.cpbl.com.tw/box?year=${season}&kindCode=${kindCode}&gameSno=${gameSno}`
 

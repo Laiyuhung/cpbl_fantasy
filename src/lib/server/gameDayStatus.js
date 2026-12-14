@@ -11,13 +11,13 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getTeamHistory, pickTeamOn } from '@/lib/server/playerTeams'
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { getAllStatusRows, statusOn, yearOf } from '@/lib/server/realLifeStatusHistory'
+import { taiwanDateOfMs } from '@/lib/shared/taiwanDate'
 
 const TTL_MS = 60 * 1000
 const cache = new Map()
 
 export function taiwanDate(offsetDays = 0) {
-  const t = new Date(Date.now() + 8 * 3600 * 1000 + offsetDays * 86400 * 1000)
-  return t.toISOString().slice(0, 10)
+  return taiwanDateOfMs(Date.now() + offsetDays * 86400 * 1000)
 }
 
 const isDate = (s) => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''))

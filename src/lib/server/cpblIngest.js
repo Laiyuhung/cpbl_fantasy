@@ -1,4 +1,5 @@
 import 'server-only'
+import { taiwanDateOfMs } from '../shared/taiwanDate.js'
 // 把中職官網的比賽數據「抓進資料庫」。玩家只讀資料庫（cpbl_game_boxscores），不會直接打官網。
 //
 //   ingestToday      每 5 分鐘由排程呼叫：今天、已過開賽時間、資料庫顯示還沒結束（或還沒抓過）的比賽，一場一場抓進來
@@ -28,7 +29,7 @@ const BOXES = 'cpbl_game_boxscores'
 const SCHEDULE_COLS = 'date, game_no, time, is_postponed, major_game, stage, away_team_score, home_team_score'
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export const twDate = (ms) => new Date(ms + 8 * 3600 * 1000).toISOString().slice(0, 10)
+export const twDate = taiwanDateOfMs
 export const keyOf = (season, kind, no) => `${season}-${kind}-${no}`
 const isBlockError = (e) => /轉回首頁|驗證 token|來源被擋|HTTP (403|429|503)|Scrape\.do 拒絕請求|Scrape\.do 速率/.test(String(e?.message || e))
 const isNotFound = (e) => /找不到這場比賽/.test(String(e?.message || e))

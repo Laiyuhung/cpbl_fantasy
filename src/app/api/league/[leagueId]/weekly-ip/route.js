@@ -4,6 +4,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
+import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
 
 // source = 'boxscore'：本週 IP 改用爬官網的逐局資料（cpbl_game_boxscores）算：
 // 本週每一天、該經理人「先發位置（非 BN／IL／NA／SUSP）上的投手」在官網資料的局數加總（規則和 v_weekly_league_pitching_stats 一致）
@@ -78,8 +79,8 @@ async function handleGet(request, { params }) {
             .single();
 
         // Count acquisitions this week (ADD + WAIVER ADD)
-        const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-        const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+        const startTw = taiwanDayStart(weekData.week_start);
+        const endTw = taiwanDayEnd(weekData.week_end);
 
         const { count: addCount } = await supabase
             .from('transactions')

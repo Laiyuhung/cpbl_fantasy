@@ -82,8 +82,8 @@ export async function POST(request, { params }) {
                     .single();
 
                 if (weekData) {
-                    const startTw = new Date(`${weekData.week_start}T00:00:00+08:00`);
-                    const endTw = new Date(`${weekData.week_end}T23:59:59.999+08:00`);
+                    const startTw = taiwanDayStart(weekData.week_start);
+                    const endTw = taiwanDayEnd(weekData.week_end);
 
                     // Check for multi-week period (e.g. All Star or Playoffs)
                     // We count how many 'schedule_date' rows fall within this matchup period.

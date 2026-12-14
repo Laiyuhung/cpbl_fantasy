@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/server/auth'
 import { CURRENT_TABLE, CPBL_TEAMS } from '@/lib/shared/cpblScheduleTables';
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 
 // 後台中職賽程：批次修改／批次刪除（先全部檢查，沒問題才動資料；任何一場不合規就整批不動）。
 //   POST { action: 'update', uuids: [...], updates: { away, home, swap, time, stadium, clear_stadium } }
@@ -10,7 +11,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 // update 裡沒給的欄位＝不變更。time 為 HH:mm（台灣時間，每場保留自己的日期）。
 const TIME_RE = /^\d{2}:\d{2}$/
 const MAX = 300
-const toUtc = (date, time) => new Date(`${date}T${time}:00+08:00`).toISOString()
+const toUtc = (date, time) => taiwanDateTimeToUtc(date, time).toISOString()
 const fail = (error, status = 400, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status });
 const label = (g) => `${g.date} #${g.game_no}（${g.away} @ ${g.home}）`
 
