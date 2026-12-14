@@ -2,9 +2,10 @@ import 'server-only'
 // 球員詳細視窗「持有區間」：持有區間來自資料庫函式 player_ownership_periods，
 // 每個區間內的數據在這裡用 batting_stats / pitching_stats 依日期彙總（欄位名稱與「近期比賽」一致）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { ratio as sharedRatio } from '@/lib/shared/derivedStats';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 
-const ratio = (num, den, digits) => (den > 0 ? (num / den).toFixed(digits) : (num > 0 ? 'INF' : (digits === 3 ? '-' : '0.00')));
+const ratio = (num, den, digits) => (digits === 3 && !(den > 0) && !(num > 0) ? '-' : sharedRatio(num, den, { decimals: digits, text: true }));
 const rate3 = (num, den) => (den > 0 ? (num / den).toFixed(3) : '-');
 
 function sumBatting(games) {
