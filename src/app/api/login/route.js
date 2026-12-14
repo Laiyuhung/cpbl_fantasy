@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import bcrypt from 'bcryptjs'
-import { signUserId, passwordVersion, rememberSessionVersion, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
+import { issueSession, passwordVersion, rememberSessionVersion, sessionCookieOptions, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
+import { sessionEpochOf } from '@/lib/server/sessionEpoch'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
@@ -61,22 +62,17 @@ export async function POST(request) {
 
   await clearLoginFailures(email)
   const sessionVer = await passwordVersion(data.password)
-  rememberSessionVersion(String(data.manager_id), sessionVer)
+  const sessionEpoch = await sessionEpochOf(data.manager_id)
+  rememberSessionVersion(String(data.manager_id), sessionVer, sessionEpoch)
   const response = NextResponse.json({ success: true,
     id: data.manager_id,
     duration: 123,
     must_change_password: !!data.must_change_password
   })
-  const cookieOptions = {
-    path: '/',
-    maxAge: 60 * 60 * 24 * 365,
-    secure: process.env.NODE_ENV === 'production', // 正式環境只透過 HTTPS(TLS) 傳送
-    sameSite: 'lax', // 擋掉跨站請求夾帶 cookie（CSRF）
-  }
   // user_id：前端有頁面用 document.cookie 讀取，所以不能設 httpOnly
-  response.cookies.set(USER_COOKIE, String(data.manager_id), { ...cookieOptions, httpOnly: false })
-  // session：user_id 的伺服器簽章，前端讀不到也偽造不了；middleware 會驗證兩者相符
-  response.cookies.set(SESSION_COOKIE, await signUserId(String(data.manager_id), sessionVer), { ...cookieOptions, httpOnly: true })
+  response.cookies.set(USER_COOKIE, String(data.manager_id), sessionCookieOptions({ httpOnly: false }))
+  // session：user_id 的伺服器簽章（含簽發時間與 session 世代，半年到期，#131／#132），前端讀不到也偽造不了；middleware 會驗證兩者相符
+  response.cookies.set(SESSION_COOKIE, await issueSession(String(data.manager_id), sessionVer, sessionEpoch), sessionCookieOptions({ httpOnly: true }))
 
   return response
 }
