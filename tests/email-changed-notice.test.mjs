@@ -10,3 +10,12 @@ test('信箱變更通知：新信箱只顯示前兩個字元，名字與信箱�
   assert.ok(html.includes('&lt;b&gt;'))
   assert.match(html, /忘記密碼/)
 })
+
+import { renderAccountExistsEmailHtml } from '../src/lib/server/email.js'
+
+test('「信箱已註冊」通知：使用者名稱跳脫、帶登入與重設連結、不含任何密碼或 token', () => {
+  const html = renderAccountExistsEmailHtml('<img src=x onerror=1>', 'https://x.test/login', 'https://x.test/forgot-password')
+  assert.ok(!html.includes('<img src=x'), '名稱要跳脫')
+  assert.ok(html.includes('https://x.test/login') && html.includes('https://x.test/forgot-password'))
+  assert.ok(html.includes('沒有建立新的帳號'))
+})

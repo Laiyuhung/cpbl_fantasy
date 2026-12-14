@@ -241,3 +241,30 @@ export async function sendEmailChangedNoticeEmail(to, userName, newEmail) {
     html: renderEmailChangedNoticeHtml(userName, newEmail),
   })
 }
+
+/** 「這個信箱已經有帳號」的通知：有人用已註冊的信箱再註冊時寄給帳號本人（註冊畫面不透露信箱是否已註冊） */
+export function renderAccountExistsEmailHtml(userName, loginLink, resetLink) {
+  const bodyHtml = `
+    <p style="margin:0 0 8px;">${userName ? `${escapeHtml(userName)} 你好，` : '你好，'}</p>
+    <p style="margin:0;">剛剛有人用這個電子信箱嘗試註冊 CPBL Fantasy，但這個信箱已經有帳號了，所以<strong>沒有建立新的帳號</strong>。</p>
+    <p style="margin:12px 0 0;">如果是你本人，直接登入就可以；忘記密碼的話可以重設：</p>
+    ${renderButton(loginLink, '前往登入')}
+    <p style="margin:0;font-size:13px;color:#64748b;">忘記密碼：</p>
+    <p style="margin:6px 0 0;word-break:break-all;font-size:12px;color:#0e7490;">${resetLink}</p>
+    ${renderWarning('<strong>&#128274; 安全提醒：</strong>如果不是你本人操作，可以忽略這封信，你的帳號與密碼都不會有任何改變。')}
+    <p style="margin:16px 0 0;">CPBL Fantasy 團隊 敬上</p>`
+
+  return renderEmailLayout({ heading: '這個信箱已經註冊過了', bodyHtml })
+}
+
+export async function sendAccountExistsEmail(to, userName, loginLink, resetLink) {
+  const { user, transporter } = getTransporter()
+
+  const info = await transporter.sendMail({
+    from: user,
+    to,
+    subject: 'CPBL Fantasy - 這個信箱已經有帳號',
+    html: renderAccountExistsEmailHtml(userName, loginLink, resetLink),
+  })
+  return info
+}
