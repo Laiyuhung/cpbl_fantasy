@@ -19,7 +19,7 @@ jobs:
       - name: Setup Supabase CLI
         uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.6.0   # 固定版本（升級時手動改；2026-12 的最新版）
 
       - name: Deploy Edge Function
         run: |
