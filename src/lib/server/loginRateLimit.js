@@ -12,11 +12,22 @@ const IP_RULE = { max: 30, windowMin: 15, lockMin: 15 }
 export const LOGIN_LOCKED_MESSAGE = '登入失敗次數太多，請 15 分鐘後再試；如果這個信箱已註冊，我們也寄了解鎖連結到信箱，點開即可立即解除'
 const UNLOCK_TTL_MIN = 60
 
-// 用戶端 IP：Cloudflare 會填 cf-connecting-ip（用戶端無法偽造）；沒有時才退回其他標頭。
-// x-forwarded-for 的第一段是用戶端自己可以亂填的，所以只取最後一段（最靠近我們的那一層代理加的）。
-export function clientIpFromHeaders(get) {
-  const cf = (get('cf-connecting-ip') || '').trim()
-  if (cf) return cf
+// 是不是跑在 Cloudflare Workers 上：Workers 的 navigator.userAgent 固定是 'Cloudflare-Workers'。
+// 只有這時才能信任 cf-connecting-ip（由 Cloudflare 設定，用戶端改不了）；在 Vercel 等其他平台，
+// 用戶端可以自己送這個標頭，信了就能每個請求換一個假 IP 繞過頻率限制（#174）。
+export function runningOnCloudflare() {
+  try { return globalThis.navigator?.userAgent === 'Cloudflare-Workers' } catch { return false }
+}
+
+// 用戶端 IP。
+//   · Cloudflare Workers：cf-connecting-ip。
+//   · 其他平台（Vercel、本機）：平台自己設定的 x-real-ip，其次 x-forwarded-for 的最後一段
+//     （最靠近我們的那一層代理加的；第一段是用戶端自己可以亂填的）。
+export function clientIpFromHeaders(get, onCloudflare = runningOnCloudflare()) {
+  if (onCloudflare) {
+    const cf = (get('cf-connecting-ip') || '').trim()
+    if (cf) return cf
+  }
   const real = (get('x-real-ip') || '').trim()
   if (real) return real
   const fwd = (get('x-forwarded-for') || '').split(',').map((x) => x.trim()).filter(Boolean)
@@ -24,6 +35,20 @@ export function clientIpFromHeaders(get) {
 }
 export function clientIp(request) {
   return clientIpFromHeaders((name) => request.headers.get(name))
+}
+
+// 寄信類 API（忘記密碼、重寄驗證信）的 IP 頻率限制：同一個 IP 每小時最多 10 次，超過鎖 1 小時。
+// 擋「對別人的信箱狂按、把他當天的寄信額度用光」。資料庫查詢失敗時放行。
+const MAIL_RULE = { max: 10, windowMin: 60, lockMin: 60 }
+export const MAIL_LIMITED_MESSAGE = '操作太頻繁，請稍後再試'
+export async function mailRateLimited(ip) {
+  const key = `mail:${ip}`
+  try {
+    const { data } = await supabase.rpc('login_rate_status', { p_keys: [key] })
+    if (data && new Date(data) > new Date()) return true
+    await supabase.rpc('login_rate_fail', { p_key: key, p_max: MAIL_RULE.max, p_window_min: MAIL_RULE.windowMin, p_lock_min: MAIL_RULE.lockMin })
+    return false
+  } catch { return false }
 }
 
 // 註冊頻率限制：同一個 IP 每小時最多 20 次嘗試（每次都算，不論成功與否），超過鎖 1 小時。

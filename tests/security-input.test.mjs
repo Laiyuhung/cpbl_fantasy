@@ -39,13 +39,28 @@ test('email 範本：使用者名稱一律跳脫（不能塞連結或標籤）',
   assert.equal(escapeHtml(undefined), ''); assert.equal(escapeHtml(5), '5')
 })
 
-test('用戶端 IP：優先 cf-connecting-ip；x-forwarded-for 只取最後一段（第一段可偽造）', () => {
+test('用戶端 IP（Cloudflare Workers）：信任 cf-connecting-ip；x-forwarded-for 只取最後一段', () => {
   const h = (o) => (n) => o[n]
-  assert.equal(clientIpFromHeaders(h({ 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '9.9.9.9, 8.8.8.8' })), '1.2.3.4')
-  assert.equal(clientIpFromHeaders(h({ 'x-real-ip': '5.5.5.5', 'x-forwarded-for': '9.9.9.9' })), '5.5.5.5')
-  assert.equal(clientIpFromHeaders(h({ 'x-forwarded-for': '6.6.6.6, 7.7.7.7' })), '7.7.7.7')
-  assert.equal(clientIpFromHeaders(h({ 'x-forwarded-for': '  ' })), 'unknown')
-  assert.equal(clientIpFromHeaders(h({})), 'unknown')
+  assert.equal(clientIpFromHeaders(h({ 'cf-connecting-ip': '1.2.3.4', 'x-forwarded-for': '9.9.9.9, 8.8.8.8' }), true), '1.2.3.4')
+  assert.equal(clientIpFromHeaders(h({ 'x-real-ip': '5.5.5.5', 'x-forwarded-for': '9.9.9.9' }), true), '5.5.5.5')
+  assert.equal(clientIpFromHeaders(h({ 'x-forwarded-for': '6.6.6.6, 7.7.7.7' }), true), '7.7.7.7')
+  assert.equal(clientIpFromHeaders(h({ 'x-forwarded-for': '  ' }), true), 'unknown')
+  assert.equal(clientIpFromHeaders(h({}), true), 'unknown')
+})
+
+test('用戶端 IP（非 Cloudflare，例如 Vercel）：不信任 cf-connecting-ip，用戶端自己送的假標頭無效（#174）', () => {
+  const h = (o) => (n) => o[n]
+  assert.equal(clientIpFromHeaders(h({ 'cf-connecting-ip': '66.66.66.66', 'x-real-ip': '5.5.5.5' }), false), '5.5.5.5')
+  assert.equal(clientIpFromHeaders(h({ 'cf-connecting-ip': '66.66.66.66', 'x-forwarded-for': '1.1.1.1, 7.7.7.7' }), false), '7.7.7.7')
+  assert.equal(clientIpFromHeaders(h({ 'cf-connecting-ip': '66.66.66.66' }), false), 'unknown')
+})
+
+test('runningOnCloudflare：只有 navigator.userAgent 是 Cloudflare-Workers 才算', async () => {
+  const { runningOnCloudflare } = await import('../src/lib/server/loginRateLimit.js')
+  assert.equal(runningOnCloudflare(), false) // 本機 node
+  const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'navigator', { value: { userAgent: 'Cloudflare-Workers' }, configurable: true })
+  try { assert.equal(runningOnCloudflare(), true) } finally { desc ? Object.defineProperty(globalThis, 'navigator', desc) : delete globalThis.navigator }
 })
 
 test('球隊名稱白名單：擋逗號、括號、萬用字元、過長', () => {
