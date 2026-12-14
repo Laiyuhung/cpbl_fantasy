@@ -54,7 +54,7 @@ const MAX_LIVE_HOURS = 8          // 開賽超過幾小時還沒結束就不再�
 const MINOR_START_DELAY_MIN = 180 // 二軍：開賽多久後才開始抓
 const MINOR_INTERVAL_MIN = 30
 const LOCK_KEY = 'live_lock'
-const LOCK_MS = 55 * 1000
+const LOCK_MS = 120 * 1000 // 比一輪最長可能的執行時間長，避免上一輪還在跑、下一輪就把鎖搶走
 const PHASE_RANK = { live: 0, pre: 1, post: 2, stalled: 3, minor: 4 }
 const POSTPONED_RE = /延賽|取消|不比賽|雨天|保留/ // 官網的狀態文字
 
@@ -201,7 +201,7 @@ export async function loadUsage(supabase, now = new Date()) {
 }
 
 // ── 一輪 ──────────────────────────────────────────────────────────────
-async function claimLock(supabase, now) {
+export async function claimLock(supabase, now) {
   const epoch = new Date(0).toISOString()
   const a = await supabase.from('cpbl_scrape_state').upsert({ key: LOCK_KEY, updated_at: epoch }, { onConflict: 'key', ignoreDuplicates: true })
   if (a.error) throw a.error
@@ -209,8 +209,10 @@ async function claimLock(supabase, now) {
   if (error) throw error
   return (data || []).length > 0
 }
-async function releaseLock(supabase) {
-  await supabase.from('cpbl_scrape_state').update({ updated_at: new Date(0).toISOString() }).eq('key', LOCK_KEY)
+// 只有「持有者」能釋放：claimLock 寫入的 updated_at（本輪開始時間）就是持有憑證。
+// 如果這一輪跑太久、鎖已經被下一輪搶走，這裡的條件就不成立，不會把別人的鎖解掉。
+export async function releaseLock(supabase, now) {
+  await supabase.from('cpbl_scrape_state').update({ updated_at: new Date(0).toISOString() }).eq('key', LOCK_KEY).eq('updated_at', now.toISOString())
 }
 
 // 沒事發生的狀態不寫紀錄（每分鐘一次會灌爆）；有該抓的卻被擋下的狀態，同一種 15 分鐘內只記一次
@@ -280,7 +282,7 @@ export async function runLiveTick(supabase, opts = {}) {
     console.error('[cpbl-live] 一輪失敗：', e)
     return log(out('error', friendlyError(e, '抓取失敗', true), { due: due.length }))
   } finally {
-    await releaseLock(supabase).catch(() => {})
+    await releaseLock(supabase, now).catch(() => {})
   }
 }
 
