@@ -3,6 +3,9 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/shared/apiError'
 
+const MAX_QUEUE_ITEMS = 500;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function GET(request, { params }) {
     const { leagueId } = await params;
     const { searchParams } = new URL(request.url);
@@ -101,14 +104,28 @@ export async function PUT(request, { params }) {
             return NextResponse.json({ success: false, error: '項目內容格式錯誤' }, { status: 400 });
         }
 
-        for (const item of items) {
-            await supabase
-                .from('draft_queues')
-                .update({ rank_order: item.rank_order })
-                .eq('queue_id', item.queue_id)
-                .eq('league_id', leagueId)
-                .eq('manager_id', sessionUserId);
+        // #237：一次呼叫資料庫函式重排（依 rank_order 由小到大的順序），不再逐筆 update；數量有上限
+        if (items.length > MAX_QUEUE_ITEMS) {
+            return NextResponse.json({ success: false, error: `佇列項目太多（最多 ${MAX_QUEUE_ITEMS} 筆）` }, { status: 400 });
         }
+        const ids = [];
+        for (const item of items) {
+            if (!item || typeof item.queue_id !== 'string' || !UUID_RE.test(item.queue_id) || !Number.isFinite(Number(item.rank_order))) {
+                return NextResponse.json({ success: false, error: '項目內容格式錯誤' }, { status: 400 });
+            }
+            ids.push(item);
+        }
+        const queueIds = ids
+            .map((item, i) => ({ id: item.queue_id, rank: Number(item.rank_order), i }))
+            .sort((x, y) => x.rank - y.rank || x.i - y.i)
+            .map((x) => x.id);
+
+        const { error: reorderError } = await supabase.rpc('reorder_draft_queue', {
+            p_league_id: leagueId,
+            p_manager_id: sessionUserId,
+            p_queue_ids: queueIds,
+        });
+        if (reorderError) throw reorderError;
 
         return NextResponse.json({ success: true });
     } catch (error) {
