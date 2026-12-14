@@ -3,6 +3,7 @@ import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/shared/apiError'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -61,7 +62,7 @@ export async function POST(request, { params }) {
                 .eq('player_id', playerId)
                 .single();
 
-            if (playerInfo?.identity === 'Foreigner' || playerInfo?.identity === 'F') {
+            if (isForeigner(playerInfo)) {
                 // Count how many foreigners this manager already has
                 // Optimization: We could use a view or join, but a direct query is clear here.
                 // We need to find picking rows for this manager where the player is a foreigner.
@@ -73,7 +74,7 @@ export async function POST(request, { params }) {
                     .not('player_id', 'is', null);
 
                 const currentForeignerCount = managerPicks?.filter(p =>
-                    p.player?.identity === 'Foreigner' || p.player?.identity === 'F'
+                    isForeigner(p.player)
                 ).length || 0;
 
                 if (currentForeignerCount >= settings.foreigner_active_limit) {

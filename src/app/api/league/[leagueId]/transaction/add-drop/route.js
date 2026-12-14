@@ -9,6 +9,7 @@ import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
 import { parseWaiverDays } from '@/lib/shared/waiver'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -224,7 +225,6 @@ export async function POST(request, { params }) {
             .eq('player_id', addPlayerId)
             .single();
 
-        const isForeigner = addPlayer.identity?.toLowerCase() === 'foreigner';
         const realStatus = addPlayerStatus?.status || 'Active';
 
         // Determine Slot: NA or BN
@@ -317,7 +317,7 @@ export async function POST(request, { params }) {
         const foreignerOnTeamLimit = parseInt(settings?.foreigner_on_team_limit) || 999;
         const foreignerActiveLimit = parseInt(settings?.foreigner_active_limit) || 999;
 
-        const foreigners = projectedRoster.filter(p => (p.player?.identity || '').toLowerCase() === 'foreigner');
+        const foreigners = projectedRoster.filter(p => isForeigner(p.player));
         const foreignerCount = foreigners.length;
 
         if (settings?.foreigner_on_team_limit && settings.foreigner_on_team_limit !== 'No limit') {

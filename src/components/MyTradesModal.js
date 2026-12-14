@@ -4,6 +4,7 @@ import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/Mod
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
 import { notify } from '@/lib/client/notice';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, members = [] }) {
     const [trades, setTrades] = useState([]);
@@ -124,7 +125,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 const foreignerOnTeamLimit = parseInt(settings.foreigner_on_team_limit) || 999;
                 const foreignerActiveLimit = parseInt(settings.foreigner_active_limit) || 999;
 
-                const foreigners = projectedRoster.filter(p => p.identity === 'Foreigner' || p.identity === 'foreign');
+                const foreigners = projectedRoster.filter(p => isForeigner(p));
                 const foreignerCount = foreigners.length;
 
                 if (foreignerCount > foreignerOnTeamLimit) {

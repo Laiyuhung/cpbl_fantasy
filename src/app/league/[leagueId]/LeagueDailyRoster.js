@@ -9,6 +9,7 @@ import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScrollStrip from '@/components/ScrollStrip';
 import Dropdown from '@/components/Dropdown';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // 打者／投手合計：上面一條色塊標題（打者＝粉紅、投手＝橘）加人數說明，下面是每項合計的小方塊（橫跨整個寬度），和球員的數據方塊同樣的樣式；
 // 項目多時可以橫向捲動（右邊淡出提示還有更多）。
@@ -831,7 +832,7 @@ export default function LeagueDailyRoster({
         const rosterConfig = settings.roster_positions || {};
         const totalLimit = Object.values(rosterConfig).reduce((sum, count) => sum + count, 0);
 
-        const foreigners = futureRosterWithIncoming.filter(p => p.identity?.toLowerCase() === 'foreigner');
+        const foreigners = futureRosterWithIncoming.filter(p => isForeigner(p));
         const foreignerCount = foreigners.length;
         const foreignerLimit = parseInt(settings.foreigner_on_team_limit) || 999;
 
@@ -850,7 +851,7 @@ export default function LeagueDailyRoster({
             })
             .reduce((sum, [_, count]) => sum + count, 0);
 
-        const activeForeigners = activePlayers.filter(p => p.identity?.toLowerCase() === 'foreigner');
+        const activeForeigners = activePlayers.filter(p => isForeigner(p));
         const activeForeignerCount = activeForeigners.length;
         const activeForeignerLimit = parseInt(settings.foreigner_active_limit) || 999;
 
@@ -990,7 +991,7 @@ export default function LeagueDailyRoster({
 
         // Status badges (Foreigner, NA, NR, DR)
         if (!isEmpty && p.player_id) {
-            if (p.identity && p.identity.toLowerCase() === 'foreigner') {
+            if (isForeigner(p)) {
                 statBadges.push(
                     <span key="f" title="Foreign Player" className="w-5 h-5 flex items-center justify-center rounded-full bg-cyan-500/20 text-cyan-700 dark:text-cyan-300 border border-cyan-500/30 text-[10px] font-bold">F</span>
                 );

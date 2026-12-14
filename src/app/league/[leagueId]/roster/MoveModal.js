@@ -3,6 +3,7 @@ import { getNaLimit } from '@/lib/shared/rosterSlots';
 import ModalShell from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { extractStatAbbr, formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function MoveModal({
     isOpen,
@@ -23,11 +24,6 @@ export default function MoveModal({
 
     // Helper: Is Position Active (Non-NA/Minor)
     const isActivePos = (pos) => !['NA', 'MINOR', 'MN', 'IL', 'DL'].includes(String(pos || '').toUpperCase());
-
-    const isForeigner = (identity) => {
-        const normalized = String(identity || '').toLowerCase();
-        return normalized === 'foreigner' || normalized === 'foreign';
-    };
 
     // Helper: Is Valid for NA (for Swaps)
     const isValidForNA = (p) => {

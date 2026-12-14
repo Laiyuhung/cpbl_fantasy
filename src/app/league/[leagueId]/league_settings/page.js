@@ -13,6 +13,7 @@ import { getRoleLabel } from '@/lib/shared/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -1126,7 +1127,7 @@ export default function LeagueSettingsPage() {
                                       <span className={`${item.player?.team ? 'rounded border border-current/20 px-1.5 py-0.5' : ''} text-[10px] font-bold leading-none ${getTeamColor(item.player?.team)}`}>
                                         {getTeamAbbr(item.player?.team)}
                                       </span>
-                                      {item.player?.identity?.toLowerCase() === 'foreigner' && (
+                                      {isForeigner(item.player) && (
                                         <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-1 text-[9px] font-bold text-cyan-600 dark:text-cyan-300">F</span>
                                       )}
                                     </div>

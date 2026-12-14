@@ -8,6 +8,7 @@ import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { withTiming } from '@/lib/server/handler'
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // POST - 新增球員到隊伍（寫入 league_player_ownership）
 export async function POST(req, { params }) {
@@ -192,7 +193,7 @@ export async function POST(req, { params }) {
     // C. Foreigner Limits check
     const foreignerOnTeamLimit = parseInt(settings?.foreigner_on_team_limit) || 999;
     const foreignerActiveLimit = parseInt(settings?.foreigner_active_limit) || 999;
-    const foreigners = projectedRoster.filter(p => (p.player?.identity || '').toLowerCase() === 'foreigner');
+    const foreigners = projectedRoster.filter(p => isForeigner(p.player));
     const foreignerCount = foreigners.length;
 
     if (settings?.foreigner_on_team_limit && settings.foreigner_on_team_limit !== 'No limit') {

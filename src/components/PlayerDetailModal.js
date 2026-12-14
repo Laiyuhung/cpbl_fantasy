@@ -4,6 +4,7 @@ import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplay
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
+import { isForeigner } from '@/lib/shared/playerStatus'
 
 // 時間區間（資料庫的值）與顯示名稱
 const TIME_WINDOWS = [
@@ -603,7 +604,7 @@ export default function PlayerDetailModal({
     // Render player badges (DR, NR, NA, F)
     const renderBadges = () => {
         const badges = [];
-        if (player.identity && player.identity.toLowerCase() === 'foreigner') {
+        if (isForeigner(player)) {
             badges.push(<span key="f" title="Foreign Player" className="w-6 h-6 flex items-center justify-center rounded-full bg-cyan-100 text-cyan-800 border border-cyan-500/60 dark:bg-cyan-500/20 dark:text-cyan-300 dark:border-cyan-500/30 text-xs font-bold">F</span>);
         }
         const status = (player.real_life_status || '').toUpperCase();
