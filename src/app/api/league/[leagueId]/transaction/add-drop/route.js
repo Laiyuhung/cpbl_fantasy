@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
@@ -19,7 +19,7 @@ export async function POST(request, { params }) {
 
         // Frontend sends 'targetSlot'
         const { managerId, addPlayerId, dropPlayerId, targetSlot: requestedSlot } = body;
-        const { errorResponse: authError } = await requireSelf(managerId);
+        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
 
         if (!managerId || !addPlayerId) {

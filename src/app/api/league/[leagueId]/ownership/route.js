@@ -1,4 +1,5 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
+import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
@@ -16,8 +17,14 @@ export async function POST(req, { params }) {
     const { leagueId } = await params;
     const body = await req.json();
     const { player_id, manager_id, position } = body;
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    const { errorResponse: authError } = await requireSelfInLeague(manager_id, leagueId);
     if (authError) return authError;
+
+    // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
+    const { isEliminated, reason: eliminatedReason } = await checkEliminatedStatus(leagueId, manager_id);
+    if (isEliminated) {
+      return NextResponse.json({ success: false, error: eliminatedReason || '這支隊伍已被淘汰' }, { status: 403 });
+    }
 
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {
@@ -508,8 +515,14 @@ export async function DELETE(req, { params }) {
     const { leagueId } = await params;
     const body = await req.json();
     const { player_id, manager_id } = body;
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    const { errorResponse: authError } = await requireSelfInLeague(manager_id, leagueId);
     if (authError) return authError;
+
+    // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
+    const { isEliminated, reason: eliminatedReason } = await checkEliminatedStatus(leagueId, manager_id);
+    if (isEliminated) {
+      return NextResponse.json({ success: false, error: eliminatedReason || '這支隊伍已被淘汰' }, { status: 403 });
+    }
 
     // 驗證必要參數
     if (!leagueId || !player_id || !manager_id) {

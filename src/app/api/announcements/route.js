@@ -1,5 +1,3 @@
-'use server';
-
 import supabase from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
 

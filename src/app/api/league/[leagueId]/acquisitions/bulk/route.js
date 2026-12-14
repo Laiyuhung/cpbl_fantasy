@@ -32,18 +32,18 @@ export async function POST(request, { params }) {
       managerIds = [];
     }
 
-    if (managerIds.length === 0) {
-      const { data: memberRows, error: membersError } = await supabase
-        .from('league_members')
-        .select('manager_id')
-        .eq('league_id', leagueId);
+    // 只回傳這個聯盟成員的資料：body 傳來的 manager_ids 一律和成員名單取交集（不能用來查別人的加人次數）
+    const { data: memberRows, error: membersError } = await supabase
+      .from('league_members')
+      .select('manager_id')
+      .eq('league_id', leagueId);
 
-      if (membersError) {
-        throw membersError;
-      }
-
-      managerIds = [...new Set((memberRows || []).map((m) => String(m.manager_id).trim()).filter(Boolean))];
+    if (membersError) {
+      throw membersError;
     }
+
+    const memberIdSet = new Set((memberRows || []).map((m) => String(m.manager_id).trim()).filter(Boolean));
+    managerIds = managerIds.length === 0 ? [...memberIdSet] : managerIds.filter((id) => memberIdSet.has(id));
 
     if (managerIds.length === 0) {
       return NextResponse.json({ success: true, acquisitionsByManager: {} });
