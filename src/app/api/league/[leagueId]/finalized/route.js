@@ -1,5 +1,5 @@
 import supabase from '@/lib/server/supabaseAdmin';
-import { getSessionUserId } from '@/lib/server/auth';
+import { getSessionUserId, checkLeagueRole } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 
 export async function PATCH(request, { params }) {
@@ -16,27 +16,9 @@ export async function PATCH(request, { params }) {
       );
     }
 
-    // Check if user is Commissioner or Co-Commissioner
-    const { data: member, error: memberError } = await supabase
-      .from('league_members')
-      .select('role')
-      .eq('league_id', leagueId)
-      .eq('manager_id', currentUserId)
-      .single();
-
-    if (memberError || !member) {
-      return NextResponse.json(
-        { success: false, error: '你不是這個聯盟的成員' },
-        { status: 403 }
-      );
-    }
-
-    if (member.role !== 'Commissioner' && member.role !== 'Co-Commissioner') {
-      return NextResponse.json(
-        { success: false, error: '只有聯盟的管理員或共同管理員可以鎖定或解除鎖定隊伍' },
-        { status: 403 }
-      );
-    }
+    // 只有聯盟的管理員或共同管理員
+    const { errorResponse: roleError } = await checkLeagueRole(currentUserId, leagueId);
+    if (roleError) return roleError;
 
     // Check if league is in pre-draft status
     const { data: leagueStatusData, error: leagueStatusError } = await supabase
