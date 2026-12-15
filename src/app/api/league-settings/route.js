@@ -11,6 +11,8 @@ import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
+import { ApiError } from '@/lib/shared/apiError'
+import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { normalizeSchedule, generateLeagueSchedule } from '@/lib/shared/leagueSchedule'
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
@@ -582,35 +584,7 @@ export async function GET(request) {
       // 成員、網站管理員、公開聯盟、被邀請的人才能讀（#69）
       const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true });
       if (readError) return readError;
-      // 取得特定聯盟的設定
-      const { data, error } = await supabase
-        .from('league_settings')
-        .select('*')
-        .eq('league_id', leagueId)
-        .single();
-
-      if (error) {
-        return NextResponse.json(
-          { success: false, error: '找不到聯盟設定' },
-          { status: 404 }
-        );
-      }
-
-      // 重新排序 roster_positions（因为 PostgreSQL jsonb 会按字典序存储）
-      if (data.roster_positions) {
-        data.roster_positions = sortRosterPositions(data.roster_positions);
-      }
-
-      // 取得狀態（若沒有就回傳 null）
-      const { data: statusData, error: statusError } = await supabase
-        .from('league_statuses')
-        .select('status')
-        .eq('league_id', leagueId)
-        .single();
-
-      const status = statusError ? null : statusData?.status ?? null;
-
-      return NextResponse.json({ success: true, data, status });
+      return NextResponse.json(await loadLeagueSettings(leagueId));
     } else {
       // 列出所有聯盟：只有網站管理員（#69）
       const { errorResponse: adminError } = await requireSiteAdmin();
@@ -630,6 +604,7 @@ export async function GET(request) {
       return NextResponse.json({ success: true, data });
     }
   } catch (error) {
+    if (error instanceof ApiError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     console.error('Server error:', error);
     return NextResponse.json(
       { success: false, error: '伺服器發生錯誤，請稍後再試' },

@@ -2,12 +2,12 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth'
 import { callRoute } from '@/lib/server/internalApi'
 import { getStatsSummary } from '@/lib/server/statsSummary'
-import { GET as getPlayersList } from '@/app/api/playerslist/route'
-import { GET as getOwnership } from '@/app/api/league/[leagueId]/ownership/route'
+import { loadPlayersList } from '@/lib/server/loaders/playersList'
+import { loadOwnerships } from '@/lib/server/loaders/ownership'
 import { loadLeagueOverview } from '@/lib/server/loaders/leagueOverview'
-import { GET as getLeagueSettings } from '@/app/api/league-settings/route'
+import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { loadStartingStatus } from '@/lib/server/loaders/startingStatus'
-import { GET as getRoster } from '@/app/api/league/[leagueId]/roster/route'
+import { loadRoster } from '@/lib/server/loaders/roster'
 import { GET as getAcquisitions } from '@/app/api/league/[leagueId]/acquisitions/route'
 import { loadTradeList } from '@/lib/server/loaders/tradeList'
 import { loadWatched } from '@/lib/server/loaders/watched'
@@ -47,17 +47,17 @@ async function handleGet(request, { params }) {
       playersRes, ownershipsRes, leagueRes, settingsRes, eliminatedData, todayRes,
       rosterRes, acquisitionsRes, tradesRes, watchedRes, battingStatsRes, rankingsRes,
     ] = await Promise.all([
-      call(getPlayersList, '/api/playerslist?available=true&hide_test=1'), // hide_test：管理員也拿到和一般玩家一樣、不含模擬賽程的版本（和原本 HTTP 呼叫時一樣）
-      call(getOwnership, `/api/league/${leagueId}/ownership?hide_test=1`, p),
+      viaLoader(async () => ({ success: true, players: await loadPlayersList({ availableOnly: true, hideTest: true }) })), // hideTest：管理員也拿到和一般玩家一樣、不含模擬賽程的版本（和原本 HTTP 呼叫時一樣）
+      viaLoader(() => loadOwnerships(leagueId)),
       viaLoader(() => loadLeagueOverview(leagueId)),
-      call(getLeagueSettings, `/api/league-settings?league_id=${leagueId}`),
+      viaLoader(() => loadLeagueSettings(leagueId)),
       supabaseAdmin
         .from('league_playoff_eliminated')
         .select('manager_id, eliminated')
         .eq('league_id', leagueId)
         .eq('eliminated', true),
       viaLoader(async () => ({ success: true, date: todayDate, ...(await loadStartingStatus(todayDate)) })),
-      optional(getRoster, `/api/league/${leagueId}/roster?manager_id=${userId}&game_date=${todayDate}`, p),
+      viaLoader(() => loadRoster(leagueId, userId, todayDate)),
       optional(getAcquisitions, `/api/league/${leagueId}/acquisitions?manager_id=${userId}`, p),
       viaLoader(async () => ({ success: true, ...(await loadTradeList(leagueId, userId)) })),
       viaLoader(() => loadWatched(leagueId, userId)),
