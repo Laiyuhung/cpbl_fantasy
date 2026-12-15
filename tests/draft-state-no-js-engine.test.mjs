@@ -6,7 +6,8 @@ const src = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/state/r
 
 test('draft/state：不再有 JavaScript 備援引擎（不自行自動選秀、不改聯盟狀態）', () => {
   assert.ok(!src.includes('is_auto_picked'), '不該寫入自動選秀')
-  assert.ok(!src.includes("update({ status"), '不該改聯盟狀態')
+  const code = src.split('\n').filter(l => !l.trim().startsWith('//')).join('\n')
+  assert.ok(!code.includes("update({ status"), '不該改聯盟狀態')
   assert.ok(!/player_id:\s*pickedPlayerId/.test(src))
 })
 
