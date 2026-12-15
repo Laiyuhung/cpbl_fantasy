@@ -1,4 +1,5 @@
 import { taiwanDateOfMs } from './taiwanDate.js'
+import { CURRENT_SEASON } from './season.js'
 // 交易截止日（前後端共用）。
 //   · 值的格式是英文日期字串 'August 8, 2027'（存在 league_settings.trade_end_date），或 'No trade deadline'；畫面上會翻成中文。
 //   · 「這天之後不能再交易」：截止日當天（台灣時間）還可以，過了當天 24:00 就不行。
@@ -7,12 +8,24 @@ import { taiwanDateOfMs } from './taiwanDate.js'
 //   · 判斷一律用「台灣日期」，和資料庫一致（不看伺服器或瀏覽器所在的時區）。
 export const NO_TRADE_DEADLINE = 'No trade deadline'
 
-// 2027 賽季的交易截止日選項：2026 的日期（6/15、7/1、7/15、8/1、8/7、8/15、8/30）換成 2027 年最接近的週日
-export const TRADE_DEADLINE_OPTIONS = [
-  NO_TRADE_DEADLINE,
-  'June 13, 2027', 'July 4, 2027', 'July 18, 2027', 'August 1, 2027', 'August 8, 2027', 'August 15, 2027', 'August 29, 2027',
-]
-export const DEFAULT_TRADE_DEADLINE = 'August 8, 2027'
+// 交易截止日選項：每個賽季固定這幾個「月/日」，取當年最接近的週日（和 2026 的 6/15、7/1、7/15、8/1、8/7、8/15、8/30 對應）。
+// 年份來自 season.js 的 CURRENT_SEASON，換季不用再手改日期。
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const BASE_DEADLINES = [[6, 15], [7, 1], [7, 15], [8, 1], [8, 7], [8, 15], [8, 30]]
+
+/** 某年的交易截止日選項（含「無截止日」）；每個日期取當年最接近的週日（前後一樣近時取較晚的） */
+export function tradeDeadlineOptionsFor(year) {
+  const options = BASE_DEADLINES.map(([month, day]) => {
+    const dow = new Date(Date.UTC(year, month - 1, day)).getUTCDay() // 0＝週日
+    const shift = dow <= 3 ? -dow : 7 - dow
+    const d = new Date(Date.UTC(year, month - 1, day + shift))
+    return `${MONTH_NAMES[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}`
+  })
+  return [NO_TRADE_DEADLINE, ...options]
+}
+
+export const TRADE_DEADLINE_OPTIONS = tradeDeadlineOptionsFor(CURRENT_SEASON)
+export const DEFAULT_TRADE_DEADLINE = TRADE_DEADLINE_OPTIONS[5] // 預設用 8/7 對應的那個週日（2027 為 August 8, 2027）
 
 const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, July: 7, August: 8, September: 9, October: 10, November: 11, December: 12 }
 
