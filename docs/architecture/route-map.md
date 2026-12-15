@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：15 / 156**
+**withApi 已套用：29 / 156**
 
 ## 各領域支數
 
@@ -20,8 +20,8 @@
 | home | 5 | 1 |
 | leagueRead | 6 | 0 |
 | leagueSettings | 3 | 0 |
-| matchup | 5 | 0 |
-| membership | 11 | 0 |
+| matchup | 5 | 5 |
+| membership | 11 | 9 |
 | notifications | 4 | 0 |
 | player | 13 | 0 |
 | roster | 11 | 0 |
@@ -171,25 +171,25 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 |  | 4 |
-| `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 |  | 1 |
-| `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 |  | 2 |
-| `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 |  | 2 |
-| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 |  | 2 |
+| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 4 |
+| `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 | ✓ | 1 |
+| `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 2 |
 
 ## membership（11）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/create_league_quota` | GET | 登入 |  | 1 |
-| `/api/invites/[inviteId]` | GET, POST | 登入 |  | 1 |
-| `/api/league/[leagueId]/invite` | GET | 聯盟成員 |  | 1 |
-| `/api/league/[leagueId]/invites` | GET, POST | 站台管理員 |  | 2 |
-| `/api/league/[leagueId]/join` | GET, POST | 登入 |  | 1 |
-| `/api/league/[leagueId]/join-requests` | GET, POST | 站台管理員 |  | 1 |
-| `/api/league/[leagueId]/member` | PATCH, DELETE | 聯盟管理員 |  | 1 |
-| `/api/league/[leagueId]/member/role` | PATCH | 聯盟管理員 |  | 1 |
-| `/api/league/[leagueId]/renew-info` | GET | 站台管理員 |  | 2 |
+| `/api/create_league_quota` | GET | 登入 | ✓ | 1 |
+| `/api/invites/[inviteId]` | GET, POST | 登入 | ✓ | 1 |
+| `/api/league/[leagueId]/invite` | GET | 聯盟成員 | ✓ | 1 |
+| `/api/league/[leagueId]/invites` | GET, POST | 站台管理員 | ✓ | 2 |
+| `/api/league/[leagueId]/join` | GET, POST | 登入 | ✓ | 1 |
+| `/api/league/[leagueId]/join-requests` | GET, POST | 站台管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/member` | PATCH, DELETE | 聯盟管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/member/role` | PATCH | 聯盟管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/renew-info` | GET | 站台管理員 | ✓ | 2 |
 | `/api/managers/[managerId]/leagues` | GET | 登入 |  | 0 |
 | `/api/managers/leagues` | POST | 登入 |  | 1 |
 
