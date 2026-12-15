@@ -6,8 +6,8 @@ import 'server-only'
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { loadAddWindow } from '@/lib/server/addWindow'
-import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd, taiwanToday } from '@/lib/shared/taiwanDate';
+import { getAcquisitionUsage } from '@/lib/server/acquisitions'
+import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -48,58 +48,19 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
 
         const waiverDays = parseWaiverDays(settings?.waiver_players_unfreeze_time);
 
-        const maxAcquisitions = norm.maxAcquisitionsPerWeek ?? Infinity; // 'No maximum'／沒設定＝沒有上限
-
         // --- MAX ACQUISITIONS CHECK ---
-        if (maxAcquisitions !== Infinity) {
-            // Determine Current Week via league_schedule
-            const now = new Date();
-            const todayTw = getTaiwanDateString(now);
-
-            // Check Pre-season first (Before Week 1)
-            const { data: week1 } = await supabase
-                .from('league_schedule')
-                .select('week_start')
-                .eq('league_id', leagueId)
-                .eq('week_number', 1)
-                .single();
-
-            // If we have a schedule and today is before Week 1 start, it's Pre-season -> Unlimited
-            const isPreSeason = week1 && todayTw < week1.week_start;
-
-            if (!isPreSeason) {
-                // Not Pre-season, check limit
-                const { data: weekData } = await supabase
-                    .from('league_schedule')
-                    .select('*')
-                    .eq('league_id', leagueId)
-                    .lte('week_start', todayTw)
-                    .gte('week_end', todayTw)
-                    .single();
-
-                if (weekData) {
-                    // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
-                    const win = await loadAddWindow(supabase, weekData, todayTw);
-                    const startTw = taiwanDayStart(win.start);
-                    const endTw = taiwanDayEnd(win.end);
-                    const currentAllotedLimit = maxAcquisitions * win.multiplier;
-
-                    const { count, error: countError } = await supabase
-                        .from('transactions')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('league_id', leagueId)
-                        .eq('manager_id', managerId)
-                        .in('transaction_type', ['ADD', 'WAIVER ADD'])
-                        .gte('transaction_time', startTw.toISOString())
-                        .lte('transaction_time', endTw.toISOString());
-
-                    if (!countError && count >= currentAllotedLimit) {
-                        return NextResponse.json({
-                            success: false,
-                            error: `本週異動次數已達上限（${count}/${currentAllotedLimit}）`
-                        }, { status: 400 });
-                    }
-                }
+        const acq = await getAcquisitionUsage(supabase, {
+            leagueId, managerIds: [managerId], date: getTaiwanDateString(new Date()),
+            maxAcquisitionsPerWeek: settings?.max_acquisitions_per_week,
+        });
+        // 季前沒有上限；休賽期不在這裡擋（維持原本行為）
+        if (acq.window && acq.limit !== Infinity) {
+            const count = acq.usage[String(managerId)] || 0;
+            if (count >= acq.limit) {
+                return NextResponse.json({
+                    success: false,
+                    error: `本週異動次數已達上限（${count}/${acq.limit}）`
+                }, { status: 400 });
             }
         }
         // ------------------------------
