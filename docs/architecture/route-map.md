@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：15 / 156**
+**withApi 已套用：27 / 156**
 
 ## 各領域支數
 
@@ -17,13 +17,13 @@
 | adminSystem | 8 | 5 |
 | cron | 7 | 0 |
 | draft | 9 | 0 |
-| home | 5 | 1 |
-| leagueRead | 6 | 0 |
+| home | 5 | 3 |
+| leagueRead | 6 | 2 |
 | leagueSettings | 3 | 0 |
-| matchup | 5 | 0 |
+| matchup | 5 | 5 |
 | membership | 11 | 0 |
 | notifications | 4 | 0 |
-| player | 13 | 0 |
+| player | 13 | 3 |
 | roster | 11 | 0 |
 | schedule | 3 | 0 |
 | standings | 16 | 0 |
@@ -144,8 +144,8 @@
 |---|---|---|---|---|
 | `/api/announcements` | GET | 公開 |  | 3 |
 | `/api/feedback` | GET, POST | 登入 | ✓ | 1 |
-| `/api/home/bootstrap` | GET | 登入 |  | 1 |
-| `/api/navbar/bootstrap` | GET | 登入 |  | 1 |
+| `/api/home/bootstrap` | GET | 登入 | ✓ | 1 |
+| `/api/navbar/bootstrap` | GET | 登入 | ✓ | 1 |
 | `/api/system-settings/create-league` | GET, POST | 站台管理員 |  | 4 |
 
 ## leagueRead（6）
@@ -154,9 +154,9 @@
 |---|---|---|---|---|
 | `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 |  | 27 |
 | `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 |  | 1 |
-| `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 |  | 1 |
+| `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 |  | 1 |
-| `/api/league/[leagueId]/settings-bootstrap` | GET | 登入 |  | 1 |
+| `/api/league/[leagueId]/settings-bootstrap` | GET | 登入 | ✓ | 1 |
 | `/api/public-leagues` | GET | 公開 |  | 1 |
 
 ## leagueSettings（3）
@@ -171,11 +171,11 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 |  | 4 |
-| `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 |  | 1 |
-| `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 |  | 2 |
-| `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 |  | 2 |
-| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 |  | 2 |
+| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 4 |
+| `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 | ✓ | 1 |
+| `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 2 |
 
 ## membership（11）
 
@@ -208,9 +208,9 @@
 |---|---|---|---|---|
 | `/api/league/[leagueId]/player-basic` | GET | 聯盟成員 |  | 2 |
 | `/api/league/[leagueId]/player-detail` | GET | 聯盟成員 |  | 1 |
-| `/api/player-names` | GET | 登入 |  | 1 |
-| `/api/playerslist` | GET, POST | 站台管理員 |  | 3 |
-| `/api/playerStats` | POST | 公開 |  | 6 |
+| `/api/player-names` | GET | 登入 | ✓ | 1 |
+| `/api/playerslist` | GET, POST | 站台管理員 | ✓ | 3 |
+| `/api/playerStats` | POST | 公開 | ✓ | 6 |
 | `/api/playerStats/batting-summary` | GET | 公開 |  | 4 |
 | `/api/playerStats/daily-batting` | POST | 公開 |  | 3 |
 | `/api/playerStats/daily-pitching` | POST | 公開 |  | 3 |
