@@ -25,8 +25,9 @@ export function ok(data = {}, init) {
   return NextResponse.json({ success: true, ...data }, init)
 }
 
-export function fail(status, error) {
-  return NextResponse.json({ success: false, error }, { status })
+// extra：回應要多帶的欄位（例如 { rowErrors }、{ blocked }），會放在 error 後面
+export function fail(status, error, extra = {}) {
+  return NextResponse.json({ success: false, error, ...extra }, { status })
 }
 
 // options.label：出錯時印在伺服器 log 的前綴，方便找是哪個 API
