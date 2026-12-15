@@ -5,7 +5,6 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { loadAddWindow } from '@/lib/server/addWindow'
 import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
-import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -178,8 +177,9 @@ export async function POST(request, { params }) {
                 .eq('player_id', dropPlayerId)
                 .single();
 
-            if (fetchDropError || !fetchedDropOwnership) {
-                throw new Error('要釋出的球員不在你的名單裡');
+            if (fetchDropError && fetchDropError.code !== 'PGRST116') throw fetchDropError;
+            if (!fetchedDropOwnership) {
+                return NextResponse.json({ success: false, error: '要釋出的球員不在你的名單裡' }, { status: 400 });
             }
 
             dropOwnership = fetchedDropOwnership;
@@ -333,61 +333,9 @@ export async function POST(request, { params }) {
         }
         // ---------------------------------------------------
 
-        // Insert Ownership
-        // Check if player row already exists (e.g. was on Waiver)?
-        // Upsert or Insert? 
-        // If player was on Waiver (manager_id=null), we should UPDATE to claim them?
-        // OR delete old waiver row and insert new?
-        // Standard logic: Delete any existing ownership for simple processing, then insert new.
-        // Or check unique constraint.
-        const { data: latestAddOwnership, error: latestAddCheckError } = await supabase
-            .from('league_player_ownership')
-            .select('id, manager_id')
-            .eq('league_id', leagueId)
-            .eq('player_id', addPlayerId)
-            .maybeSingle();
-
-        if (latestAddCheckError) {
-            throw latestAddCheckError;
-        }
-
-        if (latestAddOwnership?.manager_id) {
-            if (latestAddOwnership.manager_id === managerId) {
-                return NextResponse.json({ success: false, error: '你已經擁有這位球員了' }, { status: 409 });
-            }
-
-            return NextResponse.json({ success: false, error: '這位球員剛剛已被其他玩家加入' }, { status: 409 });
-        }
-
-        if (latestAddOwnership && !latestAddOwnership.manager_id) {
-            return NextResponse.json({ success: false, error: '這位球員目前在 Waiver 中，不能直接加入，請改用 Waiver 申請' }, { status: 409 });
-        }
-
-        // This clears any waiver status or previous ownership artifacts
-
-        let addOwnershipInserted = false;
-
-        const { error: addOwnError } = await supabase
-            .from('league_player_ownership')
-            .insert({
-                league_id: leagueId,
-                manager_id: managerId,
-                player_id: addPlayerId,
-                status: 'On Team',
-                acquired_at: new Date().toISOString()
-            });
-
-        if (addOwnError) {
-            if (addOwnError.code === '23505') {
-                return NextResponse.json({ success: false, error: '這位球員剛剛已被其他玩家加入' }, { status: 409 });
-            }
-            throw addOwnError;
-        }
-        addOwnershipInserted = true;
-
-        // Insert Roster Position (Full Season Generation)
-        // Logic adapted from ownership/route.js to ensure consistency (game_date range)
-
+        // #96：持有、名單格位（整季）、丟人、往後同步、異動紀錄全部在資料庫的同一個交易裡完成（add_drop_player）。
+        // 任何一步失敗整段回滾——不會再留下「持有但不在名單上」的球員，也不會少記異動次數。
+        // 球員已被別人持有／在 Waiver 中等競爭情況，由函式在 roster 鎖內重新檢查並回 409。
         // 1. Get Schedule Info for Season End
         const { data: scheduleInfo } = await supabase
             .from('league_schedule')
@@ -407,133 +355,26 @@ export async function POST(request, { params }) {
         const todayStr = getTaiwanDateString();
         const startDateStr = seasonStartStr && todayStr < seasonStartStr ? seasonStartStr : todayStr;
 
-        // 3. Generate Rows
-        const rosterRows = [];
-        if (seasonEndStr) {
-            for (let dateStr = startDateStr; dateStr <= seasonEndStr; dateStr = addTaiwanDays(dateStr, 1)) {
-                rosterRows.push({
-                    league_id: leagueId,
-                    manager_id: managerId,
-                    player_id: addPlayerId,
-                    position: targetSlot,
-                    game_date: dateStr
-                });
-            }
-        } else {
-            // Fallback if no schedule: Insert for Today only
-            rosterRows.push({
-                league_id: leagueId,
-                manager_id: managerId,
-                player_id: addPlayerId,
-                position: targetSlot,
-                game_date: todayStr
-            });
-        }
-
-        if (rosterRows.length > 0) {
-            const { error: addPosError } = await supabase
-                .from('league_roster_positions')
-                .upsert(rosterRows, { onConflict: 'league_id, player_id, game_date' });
-
-            if (addPosError) throw addPosError;
-        }
-
-        const rollbackAddedPlayer = async () => {
-            if (!addOwnershipInserted) {
-                return;
-            }
-
-            await supabase
-                .from('league_player_ownership')
-                .delete()
-                .eq('league_id', leagueId)
-                .eq('player_id', addPlayerId)
-                .eq('manager_id', managerId);
-
-            await supabase
-                .from('league_roster_positions')
-                .delete()
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .eq('player_id', addPlayerId);
-        };
-
-        try {
-            if (plannedDrop) {
-                if (plannedDrop.mode === 'delete') {
-                    const { error: dropOwnershipError } = await supabase
-                        .from('league_player_ownership')
-                        .delete()
-                        .eq('league_id', leagueId)
-                        .eq('manager_id', managerId)
-                        .eq('player_id', dropPlayerId);
-
-                    if (dropOwnershipError) throw dropOwnershipError;
-                } else {
-                    const { error: dropOwnershipError } = await supabase
-                        .from('league_player_ownership')
-                        .update({
-                            status: 'Waiver',
-                            off_waiver: plannedDrop.offWaiverDate,
-                            manager_id: null
-                        })
-                        .eq('league_id', leagueId)
-                        .eq('player_id', dropPlayerId);
-
-                    if (dropOwnershipError) throw dropOwnershipError;
-                }
-
-                const { error: posError } = await supabase
-                    .from('league_roster_positions')
-                    .delete()
-                    .eq('league_id', leagueId)
-                    .eq('manager_id', managerId)
-                    .eq('player_id', dropPlayerId)
-                    .gte('game_date', plannedDrop.todayIso);
-
-                if (posError) throw posError;
-            }
-        } catch (dropError) {
-            await rollbackAddedPlayer();
-            throw dropError;
-        }
-
-        // 新增／釋出等於動了起始日的陣容，之後每一天都要照起始日
-        // （否則未來排過不同陣容的日子可能超出守位上限）。失敗不回滾交易，只記錄。
-        try {
-            await syncRosterForward(supabase, { leagueId, managerId, fromDate: startDateStr });
-        } catch (syncError) {
-            console.error('Failed to sync roster after add/drop:', syncError);
-        }
-
-        // Log transactions only after both writes succeed.
-        const { error: addTransError } = await supabase.from('transactions').insert({
-            league_id: leagueId,
-            player_id: addPlayerId,
-            manager_id: managerId,
-            transaction_type: 'ADD',
-            trade_group_id: tradeGroupId
+        // 沒有賽程：只產生今天一天（p_end 為 null）；開季前則從開季日起到季末
+        const { data: result, error: rpcError } = await supabase.rpc('add_drop_player', {
+            p_league_id: leagueId,
+            p_manager_id: managerId,
+            p_add_player_id: addPlayerId,
+            p_drop_player_id: plannedDrop ? dropPlayerId : null,
+            p_slot: targetSlot,
+            p_start: startDateStr,
+            p_end: seasonEndStr,
+            p_drop_mode: plannedDrop ? plannedDrop.mode : null,
+            p_off_waiver: plannedDrop?.mode === 'waiver' ? plannedDrop.offWaiverDate : null,
+            p_today: plannedDrop ? plannedDrop.todayIso : todayStr,
+            p_trade_group_id: tradeGroupId,
         });
-
-        if (addTransError) {
-            console.error('Failed to log ADD transaction:', addTransError);
+        if (rpcError) throw rpcError;
+        if (!result?.ok) {
+            return NextResponse.json({ success: false, error: result?.error || '加入失敗' }, { status: result?.status || 500 });
         }
 
-        if (plannedDrop) {
-            const { error: dropTransError } = await supabase.from('transactions').insert({
-                league_id: leagueId,
-                player_id: dropPlayerId,
-                manager_id: managerId,
-                transaction_type: 'DROP',
-                trade_group_id: tradeGroupId
-            });
-
-            if (dropTransError) {
-                console.error('Failed to log DROP transaction:', dropTransError);
-            }
-        }
-
-        return NextResponse.json({ success: true, slot: targetSlot });
+        return NextResponse.json({ success: true, slot: result.slot || targetSlot });
 
     } catch (error) {
         console.error('Transaction Error:', error);
