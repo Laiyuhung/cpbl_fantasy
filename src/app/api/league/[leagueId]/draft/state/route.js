@@ -1,19 +1,15 @@
 import { requireLeagueMember } from '@/lib/server/auth';
-import { pagedQuery } from '@/lib/server/pagedQuery'
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { DRAFT_STAT_WINDOW, draftPickDurationSeconds } from '@/lib/shared/draftConfig';
+import { draftPickDurationSeconds } from '@/lib/shared/draftConfig';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
-import { getRankedList } from '@/lib/server/playerRanks';
-import { pickBestAvailable } from '@/lib/server/draftAutoPick';
-import { isForeigner } from '@/lib/shared/playerStatus'
 
 
 // 選秀的「推進」（開始選秀、設時限、時限到了自動選秀）優先交給資料庫的 draft_tick_league：
 // 排程每 10 秒也會跑同一支函式，所以沒人在線時選秀也會前進（見 supabase/migrations/20261118_*.sql）。
 // 這裡每次有人讀取狀態時順便呼叫一次，並標記「選秀室有人」。
-// 如果資料庫還沒套用那份 migration（函式不存在），就回傳 ok:false，改走下面舊的 JavaScript 流程。
+// 呼叫失敗時回傳 ok:false，呼叫端只回傳唯讀狀態（不再有 JavaScript 備援引擎，避免與資料庫引擎同時推進）。
 async function runDraftTick(leagueId) {
     try {
         const { data, error } = await supabaseAdmin.rpc('draft_tick_league', { p_league_id: leagueId, p_engage: true });
@@ -22,33 +18,6 @@ async function runDraftTick(leagueId) {
     } catch (error) {
         return { ok: false, error };
     }
-}
-
-// Helper: Pick Best Ranked Available Player
-async function getBestRankedAvailablePlayer(leagueId, excludePlayerIds = []) {
-    const { data: taken } = await supabaseAdmin
-        .from('draft_picks')
-        .select('player_id')
-        .eq('league_id', leagueId)
-        .not('player_id', 'is', null);
-
-    const takenIds = taken ? taken.map(p => p.player_id) : [];
-    const allExcluded = new Set([...takenIds, ...excludePlayerIds]);
-
-    // player_list 可能超過 1000 筆：分頁讀（固定用主鍵排序），否則會靜靜地少球員
-    const { data: allPlayers } = await pagedQuery(() => supabaseAdmin
-        .from('player_list')
-        .select('player_id')
-        .eq('available', true)
-        .order('player_id'));
-
-    const validPlayers = allPlayers?.filter(p => !allExcluded.has(p.player_id)) || [];
-    // 依聯盟的計分項目取排名最前面的可選球員（直接呼叫排名函式，不再用 HTTP 打自己）；拿不到排名就隨機
-    return pickBestAvailable({
-        validPlayers,
-        getRankings: () => getRankedList(leagueId, DRAFT_STAT_WINDOW),
-        onError: (e) => console.error('[Draft AutoPick] Failed to get rankings for fallback, using random fallback', e),
-    });
 }
 
 async function handleGet(request, { params }) {
@@ -107,18 +76,14 @@ async function handleGet(request, { params }) {
         if (remainingPicks > 0) {
 
             // Check if we should START the draft
-            let sqlEngine = false; // true = 由資料庫負責推進；false = 資料庫函式還沒建立，走舊流程
+            let warning = null;
             if (startTime && now >= startTime) {
+                // 推進只交給資料庫（draft_tick_league）。呼叫失敗（逾時、鎖等待、網路）時不另外寫入，
+                // 只回傳目前的唯讀狀態並附警告，排程每 10 秒會再推進一次。
                 const tick = await runDraftTick(leagueId);
-                if (tick.ok) {
-                    sqlEngine = true;
-                    if (leagueStatus === 'pre-draft') leagueStatus = 'drafting now';
-                }
-                // Time arrived! Ensure status is 'drafting now'
-                if (!sqlEngine && leagueStatus !== 'drafting now') {
-                    console.log('[DraftState] Time arrived. Switching to "drafting now"...');
-                    await supabaseAdmin.from('league_statuses').update({ status: 'drafting now' }).eq('league_id', leagueId);
-                    leagueStatus = 'drafting now';
+                if (!tick.ok) {
+                    console.error('[DraftState] draft_tick_league failed; returning read-only state', tick.error);
+                    warning = '選秀進度更新暫時失敗，畫面為目前資料庫中的狀態，稍後會自動更新';
                 }
             } else {
                 // Time NOT arrived yet — always treat as pre-draft
@@ -174,7 +139,7 @@ async function handleGet(request, { params }) {
             // If we are here, we are active
 
             // Fetch Current Pick Logic
-            let { data: currentPicks } = await supabaseAdmin
+            const { data: currentPicks } = await supabaseAdmin
                 .from('draft_picks')
                 .select('*')
                 .eq('league_id', leagueId)
@@ -203,217 +168,6 @@ async function handleGet(request, { params }) {
                         .is('player_id', null);
                     if (!fixErr) currentPick.deadline = expected.toISOString();
                 }
-            }
-
-            // ── 以下是舊的 JavaScript 流程（資料庫函式不存在時的備援）──
-            if (!sqlEngine) {
-            const duration = draftPickDurationSeconds(settings?.live_draft_pick_time); // 含 10 秒緩衝，與資料庫函式一致
-
-            // Init Deadline if needed
-            if (!currentPick.deadline) {
-                // Calculate deadline from previous pick's picked_at time
-                let baseTime = now;
-
-                // Find the most recent completed pick
-                const { data: lastPick } = await supabaseAdmin
-                    .from('draft_picks')
-                    .select('picked_at, pick_number, player_id')
-                    .eq('league_id', leagueId)
-                    .not('player_id', 'is', null)
-                    .order('pick_number', { ascending: false })
-                    .limit(1)
-                    .single();
-
-                if (lastPick?.picked_at) {
-                    baseTime = new Date(lastPick.picked_at).getTime();
-                    console.log('[Deadline Calc] Previous Pick:', {
-                        pickNumber: lastPick.pick_number,
-                        pickedAt: lastPick.picked_at,
-                        baseTime: new Date(baseTime).toISOString()
-                    });
-                } else {
-                    console.log('[Deadline Calc] No previous pick found, using server time');
-                }
-
-                const nextDeadline = new Date(baseTime + duration * 1000);
-                const diff = Math.floor((nextDeadline.getTime() - now) / 1000);
-
-                console.log('[Deadline Calc] Calculation:', {
-                    previousPickTime: lastPick?.picked_at || 'N/A',
-                    nowTime: new Date(now).toISOString(),
-                    duration: `${duration}s`,
-                    calculatedDeadline: nextDeadline.toISOString(),
-                    diff: `${diff}s`
-                });
-                const { data: updated, error: updateError } = await supabaseAdmin
-                    .from('draft_picks')
-                    .update({ deadline: nextDeadline.toISOString() })
-                    .eq('pick_id', currentPick.pick_id)
-                    .select()
-                    .single();
-
-                if (updateError) {
-                    console.error('[Draft] Failed to update deadline:', updateError);
-                }
-
-                if (updated) {
-                    currentPick = updated;
-                } else {
-                    // Fallback: Force local update so UI receives the deadline even if DB read-back failed
-                    currentPick.deadline = nextDeadline.toISOString();
-                }
-            }
-            // Expired -> AUTO PICK
-            else if (new Date(currentPick.deadline) < now) {
-                console.log(`[Draft] Pick ${currentPick.pick_number} expired. Auto-picking...`);
-
-                // 0. Check Foreigner Limit Status for this Manager
-                const foreignerLimit = settings?.foreigner_active_limit;
-                let excludeForeigners = false;
-                let foreignIds = new Set();
-
-                if (foreignerLimit !== null && foreignerLimit !== undefined) {
-                    // Count current foreigners for this manager
-                    const { data: myPicks } = await supabaseAdmin
-                        .from('draft_picks')
-                        .select('player_id, player:player_list(identity)')
-                        .eq('league_id', leagueId)
-                        .eq('manager_id', currentPick.manager_id)
-                        .not('player_id', 'is', null);
-
-                    const myForeignerCount = myPicks?.filter(p => isForeigner(p.player)).length || 0;
-
-                    if (myForeignerCount >= foreignerLimit) {
-                        excludeForeigners = true;
-                        // Fetch all foreign player IDs to exclude
-                        // Or just filter checks dynamically.
-                        // For random fallback we need IDs if we want to update the helper efficiently,
-                        // or better: update helper to filter by property too? 
-                        // Actually, easiest is to fetch all foreign IDs once if needed.
-                        const { data: fPlayers } = await supabaseAdmin
-                            .from('player_list')
-                            .select('player_id')
-                            .eq('identity', 'foreigner');
-
-                        fPlayers?.forEach(fp => foreignIds.add(fp.player_id));
-                    }
-                }
-
-                // 1. Check Draft Queue
-                const { data: queueItems } = await supabaseAdmin
-                    .from('draft_queues')
-                    .select('player_id, queue_id, player:player_list(identity)')
-                    .eq('league_id', leagueId)
-                    .eq('manager_id', currentPick.manager_id)
-                    .order('rank_order', { ascending: true });
-
-                let pickedPlayerId = null;
-                let usedQueueId = null;
-
-                if (queueItems && queueItems.length > 0) {
-                    const { data: taken } = await supabaseAdmin
-                        .from('draft_picks')
-                        .select('player_id')
-                        .eq('league_id', leagueId)
-                        .not('player_id', 'is', null);
-                    const takenSet = new Set(taken?.map(p => p.player_id) || []);
-
-                    for (const item of queueItems) {
-                        // Skip if taken
-                        if (takenSet.has(item.player_id)) continue;
-
-                        // Skip if foreigner limit reached and player is foreigner
-                        if (excludeForeigners) {
-                            if (isForeigner(item.player)) {
-                                console.log(`[Draft] Skipping queued foreigner ${item.player_id} due to limit.`);
-                                continue;
-                            }
-                        }
-
-                        pickedPlayerId = item.player_id;
-                        usedQueueId = item.queue_id;
-                        console.log(`[Draft] Picking from Queue: ${pickedPlayerId}`);
-                        break;
-                    }
-                }
-
-                // 2. Ranking Fallback
-                if (!pickedPlayerId) {
-                    const exclusions = excludeForeigners ? Array.from(foreignIds) : [];
-                    pickedPlayerId = await getBestRankedAvailablePlayer(leagueId, exclusions);
-                }
-
-                if (pickedPlayerId) {
-                    // Use optimistic locking: only update if player_id is still NULL
-                    // This prevents race conditions when multiple requests try to auto-pick
-                    const { data: updateResult, error: updateError } = await supabaseAdmin
-                        .from('draft_picks')
-                        .update({
-                            player_id: pickedPlayerId,
-                            is_auto_picked: true,
-                            picked_at: now.toISOString()
-                        })
-                        .eq('pick_id', currentPick.pick_id)
-                        .is('player_id', null)  // Critical: only update if still NULL
-                        .select();
-
-                    // Check if update was successful (row was actually updated)
-                    if (updateError || !updateResult || updateResult.length === 0) {
-                        console.log(`[Draft] Pick ${currentPick.pick_number} already picked by another request. Skipping.`);
-                        // Another request already handled this pick, just continue
-                        // Re-fetch current state
-                        const { data: refreshPicks } = await supabaseAdmin
-                            .from('draft_picks')
-                            .select('*')
-                            .eq('league_id', leagueId)
-                            .is('player_id', null)
-                            .order('pick_number', { ascending: true })
-                            .limit(1);
-
-                        if (refreshPicks && refreshPicks.length > 0) {
-                            currentPick = refreshPicks[0];
-                        }
-                    } else {
-                        console.log(`[Draft] Successfully auto-picked player ${pickedPlayerId} for pick ${currentPick.pick_number}`);
-
-                        if (usedQueueId) await supabaseAdmin.from('draft_queues').delete().eq('queue_id', usedQueueId);
-
-                        // Fetch next immediately to update return
-                        const { data: nextPicks } = await supabaseAdmin
-                            .from('draft_picks')
-                            .select('*')
-                            .eq('league_id', leagueId)
-                            .is('player_id', null)
-                            .order('pick_number', { ascending: true })
-                            .limit(1);
-
-                        if (nextPicks && nextPicks.length > 0) {
-                            currentPick = nextPicks[0];
-                            const nextDeadline = new Date(now.getTime() + duration * 1000);
-                            const { data: nextUpdated, error: nextUpError } = await supabaseAdmin
-                                .from('draft_picks')
-                                .update({ deadline: nextDeadline.toISOString() })
-                                .eq('pick_id', currentPick.pick_id)
-                                .select()
-                                .single();
-
-                            if (nextUpError) console.error('AutoPick Deadline Error:', nextUpError);
-
-                            if (nextUpdated) {
-                                currentPick = nextUpdated;
-                            } else {
-                                currentPick.deadline = nextDeadline.toISOString();
-                            }
-                        } else {
-                            // Finished just now
-                            console.log('[DraftState] Last pick made. Finished.');
-                            // await supabaseAdmin.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
-                            return NextResponse.json({ success: true, status: 'completed' });
-                        }
-                    }
-                }
-            }
-
             }
 
             // Return Active State
@@ -473,7 +227,8 @@ async function handleGet(request, { params }) {
                 picks: picks || [],
                 nextPicks: nextPicks || [],
                 serverTime: now.toISOString(),
-                foreignerActiveLimit: settings?.foreigner_active_limit
+                foreignerActiveLimit: settings?.foreigner_active_limit,
+                ...(warning ? { warning } : {})
             });
         }
 
