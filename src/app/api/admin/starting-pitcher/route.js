@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 
 import { requireSiteAdmin } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/shared/apiError'
+import { isIsoDate } from '@/lib/shared/queryInput'
 // GET: Fetch starting pitchers for a date
 export async function GET(request) {
   // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
@@ -44,36 +45,22 @@ export async function POST(request) {
         if (!date || !pitchers || !Array.isArray(pitchers)) {
             return NextResponse.json({ success: false, error: '缺少日期或投手資料' }, { status: 400 });
         }
+        if (!isIsoDate(date)) {
+            return NextResponse.json({ success: false, error: '日期格式必須是 YYYY-MM-DD' }, { status: 400 });
+        }
 
         // Filter out empty player IDs
         const validPitchers = pitchers.filter(p => p.player_id && p.team);
 
-        // Get unique teams from the input to delete their existing entries
-        const teams = [...new Set(validPitchers.map(p => p.team))];
-
-        // Delete existing entries for these teams on this date
-        if (teams.length > 0) {
-            const { error: delError } = await supabase
-                .from('starting_pitcher')
-                .delete()
-                .eq('date', date)
-                .in('team', teams);
-
-            if (delError) throw delError;
-        }
-
-        if (validPitchers.length > 0) {
-            const rows = validPitchers.map(p => ({
-                date,
-                team: p.team,
-                player_id: p.player_id
-            }));
-
-            const { error: insertError } = await supabase
-                .from('starting_pitcher')
-                .insert(rows);
-
-            if (insertError) throw insertError;
+        // #264：刪除與插入在同一個資料庫交易（replace_starting_pitchers，同一天同時只有一個寫入者）
+        const rows = validPitchers.map(p => ({ team: p.team, player_id: p.player_id }));
+        if (rows.length > 0) {
+            const { data: res, error: rpcError } = await supabase.rpc('replace_starting_pitchers', { p_date: date, p_rows: rows });
+            if (rpcError) throw rpcError;
+            if (!res?.ok) {
+                return NextResponse.json({ success: false, error: res?.error || '儲存失敗' }, { status: res?.status || 500 });
+            }
+            return NextResponse.json({ success: true, inserted: res.inserted });
         }
 
         return NextResponse.json({ success: true, inserted: validPitchers.length });
