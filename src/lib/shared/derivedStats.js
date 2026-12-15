@@ -36,8 +36,14 @@ export function ratio(numerator, denominator, { decimals = 2, text = false, noDe
   return fmt(0)
 }
 
+// 每局的比率一律用「出局數」做整數運算（分子 × 27、分母 = 出局數；27 = 9 局 × 每局 3 出局），
+// 不先把出局數除以 3 變成小數局數（浮點誤差會讓 .5 進位的邊界差 0.01）。和對戰卡片、單場數據表原本的算法一致。
+
 /** ERA：9 局平均自責分 */
-export const era = (earnedRuns, outs, opts) => ratio(9 * earnedRuns, inningsFromOuts(outs), opts)
+export const era = (earnedRuns, outs, opts) => ratio(27 * earnedRuns, Number(outs) || 0, opts)
 
 /** WHIP：每局被上壘（保送＋被安打） */
-export const whip = (walks, hits, outs, opts) => ratio(walks + hits, inningsFromOuts(outs), opts)
+export const whip = (walks, hits, outs, opts) => ratio(3 * (walks + hits), Number(outs) || 0, opts)
+
+/** 每 9 局的比率（K/9、BB/9、H/9） */
+export const per9 = (count, outs, opts) => ratio(27 * count, Number(outs) || 0, opts)

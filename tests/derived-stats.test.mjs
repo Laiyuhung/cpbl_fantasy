@@ -55,3 +55,13 @@ test('era／whip：由出局數算', () => {
   assert.equal(era(2, 0), 'INF')
   assert.equal(whip(0, 0, 0), 0)
 })
+
+import { era as era2, whip as whip2, per9 as per92 } from '../src/lib/shared/derivedStats.js'
+test('每局比率用出局數整數運算：ERA／WHIP／K9 與 27×分子÷出局數 相同（含 .5 邊界）', () => {
+  assert.equal(era2(4, 160, { text: true }), (4 * 27 / 160).toFixed(2)) // 0.675 邊界
+  assert.equal(era2(18, 80), Number((18 * 27 / 80).toFixed(2)))
+  assert.equal(whip2(12, 0, 80), Number((12 * 3 / 80).toFixed(2)))
+  assert.equal(per92(29, 80), Number((29 * 27 / 80).toFixed(2)))
+  assert.equal(era2(3, 0, { noDenominator: 'zero' }), 0)
+  assert.equal(era2(3, 0), 'INF')
+})

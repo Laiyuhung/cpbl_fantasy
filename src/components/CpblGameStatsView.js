@@ -1,6 +1,7 @@
 'use client'
 
 import { ScrollTable } from '@/components/CpblBoxView'
+import { outsFromIp, era, whip } from '@/lib/shared/derivedStats'
 // （CpblBoxView 也會引入本檔的 ManualStatTables；兩者只在執行時互相使用，沒有載入順序問題）
 
 // 已登錄的單場打者／投手成績（沒有官網逐局數據的比賽用）：
@@ -17,12 +18,11 @@ const ZEBRA = 'bg-white even:bg-slate-50 dark:bg-slate-900 dark:even:bg-slate-80
 const DECISION = { W: 'bg-emerald-500 text-white', L: 'bg-rose-500 text-white', SV: 'bg-sky-500 text-white', S: 'bg-sky-500 text-white', HLD: 'bg-amber-400 text-slate-900', H: 'bg-amber-400 text-slate-900', BS: 'bg-slate-500 text-white' }
 
 // 派生欄（單場數據自己算：AVG＝H/AB、ERA＝ER×9/IP、WHIP＝(BB+H)/IP）；沒打數／沒投局數顯示 –
-const ipToOuts = (ip) => { const [w, f] = String(ip ?? 0).split('.'); return (Number(w) || 0) * 3 + (Number(f) || 0) }
 const outsToIp = (o) => `${Math.floor(o / 3)}${o % 3 ? `.${o % 3}` : '.0'}`
 const DERIVED = {
   avg: (r) => { const ab = Number(r.at_bats) || 0; return ab > 0 ? (Number(r.hits) / ab).toFixed(3).replace(/^0/, '') : '–' },
-  era: (r) => { const o = ipToOuts(r.innings_pitched); return o > 0 ? ((Number(r.earned_runs) || 0) * 27 / o).toFixed(2) : '–' },
-  whip: (r) => { const o = ipToOuts(r.innings_pitched); return o > 0 ? (((Number(r.walks) || 0) + (Number(r.hits_allowed) || 0)) * 3 / o).toFixed(2) : '–' },
+  era: (r) => { const o = outsFromIp(r.innings_pitched); return o > 0 ? era(Number(r.earned_runs) || 0, o, { text: true }) : '–' },
+  whip: (r) => { const o = outsFromIp(r.innings_pitched); return o > 0 ? whip(Number(r.walks) || 0, Number(r.hits_allowed) || 0, o, { text: true }) : '–' },
 }
 const valueOf = (r, k) => (DERIVED[k] ? DERIVED[k](r) : (r[k] ?? 0))
 
@@ -87,7 +87,7 @@ function StatTable({ title, rows, cols, kind, totals }) {
 
 const batTotals = (rows, k) => (DERIVED[k] ? DERIVED[k]({ at_bats: sum(rows, 'at_bats'), hits: sum(rows, 'hits') }) : sum(rows, k))
 const pitTotals = (rows, k) => {
-  const outs = rows.reduce((a, r) => a + ipToOuts(r.innings_pitched), 0)
+  const outs = rows.reduce((a, r) => a + outsFromIp(r.innings_pitched), 0)
   if (k === 'innings_pitched') return outsToIp(outs)
   if (DERIVED[k]) return DERIVED[k]({ innings_pitched: outsToIp(outs), earned_runs: sum(rows, 'earned_runs'), walks: sum(rows, 'walks'), hits_allowed: sum(rows, 'hits_allowed') })
   return sum(rows, k)
