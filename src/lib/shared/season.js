@@ -1,7 +1,7 @@
 // 賽季與統計區間的唯一設定：換季時主要改這裡（CURRENT_SEASON）。
 // 仍寫死、換季要另外處理的：
 //   · 資料庫（v_batting_summary／v_pitching_summary 的 time_window、draft_choose_player 的 v_window）與這裡的區間字串要一致
-//   · tradeDeadline.js 的截止日選項（是整組日期，不是年份）
+//   （交易截止日選項已由 CURRENT_SEASON 產生，見 tradeDeadline.js）
 export const CURRENT_SEASON = 2027
 
 export const RECENT_WINDOWS = ['Today', 'Yesterday', 'Last 7 Days', 'Last 14 Days', 'Last 30 Days']
