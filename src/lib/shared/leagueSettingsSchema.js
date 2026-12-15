@@ -1,9 +1,12 @@
 // 聯盟設定的「表單標籤 ↔ 資料庫欄位」對照，只在這裡寫一次。
 //   表單（建立／編輯聯盟）用英文標籤當 key：settings[section][label]；資料庫是 league_settings 的欄位。
 //   formToRow(settings)        表單 → 要寫進 league_settings 的欄位（建立與編輯共用）
-//   rowToForm(row, base)       資料庫列 → 表單設定物件（續開預填用；欄位是空的就用 base 的預設值）
+//   rowToForm(row, base, opts) 資料庫列 → 表單設定物件（續開預填、編輯頁載入用；欄位是空的就用 base 的預設值）
+//   defaultSettings(...)       建立聯盟表單的預設值；SETTING_OPTIONS 每個設定的下拉選項（建立與編輯兩份表單共用）
 // 新增一個設定只要在 FIELDS 加一筆。
-import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
+import { normalizeRosterPositions, ROSTER_POSITION_ORDER } from '@/lib/shared/rosterSlots'
+import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline'
+import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES } from '@/lib/shared/statCategories'
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 
 /** 把 datetime-local 字串視為台灣時間（+08:00），存成 ISO（UTC）；格式不對回 null */
@@ -30,7 +33,7 @@ const FIELDS = [
   { section: 'general', label: 'League Name', column: 'league_name', toDb: get('general', 'League Name') },
   { section: 'general', label: 'Draft Type', column: 'draft_type', toDb: get('general', 'Draft Type') },
   { section: 'general', label: 'Live Draft Pick Time', column: 'live_draft_pick_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? s.general['Live Draft Pick Time'] : null) },
-  { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: () => '' }, // 新賽季的選秀時間要重新選
+  { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (_v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? _base) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：呼叫端把資料庫時間轉成表單格式傳進來
   { section: 'general', label: 'Max Teams', column: 'max_teams', toDb: (s) => parseInt(s.general['Max Teams']), fromDb: str },
   { section: 'general', label: 'Scoring Type', column: 'scoring_type', toDb: get('general', 'Scoring Type') },
 
@@ -50,12 +53,12 @@ const FIELDS = [
   { section: 'roster', label: 'Foreigner Active Limit', column: 'foreigner_active_limit', toDb: (s) => limitToDb(s.roster['Foreigner Active Limit']), fromDb: noLimit },
   { section: 'roster', label: 'Roster Positions', column: 'roster_positions', toDb: (s) => normalizeRosterPositions(s.roster['Roster Positions']) }, // 按預定義順序排列
 
-  { section: 'scoring', label: 'Start Scoring On', column: 'start_scoring_on', toDb: get('scoring', 'Start Scoring On'), fromDb: (_v, base) => base }, // 新賽季的日期，由表單依可選日期決定
+  { section: 'scoring', label: 'Start Scoring On', column: 'start_scoring_on', toDb: get('scoring', 'Start Scoring On'), fromDb: (v, base, o) => (o.keepDates ? pick(v, base) : base) }, // 續開：新賽季的日期由表單依可選日期決定；編輯頁沿用資料庫的值
   { section: 'scoring', label: 'Batter Stat Categories', column: 'batter_stat_categories', toDb: (s) => copyList(s.scoring['Batter Stat Categories']) }, // 保持前端傳來的順序
   { section: 'scoring', label: 'Pitcher Stat Categories', column: 'pitcher_stat_categories', toDb: (s) => copyList(s.scoring['Pitcher Stat Categories']) },
 
   { section: 'playoffs', label: 'Playoffs', column: 'playoffs', toDb: get('playoffs', 'Playoffs') },
-  { section: 'playoffs', label: 'Playoffs start', column: 'playoffs_start', toDb: (s) => (s.playoffs['Playoffs'] === 'No playoffs' ? null : s.playoffs['Playoffs start']), fromDb: (_v, base) => base },
+  { section: 'playoffs', label: 'Playoffs start', column: 'playoffs_start', toDb: (s) => (s.playoffs['Playoffs'] === 'No playoffs' ? null : s.playoffs['Playoffs start']), fromDb: (v, base, o) => (o.keepDates ? pick(v, base) : base) },
   { section: 'playoffs', label: 'Playoff/ranking Tie-Breaker', column: 'playoff_tie_breaker', toDb: get('playoffs', 'Playoff/ranking Tie-Breaker') },
   { section: 'playoffs', label: 'Playoff Reseeding', column: 'playoff_reseeding', toDb: (s) => (s.playoffs['Playoffs'] === 'No playoffs' ? null : s.playoffs['Playoff Reseeding']) },
   { section: 'playoffs', label: 'Lock Eliminated Teams', column: 'lock_eliminated_teams', toDb: (s) => (s.playoffs['Playoffs'] === 'No playoffs' ? null : s.playoffs['Lock Eliminated Teams']) },
@@ -74,12 +77,66 @@ export function formToRow(settings) {
   return row
 }
 
-/** league_settings 的一列 → 表單設定物件。base＝表單預設值，資料庫那欄是空的就用預設。 */
-export function rowToForm(row, base) {
+/**
+ * league_settings 的一列 → 表單設定物件。base＝表單預設值，資料庫那欄是空的就用預設。
+ * opts.keepDates：true（編輯頁）沿用資料庫的開始計分日／季後賽開始日／選秀時間（選秀時間用 opts.liveDraftTime）；
+ *   false（續開）這三個一律用預設／留空，由表單依新賽季決定。
+ */
+export function rowToForm(row, base, opts = {}) {
   const form = {}
   for (const f of FIELDS) {
     const baseValue = base[f.section][f.label]
-    ;(form[f.section] ||= {})[f.label] = (f.fromDb || pick)(row[f.column], baseValue)
+    ;(form[f.section] ||= {})[f.label] = (f.fromDb || pick)(row[f.column], baseValue, opts)
   }
   return form
+}
+
+/**
+ * 建立聯盟表單的預設設定。日期不寫死：開始計分日、季後賽開始日由呼叫端依賽季表傳入（沒有就空字串，表單會要求選）。
+ */
+export function defaultSettings({ startScoring = '', playoffsStart = '', leagueName = '' } = {}) {
+  return {
+    general: { 'League Name': leagueName, 'Draft Type': 'Live Draft', 'Live Draft Pick Time': '1 Minute', 'Live Draft Time': '', 'Max Teams': '6', 'Scoring Type': 'Head-to-Head' },
+    acquisitions: { 'Trade Deadline': DEFAULT_TRADE_DEADLINE, 'Max Acquisitions per Week': '6' },
+    waivers: { 'Waiver Players Time': '2 days', [ALLOW_DIRECT_TO_NA_KEY]: 'No', 'Post Draft Waiver Time': '1 day' },
+    trading: { 'Trade Review': 'League votes', 'Trade Reject Time': '2 days', 'Trade Reject percentage needed': '50%' },
+    roster: {
+      'Min Innings pitched per team per week': '20', 'Foreigner On Team Limit': '4', 'Foreigner Active Limit': '3',
+      'Roster Positions': Object.fromEntries(ROSTER_POSITION_ORDER.map((p) => [p, 1])),
+    },
+    scoring: { 'Start Scoring On': startScoring, 'Batter Stat Categories': [], 'Pitcher Stat Categories': [] },
+    playoffs: { 'Playoffs': '4 teams - 2 weeks', 'Playoffs start': playoffsStart, 'Playoff/ranking Tie-Breaker': 'Higher seed wins', 'Playoff Reseeding': 'Yes', 'Lock Eliminated Teams': 'Yes' },
+    league: { 'Make League Publicly Viewable': 'No', 'Public Join Approval': 'No', 'Invite Permissions': 'Commissioner Only' },
+  }
+}
+
+/** 每個設定的下拉選項。'Start Scoring On'、'Playoffs start' 是依賽季表動態決定的，由頁面傳入（這裡留空，不寫死年份）。 */
+export const SETTING_OPTIONS = {
+  'League Name': [],
+  'Draft Type': ['Live Draft'],
+  'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
+  'Max Teams': ['4', '6', '8', '10'],
+  'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
+  'Trade Deadline': TRADE_DEADLINE_OPTIONS,
+  'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
+  [ALLOW_DIRECT_TO_NA_KEY]: ['Yes', 'No'],
+  'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],
+  'Trade Reject Time': ['1 day', '2 days', '3 days'],
+  'Trade Reject percentage needed': ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'],
+  'Post Draft Waiver Time': ['1 day', '2 days', '3 days'],
+  'Max Acquisitions per Week': ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'No maximum'],
+  'Min Innings pitched per team per week': ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50'],
+  'Foreigner On Team Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
+  'Foreigner Active Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
+  'Start Scoring On': [],
+  'Batter Stat Categories': BATTER_STAT_CATEGORIES,
+  'Pitcher Stat Categories': PITCHER_STAT_CATEGORIES,
+  'Playoffs': ['2 teams - 1 week', '4 teams - 2 weeks', '6 teams - 3 weeks', '8 teams - 3 weeks'],
+  'Playoffs start': [],
+  'Playoff/ranking Tie-Breaker': ['Higher seed wins', 'Head-to-head'],
+  'Playoff Reseeding': ['Yes', 'No'],
+  'Lock Eliminated Teams': ['Yes', 'No'],
+  'Make League Publicly Viewable': ['Yes', 'No'],
+  'Public Join Approval': ['Yes', 'No'],
+  'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
 }

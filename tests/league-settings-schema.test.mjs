@@ -51,3 +51,30 @@ test('每個欄位都有 section／label／column，column 不重複；toTaiwanI
   for (const f of LEAGUE_SETTINGS_FIELDS) assert.ok(f.section && f.label && f.column && f.toDb)
   assert.equal(toTaiwanIso(''), null); assert.equal(toTaiwanIso('2027-03-01'), null)
 })
+
+import { defaultSettings, SETTING_OPTIONS } from '../src/lib/shared/leagueSettingsSchema.js'
+
+test('defaultSettings 與 SETTING_OPTIONS：每個設定都有選項、預設值在選項內（日期型除外）、不寫死年份', () => {
+  const d = defaultSettings({ startScoring: '2027.3.25', playoffsStart: '2027.8.30' })
+  assert.equal(d.scoring['Start Scoring On'], '2027.3.25')
+  const free = ['Live Draft Time', 'Roster Positions'] // 不是下拉：時間選擇器、各守位格數
+  for (const f of LEAGUE_SETTINGS_FIELDS) if (!free.includes(f.label)) assert.ok(f.label in SETTING_OPTIONS, `${f.label} 沒有選項`)
+  for (const [section, labels] of Object.entries(d)) {
+    for (const [label, value] of Object.entries(labels)) {
+      const opts = SETTING_OPTIONS[label]
+      if (!opts?.length || typeof value !== 'string' || !value) continue
+      assert.ok(opts.includes(value), `${section}.${label} 預設值 ${value} 不在選項內`)
+    }
+  }
+  assert.ok(!JSON.stringify(SETTING_OPTIONS).includes('2026'))
+  assert.deepEqual(Object.keys(d.roster['Roster Positions']), ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util', 'SP', 'RP', 'P', 'BN', 'NA'])
+})
+
+test('rowToForm keepDates：編輯頁沿用資料庫日期與選秀時間；續開不沿用', () => {
+  const base = defaultSettings({ startScoring: 'B1', playoffsStart: 'B2' })
+  const row = { ...formToRow({ ...form() }), start_scoring_on: '2027.3.25', playoffs_start: '2027.8.30' }
+  const edit = rowToForm(row, base, { keepDates: true, liveDraftTime: '2027-03-01T20:30' })
+  assert.equal(edit.scoring['Start Scoring On'], '2027.3.25'); assert.equal(edit.playoffs['Playoffs start'], '2027.8.30'); assert.equal(edit.general['Live Draft Time'], '2027-03-01T20:30')
+  const renew = rowToForm(row, base)
+  assert.equal(renew.scoring['Start Scoring On'], 'B1'); assert.equal(renew.general['Live Draft Time'], '')
+})

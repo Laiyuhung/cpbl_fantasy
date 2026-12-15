@@ -7,11 +7,12 @@ import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSectio
 import { translateError } from '@/components/leagueForm/labels';
 import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
 import { playoffsOrderError, checkPlayoffsFit } from '@/lib/shared/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline';
-import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES, MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
+import { TRADE_DEADLINE_OPTIONS } from '@/lib/shared/tradeDeadline';
+import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { notify } from '@/lib/client/notice';
 import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
 import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/shared/leagueFormMap';
+import { defaultSettings, SETTING_OPTIONS } from '@/lib/shared/leagueSettingsSchema';
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
@@ -20,101 +21,10 @@ const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster',
 
 const cloneSettings = (settings) => JSON.parse(JSON.stringify(settings));
 
-const buildInitialSettings = (startScoring, playoffsStart = '2026.8.24') => ({
-  general: {
-    'League Name': '',
-    'Draft Type': 'Live Draft',
-    'Live Draft Pick Time': '1 Minute',
-    'Live Draft Time': '',
-    'Max Teams': '6',
-    'Scoring Type': 'Head-to-Head',
-  },
-  acquisitions: {
-    'Trade Deadline': DEFAULT_TRADE_DEADLINE,
-    'Max Acquisitions per Week': '6',
-  },
-  waivers: {
-    'Waiver Players Time': '2 days',
-    'Allow non-major players from waivers or free agents to be added directly to the NA slot': 'No',
-    'Post Draft Waiver Time': '1 day',
-  },
-  trading: {
-    'Trade Review': 'League votes',
-    'Trade Reject Time': '2 days',
-    'Trade Reject percentage needed': '50%',
-  },
-  roster: {
-    'Min Innings pitched per team per week': '20',
-    'Foreigner On Team Limit': '4',
-    'Foreigner Active Limit': '3',
-    'Roster Positions': {
-      'C': 1,
-      '1B': 1,
-      '2B': 1,
-      '3B': 1,
-      'SS': 1,
-      'CI': 1,
-      'MI': 1,
-      'LF': 1,
-      'CF': 1,
-      'RF': 1,
-      'OF': 1,
-      'Util': 1,
-      'SP': 1,
-      'RP': 1,
-      'P': 1,
-      'BN': 1,
-      'NA': 1
-    },
-  },
-  scoring: {
-    'Start Scoring On': startScoring,
-    'Batter Stat Categories': [],
-    'Pitcher Stat Categories': [],
-  },
-  playoffs: {
-    'Playoffs': '4 teams - 2 weeks',
-    'Playoffs start': playoffsStart,
-    'Playoff/ranking Tie-Breaker': 'Higher seed wins',
-    'Playoff Reseeding': 'Yes',
-    'Lock Eliminated Teams': 'Yes',
-  },
-  league: {
-    'Make League Publicly Viewable': 'No',
-    'Public Join Approval': 'No',
-    'Invite Permissions': 'Commissioner Only',
-  },
-});
+const buildInitialSettings = (startScoring, playoffsStart = '') => defaultSettings({ startScoring, playoffsStart });
 
-const baseOptions = {
-  'League Name': [],
-  'Draft Type': ['Live Draft'],
-  'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
-  'Max Teams': ['4', '6', '8', '10'],
-  'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
-  'Trade Deadline': TRADE_DEADLINE_OPTIONS, // 2027 賽季：原本 2026 的日期換成最接近的週日（見 src/lib/shared/tradeDeadline.js）
-  'Waiver Players Time': ['0 days', '1 day', '2 days', '3 days', '4 days', '5 days', '6 days', '7 days'],
-  'Allow non-major players from waivers or free agents to be added directly to the NA slot': ['Yes', 'No'],
-  'Trade Review': ['League votes', 'Commissioner reviews', 'No review'],
-  'Trade Reject Time': ['1 day', '2 days', '3 days'],
-  'Trade Reject percentage needed': ['10%', '20%', '30%', '40%', '50%', '60%', '70%', '80%', '90%', '100%'],
-  'Post Draft Waiver Time': ['1 day', '2 days', '3 days'],
-  'Max Acquisitions per Week': ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'No maximum'],
-  'Min Innings pitched per team per week': ['0', '5', '10', '15', '20', '25', '30', '35', '40', '45', '50'],
-  'Foreigner On Team Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
-  'Foreigner Active Limit': ['No limit', '0', '1', '2', '3', '4', '5', '6', '7'],
-  'Start Scoring On': [], // 由頁面傳入（取自 schedule_week）
-  'Batter Stat Categories': BATTER_STAT_CATEGORIES,
-  'Pitcher Stat Categories': PITCHER_STAT_CATEGORIES,
-  'Playoffs': ['2 teams - 1 week', '4 teams - 2 weeks', '6 teams - 3 weeks', '8 teams - 3 weeks'],
-  'Playoffs start': ['2026.8.10', '2026.8.17', '2026.8.24', '2026.8.31', '2026.9.7', '2026.9.14'],
-  'Playoff/ranking Tie-Breaker': ['Higher seed wins', 'Head-to-head'],
-  'Playoff Reseeding': ['Yes', 'No'],
-  'Lock Eliminated Teams': ['Yes', 'No'],
-  'Make League Publicly Viewable': ['Yes', 'No'],
-  'Public Join Approval': ['Yes', 'No'],
-  'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
-};
+// 下拉選項與預設值在 leagueSettingsSchema.js（建立與編輯共用）；開始計分日、季後賽開始日由頁面依賽季表傳入
+const baseOptions = SETTING_OPTIONS;
 
 const isAverageBasedCategory = (category) => {
   const averageCategories = [
