@@ -47,12 +47,20 @@ test('taiwanDateTimeToUtc／taiwanDayStart／taiwanDayEnd：以台灣時間為�
   assert.ok(Number.isNaN(taiwanDateTimeToUtc('abc', 'x').getTime()))
 })
 
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawnSync } from 'node:child_process'
 
 test('後端與共用程式不再自己手算台灣時間（8*3600、+08:00 都收進 taiwanDate.js）', () => {
   const out = execFileSync('git', ['grep', '-nE', '8 ?\\* ?3600|\\+08:00', '--', 'src/app/api', 'src/lib'], { encoding: 'utf8' }).split('\n')
     .filter(Boolean)
     // 註解、taiwanDate.js 本身不算
     .filter((l) => !l.startsWith('src/lib/shared/taiwanDate.js:') && !/^[^:]+:\d+:\s*(\/\/|\*|\/\*)/.test(l) && !/\/\/.*(\+08:00|8 ?\* ?3600)/.test(l))
+  assert.deepEqual(out, [])
+})
+
+test('後端與共用程式不再用 toLocaleString(en-US, Asia/Taipei) 取台灣日期（伺服器時區不是 UTC 時會差一天；#242）', () => {
+  // git grep 沒有符合時結束碼是 1（不是錯誤），所以用 spawnSync
+  const out = spawnSync('git', ['grep', '-nE', 'toLocaleString\\([\'"]en-US[\'"], *\\{ *timeZone: *[\'"]Asia/Taipei', '--', 'src/app/api', 'src/lib'], { encoding: 'utf8' }).stdout.split('\n')
+    .filter(Boolean)
+    .filter((l) => !/^[^:]+:\d+:\s*(\/\/|\*|\/\*)/.test(l))
   assert.deepEqual(out, [])
 })

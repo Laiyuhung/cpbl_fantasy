@@ -4,7 +4,7 @@ import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 import { loadAddWindow } from '@/lib/server/addWindow'
-import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd, taiwanToday } from '@/lib/shared/taiwanDate';
 import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -109,8 +109,7 @@ export async function POST(req, { params }) {
 
     // 【新版人數上限檢查】 (與 add-drop 保持一致邏輯)
     // 取得當天的陣容快照
-    const tzNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-    const checkDateStr = tzNow.toISOString().split('T')[0];
+    const checkDateStr = taiwanToday();
 
     let targetRosterSnapshot = [];
     const { data: currentRosterData } = await supabase
@@ -333,8 +332,7 @@ export async function POST(req, { params }) {
         let seasonEnd = new Date(lastWeek.week_end);
 
         // 4. 決定生成區間
-        const nowTaiwan = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-        nowTaiwan.setHours(0, 0, 0, 0);
+        const nowTaiwan = new Date(`${taiwanToday()}T00:00:00Z`); // 台灣今天 00:00（與 week_start 同樣以 UTC 午夜表示）
 
         let startDate = nowTaiwan < seasonStart ? seasonStart : nowTaiwan;
 
@@ -555,10 +553,7 @@ export async function DELETE(req, { params }) {
     }
 
     // --- DROP RESTRICTION CHECK ---
-    const checkNow = new Date();
-    // Get Taiwan time for proper comparison
-    const taiwanTime = new Date(checkNow.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-    const checkDateStr = taiwanTime.toISOString().split('T')[0]; // YYYY-MM-DD format
+    const checkDateStr = taiwanToday(); // YYYY-MM-DD（台灣今天）
 
     const { data: dropPlayerInfo } = await supabase
       .from('player_list')

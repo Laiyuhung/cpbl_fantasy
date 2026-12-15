@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/server/auth'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 export async function GET(request, { params }) {
     try {
@@ -31,9 +32,7 @@ export async function GET(request, { params }) {
         // Calculate gameDate if not strictly provided
         let searchDateStr = gameDateStr;
         if (!searchDateStr) {
-            const now = new Date();
-            const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-            searchDateStr = nowTaiwan.toISOString().split('T')[0];
+            searchDateStr = taiwanToday();
         }
 
         // 3. Fetch Roster

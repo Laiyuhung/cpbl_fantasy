@@ -5,6 +5,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { withTiming } from '@/lib/server/handler'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 async function handleGet(request, { params }) {
     const { leagueId } = await params;
@@ -27,9 +28,7 @@ async function handleGet(request, { params }) {
         } else {
             // Otherwise, calculate today's date in Taiwan Time (UTC+8) and apply clamping logic
 
-            const now = new Date();
-            const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-            const todayStr = nowTaiwan.toISOString().split('T')[0];
+            const todayStr = taiwanToday();
             const todayDate = new Date(todayStr);
 
             // Fetch League Settings (Start Scoring On) and Schedule (Season End)
