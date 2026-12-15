@@ -1,4 +1,4 @@
-import { dirname } from "path";
+import { dirname, relative, resolve } from "path";
 import { fileURLToPath } from "url";
 import { FlatCompat } from "@eslint/eslintrc";
 
@@ -8,6 +8,44 @@ const __dirname = dirname(__filename);
 const compat = new FlatCompat({
   baseDirectory: __dirname,
 });
+
+// 以專案相對路徑檢查依賴，讓 @/、相對路徑與有無 .js 得到相同結果。
+const domainImports = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const file = context.filename;
+    const projectPath = (path) => relative(__dirname, path).replaceAll("\\", "/").replace(/\.js$/, "");
+    const domainOf = (path) => /^src\/lib\/server\/domains\/([^/]+)(?:\/(.+))?$/.exec(path);
+    const source = domainOf(projectPath(file));
+
+    function check(node) {
+      const spec = node?.type === "TemplateLiteral" && !node.expressions.length
+        ? node.quasis[0].value.cooked : node?.value;
+      if (typeof spec !== "string" || !/^(?:@|\.{1,2})\//.test(spec)) return;
+      const target = projectPath(spec.startsWith("@/")
+        ? resolve(__dirname, "src", spec.slice(2))
+        : resolve(dirname(file), spec));
+      const dest = domainOf(target);
+      if (target === "src/lib/server/supabaseAdmin" && source?.[2] !== "repo") {
+        context.report({ node, message: "已遷移領域只有 repo.js 能直接使用 supabaseAdmin。" });
+      } else if (dest && source?.[1] !== dest[1] && dest[2] && dest[2] !== "index") {
+        context.report({ node, message: "route 與其他領域只能透過領域的 index.js 呼叫。" });
+      } else if (source?.[2] === "repo" && dest?.[1] === source[1] && dest[2] === "service") {
+        context.report({ node, message: "repo.js 不可反向依賴 service.js。" });
+      } else if (source && target.startsWith("src/app/api/")) {
+        context.report({ node, message: "領域程式不可反向依賴 route。" });
+      }
+    }
+
+    return {
+      ImportDeclaration: (node) => check(node.source),
+      ExportNamedDeclaration: (node) => check(node.source),
+      ExportAllDeclaration: (node) => check(node.source),
+      ImportExpression: (node) => check(node.source),
+      "CallExpression[callee.name='require']": (node) => check(node.arguments[0]),
+    };
+  },
+};
 
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals"),
@@ -28,32 +66,11 @@ const eslintConfig = [
     },
   },
   // ── 領域的依賴方向（規範：docs/architecture/domains.md）──
-  // 1. 已遷移領域的 route（目前：trade）不直接碰資料庫，只能 import 領域的 index.js
+  // 1–2. 已遷移的 route 與各領域共用同一份依賴規則，保留全域 createClient 限制。
   {
-    files: ["src/app/api/trade/**/*.js"],
-    rules: {
-      "no-restricted-imports": ["error", {
-        paths: [
-          { name: "@/lib/server/supabaseAdmin", message: "已遷移到領域的 route 不直接用 supabaseAdmin，請呼叫 '@/lib/server/domains/<領域>' 的函式。" },
-          { name: "@supabase/supabase-js", importNames: ["createClient"], message: "請改用領域的 repo。" },
-        ],
-        patterns: [
-          { group: ["@/lib/server/domains/*/*"], message: "route 只能 import 領域的 index（'@/lib/server/domains/<領域>'），不能直接用它的 service／repo。" },
-        ],
-      }],
-    },
-  },
-  // 2. 領域之間只能透過對方的 index.js，不能直接 import 對方的 service／repo
-  {
-    files: ["src/lib/server/domains/**/*.js"],
-    rules: {
-      "no-restricted-imports": ["error", {
-        paths: [{ name: "@supabase/supabase-js", importNames: ["createClient"], message: "請改用 '@/lib/server/supabaseAdmin'。" }],
-        patterns: [
-          { group: ["@/lib/server/domains/*/*", "../*/repo", "../*/repo.js", "../*/service", "../*/service.js"], message: "跨領域只能 import 對方的 index（'@/lib/server/domains/<領域>'）。" },
-        ],
-      }],
-    },
+    files: ["src/app/api/trade/**/*.js", "src/lib/server/domains/**/*.js"],
+    plugins: { architecture: { rules: { "domain-imports": domainImports } } },
+    rules: { "architecture/domain-imports": "error" },
   },
   // 3. 前端頁面與元件不要自己寫 fetch('/api/...')，改用 src/lib/client 的 API 模組（先警告；某個領域的頁面都改完後再升為 error）
   {

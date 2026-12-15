@@ -1,0 +1,43 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ESLint } from 'eslint'
+
+const eslint = new ESLint()
+const route = 'src/app/api/trade/list/route.js'
+const service = 'src/lib/server/domains/trade/service.js'
+const repo = 'src/lib/server/domains/trade/repo.js'
+
+async function check(filePath, code, severity, rule = 'architecture/domain-imports') {
+  const [result] = await eslint.lintText(code, { filePath })
+  assert.equal(result.fatalErrorCount, 0, code)
+  const hits = result.messages.filter((m) => m.ruleId === rule)
+  assert.deepEqual(hits.map((m) => m.severity), severity ? [severity] : [], filePath + ' ' + code)
+}
+
+test('已遷移的 route 和 service 都不能直接連資料庫，repo 可以', async () => {
+  for (const path of ['@/lib/server/supabaseAdmin', '@/lib/server/supabaseAdmin.js', '../../../../lib/server/supabaseAdmin']) {
+    await check(route, `import db from '${path}'`, 2)
+  }
+  await check(service, "import db from '../../supabaseAdmin.js'", 2)
+  await check(service, "import db from '@/lib/server/supabaseAdmin'", 2)
+  await check(service, "require('../../supabaseAdmin')", 2)
+  await check(route, "import(`@/lib/server/supabaseAdmin.js`)", 2)
+  await check(repo, "import db from '../../supabaseAdmin'", 0)
+  await check(route, "import { createClient } from '@supabase/supabase-js'", 2, 'no-restricted-imports')
+})
+
+test('跨領域與 route 只能透過 index，同領域 service 可呼叫 repo', async () => {
+  await check(route, "import '@/lib/server/domains/trade'", 0)
+  await check(route, "import '../../../../lib/server/domains/trade/index.js'", 0)
+  await check(route, "import '../../../../lib/server/domains/trade/repo.js'", 2)
+  await check(service, "import './repo'", 0)
+  await check(service, "import '../roster'", 0)
+  await check(service, "export * from '../roster/repo.js'", 2)
+  await check(service, "import('@/lib/server/domains/roster/service')", 2)
+  await check(service, "import '@/app/api/trade/list/route'", 2)
+  await check(repo, "import './service.js'", 2)
+})
+
+test('前端直接 fetch API 保持警告等級', async () => {
+  await check('src/app/home/page.js', "fetch('/api/home/bootstrap')", 1, 'no-restricted-syntax')
+})
