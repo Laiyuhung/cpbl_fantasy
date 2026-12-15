@@ -4,6 +4,8 @@ import { isYes } from '@/lib/shared/leagueSettings';
 import { listTrades, countTrades } from '@/lib/client/tradeClient';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
+import { getRoster, moveRosterPlayer, dropPlayer, listWatched, setWatched } from '@/lib/client/rosterClient';
+import { ApiClientError } from '@/lib/client/apiFetch';
 import StatSkeleton from '@/components/StatSkeleton';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import SlotPickerModal from './SlotPickerModal';
@@ -235,12 +237,9 @@ export default function RosterPage() {
 
         // Note: We don't verify success here, handled in try/catch if needed, but simple fetch is fine
         try {
-            const res = await fetch(`/api/league/${leagueId}/roster?manager_id=${managerId}&game_date=${selectedDate}`);
-            const data = await res.json();
-            if (data.success) {
-                setRoster(data.roster || []);
-                setDate(data.date || selectedDate);
-            }
+            const data = await getRoster(leagueId, managerId, selectedDate);
+            setRoster(data.roster || []);
+            setDate(data.date || selectedDate);
         } catch (e) { console.error(e); }
         // Turn off loaders
         setLoading(false);
@@ -268,23 +267,20 @@ export default function RosterPage() {
             if (!managerId) return;
 
 
-            const res = await fetch(`/api/league/${leagueId}/roster/move`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    managerId,
-                    playerId: mover.player_id,
-                    currentPosition: mover.position,
-                    targetPosition: targetPos,
-                    swapWithPlayerId: swapWithPlayerId || null,
-                    gameDate: selectedDate
-                })
-            });
+            let data;
+            try {
+                data = await moveRosterPlayer(leagueId, { managerId, playerId: mover.player_id, currentPosition: mover.position, targetPosition: targetPos, swapWithPlayerId, gameDate: selectedDate });
+            } catch (err) {
+                if (!(err instanceof ApiClientError) || !err.status) throw err;
+                console.error(err.message);
+                setError(err.message || '移動失敗');
+                setActionLoading(false);
+                setPlayerToMove(null);
+                setTimeout(() => setError(''), 3000);
+                return;
+            }
 
-            const data = await res.json();
-
-
-            if (data.success) {
+            {
                 // Construct Success Message
                 const updates = data.updates || [];
                 let msg = '陣容已更新';
@@ -300,12 +296,6 @@ export default function RosterPage() {
                 setTimeout(() => setNotification(null), 4500);
 
                 await refreshRoster(); // Wait for refresh
-            } else {
-                console.error(data.error);
-                setError(data.error || '移動失敗');
-                setActionLoading(false);
-                setPlayerToMove(null);
-                setTimeout(() => setError(''), 3000);
             }
 
         } catch (err) {
@@ -333,30 +323,17 @@ export default function RosterPage() {
         if (!playerToDrop) return;
         setIsDropping(true);
         try {
-            const res = await fetch(`/api/league/${leagueId}/ownership`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    player_id: playerToDrop.player_id,
-                    manager_id: myManagerId
-                })
+            await dropPlayer(leagueId, { playerId: playerToDrop.player_id, managerId: myManagerId });
+            setNotification({
+                type: 'drop',
+                message: '已 Drop 球員',
+                moves: [{ name: playerToDrop.name, from: playerToDrop.position || null, to: 'DROP' }]
             });
-            const data = await res.json();
-            if (data.success) {
-                setNotification({
-                    type: 'drop',
-                    message: '已 Drop 球員',
-                    moves: [{ name: playerToDrop.name, from: playerToDrop.position || null, to: 'DROP' }]
-                });
-                setTimeout(() => setNotification(null), 4500);
-                await refreshRoster();
-            } else {
-                setNotification({ type: 'error', message: data.error || 'Drop 失敗' });
-                setTimeout(() => setNotification(null), 3000);
-            }
+            setTimeout(() => setNotification(null), 4500);
+            await refreshRoster();
         } catch (e) {
             console.error(e);
-            setNotification({ type: 'error', message: '系統錯誤' });
+            setNotification({ type: 'error', message: e instanceof ApiClientError && e.status ? e.message : '系統錯誤' });
             setTimeout(() => setNotification(null), 3000);
         } finally {
             setIsDropping(false);
@@ -807,9 +784,8 @@ export default function RosterPage() {
 
         const fetchWatched = async () => {
             try {
-                const res = await fetch(`/api/watched?league_id=${leagueId}&manager_id=${myManagerId}`);
-                const data = await res.json();
-                if (data.success && data.watchedIds) {
+                const data = await listWatched(leagueId, myManagerId);
+                if (data.watchedIds) {
                     setWatchedPlayerIds(new Set(data.watchedIds));
                 }
             } catch (e) {
@@ -835,24 +811,7 @@ export default function RosterPage() {
         }
 
         try {
-            const res = await fetch('/api/watched', {
-                method: isCurrentlyWatched ? 'DELETE' : 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ league_id: leagueId, manager_id: myManagerId, player_id: player.player_id })
-            });
-            const data = await res.json();
-            if (!data.success) {
-                // Rollback on failure
-                if (isCurrentlyWatched) {
-                    setWatchedPlayerIds(prev => new Set(prev).add(player.player_id));
-                } else {
-                    setWatchedPlayerIds(prev => {
-                        const next = new Set(prev);
-                        next.delete(player.player_id);
-                        return next;
-                    });
-                }
-            }
+            await setWatched(leagueId, myManagerId, player.player_id, !isCurrentlyWatched);
         } catch (e) {
             console.error('Failed to toggle watch:', e);
             // Rollback on error
@@ -1261,25 +1220,7 @@ export default function RosterPage() {
     };
 
     const applyRosterMove = async (playerId, currentPosition, targetPosition, gameDate) => {
-        const response = await fetch(`/api/league/${leagueId}/roster/move`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                managerId: myManagerId,
-                playerId,
-                currentPosition,
-                targetPosition,
-                gameDate,
-            })
-        });
-
-        const data = await response.json();
-
-        if (!response.ok || !data.success) {
-            throw new Error(data.error || '更新陣容失敗');
-        }
-
-        return data;
+        return moveRosterPlayer(leagueId, { managerId: myManagerId, playerId, currentPosition, targetPosition, gameDate });
     };
 
     const resolveStartActiveDates = (mode) => {
@@ -1298,12 +1239,7 @@ export default function RosterPage() {
         console.log(`🔄 Executing Start Active for ${gameDate}`);
         
         try {
-            const res = await fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}&game_date=${gameDate}`);
-            const data = await res.json();
-            
-            if (!res.ok || !data.success) {
-                throw new Error(data.error || `Failed to load roster for ${gameDate}`);
-            }
+            const data = await getRoster(leagueId, myManagerId, gameDate);
 
             const rosterForDate = data.roster || [];
             const { desiredPositions, fixedPlayerIds } = buildAutoStartPlan(rosterForDate, gameDate);

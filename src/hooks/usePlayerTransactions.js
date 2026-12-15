@@ -7,6 +7,8 @@
 // 用法：const { handleAddPlayer, handleDropPlayer, modals } = usePlayerTransactions({ leagueId, myManagerId, getOwnership, onChanged })
 //   handleAddPlayer(player, isWaiver)／handleDropPlayer(player)；modals 放進畫面任何位置；onChanged：成功後要重新載入資料。
 import { isYes } from '@/lib/shared/leagueSettings';
+import { getRoster, addPlayer, dropPlayer, addDropPlayers, claimWaiver } from '@/lib/client/rosterClient'
+import { ApiClientError } from '@/lib/client/apiFetch'
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -77,7 +79,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
 
   // 目前（台灣今天）的陣容：含每位球員今天的比賽時間，用來判斷「比賽已開打、先發中不能放棄」
   const fetchMyRoster = async () => {
-    const data = await getJson(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`)
+    const data = await getRoster(leagueId, myManagerId)
     return data.roster || []
   }
 
@@ -343,18 +345,16 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
         return
       }
 
-      const res = await fetch(`/api/league/${leagueId}/transaction/add-drop`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          managerId: myManagerId,
-          addPlayerId: pendingAddPlayer.player_id,
-          dropPlayerId: dropCandidateID,
-          targetSlot: projectedAddSlot,
-        }),
-      })
-      const data = await res.json()
-      if (data.success) {
+      let data
+      try {
+        data = await addDropPlayers(leagueId, { managerId: myManagerId, addPlayerId: pendingAddPlayer.player_id, dropPlayerId: dropCandidateID, targetSlot: projectedAddSlot })
+      } catch (err) {
+        if (!(err instanceof ApiClientError) || !err.status) throw err
+        fail('Add-Drop 失敗', err.message)
+        if (err.status === 409) await refreshAfterChange()
+        return
+      }
+      {
         setShowAddDropModal(false)
         notify({
           type: 'success',
@@ -365,9 +365,6 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
           ],
         }, 5000)
         await refreshAfterChange()
-      } else {
-        fail('Add-Drop 失敗', data.error)
-        if (res.status === 409) await refreshAfterChange()
       }
     } catch (e) {
       console.error(e)
@@ -412,45 +409,31 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       setIsAdding(true)
       if (waiverMode) {
         const offWaiver = getOwnership?.(playerToAdd)?.off_waiver
-        const res = await fetch('/api/waiver_claims', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            league_id: leagueId,
-            manager_id: myManagerId,
-            player_id: playerToAdd.player_id,
-            drop_player_id: waiverDropPlayerId || null,
-            off_waiver: offWaiver,
-          }),
-        })
-        const data = await res.json()
-        setShowConfirmAdd(false)
-        if (data.success) {
-          notify({ type: 'success', title: 'Waiver 申請已送出', message: playerToAdd.name }, 4500)
-          await refreshAfterChange()
-        } else {
-          fail('Waiver 申請失敗', data.error, 15000)
-          if (res.status === 409) await refreshAfterChange()
+        try {
+          await claimWaiver({ leagueId, managerId: myManagerId, playerId: playerToAdd.player_id, dropPlayerId: waiverDropPlayerId, offWaiver })
+        } catch (err) {
+          if (!(err instanceof ApiClientError) || !err.status) throw err
+          setShowConfirmAdd(false)
+          fail('Waiver 申請失敗', err.message, 15000)
+          if (err.status === 409) await refreshAfterChange()
+          return
         }
+        setShowConfirmAdd(false)
+        notify({ type: 'success', title: 'Waiver 申請已送出', message: playerToAdd.name }, 4500)
+        await refreshAfterChange()
       } else {
-        const res = await fetch(`/api/league/${leagueId}/ownership`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            player_id: playerToAdd.player_id,
-            manager_id: myManagerId,
-            position: projectedAddSlot,
-          }),
-        })
-        const data = await res.json()
-        setShowConfirmAdd(false)
-        if (data.success) {
-          notify({ type: 'success', title: '球員已加入', moves: [{ name: playerToAdd.name, from: null, to: projectedAddSlot || 'BN' }] }, 4500)
-          await refreshAfterChange()
-        } else {
-          fail('加入失敗', data.error)
-          if (res.status === 409) await refreshAfterChange() // 被別人搶先加入／已進 Waiver → 重新整理讓畫面反映最新狀態
+        try {
+          await addPlayer(leagueId, { playerId: playerToAdd.player_id, managerId: myManagerId, position: projectedAddSlot })
+        } catch (err) {
+          if (!(err instanceof ApiClientError) || !err.status) throw err
+          setShowConfirmAdd(false)
+          fail('加入失敗', err.message)
+          if (err.status === 409) await refreshAfterChange() // 被別人搶先加入／已進 Waiver → 重新整理讓畫面反映最新狀態
+          return
         }
+        setShowConfirmAdd(false)
+        notify({ type: 'success', title: '球員已加入', moves: [{ name: playerToAdd.name, from: null, to: projectedAddSlot || 'BN' }] }, 4500)
+        await refreshAfterChange()
       }
     } catch (err) {
       console.error(err)
@@ -470,19 +453,17 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
     if (!playerToDrop) return
     try {
       setIsDropping(true)
-      const res = await fetch(`/api/league/${leagueId}/ownership`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_id: playerToDrop.player_id, manager_id: myManagerId }),
-      })
-      const data = await res.json()
-      setShowConfirmDrop(false)
-      if (data.success) {
-        notify({ type: 'drop', title: '已 Drop 球員', moves: [{ name: playerToDrop.name, from: playerToDrop.position || null, to: 'DROP' }] }, 4500)
-        await refreshAfterChange()
-      } else {
-        fail('Drop 失敗', data.error)
+      try {
+        await dropPlayer(leagueId, { playerId: playerToDrop.player_id, managerId: myManagerId })
+      } catch (err) {
+        if (!(err instanceof ApiClientError) || !err.status) throw err
+        setShowConfirmDrop(false)
+        fail('Drop 失敗', err.message)
+        return
       }
+      setShowConfirmDrop(false)
+      notify({ type: 'drop', title: '已 Drop 球員', moves: [{ name: playerToDrop.name, from: playerToDrop.position || null, to: 'DROP' }] }, 4500)
+      await refreshAfterChange()
     } catch (err) {
       console.error('Drop player error:', err)
       setShowConfirmDrop(false)
