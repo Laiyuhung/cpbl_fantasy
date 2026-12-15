@@ -45,6 +45,9 @@ export async function POST(request) {
         if (!date || !pitchers || !Array.isArray(pitchers)) {
             return NextResponse.json({ success: false, error: '缺少日期或投手資料' }, { status: 400 });
         }
+        if (!isIsoDate(date)) {
+            return NextResponse.json({ success: false, error: '日期格式必須是 YYYY-MM-DD' }, { status: 400 });
+        }
 
         // Filter out empty player IDs
         const validPitchers = pitchers.filter(p => p.player_id && p.team);
