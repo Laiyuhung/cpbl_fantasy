@@ -12,17 +12,11 @@ const ALLOWED_STATUSES = [
     'finished',
 ];
 
-async function requireAdmin() {
-  const { userId, errorResponse } = await requireSiteAdmin();
-  if (errorResponse) return { ok: false, response: errorResponse };
-  return { ok: true, userId };
-}
-
 export async function GET(request) {
     try {
         // 1. Admin check
-        const auth = await requireAdmin();
-        if (!auth.ok) return auth.response;
+        const { errorResponse: adminError } = await requireSiteAdmin();
+        if (adminError) return adminError;
 
         // 2. Fetch all league settings
         const { data: leagues, error: leaguesError } = await supabase
@@ -164,8 +158,8 @@ export async function GET(request) {
 
 export async function PATCH(request) {
     try {
-        const auth = await requireAdmin();
-        if (!auth.ok) return auth.response;
+        const { errorResponse: adminError } = await requireSiteAdmin();
+        if (adminError) return adminError;
 
         const body = await request.json();
         const leagueId = String(body?.leagueId || '').trim();

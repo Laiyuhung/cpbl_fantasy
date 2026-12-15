@@ -1,6 +1,6 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/server/auth'
+import { getSessionUserId, checkLeagueRole } from '@/lib/server/auth'
 
 // PATCH: Update member's role
 export async function PATCH(request, { params }) {
@@ -36,29 +36,10 @@ export async function PATCH(request, { params }) {
     // Convert role to database format: 'Commissioner', 'Co-Commissioner', 'member'
     const dbRole = role; // Already in correct format
 
-    // Check if the current user is Commissioner or Co-Commissioner
-    const { data: currentMember, error: currentMemberError } = await supabase
-      .from('league_members')
-      .select('role')
-      .eq('league_id', leagueId)
-      .eq('manager_id', currentUserId)
-      .single();
-
-    if (currentMemberError || !currentMember) {
-      console.error('Error fetching current member:', currentMemberError);
-      return NextResponse.json(
-        { success: false, error: '你不是這個聯盟的成員' },
-        { status: 403 }
-      );
-    }
-
-    // Only Commissioner and Co-Commissioner can update roles
-    if (currentMember.role !== 'Commissioner' && currentMember.role !== 'Co-Commissioner') {
-      return NextResponse.json(
-        { success: false, error: '只有管理員和共同管理員可以管理權限' },
-        { status: 403 }
-      );
-    }
+    // 只有聯盟的管理員或共同管理員可以管理權限
+    const { role: currentRole, errorResponse: roleError } = await checkLeagueRole(currentUserId, leagueId);
+    if (roleError) return roleError;
+    const currentMember = { role: currentRole };
 
     // Prevent users from modifying their own role
     if (currentUserId === manager_id) {

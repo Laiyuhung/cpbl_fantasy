@@ -1,16 +1,6 @@
 import supabase from '@/lib/server/supabaseAdmin';
-import { requireSelf, isSiteAdmin } from '@/lib/server/auth'
+import { requireSelf, isSiteAdminFresh } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/shared/apiError'
-
-// 是否為站內管理員（失敗時視為非管理員）
-async function checkAdmin(userId) {
-  try {
-    return await isSiteAdmin(userId, { fresh: true });
-  } catch (e) {
-    console.error('Admin check error:', e);
-    return false;
-  }
-}
 
 const MAX_TITLE = 80;
 const MAX_CONTENT = 5000;
@@ -44,7 +34,7 @@ export async function GET(req) {
       return Response.json({ success: false, error: '缺少使用者編號' }, { status: 400 });
     }
 
-    const isAdmin = await checkAdmin(userId);
+    const isAdmin = await isSiteAdminFresh(userId);
     if (!isAdmin) {
       return Response.json({ success: false, error: '沒有權限或尚未登入' }, { status: 403 });
     }
@@ -81,7 +71,7 @@ export async function POST(req) {
       return Response.json({ success: false, error: '缺少使用者編號' }, { status: 400 });
     }
 
-    const isAdmin = await checkAdmin(userId);
+    const isAdmin = await isSiteAdminFresh(userId);
     if (!isAdmin) {
       return Response.json({ success: false, error: '沒有權限或尚未登入' }, { status: 403 });
     }
@@ -135,7 +125,7 @@ export async function PUT(req) {
       return Response.json({ success: false, error: '缺少必要參數' }, { status: 400 });
     }
 
-    const isAdmin = await checkAdmin(userId);
+    const isAdmin = await isSiteAdminFresh(userId);
     if (!isAdmin) {
       return Response.json({ success: false, error: '沒有權限或尚未登入' }, { status: 403 });
     }
@@ -197,7 +187,7 @@ export async function DELETE(req) {
       return Response.json({ success: false, error: '缺少必要參數' }, { status: 400 });
     }
 
-    const isAdmin = await checkAdmin(userId);
+    const isAdmin = await isSiteAdminFresh(userId);
     if (!isAdmin) {
       return Response.json({ success: false, error: '沒有權限或尚未登入' }, { status: 403 });
     }

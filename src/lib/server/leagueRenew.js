@@ -5,7 +5,7 @@ import 'server-only'
 //   · 資料表／欄位還沒建（SQL 20270107 未執行）時不丟錯，回傳 unavailable，畫面顯示提示。
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { LEAGUE_ADMIN_ROLES, requireLeagueAdminOrSite } from '@/lib/server/auth'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 
 export const RENEW_KEY = 'renew_enabled'
@@ -22,16 +22,8 @@ export const isMissingSchema = (error) => Boolean(error) && (
   error.code === '42P01' || error.code === '42703' || error.code === 'PGRST205' || error.code === 'PGRST204'
   || /does not exist|Could not find the (table|column)/i.test(error.message || ''))
 
-/** 該聯盟的管理員／共同管理員，或網站管理員。回傳 { userId, role } 或 { errorResponse } */
-export async function requireLeagueAdminOrSite(leagueId) {
-  const auth = await requireLeagueRole(leagueId, LEAGUE_ADMIN_ROLES)
-  if (!auth.errorResponse) return auth
-  const userId = await getSessionUserId()
-  if (userId) {
-    if (await isSiteAdmin(userId, { fresh: true }).catch(() => false)) return { userId, role: 'site-admin' }
-  }
-  return auth
-}
+// 該聯盟的管理員／共同管理員，或網站管理員（共用版本在 auth.js）
+export { requireLeagueAdminOrSite }
 
 /** 這個人是不是該聯盟的管理員／共同管理員（不看網站管理員），給「以誰的身分續開」判斷用 */
 export async function isLeagueAdminOf(leagueId, managerId) {

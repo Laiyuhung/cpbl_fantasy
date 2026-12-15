@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { getSessionUserId } from '@/lib/server/auth'
+import { getSessionUserId, checkLeagueRole } from '@/lib/server/auth'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;
@@ -15,21 +15,9 @@ export async function GET(request, { params }) {
     }
 
     try {
-        // Check if user is commissioner or co-commissioner
-        const { data: member, error: memberError } = await supabase
-            .from('league_members')
-            .select('role')
-            .eq('league_id', leagueId)
-            .eq('manager_id', userId)
-            .single();
-
-        if (memberError || !member) {
-            return NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 });
-        }
-
-        if (member.role !== 'Commissioner' && member.role !== 'Co-Commissioner') {
-            return NextResponse.json({ success: false, error: '只有管理員可以查看最終排名' }, { status: 403 });
-        }
+        // 只有聯盟的管理員或共同管理員
+        const { errorResponse: roleError } = await checkLeagueRole(userId, leagueId);
+        if (roleError) return roleError;
 
         // Fetch final standings
         const { data: standings, error: standingsError } = await supabase
@@ -66,21 +54,9 @@ export async function POST(request, { params }) {
     }
 
     try {
-        // Check if user is commissioner or co-commissioner
-        const { data: member, error: memberError } = await supabase
-            .from('league_members')
-            .select('role')
-            .eq('league_id', leagueId)
-            .eq('manager_id', userId)
-            .single();
-
-        if (memberError || !member) {
-            return NextResponse.json({ success: false, error: '你不是這個聯盟的成員' }, { status: 403 });
-        }
-
-        if (member.role !== 'Commissioner' && member.role !== 'Co-Commissioner') {
-            return NextResponse.json({ success: false, error: '只有管理員可以設定最終排名' }, { status: 403 });
-        }
+        // 只有聯盟的管理員或共同管理員
+        const { errorResponse: roleError } = await checkLeagueRole(userId, leagueId);
+        if (roleError) return roleError;
 
         const body = await request.json();
         const { standings } = body;

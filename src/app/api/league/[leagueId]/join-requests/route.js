@@ -1,19 +1,11 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { requireLeagueAdminOrSite } from '@/lib/server/auth'
 import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
 
 // 加入審核：聯盟的管理員與共同管理員（所有管理員）都可以看申請、核准或拒絕。
 // 網站管理員（admin 資料表）也可以代為審核。
-async function requireReviewer(leagueId) {
-  const auth = await requireLeagueRole(leagueId, LEAGUE_ADMIN_ROLES)
-  if (!auth.errorResponse) return auth
-  const userId = await getSessionUserId()
-  if (userId) {
-    if (await isSiteAdmin(userId, { fresh: true }).catch(() => false)) return { userId, role: 'site-admin' }
-  }
-  return auth
-}
+const requireReviewer = requireLeagueAdminOrSite
 
 export async function GET(_request, { params }) {
   const { leagueId } = await params
