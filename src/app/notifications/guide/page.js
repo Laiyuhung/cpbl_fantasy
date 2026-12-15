@@ -9,7 +9,7 @@ const PLATFORMS = [
   {
     id: 'ios', label: 'iPhone／iPad', note: '建議用 Safari 操作（最穩），而且需要 iOS 16.4 以上。iPhone 一定要先加到主畫面才收得到推播；加好之後手機鎖屏、休眠、App 沒打開也收得到。',
     steps: [
-      '用 Safari 開啟 cpblfantasy.vercel.app 並登入。任何一個 Safari 分頁都可以（一般分頁、分頁群組裡的分頁都行）。',
+      '用 Safari 開啟 cpbl-fantasy.cpblfantasy.workers.dev 並登入。任何一個 Safari 分頁都可以（一般分頁、分頁群組裡的分頁都行）。',
       '點螢幕下方中間的「分享」按鈕（方框加向上箭頭）。',
       '往下滑，點「加入主畫面」。',
       '名稱保持 CPBL Fantasy，點右上角「加入」。',
@@ -25,7 +25,7 @@ const PLATFORMS = [
   {
     id: 'android', label: 'Android', note: 'Chrome、Samsung Internet、Edge 都可以；不一定要加到主畫面也能收通知，但加了比較像 App。加好、開啟推播之後，手機鎖屏、休眠、App 沒打開也收得到（少數品牌的省電功能會延遲，見下方常見問題）。',
     steps: [
-      '用 Chrome 開啟 cpblfantasy.vercel.app 並登入。任何一個分頁都可以。',
+      '用 Chrome 開啟 cpbl-fantasy.cpblfantasy.workers.dev 並登入。任何一個分頁都可以。',
       '點右上角「⋮」選單。',
       '點「安裝應用程式」或「加到主畫面」（不同版本字樣不同），再點「安裝」。',
       '桌面（或應用程式列表）會出現 ⚾ CPBL Fantasy 圖示，點它開啟。（登入狀態通常會沿用 Chrome 的；如果被要求再登入，登入一次即可。不管在哪個頁面安裝，都會從網站首頁 /home 開始。）',
@@ -40,7 +40,7 @@ const PLATFORMS = [
   {
     id: 'desktop', label: '電腦（Chrome／Edge）', note: 'Windows、Mac、Linux 都適用，支援 Chrome、Edge、Firefox（Mac 另可用 Safari）。不加捷徑也能收通知，但瀏覽器要開著（可以縮小在背景）；整個關掉就收不到。安裝成應用程式後有自己的視窗，比較不會被誤關。',
     steps: [
-      '用 Chrome、Edge 或 Firefox 開啟 cpblfantasy.vercel.app 並登入。',
+      '用 Chrome、Edge 或 Firefox 開啟 cpbl-fantasy.cpblfantasy.workers.dev 並登入。',
       '（選用）網址列右側會出現「安裝」圖示（螢幕加向下箭頭），點它再按「安裝」，桌面就會有捷徑，之後直接開啟。',
       '點導覽列的 🔔 → 上方「設定」→「開啟推播」，網址列旁跳出視窗時選「允許」。',
       '按「送一則測試通知」，Windows 在右下角、Mac 在右上角會跳出通知；Linux 依桌面環境（GNOME、KDE 等）顯示在畫面上方或右上角，要確認系統的「勿擾」沒開。',

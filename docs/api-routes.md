@@ -3,7 +3,7 @@
 > 由 `node scripts/gen-api-list.mjs` 自動產生（共 152 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
-## /api/admin（38）
+## /api/admin（40）
 
 | 網址 | 方法 |
 |---|---|
@@ -16,6 +16,8 @@
 | `/api/admin/cpbl-schedule/score` | PUT |
 | `/api/admin/cpbl-transactions` | GET, POST |
 | `/api/admin/cpbl-transactions/auto` | GET, POST |
+| `/api/admin/cron-health` | GET |
+| `/api/admin/feedback` | GET, POST |
 | `/api/admin/leagues` | GET, PATCH |
 | `/api/admin/leagues/[leagueId]/final-standings` | GET, POST |
 | `/api/admin/leagues/[leagueId]/members` | GET |
@@ -84,15 +86,11 @@
 |---|---|
 | `/api/create_league_quota` | GET |
 
-## /api/cron（6）
+## /api/cron（2）
 
 | 網址 | 方法 |
 |---|---|
 | `/api/cron/cpbl-ingest` | GET |
-| `/api/cron/cpbl-probe` | GET |
-| `/api/cron/cpbl-probe-hkg` | GET |
-| `/api/cron/cpbl-probe-hnd` | GET |
-| `/api/cron/cpbl-probe-sin` | GET |
 | `/api/cron/notify-push` | GET |
 
 ## /api/draft-timeline（1）
@@ -101,11 +99,23 @@
 |---|---|
 | `/api/draft-timeline` | GET |
 
+## /api/feedback（1）
+
+| 網址 | 方法 |
+|---|---|
+| `/api/feedback` | GET, POST |
+
 ## /api/forgot-password（1）
 
 | 網址 | 方法 |
 |---|---|
 | `/api/forgot-password` | POST |
+
+## /api/health（1）
+
+| 網址 | 方法 |
+|---|---|
+| `/api/health` | GET |
 
 ## /api/history（7）
 
@@ -200,6 +210,12 @@
 | 網址 | 方法 |
 |---|---|
 | `/api/logout` | POST |
+
+## /api/logout-all（1）
+
+| 網址 | 方法 |
+|---|---|
+| `/api/logout-all` | POST |
 
 ## /api/managers（2）
 

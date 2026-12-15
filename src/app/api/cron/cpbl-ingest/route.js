@@ -16,8 +16,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 //   · 不是公開 API：沒帶或帶錯 secret 一律 401（沒設定 CPBL_INGEST_SECRET 時也一律 401，不會變成人人可打）
 //   · 抓取是在「呼叫這個網址的那台伺服器」上執行，官網看到的就是那台的 IP。官網會擋機房 IP 的話，改用
 //     scripts/cpbl-ingest.mjs 在沒被擋的電腦上排程（兩者效果相同）。
-//   · 一次最多抓 5 場、場間隔 4 秒，總共不超過約 20 秒（vercel.json 的 API 上限是 20 秒）
-export const maxDuration = 60
+//   · 一次最多抓 5 場、場間隔 4 秒；實際時間預算由各抓取函式控制。
 
 export async function GET(request) {
   const denied = requireCronSecret(request)

@@ -47,7 +47,7 @@ export async function POST(request) {
       try {
         const token = await issueUnlockToken(email)
         if (token) {
-          const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
+          const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev'
           await sendLoginUnlockEmail(data.email_address, data.name, `${baseUrl}/unlock-login?token=${token}`)
         }
       } catch (e) { console.error('Login unlock email failed:', e) }

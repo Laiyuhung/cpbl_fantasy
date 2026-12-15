@@ -4,6 +4,7 @@ import { dateRangeError } from '@/lib/shared/queryInput'
 import { cleanPlayerName, formatIpFromOuts, era, whip } from '@/lib/shared/derivedStats'
 import { viewerSeesTestData } from '@/lib/server/testData'
 import { clearPlayersListCache } from '@/lib/server/loaders/playersList'
+import { playerInsertRow } from '@/lib/shared/playerInput'
 import * as repo from './repo'
 
 // 球員資料：頭像英文姓、新增球員、區間成績彙總。
@@ -16,26 +17,11 @@ export async function getEnglishLastNames() {
   return names
 }
 
-export async function addPlayer({ Name, Team, 原名, pitch_side, identity, B_or_P, Available, add_date }) {
-  if (!Name || !B_or_P) throw new ApiError(400, 'Name 與 B_or_P 為必填')
-  // 取得目前最大 Player_no
-  const { data: maxData, error: maxErr } = await repo.findMaxPlayerNo()
-  if (maxErr) throw new Error('查詢 Player_no 失敗: ' + maxErr.message)
-  const nextPlayerNo = (maxData?.Player_no || 0) + 1
-  const { error: insertErr } = await repo.insertPlayer({
-    Player_no: nextPlayerNo,
-    Name,
-    Team: Team || null,
-    原名: 原名 || null,
-    pitch_side: pitch_side || null,
-    identity: identity || null,
-    B_or_P,
-    Available: Available ?? 'V', // 預設 V
-    add_date: add_date || new Date().toISOString().slice(0, 10),
-  })
-  if (insertErr) throw new Error('新增球員失敗: ' + insertErr.message)
+export async function addPlayer(body = {}) {
+  const { data, error } = await repo.insertPlayer(playerInsertRow(body))
+  if (error) throw error
   clearPlayersListCache()
-  return nextPlayerNo
+  return data.player_id
 }
 
 // 區間成績彙總（陣列，每位 Available 球員一列）。這支不用登入：日期範圍要有上限，不然一個請求就能掃整張成績表。
@@ -45,11 +31,11 @@ export async function summarizeStats({ type, from, to } = {}) {
   const rangeError = dateRangeError(from, to)
   if (rangeError) throw new ApiError(400, rangeError)
 
-  // 撈 playerslist
+  // 撈可用球員
   const playerList = await repo.listAvailablePlayerNames()
 
   const filteredPlayers = (playerList || []).filter(p =>
-    (p.B_or_P || '').toLowerCase() === (type === 'batter' ? 'batter' : 'pitcher')
+    (p.batter_or_pitcher || '').toLowerCase() === type
   )
 
   if (filteredPlayers.length === 0) {
@@ -82,7 +68,7 @@ export async function summarizeStats({ type, from, to } = {}) {
 
   // 一個一個 player 跑
   for (const player of filteredPlayers) {
-    const rawName = player.Name
+    const rawName = player.name
     const playerCleanName = cleanPlayerName(rawName)
     const playerRows = statsByName.get(playerCleanName) || []
 

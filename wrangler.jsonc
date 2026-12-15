@@ -18,8 +18,8 @@
     "NEXT_PUBLIC_SUPABASE_ANON_KEY": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inpoc3Bmc2F1Z2Zma3htcWdxZ2liIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDM3ODAyMjgsImV4cCI6MjA1OTM1NjIyOH0.YTX9kiYcDF9fowPL8AGC0vOZ4Pm1_LjnNYFXbHDX2hU",
     "NEXT_PUBLIC_VAPID_PUBLIC_KEY": "BDBUT5so9Le1B28zhKTH7FHJYB9wqnNmh7AuedTL8YY32vJ3rAesegvEUTGigP99SwZaxZZmAtzr9uk5SO346QU",
     "VAPID_PUBLIC_KEY": "BDBUT5so9Le1B28zhKTH7FHJYB9wqnNmh7AuedTL8YY32vJ3rAesegvEUTGigP99SwZaxZZmAtzr9uk5SO346QU",
-    "VAPID_SUBJECT": "mailto:admin@cpblfantasy.vercel.app",
+    "VAPID_SUBJECT": "https://cpbl-fantasy.cpblfantasy.workers.dev",
     "CPBL_FETCH_VIA": "scrapedo",
-    "NEXT_PUBLIC_BASE_URL": "https://cpblfantasy.vercel.app"
+    "NEXT_PUBLIC_BASE_URL": "https://cpbl-fantasy.cpblfantasy.workers.dev"
   }
 }

@@ -45,11 +45,6 @@ const PUBLIC_HANDLERS = {
   'playerStats/game-day-status/route.js#GET': '比賽日狀態（公開）',
   'playerStats/player/[playerId]/route.js#GET': '球員數據（公開）',
   'playerStats/recent-games/route.js#GET': '球員近期比賽（公開）',
-  // 委派給有 requireCronSecret 的 handler.js
-  'cron/cpbl-probe/route.js#GET': '委派 handler.js（requireCronSecret）',
-  'cron/cpbl-probe-hkg/route.js#GET': '委派 handler.js（requireCronSecret）',
-  'cron/cpbl-probe-hnd/route.js#GET': '委派 handler.js（requireCronSecret）',
-  'cron/cpbl-probe-sin/route.js#GET': '委派 handler.js（requireCronSecret）',
   // 沒有實際功能的方法（固定回 405 之類）
   'admin/stats-entry-log/route.js#POST': '舊網址的占位（只回 405，沒有任何功能）',
 }

@@ -11,6 +11,7 @@
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",
+    "test:contracts": "node --no-warnings --experimental-test-module-mocks --conditions=react-server --import ./tests/register.mjs tests/isolated-api-contracts.mjs",
     "api:sweep": "node --no-warnings scripts/api-sweep.mjs"
   },
   "dependencies": {

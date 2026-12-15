@@ -6,7 +6,6 @@ import { friendlyError } from '@/lib/shared/apiError'
 
 // 排程入口（資料庫 notify_push_tick() 每分鐘檢查，有未推播的通知才會呼叫）：把還沒推播的通知送到使用者的手機／電腦。
 // 不是公開 API：沒帶或帶錯 CPBL_INGEST_SECRET 一律 401。
-export const maxDuration = 30
 
 export async function GET(request) {
   const denied = requireCronSecret(request)

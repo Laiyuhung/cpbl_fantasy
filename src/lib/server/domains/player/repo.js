@@ -3,7 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin'
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { withoutSimStats } from '@/lib/server/testData'
 
-// 球員資料（playerslist／player_list）與每日成績（batting_stats／pitching_stats）的查詢。
+// 球員資料（player_list）與每日成績（batting_stats／pitching_stats）的查詢。
 
 // 球員頭像用的英文姓：只列有填的
 export function listEnglishLastNames() {
@@ -14,20 +14,16 @@ export function listEnglishLastNames() {
     .order('player_id', { ascending: true }))
 }
 
-export function findMaxPlayerNo() {
-  return supabase.from('playerslist').select('Player_no').order('Player_no', { ascending: false }).limit(1).single()
-}
-
 export function insertPlayer(row) {
-  return supabase.from('playerslist').insert([row])
+  return supabase.from('player_list').insert(row).select('player_id').single()
 }
 
-// 分頁撈到完（每頁 1000）：Available = 'V' 的球員名單
+// 分頁撈到完（每頁 1000）：available = true 的球員名單
 export async function listAvailablePlayerNames() {
   const pageSize = 1000
   let all = []
   for (let page = 0; ; page++) {
-    const { data, error } = await supabase.from('playerslist').select('Name, B_or_P').eq('Available', 'V').range(page * pageSize, (page + 1) * pageSize - 1)
+    const { data, error } = await supabase.from('player_list').select('name, batter_or_pitcher').eq('available', true).order('player_id', { ascending: true }).range(page * pageSize, (page + 1) * pageSize - 1)
     if (error) throw error // 原始錯誤交給 friendlyError 轉成中文，不把資料庫訊息包進回應
     all = all.concat(data)
     if (data.length < pageSize) return all
