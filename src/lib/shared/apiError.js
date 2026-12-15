@@ -56,9 +56,11 @@ export function friendlyError(err, fallback = DEFAULT_MESSAGE, showRaw = false) 
  * 放在 shared（不依賴 Next），所以 shared 層的共用邏輯也能丟。
  */
 export class ApiError extends Error {
-  constructor(status, message) {
+  // extra：回應要多帶的欄位（例如 { code: 'INVITE_CODE_EXPIRED' }），由 withApi／errorToResponse 併進 { success:false, error }
+  constructor(status, message, extra) {
     super(message)
     this.name = 'ApiError'
     this.status = status
+    if (extra) this.extra = extra
   }
 }
