@@ -9,6 +9,7 @@
 //   · 本週 CYC（完全打擊）不重算（極少見，維持原值）。
 //   · 比分重算規則與資料庫 update_matchup_scores 相同：每項目勝 +1、平手不計分；FP 聯盟為「數值 × 權重」加總。
 import { calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { era, whip, per9 } from '@/lib/shared/derivedStats';
 
 const num = (v) => {
     const n = Number(v);
@@ -92,15 +93,16 @@ function derivedBatting(t) {
     return { avg: round(avg, 3), obp: round(obp, 3), slg: round(slg, 3), ops: ab ? round(obp + slg, 3) : 0 };
 }
 
+const ZERO_IF_NO_IP = { noDenominator: 'zero' }; // 沒有局數時比率一律 0（不是 INF）
 function derivedPitching(t) {
     const outs = num(t.outs), er = num(t.er), bb = num(t.bb), h = num(t.h), k = num(t.k), w = num(t.w), l = num(t.l), tbf = num(t.tbf), hbp = num(t.hbp);
     return {
         ip: Math.floor(outs / 3) + (outs % 3) / 10,
-        era: outs ? round((er * 27) / outs, 2) : 0,
-        whip: outs ? round(((bb + h) * 3) / outs, 2) : 0,
-        'k/9': outs ? round((k * 27) / outs, 2) : 0,
-        'bb/9': outs ? round((bb * 27) / outs, 2) : 0,
-        'h/9': outs ? round((h * 27) / outs, 2) : 0,
+        era: era(er, outs, ZERO_IF_NO_IP),
+        whip: whip(bb, h, outs, ZERO_IF_NO_IP),
+        'k/9': per9(k, outs, ZERO_IF_NO_IP),
+        'bb/9': per9(bb, outs, ZERO_IF_NO_IP),
+        'h/9': per9(h, outs, ZERO_IF_NO_IP),
         'k/bb': bb === 0 ? round(k, 2) : round(k / bb, 2),
         'win%': w + l ? round(w / (w + l), 3) : 0,
         obpa: tbf ? round((h + bb + hbp) / tbf, 3) : 0,
