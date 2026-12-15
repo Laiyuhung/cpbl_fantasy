@@ -3,7 +3,8 @@ import 'server-only'
 // 每個區間內的數據在這裡用 batting_stats / pitching_stats 依日期彙總（欄位名稱與「近期比賽」一致）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { ratio as sharedRatio } from '@/lib/shared/derivedStats';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { loadLeagueScoring } from '@/lib/server/leagueScoring';
 
 const ratio = (num, den, digits) => (digits === 3 && !(den > 0) && !(num > 0) ? '-' : sharedRatio(num, den, { decimals: digits, text: true }));
 const rate3 = (num, den) => (den > 0 ? (num / den).toFixed(3) : '-');
@@ -104,20 +105,11 @@ export async function getOwnershipPeriods(leagueId, playerId, isPitcher) {
 
   // 富邦計分（Fantasy Points）聯盟：每個區間再算一個 FP
   let fp = null;
-  const { data: settings } = await supabaseAdmin
-    .from('league_settings')
-    .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-    .eq('league_id', leagueId)
-    .single();
-  if (settings?.scoring_type === FANTASY_POINTS_SCORING_TYPE) {
-    const { data: weightRows } = await supabaseAdmin
-      .from('league_stat_category_weights')
-      .select('category_type, category_name, weight')
-      .eq('league_id', leagueId);
-    const weights = buildCategoryWeights(weightRows);
+  const scoring = await loadLeagueScoring(supabaseAdmin, leagueId);
+  if (scoring.isFantasyPoints) {
     fp = isPitcher
-      ? { categories: settings.pitcher_stat_categories || [], weights: weights.pitcher }
-      : { categories: settings.batter_stat_categories || [], weights: weights.batter };
+      ? { categories: scoring.pitcherCategories, weights: scoring.categoryWeights.pitcher }
+      : { categories: scoring.batterCategories, weights: scoring.categoryWeights.batter };
   }
 
   const out = periods.map((p) => {

@@ -2,7 +2,8 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { inChunks } from '@/lib/server/pagedQuery'
 import { requireLeagueMember } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { loadCategoryWeights } from '@/lib/server/leagueScoring';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
 
@@ -31,14 +32,9 @@ export async function GET(request, { params }) {
       .eq('league_id', leagueId)
       .single();
 
-    let categoryWeights = { batter: {}, pitcher: {} };
-    if (leagueSettings?.scoring_type === FANTASY_POINTS_SCORING_TYPE) {
-      const { data: weightRows } = await supabase
-        .from('league_stat_category_weights')
-        .select('category_type, category_name, weight')
-        .eq('league_id', leagueId);
-      categoryWeights = buildCategoryWeights(weightRows);
-    }
+    const categoryWeights = leagueSettings?.scoring_type === FANTASY_POINTS_SCORING_TYPE
+      ? await loadCategoryWeights(supabase, leagueId)
+      : { batter: {}, pitcher: {} };
 
     // Build query for batting stats
     let battingQuery = supabase

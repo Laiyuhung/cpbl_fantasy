@@ -1,4 +1,6 @@
 import { NextResponse } from 'next/server';
+import { loadCategoryWeights } from '@/lib/server/leagueScoring';
+import { FANTASY_POINTS_SCORING_TYPE } from '@/lib/shared/fantasyPoints';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -40,12 +42,9 @@ export async function GET(request, { params }) {
     const m = matchupRes.data;
     if (!m || !m.manager_id_b) return NextResponse.json({ success: true, week, matchup: null, settings: null });
 
-    let category_weights = { batter: {}, pitcher: {} };
-    if (settingsRes.data?.scoring_type === 'Head-to-Head Fantasy Points') {
-      const { data: weights } = await supabase.from('league_stat_category_weights')
-        .select('category_type, category_name, weight').eq('league_id', leagueId);
-      (weights || []).forEach((w) => { if (category_weights[w.category_type]) category_weights[w.category_type][w.category_name] = w.weight; });
-    }
+    const category_weights = settingsRes.data?.scoring_type === FANTASY_POINTS_SCORING_TYPE
+      ? await loadCategoryWeights(supabase, leagueId)
+      : { batter: {}, pitcher: {} };
 
     const [statsRes, membersRes] = await Promise.all([
       supabase.from('v_weekly_manager_stats').select('*')
