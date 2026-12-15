@@ -5,6 +5,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { withTiming } from '@/lib/server/handler'
+import { getPositionMap } from '@/lib/server/playerPositions'
 
 async function handleGet(request, { params }) {
     const { leagueId } = await params;
@@ -143,40 +144,17 @@ async function handleGet(request, { params }) {
 
         // 第二階段：守位與真實狀態只查這份陣容裡的球員，不整張表抓回來
         const rosterPlayerIds = (rosterData || []).map(item => item.player_id);
-        const [
-            { data: batterPositions, error: batterError },
-            { data: pitcherPositions, error: pitcherError },
-            { data: realLifeStatus, error: statusError },
-        ] = rosterPlayerIds.length > 0
+        const [positionMap, { data: realLifeStatus, error: statusError }] = rosterPlayerIds.length > 0
             ? await Promise.all([
-                supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds),
-                supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds),
+                getPositionMap(supabase, rosterPlayerIds),
                 supabase.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds),
             ])
-            : [{ data: [] }, { data: [] }, { data: [] }];
+            : [{}, { data: [] }];
 
-        if (batterError) {
-            console.error('Error fetching batter positions:', batterError);
-        }
-        if (pitcherError) {
-            console.error('Error fetching pitcher positions:', pitcherError);
-        }
         if (statusError) {
             console.error('Error fetching real life status:', statusError);
         }
 
-        // 建立位置對照表
-        const positionMap = {};
-        if (batterPositions) {
-            batterPositions.forEach(bp => {
-                positionMap[bp.player_id] = bp.position_list;
-            });
-        }
-        if (pitcherPositions) {
-            pitcherPositions.forEach(pp => {
-                positionMap[pp.player_id] = pp.position_list;
-            });
-        }
         // 建立狀態對照表
         const statusMap = {};
         if (realLifeStatus) {

@@ -2,6 +2,7 @@ import { computeDraftLayout } from '@/lib/server/draftAutoLayout';
 import { requireLeagueReadable } from '@/lib/server/auth'
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
+import { getPositionMap, defaultPositionList } from '@/lib/server/playerPositions'
 
 // 選秀陣容由選秀結果自動排位（不再由玩家手動指定）：盡量先發，放不下才放 BN。
 export async function GET(request, { params }) {
@@ -39,16 +40,7 @@ export async function GET(request, { params }) {
 
         const data = picksRes.data || [];
         const playerIds = [...new Set(data.map(item => item.player_id).filter(Boolean))];
-        const [batterRes, pitcherRes] = playerIds.length > 0
-            ? await Promise.all([
-                supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds),
-                supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds),
-            ])
-            : [{ data: [] }, { data: [] }];
-
-        const positionMap = {};
-        (batterRes.data || []).forEach(bp => { positionMap[bp.player_id] = bp.position_list; });
-        (pitcherRes.data || []).forEach(pp => { positionMap[pp.player_id] = pp.position_list; });
+        const positionMap = await getPositionMap(supabase, playerIds);
 
         const players = data.map(item => ({
             player_id: item.player_id,
@@ -58,7 +50,7 @@ export async function GET(request, { params }) {
             batter_or_pitcher: item.player?.batter_or_pitcher,
             identity: item.player?.identity,
             original_name: item.player?.original_name,
-            position_list: positionMap[item.player_id] || (item.player?.batter_or_pitcher === 'pitcher' ? 'P' : 'Util'),
+            position_list: positionMap[item.player_id] || defaultPositionList(item.player?.batter_or_pitcher),
         }));
 
         const limit = settingsRes.data?.foreigner_active_limit;

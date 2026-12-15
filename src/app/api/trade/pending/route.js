@@ -6,6 +6,7 @@ import { withApi, ApiError } from '@/lib/server/handler';
 import { parseQuery, parseBody } from '@/lib/server/validate';
 import { validateTradeShape, validateTradeParties } from '@/lib/shared/tradeValidation';
 import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
+import { getPositionMap, defaultPositionList } from '@/lib/server/playerPositions'
 
 // POST: 建立 pending trade
 export const POST = withApi(async (request) => {
@@ -202,16 +203,8 @@ export const GET = withApi(async (request) => {
         .select('player_id, name, team, batter_or_pitcher')
         .in('player_id', ids);
 
-      // Fetch positions from views
-      const { data: batterPos, error: bError } = await supabase
-        .from('v_batter_positions')
-        .select('player_id, position_list')
-        .in('player_id', ids);
-
-      const { data: pitcherPos, error: pError } = await supabase
-        .from('v_pitcher_positions')
-        .select('player_id, position_list')
-        .in('player_id', ids);
+      // 守位（分批、平行查詢，出錯會丟出）
+      const posMap = await getPositionMap(supabase, ids);
 
       // Fetch Stats
       const { data: batterStats, error: bsError } = await supabase
@@ -228,11 +221,7 @@ export const GET = withApi(async (request) => {
 
       if (playersData) {
         const playerMap = {};
-        const posMap = {};
         const statsMap = {};
-
-        if (batterPos) batterPos.forEach(p => posMap[p.player_id] = p.position_list);
-        if (pitcherPos) pitcherPos.forEach(p => posMap[p.player_id] = p.position_list);
 
         if (batterStats) batterStats.forEach(s => statsMap[s.player_id] = s);
         if (pitcherStats) pitcherStats.forEach(s => statsMap[s.player_id] = s);
@@ -240,7 +229,7 @@ export const GET = withApi(async (request) => {
         playersData.forEach(p => {
           let pos = posMap[p.player_id];
           if (!pos) {
-            pos = p.batter_or_pitcher === 'pitcher' ? 'P' : 'Util';
+            pos = defaultPositionList(p.batter_or_pitcher);
           }
           playerMap[p.player_id] = {
             ...p,

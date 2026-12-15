@@ -7,13 +7,13 @@ import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueRole, LEAGUE_ADMIN_ROLES, getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
+import { FLAGS, getFlag } from '@/lib/server/systemFlags'
 
-export const RENEW_KEY = 'renew_enabled'
+export const RENEW_KEY = FLAGS.renew.key
 
 /** 續開開關（後台設定）：沒有這一列或讀取失敗＝關閉，避免賽季一結束大家就續開 */
 export async function isRenewOpen() {
-  const { data, error } = await supabaseAdmin.from('system_settings').select('value_bool').eq('key', RENEW_KEY).maybeSingle()
-  return !error && data?.value_bool === true
+  return (await getFlag('renew')) // 預設與讀取失敗都是關閉
 }
 
 export const RENEW_SQL_HINT = '資料庫還沒更新：需要先執行 supabase/migrations/20270107_league_renew.sql'

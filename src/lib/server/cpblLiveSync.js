@@ -21,6 +21,7 @@ import { syncGameLineups } from './lineupSync.js'
 import { notifyHighlights } from './highlightNotify.js'
 import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../shared/cpblScheduleTables.js'
 import { getScrapeDoUsage } from './cpblLive.js'
+import { createLease } from './scrapeLease.js'
 import { friendlyError } from '../shared/apiError.js'
 
 export const DEFAULT_CONFIG = {
@@ -54,8 +55,7 @@ const SLACK_MS = 25 * 1000        // 排程每分鐘一次、會有幾秒誤差�
 const MAX_LIVE_HOURS = 8          // 開賽超過幾小時還沒結束就不再抓（取消／保留的比賽）
 const MINOR_START_DELAY_MIN = 180 // 二軍：開賽多久後才開始抓
 const MINOR_INTERVAL_MIN = 30
-const LOCK_KEY = 'live_lock'
-const LOCK_MS = 120 * 1000 // 比一輪最長可能的執行時間長，避免上一輪還在跑、下一輪就把鎖搶走
+const lease = createLease('live_lock', 120 * 1000) // 鎖 120 秒：比一輪最長可能的執行時間長，避免上一輪還在跑、下一輪就把鎖搶走
 const PHASE_RANK = { live: 0, pre: 1, post: 2, stalled: 3, minor: 4 }
 const POSTPONED_RE = /延賽|取消|不比賽|雨天|保留/ // 官網的狀態文字
 
@@ -202,19 +202,9 @@ export async function loadUsage(supabase, now = new Date()) {
 }
 
 // ── 一輪 ──────────────────────────────────────────────────────────────
-export async function claimLock(supabase, now) {
-  const epoch = new Date(0).toISOString()
-  const a = await supabase.from('cpbl_scrape_state').upsert({ key: LOCK_KEY, updated_at: epoch }, { onConflict: 'key', ignoreDuplicates: true })
-  if (a.error) throw a.error
-  const { data, error } = await supabase.from('cpbl_scrape_state').update({ updated_at: now.toISOString() }).eq('key', LOCK_KEY).lt('updated_at', new Date(now.getTime() - LOCK_MS).toISOString()).select('key')
-  if (error) throw error
-  return (data || []).length > 0
-}
-// 只有「持有者」能釋放：claimLock 寫入的 updated_at（本輪開始時間）就是持有憑證。
-// 如果這一輪跑太久、鎖已經被下一輪搶走，這裡的條件就不成立，不會把別人的鎖解掉。
-export async function releaseLock(supabase, now) {
-  await supabase.from('cpbl_scrape_state').update({ updated_at: new Date(0).toISOString() }).eq('key', LOCK_KEY).eq('updated_at', now.toISOString())
-}
+export const claimLock = (supabase, now) => lease.claim(supabase, now)
+// 只有「持有者」能釋放（見 scrapeLease.js）
+export const releaseLock = (supabase, now) => lease.release(supabase, now)
 
 // 沒事發生的狀態不寫紀錄（每分鐘一次會灌爆）；有該抓的卻被擋下的狀態，同一種 15 分鐘內只記一次
 const QUIET = new Set(['idle', 'disabled', 'locked'])

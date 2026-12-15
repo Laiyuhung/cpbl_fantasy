@@ -1,9 +1,10 @@
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { isSiteAdmin } from '@/lib/server/auth'
+import { FLAGS } from '@/lib/server/systemFlags'
 
 // system_settings 裡「停用建立聯盟」的鍵。首頁、導覽列、建立聯盟表單讀它來灰掉按鈕；
 // 真正的把關在這裡（#205）：只擋畫面的話，直接呼叫 API 或停用前就開著的分頁仍然建得起來。
-export const DISABLE_CREATE_LEAGUE_KEY = 'disable_create_league'
+export const DISABLE_CREATE_LEAGUE_KEY = FLAGS.disableCreateLeague.key
 
 /**
  * 建立「新」聯盟前檢查開關。

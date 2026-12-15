@@ -26,13 +26,16 @@ async function withDb(rows, fn) {
 test('同一個使用者帶 50 種偽造簽章：資料庫查詢有上限（首次＋每秒 3 次重查），沒有 valid，被限流的當 unavailable 不是 invalid', async () => {
   await withDb(() => ({ password: HASH, session_epoch: 0 }), async (calls) => {
     const states = []
+    const startedAt = Date.now()
     for (let i = 0; i < 50; i++) {
       states.push((await inspectSession(uuid(1), `v2.${Math.floor(Date.now() / 1000)}.${i.toString(16).padStart(64, '0')}`)).state)
     }
     assert.ok(!states.includes('valid'))
     assert.ok(states.every((x) => x === 'invalid' || x === 'unavailable'))
     assert.ok(states.includes('unavailable'), '超過每使用者額度後要當 unavailable')
-    assert.ok(calls.length <= 5, `查了 ${calls.length} 次（跨秒邊界最多 1 + 3 + 3）`)
+    // 每秒最多 3 次重查：整份測試跑過幾個秒就多算幾次（機器忙的時候 50 次迴圈可能跨過 2 個以上的秒邊界）
+    const seconds = Math.floor(Date.now() / 1000) - Math.floor(startedAt / 1000) + 1
+    assert.ok(calls.length <= 1 + 3 * seconds, `查了 ${calls.length} 次（${seconds} 個秒內最多 1 + 3 × ${seconds}）`)
   })
 })
 

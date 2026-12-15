@@ -1,9 +1,10 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
 import { STAT_TIME_WINDOWS } from '@/lib/shared/season';
+import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 
 const TIME_WINDOWS = STAT_TIME_WINDOWS;
 
@@ -52,27 +53,16 @@ export async function GET(request, { params }) {
     let scopedWeights = {};
 
     if (leagueId) {
-      const { data: leagueSettings } = await supabase
-        .from('league_settings')
-        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-        .eq('league_id', leagueId)
-        .single();
+      const scoring = await loadLeagueScoring(supabase, leagueId);
+      scoringType = scoring.scoringType;
 
-      scoringType = leagueSettings?.scoring_type || '';
-
-      if (scoringType === FANTASY_POINTS_SCORING_TYPE) {
-        const { data: weightRows } = await supabase
-          .from('league_stat_category_weights')
-          .select('category_type, category_name, weight')
-          .eq('league_id', leagueId);
-
-        const categoryWeights = buildCategoryWeights(weightRows);
+      if (scoring.isFantasyPoints) {
         if (isPitcher) {
-          scopedCategories = Array.isArray(leagueSettings?.pitcher_stat_categories) ? leagueSettings.pitcher_stat_categories : [];
-          scopedWeights = categoryWeights.pitcher;
+          scopedCategories = scoring.pitcherCategories;
+          scopedWeights = scoring.categoryWeights.pitcher;
         } else {
-          scopedCategories = Array.isArray(leagueSettings?.batter_stat_categories) ? leagueSettings.batter_stat_categories : [];
-          scopedWeights = categoryWeights.batter;
+          scopedCategories = scoring.batterCategories;
+          scopedWeights = scoring.categoryWeights.batter;
         }
       }
     }

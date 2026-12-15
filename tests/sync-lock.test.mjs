@@ -28,3 +28,17 @@ for (const [name, m, key] of [['即時同步', live, 'live_lock'], ['交易同�
     assert.equal(await m.claimLock(db, new Date(t1.getTime() + 20_000)), true)
   })
 }
+
+// 共用的租約鎖：直接測 createLease（key 與 ttl 可自訂）
+import { createLease } from '../src/lib/server/scrapeLease.js'
+
+test('createLease：不同 key 互不影響，ttl 可自訂', async () => {
+  const db = fakeDb()
+  const a = createLease('lock_a', 30_000)
+  const b = createLease('lock_b', 30_000)
+  const t0 = new Date('2027-05-01T10:00:00.000Z')
+  assert.equal(await a.claim(db, t0), true)
+  assert.equal(await b.claim(db, t0), true, '另一把鎖不受影響')
+  assert.equal(await a.claim(db, new Date(t0.getTime() + 29_000)), false)
+  assert.equal(await a.claim(db, new Date(t0.getTime() + 31_000)), true)
+})

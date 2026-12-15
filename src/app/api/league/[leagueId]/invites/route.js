@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/server/leagueRenew'
 import { checkLeagueJoinable } from '@/lib/server/leagueJoin'
 import { friendlyError } from '@/lib/shared/apiError'
+import { notify } from '@/lib/server/notify'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。
 //   GET   → { pending: [{ id, manager_id, name, created_at, invited_by_name }], candidates: [{ manager_id, name }], max_teams, member_count }
@@ -150,11 +151,11 @@ export async function POST(request, { params }) {
         supabaseAdmin.from('managers').select('name').eq('manager_id', auth.userId).maybeSingle(),
       ])
       const dedupe = `invite-remind:${inv.id}:${Date.now()}`
-      const { error: rpcErr } = await supabaseAdmin.rpc('notify_one', {
-        p_manager: inv.manager_id, p_league: leagueId, p_kind: 'league',
-        p_title: `提醒：「${lg?.league_name || '聯盟'}」還在等你回覆邀請`,
-        p_body: `${me?.name || '管理員'} 邀請你加入，點進去看規則並決定要不要加入`,
-        p_link: `/invite/${inv.id}`, p_dedupe: dedupe,
+      const { error: rpcErr } = await notify({
+        managerId: inv.manager_id, leagueId, kind: 'league',
+        title: `提醒：「${lg?.league_name || '聯盟'}」還在等你回覆邀請`,
+        body: `${me?.name || '管理員'} 邀請你加入，點進去看規則並決定要不要加入`,
+        link: `/invite/${inv.id}`, dedupe,
       })
       if (rpcErr) return jsonError(friendlyError(rpcErr, '提醒失敗'), 500)
       // 邀請提醒不受對方的個別開關與靜音影響；只有管理員把全站通知總開關關閉時才不會產生，要誠實回報

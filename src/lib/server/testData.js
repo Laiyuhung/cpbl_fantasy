@@ -11,27 +11,13 @@ import 'server-only'
 //    全站性的讀取（球員列表、近期成績、賽程、首頁）只有網站管理員會讀到這些，其他人一律排除。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { getTestLeagueIds, clearTestLeagueCache, isTestLeague } from '@/lib/server/testLeagues'
 import { SIM_REMARK } from '@/lib/shared/cpblScheduleTables'
 
 export const SIM_STATS_FROM = '2026-12-01'
 export const SIM_STATS_TO = '2027-01-31'
 
-let testCache = null // { ids:Set, at }
-const TTL = 30_000
-
-/** 所有測試聯盟的 league_id（30 秒快取；讀取失敗時當作沒有） */
-export async function getTestLeagueIds() {
-  if (testCache && Date.now() - testCache.at < TTL) return testCache.ids
-  const { data, error } = await supabaseAdmin.from('test_league').select('league_id')
-  const ids = new Set(error ? [] : (data || []).map((r) => r.league_id))
-  if (!error) testCache = { ids, at: Date.now() }
-  return ids
-}
-export const clearTestLeagueCache = () => { testCache = null }
-
-export async function isTestLeague(leagueId) {
-  return (await getTestLeagueIds()).has(leagueId)
-}
+export { getTestLeagueIds, clearTestLeagueCache, isTestLeague }
 
 /** 現在登入的人是不是這個聯盟的成員 */
 async function viewerIsMember(leagueId) {

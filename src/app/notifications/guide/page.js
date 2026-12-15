@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import { useEffect, useState } from 'react'
 import { detectEnv } from '@/lib/client/pushClient'
+import { NOTIFICATION_KINDS } from '@/lib/shared/notificationKinds'
 
 // 教學：把網站加到主畫面（捷徑）並開啟推播通知。不需要登入就能看。
 const PLATFORMS = [
@@ -61,13 +62,7 @@ const FAQ = [
   ['要刪掉捷徑', ['iPhone：長按圖示 → 移除 App。Android：長按圖示 → 解除安裝。電腦：開啟 App 後右上角「⋮」→ 解除安裝。']],
 ]
 
-const KINDS = [
-  ['🔁 交易', '有人向你提案、對方接受或拒絕、審核結果（否決／自動取消）、交易成立。'],
-  ['📝 Waiver', '你的 Waiver 申請成功，或失敗（附原因：順位較低、本週新增已達上限、陣容超過上限…）。'],
-  ['👥 球員異動', '聯盟裡其他人 Add、Drop 球員、Waiver 取得球員，以及其他人之間的交易成立。'],
-  ['🎯 選秀', '輪到你選秀（含每手時間）、再 3 手就輪到你的預告。'],
-  ['🏟️ 聯盟', '加入申請（管理員收到）與審核結果（申請人收到）。'],
-]
+const KINDS = NOTIFICATION_KINDS.filter((k) => k.pref).map((k) => [`${k.icon} ${k.label}`, k.guideDesc])
 
 export default function NotificationGuidePage() {
   const [tab, setTab] = useState('ios')

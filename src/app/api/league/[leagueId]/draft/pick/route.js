@@ -1,9 +1,8 @@
 import { requireSelf } from '@/lib/server/auth';
-import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { friendlyError } from '@/lib/shared/apiError'
-import { isForeigner } from '@/lib/shared/playerStatus'
+import { isUuid } from '@/lib/shared/queryInput'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -14,118 +13,20 @@ export async function POST(request, { params }) {
         const { errorResponse: authError } = await requireSelf(managerId);
         if (authError) return authError;
 
-        // 1. Get Current Active Pick + settings in parallel
-        const [{ data: currentPicks, error }, { data: settings, error: settingsError }] = await Promise.all([
-            supabase
-                .from('draft_picks')
-                .select('*')
-                .eq('league_id', leagueId)
-                .is('player_id', null)
-                .order('pick_number', { ascending: true })
-                .limit(1),
-            supabase
-                .from('league_settings')
-                .select('foreigner_active_limit, live_draft_pick_time')
-                .eq('league_id', leagueId)
-                .single()
-        ]);
-
-        if (error || !currentPicks || currentPicks.length === 0) {
-            return NextResponse.json({ success: false, error: '選秀目前不在進行中，或已經結束' }, { status: 400 });
-        }
-        if (settingsError) throw settingsError;
-
-        const currentPick = currentPicks[0];
-
-        // 2. Validate Turn
-        if (currentPick.manager_id !== managerId) {
-            return NextResponse.json({ success: false, error: '還沒輪到你選秀' }, { status: 403 });
+        if (!isUuid(playerId)) {
+            return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
         }
 
-        // 3. Validate Availability
-        const { count: takenCount, error: takenError } = await supabase
-            .from('draft_picks')
-            .select('*', { count: 'exact', head: true })
-            .eq('league_id', leagueId)
-            .eq('player_id', playerId);
-        if (takenError) throw takenError;
-
-        if ((takenCount || 0) > 0) {
-            return NextResponse.json({ success: false, error: '這位球員已經被選走了' }, { status: 400 });
-        }
-
-        if (settings?.foreigner_active_limit !== null && settings.foreigner_active_limit !== undefined) {
-            // Check if current player is Foreigner
-            const { data: playerInfo } = await supabase
-                .from('player_list')
-                .select('identity')
-                .eq('player_id', playerId)
-                .single();
-
-            if (isForeigner(playerInfo)) {
-                // Count how many foreigners this manager already has
-                // Optimization: We could use a view or join, but a direct query is clear here.
-                // We need to find picking rows for this manager where the player is a foreigner.
-                const { data: managerPicks } = await supabase
-                    .from('draft_picks')
-                    .select('player_id, player:player_list!inner(identity)')
-                    .eq('league_id', leagueId)
-                    .eq('manager_id', managerId)
-                    .not('player_id', 'is', null);
-
-                const currentForeignerCount = managerPicks?.filter(p =>
-                    isForeigner(p.player)
-                ).length || 0;
-
-                if (currentForeignerCount >= settings.foreigner_active_limit) {
-                    return NextResponse.json({
-                        success: false,
-                        error: `外籍球員已達上限（${settings.foreigner_active_limit}），不能再選外籍球員`
-                    }, { status: 400 });
-                }
-            }
-        }
-
-        const now = new Date();
-
-        // 4. Update Pick
-        const { data: pickUpdateResult, error: pickError } = await supabase
-            .from('draft_picks')
-            .update({
-                player_id: playerId,
-                picked_at: now.toISOString(),
-                is_auto_picked: false
-            })
-            .eq('pick_id', currentPick.pick_id)
-            .is('player_id', null)
-            .select('pick_id');
-
+        // 輪到誰、球員有沒有被選走、外籍上限、寫入這一順位、下一位的時限：資料庫 draft_make_pick 在同一個交易內完成（#113）。
+        // 與選秀引擎（draft_tick_league）用同一把鎖，手動選人與自動選人不會同時推進選秀。
+        const { data: result, error: pickError } = await supabase.rpc('draft_make_pick', {
+            p_league_id: leagueId,
+            p_manager_id: managerId,
+            p_player_id: playerId,
+        });
         if (pickError) throw pickError;
-        if (!pickUpdateResult || pickUpdateResult.length === 0) {
-            return NextResponse.json({ success: false, error: '這一順位已經被其他請求完成了' }, { status: 409 });
-        }
-
-        // 5. Start Next Timer
-        // Find next pick
-        const { data: nextPicks } = await supabase
-            .from('draft_picks')
-            .select('pick_id')
-            .eq('league_id', leagueId)
-            .is('player_id', null)
-            .order('pick_number', { ascending: true })
-            .limit(1);
-
-        if (nextPicks && nextPicks.length > 0) {
-            const duration = draftPickDurationSeconds(settings?.live_draft_pick_time); // 含 10 秒緩衝，與資料庫函式一致
-
-            const nextDeadline = new Date(now.getTime() + duration * 1000);
-            await supabase
-                .from('draft_picks')
-                .update({ deadline: nextDeadline.toISOString() })
-                .eq('pick_id', nextPicks[0].pick_id);
-        } else {
-            // Draft Complete
-            // await supabase.from('league_statuses').update({ status: 'post-draft & pre-season' }).eq('league_id', leagueId);
+        if (!result?.ok) {
+            return NextResponse.json({ success: false, error: result?.error || '選秀失敗' }, { status: result?.status || 500 });
         }
 
         return NextResponse.json({ success: true });
