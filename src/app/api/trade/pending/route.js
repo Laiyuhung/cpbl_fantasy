@@ -10,7 +10,7 @@ import { getPositionMap, defaultPositionList } from '@/lib/server/playerPosition
 
 // POST: 建立 pending trade
 export const POST = withApi(async (request) => {
-  const {
+  let {
     league_id,
     initiator_manager_id,
     recipient_manager_id,
@@ -18,14 +18,15 @@ export const POST = withApi(async (request) => {
     recipient_player_ids
   } = parseBody(await request.json(), {
     league_id: { type: 'uuid', label: '聯盟編號' },
-    initiator_manager_id: { type: 'uuid', label: '發起人編號' },
+    initiator_manager_id: { type: 'uuid', label: '發起人編號', required: false },
     recipient_manager_id: { type: 'uuid', label: '交易對象編號' },
     initiator_player_ids: { type: 'array', label: '球員ID', max: 50 },
     recipient_player_ids: { type: 'array', label: '球員ID', max: 50 },
   });
   // 發起交易的人必須是登入者本人
-  const { errorResponse: initiatorAuthError } = await requireSelf(initiator_manager_id);
+  const { errorResponse: initiatorAuthError, userId: selfId } = await requireSelf(initiator_manager_id);
   if (initiatorAuthError) return initiatorAuthError;
+  initiator_manager_id = selfId;
 
 
   // 雙方都必須是這個聯盟的成員，交易的球員必須各自屬於提案的那一方（不信任前端傳來的名單）
@@ -80,13 +81,14 @@ export const POST = withApi(async (request) => {
 }, { label: 'trade/pending' });
 // GET: 取得 pending trades
 export const GET = withApi(async (request) => {
-  const { league_id, manager_id, time_window } = parseQuery(request.url, {
+  let { league_id, manager_id, time_window } = parseQuery(request.url, {
     league_id: { type: 'uuid', label: '聯盟編號' },
-    manager_id: { type: 'uuid', label: '玩家編號' },
+    manager_id: { type: 'uuid', label: '玩家編號', required: false },
     time_window: { type: 'string', required: false, default: DEFAULT_TIME_WINDOW, max: 40 },
   });
-  const { errorResponse: authError } = await requireSelf(manager_id);
+  const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
   if (authError) return authError;
+  manager_id = selfId;
 
   // 必須是這個聯盟的成員：下面會回傳「已接受、等待審核期」的交易（含雙方球員與名單），不能讓非成員看到
   const { errorResponse: memberError } = await requireLeagueMember(league_id);

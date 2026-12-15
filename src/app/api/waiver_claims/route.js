@@ -9,9 +9,10 @@ import { friendlyError } from '@/lib/shared/apiError'
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { league_id, manager_id, player_id, drop_player_id, off_waiver } = body;
-    const { errorResponse: authError } = await requireSelfInLeague(manager_id, league_id);
+    let { league_id, manager_id, player_id, drop_player_id, off_waiver } = body;
+    const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(manager_id, league_id);
     if (authError) return authError;
+    manager_id = selfId;
     if (!league_id || !manager_id || !player_id) {
       return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
     }

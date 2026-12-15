@@ -47,7 +47,7 @@ function buildWeightRows(leagueId, categoryWeights) {
 export async function POST(request) {
   try {
     const body = await request.json();
-    const { settings, manager_id, categoryWeights, schedule: bodySchedule } = body;
+    let { settings, manager_id, categoryWeights, schedule: bodySchedule } = body;
     // 續開聯盟：renew_from＝舊聯盟編號、invite_manager_ids＝要邀請的舊成員
     const renewFrom = typeof body.renew_from === 'string' && body.renew_from ? body.renew_from : null;
     const inviteIds = [...new Set(Array.isArray(body.invite_manager_ids) ? body.invite_manager_ids.filter((x) => typeof x === 'string') : [])];
@@ -55,8 +55,9 @@ export async function POST(request) {
     if (settings?.general?.['Scoring Type'] === 'Head-to-Head Fantasy Points' && hasInvalidWeights(categoryWeights)) {
       return NextResponse.json({ success: false, error: '項目權重必須在 -10 到 10 之間' }, { status: 400 });
     }
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
     if (authError) return authError;
+    manager_id = selfId;
 
     if (!manager_id) {
       return NextResponse.json(

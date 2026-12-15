@@ -6,9 +6,10 @@ import { NextResponse } from 'next/server';
 export async function GET(request) {
   try {
     const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('user_id') || searchParams.get('manager_id');
-    const { errorResponse: authError } = await requireSelf(userId);
+    let userId = searchParams.get('user_id') || searchParams.get('manager_id');
+    const { errorResponse: authError, userId: selfId } = await requireSelf(userId);
     if (authError) return authError;
+    userId = selfId;
 
     if (!userId) {
       return NextResponse.json({ success: false, error: '缺少使用者編號' }, { status: 400 });
