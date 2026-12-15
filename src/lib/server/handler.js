@@ -141,7 +141,8 @@ async function checkAccess(access, { request, context, leagueId: getLeagueId }) 
     }
 }
 
-export function withApi(handler, { label, fallback, access = 'public', leagueId } = {}) {
+// options.showRaw：管理後台用，未識別的錯誤把原始訊息附在中文說明後面（friendlyError 的第三個參數）
+export function withApi(handler, { label, fallback, access = 'public', leagueId, showRaw = false } = {}) {
     if (!ACCESS_LEVELS.includes(access)) throw new Error(`未知的 access：${access}（可用：${ACCESS_LEVELS.join('、')}）`)
     return (request, context) => runWithStats(async () => {
         const started = Date.now()
@@ -169,7 +170,7 @@ export function withApi(handler, { label, fallback, access = 'public', leagueId 
                 response = fail(err.status, err.message)
             } else {
                 console.error(`[${logLabel(request, label)}]`, err) // 沒有 label 也記 log，用請求路徑當前綴
-                response = fail(500, friendlyError(err, fallback))
+                response = fail(500, friendlyError(err, fallback, showRaw))
             }
         }
         await attachTiming(request, response, started)

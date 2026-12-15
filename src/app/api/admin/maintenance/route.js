@@ -1,27 +1,15 @@
-import { NextResponse } from 'next/server'
-import { readFlag, setFlag } from '@/lib/server/systemFlags'
-import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/shared/apiError'
+import { withApi } from '@/lib/server/handler'
+import { getSwitch, setSwitch } from '@/lib/server/domains/adminSystem'
 
-// 維護模式開關（只有網站管理員能讀寫）。旗標存在 system_settings 的 under_maintenance。
-// 開啟後，src/middleware.js 會把所有「非管理員」的請求導向 /maintenance（API 回 503）。
+// 維護模式開關（只有網站管理員能讀寫）。開啟後，src/middleware.js 會把所有「非管理員」的請求導向 /maintenance（API 回 503）。
+// 旗標存在 system_settings（見 src/lib/server/systemFlags.js），規則在 domains/adminSystem。
 
-export async function GET() {
-  const { errorResponse } = await requireSiteAdmin()
-  if (errorResponse) return errorResponse
-  const { value, updatedAt, error } = await readFlag('maintenance')
-  if (error) return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
-  return NextResponse.json({ success: true, underMaintenance: value, updatedAt })
-}
+export const GET = withApi(async () => {
+  const { value, updatedAt } = await getSwitch('maintenance')
+  return { underMaintenance: value, updatedAt }
+}, { access: 'siteAdmin', label: 'admin/maintenance', showRaw: true })
 
-export async function POST(request) {
-  const { errorResponse } = await requireSiteAdmin()
-  if (errorResponse) return errorResponse
+export const POST = withApi(async (request) => {
   const { enabled } = await request.json().catch(() => ({}))
-  if (typeof enabled !== 'boolean') {
-    return NextResponse.json({ success: false, error: 'enabled 必須是 true 或 false' }, { status: 400 })
-  }
-  const { error } = await setFlag('maintenance', enabled)
-  if (error) return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
-  return NextResponse.json({ success: true, underMaintenance: enabled })
-}
+  return { underMaintenance: await setSwitch('maintenance', enabled) }
+}, { access: 'siteAdmin', label: 'admin/maintenance', showRaw: true })
