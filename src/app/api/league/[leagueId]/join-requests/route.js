@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueAdminOrSite } from '@/lib/server/auth'
 import { ApiError } from '@/lib/server/handler'
 import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
 
 // 加入審核：聯盟的管理員與共同管理員（所有管理員）都可以看申請、核准或拒絕。
 // 網站管理員（admin 資料表）也可以代為審核。
@@ -15,7 +16,7 @@ export async function GET(_request, { params }) {
 
   await settleStaleJoinRequests(leagueId)
   const { data: ls } = await supabaseAdmin.from('league_settings').select('public_join_requires_approval').eq('league_id', leagueId).maybeSingle()
-  const requiresApproval = ls?.public_join_requires_approval === 'Yes'
+  const requiresApproval = normalizeLeagueSettings(ls).requiresJoinApproval
   const { data, error } = await supabaseAdmin
     .from('league_join_requests').select('id, manager_id, created_at').eq('league_id', leagueId).eq('status', 'pending').order('created_at', { ascending: true })
   if (error) return NextResponse.json({ success: true, requests: [], unavailable: true, requires_approval: requiresApproval }) // 資料表還沒建（SQL 未執行）：當作沒有申請

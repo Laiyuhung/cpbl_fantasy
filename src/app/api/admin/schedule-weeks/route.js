@@ -4,6 +4,7 @@ import { requireSiteAdmin } from '@/lib/server/auth'
 import { LEGACY_YEARS, tableForYear } from '@/lib/shared/cpblScheduleTables';
 import { WEEK_KINDS, validateWeeks, delayFromWeek, planLeagueDelay } from '@/lib/shared/scheduleWeeks';
 import { friendlyError } from '@/lib/shared/apiError'
+import { fail } from '@/lib/server/handler'
 
 // 後台週次管理（資料表 schedule_week，2027 起）。2026 賽季還在舊的 schedule_date / add_date，不從這裡改。
 //   GET ?season=2027            → { matchup: [...], add: [...] }（依開始日排序）
@@ -11,7 +12,6 @@ import { friendlyError } from '@/lib/shared/apiError'
 //   PUT { season, kind, weeks } → 整組取代該賽季、該種類的週次（先全部驗證，過了才寫入）
 const TABLE = 'schedule_week'
 const COLS = 'season, kind, week_id, week_start, week_end, label, matchup_week_id'
-const fail = (error, status = 400, extra = {}) => NextResponse.json({ success: false, error, ...extra }, { status });
 
 function parseSeason(v) {
     const season = Number(v);
@@ -43,13 +43,13 @@ export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
         const { season, error } = parseSeason(searchParams.get('season'));
-        if (error) return fail(error);
+        if (error) return fail(400, error);
         const data = await loadSeason(season);
         const range = searchParams.get('range') ? await seasonRange(season) : undefined;
         return NextResponse.json({ success: true, season, ...data, range });
     } catch (e) {
         console.error('[Schedule Weeks API] GET error:', e);
-        return fail(`讀取失敗：${friendlyError(e, undefined, true)}（資料表 schedule_week 建好了嗎？）`, 500);
+        return fail(500, `讀取失敗：${friendlyError(e, undefined, true)}（資料表 schedule_week 建好了嗎？）`);
     }
 }
 
@@ -59,9 +59,9 @@ export async function PUT(request) {
     try {
         const body = await request.json();
         const { season, error: seasonError } = parseSeason(body.season);
-        if (seasonError) return fail(seasonError);
+        if (seasonError) return fail(400, seasonError);
         const kind = body.kind;
-        if (!WEEK_KINDS.includes(kind)) return fail('種類不正確');
+        if (!WEEK_KINDS.includes(kind)) return fail(400, '種類不正確');
         const weeks = (Array.isArray(body.weeks) ? body.weeks : []).map((w) => ({
             week_id: Number(w.week_id),
             week_start: w.week_start,
@@ -72,29 +72,29 @@ export async function PUT(request) {
 
         const current = await loadSeason(season);
         const check = validateWeeks(weeks, { kind, matchupWeeks: current.matchup });
-        if (check.errors.length > 0) return fail(check.errors[0], 400, { rowErrors: check.rowErrors });
+        if (check.errors.length > 0) return fail(400, check.errors[0], { rowErrors: check.rowErrors });
 
         // 拿掉的對戰週，不能還有異動週指向它
         if (kind === 'matchup') {
             const keep = new Set(weeks.map((w) => w.week_id));
             const dropped = new Set(current.matchup.map((m) => m.week_id).filter((id) => !keep.has(id)));
             const orphans = current.add.filter((a) => a.matchup_week_id !== null && dropped.has(a.matchup_week_id));
-            if (orphans.length > 0) return fail(`對戰週 ${[...new Set(orphans.map((a) => a.matchup_week_id))].join('、')} 還有異動週指向它，請先到「異動週」改掉所屬對戰週再刪除`, 409);
+            if (orphans.length > 0) return fail(409, `對戰週 ${[...new Set(orphans.map((a) => a.matchup_week_id))].join('、')} 還有異動週指向它，請先到「異動週」改掉所屬對戰週再刪除`);
         }
 
         // 先寫入（新增／更新），再刪掉不在清單裡的；這樣中途失敗最多是多留舊資料，不會變空
         const now = new Date().toISOString();
         const { error: upsertError } = await supabaseAdmin.from(TABLE).upsert(weeks.map((w) => ({ season, kind, ...w, updated_at: now })), { onConflict: 'season,kind,week_id' });
-        if (upsertError) return fail(`儲存失敗：${friendlyError(upsertError, undefined, true)}`, 500);
+        if (upsertError) return fail(500, `儲存失敗：${friendlyError(upsertError, undefined, true)}`);
         const keepIds = weeks.map((w) => w.week_id);
         const { error: delError } = await supabaseAdmin.from(TABLE).delete().eq('season', season).eq('kind', kind).not('week_id', 'in', `(${keepIds.join(',')})`);
-        if (delError) return fail(`新的週次已儲存，但刪除多餘的週次失敗：${friendlyError(delError, undefined, true)}`, 500);
+        if (delError) return fail(500, `新的週次已儲存，但刪除多餘的週次失敗：${friendlyError(delError, undefined, true)}`);
 
         const data = await loadSeason(season);
         return NextResponse.json({ success: true, season, ...data, warnings: check.warnings });
     } catch (e) {
         console.error('[Schedule Weeks API] PUT error:', e);
-        return fail('伺服器發生錯誤', 500);
+        return fail(500, '伺服器發生錯誤');
     }
 }
 
@@ -144,16 +144,16 @@ export async function POST(request) {
     try {
         const body = await request.json();
         const { season, error: seasonError } = parseSeason(body.season);
-        if (seasonError) return fail(seasonError);
+        if (seasonError) return fail(400, seasonError);
         const current = await loadSeason(season);
         // 全站週次表只是日曆：沒指定就用掉最後一週（日期往前補、最後一列刪除）；補賽週是各聯盟自己的事（見 planLeagues）
         const lastWeek = [...current.matchup].sort((a, b) => a.week_start.localeCompare(b.week_start)).pop();
         const result = delayFromWeek(current.matchup, body.week_id, { consumeWeekId: body.consume_week_id ?? lastWeek?.week_id });
-        if (result.error) return fail(result.error);
+        if (result.error) return fail(400, result.error);
 
         const newMatchup = result.weeks.map((w) => ({ week_id: Number(w.week_id), week_start: w.week_start, week_end: w.week_end, label: w.label || null, matchup_week_id: null }));
         const check = validateWeeks(newMatchup, { kind: 'matchup' });
-        if (check.errors.length > 0) return fail(check.errors[0], 400, { rowErrors: check.rowErrors });
+        if (check.errors.length > 0) return fail(400, check.errors[0], { rowErrors: check.rowErrors });
 
         // 異動週的日期完全不動（Add 次數的重設週期是實際日曆週）；只把「所屬對戰週」改成現在涵蓋它的那一週，
         // 一週跨在兩個對戰週中間（或不在任何對戰週內）就先不指定所屬對戰週。
@@ -179,17 +179,17 @@ export async function POST(request) {
         const addRows = (rows) => rows.map((a) => ({ season, kind: 'add', week_id: a.week_id, week_start: a.week_start, week_end: a.week_end, label: a.label, matchup_week_id: a.matchup_week_id, updated_at: now }));
         if (current.add.length > 0) {
             const { error: e0 } = await supabaseAdmin.from(TABLE).upsert(addRows(current.add.map((a) => ({ ...a, matchup_week_id: null }))), { onConflict: 'season,kind,week_id' });
-            if (e0) return fail(`儲存失敗：${friendlyError(e0, undefined, true)}`, 500);
+            if (e0) return fail(500, `儲存失敗：${friendlyError(e0, undefined, true)}`);
         }
         const { error: mErr } = await supabaseAdmin.from(TABLE).upsert(newMatchup.map((w) => ({ season, kind: 'matchup', ...w, updated_at: now })), { onConflict: 'season,kind,week_id' });
-        if (mErr) return fail(`儲存失敗：${friendlyError(mErr, undefined, true)}（異動週的所屬對戰週暫時被清空，請重新操作或到異動週重新指定）`, 500);
+        if (mErr) return fail(500, `儲存失敗：${friendlyError(mErr, undefined, true)}（異動週的所屬對戰週暫時被清空，請重新操作或到異動週重新指定）`);
         const keepIds = newMatchup.map((w) => w.week_id);
         const { error: delErr } = await supabaseAdmin.from(TABLE).delete().eq('season', season).eq('kind', 'matchup').not('week_id', 'in', `(${keepIds.join(',')})`);
-        if (delErr) return fail(`對戰週已順延，但移除用掉的準備週失敗：${friendlyError(delErr, undefined, true)}`, 500);
+        if (delErr) return fail(500, `對戰週已順延，但移除用掉的準備週失敗：${friendlyError(delErr, undefined, true)}`);
         if (current.add.length > 0) {
             const finalAdd = current.add.map((a) => ({ ...a, matchup_week_id: owner(a) }));
             const { error: aErr } = await supabaseAdmin.from(TABLE).upsert(addRows(finalAdd), { onConflict: 'season,kind,week_id' });
-            if (aErr) return fail(`對戰週已順延，但更新異動週的所屬對戰週失敗：${friendlyError(aErr, undefined, true)}`, 500);
+            if (aErr) return fail(500, `對戰週已順延，但更新異動週的所屬對戰週失敗：${friendlyError(aErr, undefined, true)}`);
         }
         // 勾選的聯盟各自改自己的賽程（每個聯盟在資料庫裡是一個交易，失敗的只影響那一個）
         const chosen = new Set(Array.isArray(body.league_ids) ? body.league_ids : []);
@@ -206,6 +206,6 @@ export async function POST(request) {
         return NextResponse.json({ success: true, ...response, ...data, leagues: leagueView, league_results: leagueResults });
     } catch (e) {
         console.error('[Schedule Weeks API] POST error:', e);
-        return fail('伺服器發生錯誤', 500);
+        return fail(500, '伺服器發生錯誤');
     }
 }
