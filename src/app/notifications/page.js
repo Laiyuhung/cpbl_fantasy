@@ -5,27 +5,12 @@ import { useCallback, useEffect, useState } from 'react'
 import PageLoader from '@/components/PageLoader'
 import ConfirmDialog from '@/components/ConfirmDialog'
 import { notify } from '@/lib/client/notice'
+import { NOTIFICATION_KINDS, kindIcon } from '@/lib/shared/notificationKinds'
 import { detectEnv, enablePush, disablePush, currentSubscription, endpointHash } from '@/lib/client/pushClient'
 
-const KINDS = [
-  { id: '', label: '全部' },
-  { id: 'trade', label: '交易' },
-  { id: 'waiver', label: 'Waiver' },
-  { id: 'move', label: '球員異動' },
-  { id: 'league', label: '聯盟' },
-  { id: 'draft', label: '選秀' },
-  { id: 'highlight', label: '球員表現' },
-]
+const KINDS = [{ id: '', label: '全部' }, ...NOTIFICATION_KINDS.filter((k) => k.id !== 'system')]
 const TIME_FMT = { hour12: false, timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }
-const KIND_ICON = { trade: '🔁', waiver: '📝', move: '👥', league: '🏟️', draft: '🎯', highlight: '⚾', system: '🔔' }
-const PREF_ROWS = [
-  { key: 'trade', label: '交易', desc: '有人向你提案、對方接受／拒絕／撤回、審核結果、交易成立' },
-  { key: 'waiver', label: '我的 Waiver 結果', desc: '你的 Waiver 申請成功或失敗（含原因）' },
-  { key: 'move', label: '聯盟內其他人的異動', desc: '別人 Add、Drop 球員、Waiver 取得球員、其他人之間的交易成立' },
-  { key: 'league', label: '聯盟管理', desc: '加入申請與審核結果、續開聯盟的邀請' },
-  { key: 'draft', label: '選秀', desc: '輪到你選秀、再 3 手就輪到你（時間到會自動幫你選）' },
-  { key: 'highlight', label: '球員表現', desc: '你持有的球員比賽中三振達 7 次（投手）或打出全壘打（打者），每場每人只通知一次' },
-]
+const PREF_ROWS = NOTIFICATION_KINDS.filter((k) => k.pref).map((k) => ({ key: k.id, label: k.prefLabel, desc: k.prefDesc }))
 
 const ago = (iso) => {
   const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000)
@@ -170,7 +155,7 @@ export default function NotificationsPage() {
             {items.map((n) => (
               <li key={n.id}>
                 <button type="button" onClick={() => open(n)} className={`flex w-full items-start gap-3 px-4 py-3 text-left transition-colors hover:bg-slate-50 dark:hover:bg-white/5 ${n.read_at ? '' : 'bg-cyan-50/60 dark:bg-cyan-500/5'}`}>
-                  <span className="mt-0.5 text-lg leading-none">{KIND_ICON[n.kind] || '🔔'}</span>
+                  <span className="mt-0.5 text-lg leading-none">{kindIcon(n.kind)}</span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-2">
                       <span className={`truncate text-sm ${n.read_at ? 'font-semibold text-slate-700 dark:text-slate-200' : 'font-black text-slate-900 dark:text-white'}`}>{n.title}</span>

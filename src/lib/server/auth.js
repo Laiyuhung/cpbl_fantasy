@@ -3,6 +3,8 @@ import { cookies } from 'next/headers'
 import { NextResponse } from 'next/server'
 import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/shared/session'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { isValidInviteCode } from '@/lib/server/inviteCode'
+import { isTestLeague } from '@/lib/server/testLeagues'
 
 /**
  * 授權查詢本身失敗（資料庫逾時、暫時失敗）：回 500，不是 403。
@@ -93,11 +95,9 @@ export async function checkLeagueReadable(userId, leagueId, base, { allowInvited
   }
   if (invited.data?.length) return { userId, role: null, isSiteAdmin: false }
   if (allowInvited && inviteCode) {
-    const { isValidInviteCode } = await import('@/lib/server/inviteCode')
     if (isValidInviteCode(leagueId, String(inviteCode).trim())) return { userId, role: null, isSiteAdmin: false }
   }
   if (settings?.make_league_publicly_viewable === 'Yes') {
-    const { isTestLeague } = await import('@/lib/server/testData')
     if (!(await isTestLeague(leagueId))) return { userId, role: null, isSiteAdmin: false }
   }
   return base

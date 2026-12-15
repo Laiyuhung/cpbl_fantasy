@@ -4,7 +4,7 @@ import fs from 'node:fs'
 
 // #271：add-drop 送不存在／格式錯誤的球員 ID 要回 400，不是 500
 const { isUuid } = await import('../src/lib/shared/queryInput.js')
-const src = fs.readFileSync(new URL('../src/app/api/league/[leagueId]/transaction/add-drop/route.js', import.meta.url), 'utf8')
+const src = fs.readFileSync(new URL('../src/lib/server/rosterTransactions.js', import.meta.url), 'utf8')
 
 test('isUuid：只接受 UUID 格式的字串', () => {
   assert.equal(isUuid('00000000-0000-0000-0000-000000000000'), true)

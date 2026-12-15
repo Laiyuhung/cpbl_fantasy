@@ -1,5 +1,5 @@
 import { dateRangeError } from '@/lib/shared/queryInput'
-import { cleanPlayerName, formatIpFromOuts } from '@/lib/shared/derivedStats'
+import { cleanPlayerName, formatIpFromOuts, era, whip } from '@/lib/shared/derivedStats'
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
 import { friendlyError } from '@/lib/shared/apiError'
@@ -177,14 +177,8 @@ export async function POST(req) {
           if (row.record === 'S') SV++
           if (rawIP >= 6 && row.earned_runs <= 3) QS++
         }
-        const IP_raw = OUT / 3
-        const ERA = IP_raw
-          ? (9 * ER / IP_raw).toFixed(2)
-          : (ER > 0 ? 'INF' : '0.00')
-
-        const WHIP = IP_raw
-          ? ((BB + H) / IP_raw).toFixed(2)
-          : ((BB + H) > 0 ? 'INF' : '0.00')
+        const ERA = era(ER, OUT, { text: true })
+        const WHIP = whip(BB, H, OUT, { text: true })
 
         result.push({
           name: rawName, W, L, HLD, SV, H, ER, K, BB, QS,

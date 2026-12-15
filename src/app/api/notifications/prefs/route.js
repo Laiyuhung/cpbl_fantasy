@@ -4,13 +4,14 @@ import { getSessionUserId } from '@/lib/server/auth'
 import { friendlyError } from '@/lib/shared/apiError'
 import { createHash } from 'node:crypto'
 import { deviceLabel } from '@/lib/server/deviceLabel'
+import { PREF_KIND_IDS } from '@/lib/shared/notificationKinds'
 
 // 通知偏好（只能改自己的）
 //   GET → { prefs: { trade, waiver, move, league, draft, push_enabled, muted_league_ids }, leagues: [{ league_id, league_name }], devices: 訂閱裝置數,
 //          device_list: [{ id, label, hash, created_at, last_ok_at }]（hash＝訂閱網址的雜湊，前端用來認出「這台」；不回傳網址與金鑰）, vapid_public_key, push_ready }
 //   PUT { trade?, waiver?, move?, league?, draft?, push_enabled?, muted_league_ids? }
-const DEFAULTS = { trade: true, waiver: true, move: true, league: true, draft: true, highlight: true, push_enabled: true, muted_league_ids: [] }
-const BOOLS = ['trade', 'waiver', 'move', 'league', 'draft', 'highlight', 'push_enabled']
+const BOOLS = [...PREF_KIND_IDS, 'push_enabled']
+const DEFAULTS = { ...Object.fromEntries(BOOLS.map((k) => [k, true])), muted_league_ids: [] }
 
 export async function GET() {
   const userId = await getSessionUserId()

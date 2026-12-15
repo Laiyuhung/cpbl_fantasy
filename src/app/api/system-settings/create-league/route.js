@@ -1,33 +1,15 @@
 import { NextResponse } from 'next/server';
 import { requireSiteAdmin } from '@/lib/server/auth'
-import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { readFlag, setFlag } from '@/lib/server/systemFlags';
 import { friendlyError } from '@/lib/shared/apiError'
-
-const SETTING_KEY = 'disable_create_league';
-
-async function requireAdmin() {
-  const { userId, errorResponse } = await requireSiteAdmin();
-  if (errorResponse) return { ok: false, response: errorResponse };
-  return { ok: true, userId };
-}
 
 export async function GET() {
   try {
-    const { data, error } = await supabaseAdmin
-      .from('system_settings')
-      .select('value_bool, updated_at')
-      .eq('key', SETTING_KEY)
-      .maybeSingle();
-
+    const { value, updatedAt, error } = await readFlag('disableCreateLeague');
     if (error) {
       return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
-
-    return NextResponse.json({
-      success: true,
-      disabled: Boolean(data?.value_bool),
-      updatedAt: data?.updated_at || null,
-    });
+    return NextResponse.json({ success: true, disabled: value, updatedAt });
   } catch (error) {
     return NextResponse.json({ success: false, error: friendlyError(error, '伺服器發生錯誤') }, { status: 500 });
   }
@@ -35,8 +17,8 @@ export async function GET() {
 
 export async function POST(request) {
   try {
-    const auth = await requireAdmin();
-    if (!auth.ok) return auth.response;
+    const { errorResponse } = await requireSiteAdmin();
+    if (errorResponse) return errorResponse;
 
     const body = await request.json();
     const disabled = body?.disabled;
@@ -45,20 +27,17 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: 'disabled 必須是 true 或 false' }, { status: 400 });
     }
 
-    const { data, error } = await supabaseAdmin
-      .from('system_settings')
-      .upsert({ key: SETTING_KEY, value_bool: disabled }, { onConflict: 'key' })
-      .select('value_bool, updated_at')
-      .single();
+    const { error } = await setFlag('disableCreateLeague', disabled);
 
     if (error) {
       return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
 
+    const { value, updatedAt } = await readFlag('disableCreateLeague');
     return NextResponse.json({
       success: true,
-      disabled: Boolean(data?.value_bool),
-      updatedAt: data?.updated_at || null,
+      disabled: value,
+      updatedAt,
       message: disabled ? '已關閉建立聯盟' : '已開放建立聯盟',
     });
   } catch (error) {

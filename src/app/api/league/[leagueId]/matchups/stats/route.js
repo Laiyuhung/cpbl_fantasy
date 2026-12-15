@@ -2,6 +2,8 @@ import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
+import { loadLeagueScoring, loadCategoryWeights } from '@/lib/server/leagueScoring'
+import { FANTASY_POINTS_SCORING_TYPE } from '@/lib/shared/fantasyPoints'
 
 export async function GET(request, { params }) {
     const { leagueId } = await params;
@@ -112,23 +114,9 @@ export async function GET(request, { params }) {
         }
 
         // 1.5 Fetch Weights if Fantasy Points mode
-        let categoryWeights = { batter: {}, pitcher: {} };
-        if (settings.scoring_type === 'Head-to-Head Fantasy Points') {
-            const { data: weightsData, error: weightsError } = await supabase
-                .from('league_stat_category_weights')
-                .select('category_type, category_name, weight')
-                .eq('league_id', leagueId);
-
-            if (!weightsError && weightsData) {
-                weightsData.forEach(w => {
-                    if (w.category_type === 'batter') {
-                        categoryWeights.batter[w.category_name] = w.weight;
-                    } else if (w.category_type === 'pitcher') {
-                        categoryWeights.pitcher[w.category_name] = w.weight;
-                    }
-                });
-            }
-        }
+        const categoryWeights = settings.scoring_type === FANTASY_POINTS_SCORING_TYPE
+            ? await loadCategoryWeights(supabase, leagueId)
+            : { batter: {}, pitcher: {} };
 
         const { data: matchups, error: matchupsError } = matchupsRes;
         if (matchupsError) {

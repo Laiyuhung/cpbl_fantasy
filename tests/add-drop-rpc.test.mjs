@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 
 // #96：add-drop 的寫入（持有、名單、丟人、同步、異動紀錄）全部走 add_drop_player 一個資料庫交易
-const src = fs.readFileSync(new URL('../src/app/api/league/[leagueId]/transaction/add-drop/route.js', import.meta.url), 'utf8')
+const src = fs.readFileSync(new URL('../src/lib/server/rosterTransactions.js', import.meta.url), 'utf8')
 
 test('route 用 add_drop_player，不再自己寫持有／名單／異動紀錄', () => {
   assert.match(src, /rpc\('add_drop_player'/)

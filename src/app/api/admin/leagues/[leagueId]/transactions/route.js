@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/server/auth'
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { pagedQuery } from '@/lib/server/pagedQuery'
+import { getPositionMap } from '@/lib/server/playerPositions'
 
 export async function GET(request, { params }) {
     try {
@@ -59,13 +60,8 @@ export async function GET(request, { params }) {
                 .select('player_id, name, batter_or_pitcher, team')
                 .in('player_id', Array.from(playerIds));
 
-            // Fetch positions too for better modal display
-            const { data: batterPos } = await supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
-            const { data: pitcherPos } = await supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
-
-            const posMap = {};
-            if (batterPos) batterPos.forEach(p => posMap[p.player_id] = p.position_list);
-            if (pitcherPos) pitcherPos.forEach(p => posMap[p.player_id] = p.position_list);
+            // 守位（分批、平行查詢，出錯會丟出）
+            const posMap = await getPositionMap(supabase, playerIds);
 
             if (!pError && players) {
                 players.forEach(p => {

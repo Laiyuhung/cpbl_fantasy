@@ -6,8 +6,8 @@ import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 import { withTiming } from '@/lib/server/handler'
+import { getFlag } from '@/lib/server/systemFlags'
 
-const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';
 
 async function handleGet() {
   try {
@@ -16,12 +16,8 @@ async function handleGet() {
     const taiwanToday = getTaiwanDateString();
 
     const seesTest = await viewerSeesTestData(); // 首頁沒有聯盟脈絡：只有網站管理員看得到模擬賽季的假賽程
-    const [settingRes, announcementsRes, scheduleRes] = await Promise.all([
-      supabaseAdmin
-        .from('system_settings')
-        .select('value_bool')
-        .eq('key', CREATE_LEAGUE_SETTING_KEY)
-        .maybeSingle(),
+    const [createLeagueDisabled, announcementsRes, scheduleRes] = await Promise.all([
+      getFlag('disableCreateLeague'), // 讀不到用預設值（不停用），不讓首頁載不出來
       supabaseAdmin
         .from('announcements')
         // 首頁橫幅只顯示最新一則的標題：只取一筆、不含全文（完整公告在 /announcements 頁另外讀）（#239）
@@ -40,10 +36,6 @@ async function handleGet() {
       })(),
     ]);
 
-    if (settingRes.error) {
-      return NextResponse.json({ success: false, error: friendlyError(settingRes.error) }, { status: 500 });
-    }
-
     if (announcementsRes.error) {
       return NextResponse.json({ success: false, error: friendlyError(announcementsRes.error) }, { status: 500 });
     }
@@ -56,7 +48,7 @@ async function handleGet() {
       success: true,
       apiIntegrationBeta: true,
       isGuest: !userId,
-      createLeagueDisabled: Boolean(settingRes.data?.value_bool),
+      createLeagueDisabled,
       announcements: announcementsRes.data || [],
       scheduleDate: taiwanToday,
       scheduleGames: scheduleRes.data || [],

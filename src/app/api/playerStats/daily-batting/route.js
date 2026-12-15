@@ -2,10 +2,11 @@ import { NextResponse } from 'next/server'
 import { cleanPlayerName } from '@/lib/shared/derivedStats'
 import supabase from '@/lib/server/supabaseAdmin'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
+import { calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 
 const getTaiwanToday = taiwanToday
 
@@ -82,24 +83,9 @@ export async function POST(req) {
     }
 
     if (leagueId) {
-      const { data: leagueSettings } = await supabase
-        .from('league_settings')
-        .select('scoring_type, batter_stat_categories')
-        .eq('league_id', leagueId)
-        .single()
+      const { isFantasyPoints, batterCategories, categoryWeights } = await loadLeagueScoring(supabase, leagueId)
 
-      if (leagueSettings?.scoring_type === FANTASY_POINTS_SCORING_TYPE) {
-        const { data: weightRows } = await supabase
-          .from('league_stat_category_weights')
-          .select('category_type, category_name, weight')
-          .eq('league_id', leagueId)
-          .eq('category_type', 'batter')
-
-        const categoryWeights = buildCategoryWeights(weightRows)
-        const batterCategories = Array.isArray(leagueSettings.batter_stat_categories)
-          ? leagueSettings.batter_stat_categories
-          : []
-
+      if (isFantasyPoints) {
         results.forEach((row) => {
           row.fp = calculateFantasyPoints(row, batterCategories, categoryWeights.batter)
         })
