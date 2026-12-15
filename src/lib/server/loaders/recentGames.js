@@ -485,6 +485,7 @@ export async function loadRecentGames({ playerId, rawTeam, type, leagueId }) {
         });
 
     } catch (error) {
+        if (error instanceof ApiError) throw error;
         console.error('[Recent Games API] Server Error:', error);
         throw new ApiError(500, '伺服器發生錯誤');
     }
