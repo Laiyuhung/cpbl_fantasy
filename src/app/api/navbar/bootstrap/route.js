@@ -4,27 +4,19 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
-
-const CREATE_LEAGUE_SETTING_KEY = 'disable_create_league';
+import { getFlag } from '@/lib/server/systemFlags'
 
 async function handleGet() {
   try {
     const userId = await getSessionUserId()
 
-    const settingRes = await supabaseAdmin
-      .from('system_settings')
-      .select('value_bool')
-      .eq('key', CREATE_LEAGUE_SETTING_KEY)
-      .maybeSingle();
-
-    if (settingRes.error) {
-      return NextResponse.json({ success: false, error: friendlyError(settingRes.error) }, { status: 500 });
-    }
+    // 「建立聯盟按鈕要不要灰掉」讀不到時用預設值（不停用），不讓導覽列整個載不出來
+    const createLeagueDisabled = await getFlag('disableCreateLeague');
 
     const payload = {
       success: true,
       apiIntegrationBeta: true,
-      createLeagueDisabled: Boolean(settingRes.data?.value_bool),
+      createLeagueDisabled,
       isGuest: !userId,
       user: null,
       leagues: [],
