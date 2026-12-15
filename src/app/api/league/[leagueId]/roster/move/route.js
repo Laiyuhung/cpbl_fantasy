@@ -3,7 +3,6 @@ import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
-import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
@@ -177,24 +176,26 @@ export async function POST(request, { params }) {
         }
 
         // --- 6. 寫入 ---
-        // 先只改 gameDate 當天，再把當天的整份陣容覆蓋到之後每一天。
+        // #104：改當天（交換的兩位球員一起）並把當天的整份陣容覆蓋到之後每一天，在資料庫同一個交易內完成（roster_move）。
         // 不能只把這幾位球員往後推：之後的日期如果排過不同陣容，會變成兩個人擠同一個守位。
-        const writeResults = await Promise.all(updates.map(update =>
-            supabase
-                .from('league_roster_positions')
-                .update({ position: update.new_position })
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .eq('player_id', update.player_id)
-                .eq('game_date', gameDate)
-        ));
-        const writeFailure = writeResults.find(r => r.error);
-        if (writeFailure) {
-            console.error('Move Roster update error:', writeFailure.error);
-            return NextResponse.json({ success: false, error: friendlyError(writeFailure.error) }, { status: 500 });
+        // 任何一步失敗整段回滾：不會留下兩個人佔同一格，也不會只同步一半。
+        const { data: moved, error: moveError } = await supabase.rpc('roster_move', {
+            p_league_id: leagueId,
+            p_manager_id: managerId,
+            p_date: gameDate,
+            p_updates: updates,
+        });
+        if (moveError) {
+            if (moveError.code === 'P0001') {
+                // 球員已經不在這一天的名單上（剛被別的操作改掉）：整個操作已回滾
+                return NextResponse.json({ success: false, error: '陣容剛剛有變動，請重新整理後再試一次' }, { status: 409 });
+            }
+            console.error('Move Roster rpc error:', moveError);
+            return NextResponse.json({ success: false, error: friendlyError(moveError) }, { status: 500 });
         }
-
-        await syncRosterForward(supabase, { leagueId, managerId, fromDate: gameDate });
+        if (!moved?.ok) {
+            return NextResponse.json({ success: false, error: moved?.error || '移動失敗' }, { status: moved?.status || 500 });
+        }
 
         return NextResponse.json({ success: true, updates });
 
