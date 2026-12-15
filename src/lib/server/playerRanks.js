@@ -87,29 +87,27 @@ const CACHE_TTL_MS = 120 * 1000;
 const cache = new Map(); // leagueId -> { at, ranks: { [timeWindow]: { [playerId]: rank } } }
 const inflight = new Map();
 
-// PostgREST 單次最多回 1000 筆，分頁抓完
-async function fetchAllRows(table, timeWindows) {
-    const rows = [];
-    const pageSize = 1000;
-    for (let from = 0; ; from += pageSize) {
-        // 連線偶爾會被對方重置（ECONNRESET），失敗就再試一次
-        let result = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            result = await supabaseAdmin
-                .from(table)
-                .select('*')
-                .in('time_window', timeWindows)
-                .order('player_id', { ascending: true })
-                .range(from, from + pageSize - 1);
-            if (!result.error) break;
-            await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-        }
-        const { data, error } = result;
-        if (error) throw new Error(`${table}: ${error.message}`);
-        rows.push(...(data || []));
-        if (!data || data.length < pageSize) break;
+// ── 球員 Z 分數資料（與聯盟無關）：依時間區間共用、快取 2 分鐘、同時進行的請求合併（#228）──────────────
+// 三個入口（球員詳細視窗、排行榜、隊伍排名）都從這裡取資料；聯盟層只做「設定＋權重＋排序」的純計算。
+const WINDOW_TTL_MS = 120 * 1000;
+const teamWindowCache = new Map(); // timeWindow -> { at, bat, pitch }
+const teamWindowInflight = new Map();
+
+async function getWindowRows(timeWindow) {
+    const hit = teamWindowCache.get(timeWindow);
+    if (hit && Date.now() - hit.at < WINDOW_TTL_MS) return hit;
+    let pending = teamWindowInflight.get(timeWindow);
+    if (!pending) {
+        pending = Promise.all([fetchPagedWindow('v_batting_scoring', timeWindow), fetchPagedWindow('v_pitching_scoring', timeWindow)])
+            .then(([bat, pitch]) => {
+                const entry = { at: Date.now(), batRows: bat, pitchRows: pitch, bat: new Map(bat.map((r) => [r.player_id, r])), pitch: new Map(pitch.map((r) => [r.player_id, r])) };
+                teamWindowCache.set(timeWindow, entry);
+                return entry;
+            })
+            .finally(() => teamWindowInflight.delete(timeWindow));
+        teamWindowInflight.set(timeWindow, pending);
     }
-    return rows;
+    return pending;
 }
 
 async function computeLeagueRanks(leagueId) {
@@ -126,9 +124,8 @@ async function computeLeagueRanks(leagueId) {
 
     const batterWeights = {};
     const pitcherWeights = {};
-    const [batRows, pitchRows, weightsRes] = await Promise.all([
-        fetchAllRows('v_batting_scoring', RANK_TIME_WINDOWS),
-        fetchAllRows('v_pitching_scoring', RANK_TIME_WINDOWS),
+    const [wins, weightsRes] = await Promise.all([
+        Promise.all(RANK_TIME_WINDOWS.map((tw) => getWindowRows(tw))),
         isH2HPoints
             ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
             : Promise.resolve({ data: [] }),
@@ -152,10 +149,10 @@ async function computeLeagueRanks(leagueId) {
     const ranks = {};
     RANK_TIME_WINDOWS.forEach((tw) => {
         const totals = new Map();
-        batRows.filter((r) => r.time_window === tw).forEach((r) => {
+        wins[RANK_TIME_WINDOWS.indexOf(tw)].batRows.forEach((r) => {
             totals.set(r.player_id, (totals.get(r.player_id) || 0) + sumZ(r, batterCats, BATTER_STAT_MAP, batterWeights));
         });
-        pitchRows.filter((r) => r.time_window === tw).forEach((r) => {
+        wins[RANK_TIME_WINDOWS.indexOf(tw)].pitchRows.forEach((r) => {
             totals.set(r.player_id, (totals.get(r.player_id) || 0) + sumZ(r, pitcherCats, PITCHER_STAT_MAP, pitcherWeights));
         });
         const sorted = Array.from(totals.entries())
@@ -253,9 +250,8 @@ async function computeRankedList(leagueId, timeWindow) {
     const batterCats = settings.batter_stat_categories || [];
     const pitcherCats = settings.pitcher_stat_categories || [];
 
-    const [batRows, pitchRows, names, weightsRes] = await Promise.all([
-        fetchPagedWindow('v_batting_scoring', timeWindow),
-        fetchPagedWindow('v_pitching_scoring', timeWindow),
+    const [win, names, weightsRes] = await Promise.all([
+        getWindowRows(timeWindow),
         getPlayerNames(),
         isH2HPoints
             ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
@@ -281,14 +277,14 @@ async function computeRankedList(leagueId, timeWindow) {
     };
 
     const byPlayer = new Map();
-    batRows.forEach((row) => {
+    win.batRows.forEach((row) => {
         const batTotal = sumZ(row, batterCats, BATTER_STAT_MAP, batterWeights);
         const cur = byPlayer.get(row.player_id) || { player_id: row.player_id, name: row.player_name, bat_z: 0, pitch_z: 0, total_z: 0 };
         cur.bat_z = batTotal;
         cur.total_z += batTotal;
         byPlayer.set(row.player_id, cur);
     });
-    pitchRows.forEach((row) => {
+    win.pitchRows.forEach((row) => {
         const pitchTotal = sumZ(row, pitcherCats, PITCHER_STAT_MAP, pitcherWeights);
         const cur = byPlayer.get(row.player_id) || { player_id: row.player_id, name: row.player_name, bat_z: 0, pitch_z: 0, total_z: 0 };
         cur.pitch_z = pitchTotal;
@@ -345,26 +341,6 @@ export async function getRankedList(leagueId, timeWindow) {
 //   · 某一項的相對排名＝玩家之間比該項總和（同分並列）
 //   · 總分＝所有計分項目的總和相加（和球員的 total_z 一樣），總排名依總分
 // 球員的 Z 分數資料跟聯盟無關，依時間區間快取 2 分鐘；選秀名單每次都讀最新的。
-const teamWindowCache = new Map(); // timeWindow -> { at, bat, pitch }
-const teamWindowInflight = new Map();
-
-async function getWindowRows(timeWindow) {
-    const hit = teamWindowCache.get(timeWindow);
-    if (hit && Date.now() - hit.at < LIST_TTL_MS) return hit;
-    let pending = teamWindowInflight.get(timeWindow);
-    if (!pending) {
-        pending = Promise.all([fetchPagedWindow('v_batting_scoring', timeWindow), fetchPagedWindow('v_pitching_scoring', timeWindow)])
-            .then(([bat, pitch]) => {
-                const entry = { at: Date.now(), bat: new Map(bat.map((r) => [r.player_id, r])), pitch: new Map(pitch.map((r) => [r.player_id, r])) };
-                teamWindowCache.set(timeWindow, entry);
-                return entry;
-            })
-            .finally(() => teamWindowInflight.delete(timeWindow));
-        teamWindowInflight.set(timeWindow, pending);
-    }
-    return pending;
-}
-
 // 同分並列：名次 = 1 + 分數比他高的人數
 function competitionRanks(entries) {
     const sorted = [...entries].sort((a, b) => b.value - a.value);
