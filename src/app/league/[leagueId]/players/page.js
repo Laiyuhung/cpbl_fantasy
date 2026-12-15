@@ -1,5 +1,6 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
+import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
@@ -842,8 +843,8 @@ export default function PlayersPage() {
   const pitcherQualifyStats = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'k/9', 'k/bb', 'l', 'obpa', 'rl', 'win%']);
 
   // Stats where lower value = better ranking
-  const batterLowerIsBetter = new Set(['cs', 'k', 'gidp']);
-  const pitcherLowerIsBetter = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
+  const batterLowerIsBetter = lowerIsBetterAbbrs('batter');
+  const pitcherLowerIsBetter = lowerIsBetterAbbrs('pitcher');
 
   // Compute CPBL stat rankings
   const cpblStatRankings = useMemo(() => {
