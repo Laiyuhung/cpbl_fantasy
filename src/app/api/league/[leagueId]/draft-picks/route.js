@@ -1,23 +1,5 @@
-import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { requireLeagueMember } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/shared/apiError'
-import { getPositionMap } from '@/lib/server/playerPositions'
+import { withApi } from '@/lib/server/handler'
+import { getDraftPicks } from '@/lib/server/domains/draft'
 
 // 聯盟設定頁用：所有選秀順位（含已選出的球員）與球員可守位置。只有該聯盟成員能看。
-export async function GET(_request, { params }) {
-  const { leagueId } = await params
-  const { errorResponse } = await requireLeagueMember(leagueId)
-  if (errorResponse) return errorResponse
-
-  const { data: picks, error } = await supabaseAdmin
-    .from('draft_picks')
-    .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
-    .eq('league_id', leagueId)
-    .order('pick_number', { ascending: true })
-  if (error) return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 })
-
-  const pickedIds = [...new Set((picks || []).map((p) => p.player_id).filter(Boolean))]
-  const positions = await getPositionMap(supabaseAdmin, pickedIds)
-  return NextResponse.json({ success: true, picks: picks || [], positions })
-}
+export const GET = withApi(async (_request, { params }) => getDraftPicks((await params).leagueId), { access: 'leagueMember', label: 'league/draft-picks' })
