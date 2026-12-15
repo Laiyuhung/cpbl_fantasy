@@ -490,6 +490,7 @@ export default function LeaguePage() {
         setIsAdmin(Boolean(result.user?.is_admin ?? result.user?.isAdmin ?? false));
 
         if (result.success) {
+          setBootstrapReady(true);
           setLeagueSettings(result.league);
           setScheduleData(result.schedule || []);
           setMembers(result.members || []);
@@ -616,7 +617,6 @@ export default function LeaguePage() {
         setError('發生未預期的錯誤');
       } finally {
         setLoading(false);
-        setBootstrapReady(true);
       }
     };
 
@@ -915,7 +915,7 @@ export default function LeaguePage() {
   const [rosterRefreshKey, setRosterRefreshKey] = useState(0);
   const tx = usePlayerTransactions({
     leagueId,
-    myManagerId,
+    myManagerId: bootstrapReady ? myManagerId : null,
     getOwnership: getPlayerOwnership,
     onChanged: async () => {
       await refreshOwnerships();

@@ -1,5 +1,6 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
+import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import { listTrades } from '@/lib/client/tradeClient';
 import { proposeTrade } from '@/lib/client/tradeClient';
 import Dropdown from '@/components/Dropdown'
@@ -268,7 +269,7 @@ export default function PlayersPage() {
         setBootstrapReady(true);
       } catch (err) {
         console.error('Unexpected error:', err);
-        setBootstrapReady(true);
+        setBootstrapReady(false);
         setError('載入球員資料時發生錯誤，請重新整理');
       } finally {
         setLoading(false);
@@ -843,8 +844,8 @@ export default function PlayersPage() {
   const pitcherQualifyStats = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'k/9', 'k/bb', 'l', 'obpa', 'rl', 'win%']);
 
   // Stats where lower value = better ranking
-  const batterLowerIsBetter = new Set(['cs', 'k', 'gidp']);
-  const pitcherLowerIsBetter = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
+  const batterLowerIsBetter = lowerIsBetterAbbrs('batter');
+  const pitcherLowerIsBetter = lowerIsBetterAbbrs('pitcher');
 
   // Compute CPBL stat rankings
   const cpblStatRankings = useMemo(() => {
@@ -967,7 +968,7 @@ export default function PlayersPage() {
   // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/hooks/usePlayerTransactions.js）
   const tx = usePlayerTransactions({
     leagueId,
-    myManagerId,
+    myManagerId: bootstrapReady ? myManagerId : null,
     getOwnership: (player) => ownerships.find((o) => o.player_id === player.player_id),
     // 球員持有與「本週 Add 次數」各自重新讀取：其中一個失敗，另一個照樣更新（頁首的 Add 計數才不會停在舊的數字）
     onChanged: async () => {

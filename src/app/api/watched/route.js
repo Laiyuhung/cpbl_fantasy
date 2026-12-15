@@ -9,9 +9,10 @@ export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
         const leagueId = searchParams.get('league_id');
-        const managerId = searchParams.get('manager_id');
-        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
+        let managerId = searchParams.get('manager_id');
+        const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
+        managerId = selfId;
 
         try {
             return NextResponse.json(await loadWatched(leagueId, managerId));
@@ -29,9 +30,10 @@ export async function GET(request) {
 export async function POST(request) {
     try {
         const body = await request.json();
-        const { league_id, manager_id, player_id } = body;
-        const { errorResponse: authError } = await requireSelfInLeague(manager_id, league_id);
+        let { league_id, manager_id, player_id } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(manager_id, league_id);
         if (authError) return authError;
+        manager_id = selfId;
 
         if (!league_id || !manager_id || !player_id) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
@@ -67,9 +69,10 @@ export async function POST(request) {
 export async function DELETE(request) {
     try {
         const body = await request.json();
-        const { league_id, manager_id, player_id } = body;
-        const { errorResponse: authError2 } = await requireSelf(manager_id);
+        let { league_id, manager_id, player_id } = body;
+        const { errorResponse: authError2, userId: selfId } = await requireSelf(manager_id);
         if (authError2) return authError2;
+        manager_id = selfId;
 
         if (!league_id || !manager_id || !player_id) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });

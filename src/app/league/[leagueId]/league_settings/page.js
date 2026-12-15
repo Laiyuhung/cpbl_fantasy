@@ -221,7 +221,8 @@ export default function LeagueSettingsPage() {
       try {
         // 設定與成員／目前使用者資料互不相依，同時抓（原本是先後等待）
         const [payload, response] = await Promise.all([
-          getLeagueSettingsBootstrap(leagueId),
+          // 一般成員打這支會被擋（只有管理員能編輯）；失敗時下面直接用 /api/league 的資料顯示
+          getLeagueSettingsBootstrap(leagueId).catch(() => null),
           fetch(`/api/league/${leagueId}`),
         ]);
 

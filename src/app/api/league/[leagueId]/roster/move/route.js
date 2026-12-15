@@ -22,9 +22,10 @@ export async function POST(request, { params }) {
 
     try {
         const body = await request.json();
-        const { managerId, playerId, targetPosition, currentPosition, gameDate, swapWithPlayerId } = body;
-        const { errorResponse: authError } = await requireSelf(managerId);
+        let { managerId, playerId, targetPosition, currentPosition, gameDate, swapWithPlayerId } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelf(managerId);
         if (authError) return authError;
+        managerId = selfId;
 
         if (!managerId || !playerId || !targetPosition || !gameDate) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });

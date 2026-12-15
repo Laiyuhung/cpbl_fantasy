@@ -339,7 +339,6 @@ const EditLeagueSettingsPage = () => {
   const [scheduleData, setScheduleData] = useState([]); // Store calculated schedule
   const [draftTimeConflicts, setDraftTimeConflicts] = useState([]);
   const [bootstrapScheduleData, setBootstrapScheduleData] = useState([]);
-  const [bootstrapReady, setBootstrapReady] = useState(false);
 
   // 要穩定的函式身分：SchedulePreview 的 effect 會依賴它們，否則每次渲染都會重跑而無限更新
   const handleScheduleValidation = useCallback((error) => {
@@ -349,36 +348,6 @@ const EditLeagueSettingsPage = () => {
   const handleScheduleChange = useCallback((data) => {
     setScheduleData(data);
   }, []);
-
-  // Check if draft order has been generated and fetch it
-  useEffect(() => {
-    if (bootstrapReady) {
-      return;
-    }
-
-    const checkDraftOrder = async () => {
-      if (!leagueId) return;
-
-      try {
-        const res = await fetch(`/api/league/${leagueId}/draft-order`);
-        const json = await res.json();
-        if (!res.ok || !json.success) {
-          console.error('Error fetching draft order:', json.error);
-          return;
-        }
-        setHasDraftOrder(Boolean(json.hasDraftStarted));
-        if (json.draftOrder && json.draftOrder.length > 0) {
-          setDraftOrder(json.draftOrder);
-        } else {
-          setHasDraftOrder(false);
-          setDraftOrder([]);
-        }
-      } catch (err) {
-        console.error('Error fetching draft order:', err);
-      }
-    };
-    checkDraftOrder();
-  }, [leagueId, bootstrapReady]);
 
   const handleSettingChange = (section, key, value) => {
     setSettings((prev) => {
@@ -1000,7 +969,6 @@ const EditLeagueSettingsPage = () => {
         setBootstrapScheduleData(Array.isArray(payload.scheduleData) ? payload.scheduleData : []);
         setHasDraftOrder(Boolean(payload.hasDraftOrder));
         setDraftOrder(Array.isArray(payload.draftOrder) ? payload.draftOrder : []);
-        setBootstrapReady(Boolean(payload.apiIntegrationBeta));
       } catch (err) {
         setError(errMsg(err, '載入聯盟設定失敗'));
       } finally {

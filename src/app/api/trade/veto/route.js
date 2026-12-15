@@ -5,12 +5,13 @@ import { withApi, ApiError } from '@/lib/server/handler';
 import { parseQuery, parseBody } from '@/lib/server/validate';
 
 export const POST = withApi(async (req) => {
-    const { trade_id, manager_id } = parseBody(await req.json(), {
+    let { trade_id, manager_id } = parseBody(await req.json(), {
         trade_id: { type: 'string', label: '交易編號', max: 100 },
-        manager_id: { type: 'uuid', label: '玩家編號' },
+        manager_id: { type: 'uuid', label: '玩家編號', required: false },
     });
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
     if (authError) return authError;
+    manager_id = selfId;
 
     // 1. Fetch Trade
     const { data: trade, error: fetchError } = await supabase

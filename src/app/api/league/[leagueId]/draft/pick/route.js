@@ -9,9 +9,10 @@ export async function POST(request, { params }) {
 
     try {
         const body = await request.json();
-        const { managerId, playerId } = body;
-        const { errorResponse: authError } = await requireSelf(managerId);
+        let { managerId, playerId } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelf(managerId);
         if (authError) return authError;
+        managerId = selfId;
 
         if (!isUuid(playerId)) {
             return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });

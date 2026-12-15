@@ -17,9 +17,10 @@ export async function POST(request, { params }) {
   try {
     const { leagueId } = await params;
     const body = await request.json();
-    const { manager_id, code, action, expect_approval: expectApproval } = body;
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    let { manager_id, code, action, expect_approval: expectApproval } = body;
+    const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
     if (authError) return authError;
+    manager_id = selfId;
 
     if (!leagueId || !manager_id) {
       return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
@@ -103,9 +104,10 @@ export async function POST(request, { params }) {
 export async function GET(request, { params }) {
   const { leagueId } = await params;
   const { searchParams } = new URL(request.url);
-  const managerId = searchParams.get('manager_id');
-  const { errorResponse: authError } = await requireSelf(managerId);
+  let managerId = searchParams.get('manager_id');
+  const { errorResponse: authError, userId: selfId } = await requireSelf(managerId);
   if (authError) return authError;
+  managerId = selfId;
   await settleStaleJoinRequests(leagueId, managerId);
   const { data } = await supabaseAdmin
     .from('league_join_requests').select('id, created_at').eq('league_id', leagueId).eq('manager_id', managerId).eq('status', 'pending').maybeSingle();

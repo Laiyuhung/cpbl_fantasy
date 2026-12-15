@@ -13,9 +13,10 @@ import { getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate'
 export async function GET(request) {
     try {
         const { searchParams } = new URL(request.url);
-        const userId = searchParams.get('user_id');
-        const { errorResponse: authError } = await requireSelf(userId);
+        let userId = searchParams.get('user_id');
+        const { errorResponse: authError, userId: selfId } = await requireSelf(userId);
         if (authError) return authError;
+        userId = selfId;
 
         if (!userId) {
             return NextResponse.json({ success: false, error: '缺少使用者 ID' }, { status: 400 });
@@ -43,9 +44,10 @@ export async function GET(request) {
 export async function PUT(request) {
     try {
         const body = await request.json();
-        const { user_id, name, email, currentPassword } = body;
-        const { errorResponse: authError } = await requireSelf(user_id);
+        let { user_id, name, email, currentPassword } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelf(user_id);
         if (authError) return authError;
+        user_id = selfId;
 
         if (!user_id) {
             return NextResponse.json({ success: false, error: '缺少使用者 ID' }, { status: 400 });

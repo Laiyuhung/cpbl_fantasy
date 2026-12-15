@@ -1,73 +1,6 @@
-import { getMyManagerId } from '@/lib/client/currentUser';
+import { apiFetch } from '@/lib/client/apiFetch';
 const settingsBootstrapCache = new Map();
 const settingsBootstrapInFlight = new Map();
-
-const getCurrentUserId = getMyManagerId;
-
-async function fetchLegacySettingsBootstrap(leagueId) {
-  const currentUserId = getCurrentUserId();
-  if (!currentUserId) {
-    throw new Error('請先登入');
-  }
-
-  const leagueResponse = await fetch(`/api/league/${leagueId}`);
-  const leagueResult = await leagueResponse.json();
-
-  if (!leagueResponse.ok || !leagueResult.success) {
-    throw new Error(leagueResult.error || '無法載入聯盟資料');
-  }
-
-  const currentMember = leagueResult.members?.find((m) => m.manager_id === currentUserId);
-
-  if (!currentMember) {
-    return {
-      success: false,
-      isAuthorized: false,
-      currentUserRole: '',
-      error: '你不是這個聯盟的成員',
-    };
-  }
-
-  const currentUserRole = currentMember.role;
-  const isAuthorized = currentUserRole === 'Commissioner' || currentUserRole === 'Co-Commissioner';
-
-  if (!isAuthorized) {
-    return {
-      success: false,
-      isAuthorized: false,
-      currentUserRole,
-      error: '沒有權限：只有管理員或共同管理員可以編輯聯盟設定。',
-    };
-  }
-
-  const res = await fetch(`/api/league-settings?league_id=${leagueId}`);
-  const json = await res.json();
-  if (!res.ok || !json.success) {
-    throw new Error(json.error || '無法載入聯盟設定');
-  }
-
-  let categoryWeights = { batter: {}, pitcher: {} };
-  if (json.data?.scoring_type === 'Head-to-Head Fantasy Points') {
-    const weightsRes = await fetch(`/api/league-settings/weights?league_id=${leagueId}`);
-    const weightsJson = await weightsRes.json();
-    if (weightsRes.ok && weightsJson.success) {
-      categoryWeights = { batter: {}, pitcher: {} };
-      (weightsJson.data || []).forEach((w) => {
-        categoryWeights[w.category_type][w.category_name] = parseFloat(w.weight);
-      });
-    }
-  }
-
-  return {
-    success: true,
-    apiIntegrationBeta: false,
-    isAuthorized: true,
-    currentUserRole,
-    status: json.status || leagueResult.status || '',
-    settings: json.data,
-    categoryWeights,
-  };
-}
 
 export async function getLeagueSettingsBootstrap(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
@@ -84,17 +17,15 @@ export async function getLeagueSettingsBootstrap(leagueId, { forceRefresh = fals
 
   const request = (async () => {
     try {
-      const betaRes = await fetch(`/api/league/${leagueId}/settings-bootstrap`);
-      const betaData = await betaRes.json().catch(() => null);
-
-      if (betaRes.ok && betaData?.success) {
-        settingsBootstrapCache.set(leagueId, betaData);
-        return betaData;
+      try {
+        const data = await apiFetch(`/api/league/${leagueId}/settings-bootstrap`, { fallbackError: '載入聯盟設定失敗' });
+        settingsBootstrapCache.set(leagueId, data);
+        return data;
+      } catch (err) {
+        // 伺服器明確回「你沒有權限編輯」時，把它的內容（isAuthorized:false、角色、訊息）交給頁面顯示；快取不存
+        if (err?.data?.isAuthorized === false) return err.data;
+        throw err;
       }
-
-      const legacyData = await fetchLegacySettingsBootstrap(leagueId);
-      settingsBootstrapCache.set(leagueId, legacyData);
-      return legacyData;
     } finally {
       settingsBootstrapInFlight.delete(leagueId);
     }
