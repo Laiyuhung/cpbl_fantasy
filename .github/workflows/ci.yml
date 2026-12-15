@@ -19,8 +19,10 @@ jobs:
         run: npm test
       - name: Lint（只擋錯誤，警告不擋）
         run: npx next lint --max-warnings 1000
-      - name: Build（用假的環境變數，不連任何真實資料庫）
-        run: npm run build
+      - name: Build ＋ Cloudflare Worker 打包（用假的環境變數，不連任何真實資料庫）
+        # opennextjs-cloudflare build 會先跑 npm run build（next build），再打包成 .open-next/worker.js；
+        # 打包失敗或 Workers 相容性問題在這裡就會擋下，不用等到手動部署。
+        run: npx opennextjs-cloudflare build
         env:
           NEXT_PUBLIC_SUPABASE_URL: http://127.0.0.1:54321
           NEXT_PUBLIC_SUPABASE_ANON_KEY: ci-anon-key
