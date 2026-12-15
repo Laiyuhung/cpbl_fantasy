@@ -1,81 +1,16 @@
-import { NextResponse } from 'next/server'
-import { requireSiteAdmin } from '@/lib/server/auth'
-import supabase from '@/lib/server/supabaseAdmin'
-import { friendlyError } from '@/lib/shared/apiError'
+import { withApi } from '@/lib/server/handler'
+import { listSeasonStartPlayers, addSeasonStartPlayer, removeSeasonStartPlayer } from '@/lib/server/domains/adminSystem'
 
-// GET - 取得所有已登錄的 player_id
-export async function GET(req) {
-    try {
-        const { userId, errorResponse } = await requireSiteAdmin()
-        if (errorResponse) return errorResponse
+// 季初登錄（只有網站管理員）：新增時資料庫 trigger（trg_auto_apply_reg）會自動套用到各聯盟。
 
-        const { data, error } = await supabase
-            .from('season_start_registration')
-            .select('player_id')
+export const GET = withApi(async () => ({ playerIds: await listSeasonStartPlayers('registration') }), { access: 'siteAdmin', label: 'admin/season-registration', showRaw: true })
 
-        if (error) {
-            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
-        }
+export const POST = withApi(async (request) => {
+  const { player_id } = await request.json()
+  return Response.json({ success: true, registration: await addSeasonStartPlayer('registration', player_id) }, { status: 201 })
+}, { access: 'siteAdmin', label: 'admin/season-registration', showRaw: true })
 
-        const playerIds = data.map(row => row.player_id)
-        return NextResponse.json({ success: true, playerIds }, { status: 200 })
-    } catch (err) {
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
-    }
-}
-
-// POST - 新增球員至季初登錄（觸發 trg_auto_apply_reg trigger）
-export async function POST(req) {
-    try {
-        const { userId, errorResponse } = await requireSiteAdmin()
-        if (errorResponse) return errorResponse
-
-        const body = await req.json()
-        const { player_id } = body
-
-        if (!player_id) {
-            return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
-        }
-
-        const { data, error } = await supabase
-            .from('season_start_registration')
-            .insert([{ player_id }])
-            .select()
-
-        if (error) {
-            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
-        }
-
-        return NextResponse.json({ success: true, registration: data[0] }, { status: 201 })
-    } catch (err) {
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
-    }
-}
-
-// DELETE - 從季初登錄移除球員
-export async function DELETE(req) {
-    try {
-        const { userId, errorResponse } = await requireSiteAdmin()
-        if (errorResponse) return errorResponse
-
-        const { searchParams } = new URL(req.url)
-        const playerId = searchParams.get('player_id')
-
-        if (!playerId) {
-            return NextResponse.json({ success: false, error: '缺少球員編號' }, { status: 400 })
-        }
-
-        const { error } = await supabase
-            .from('season_start_registration')
-            .delete()
-            .eq('player_id', playerId)
-
-        if (error) {
-            return NextResponse.json({ success: false, error: friendlyError(error, undefined, true) }, { status: 500 })
-        }
-
-        return NextResponse.json({ success: true }, { status: 200 })
-    } catch (err) {
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 })
-    }
-}
+export const DELETE = withApi(async (request) => {
+  await removeSeasonStartPlayer('registration', new URL(request.url).searchParams.get('player_id'))
+  return {}
+}, { access: 'siteAdmin', label: 'admin/season-registration', showRaw: true })
