@@ -8,5 +8,5 @@ const src = fs.readFileSync(new URL('../src/app/api/admin/leagues/[leagueId]/tra
 test('預覽與轉移都檢查：被轉移者是 Co-Commissioner 時，只有 Commissioner 能做', () => {
   const guard = "role === 'Co-Commissioner' && auth.role !== 'Commissioner'"
   assert.equal(src.split(guard).length - 1, 2)
-  assert.match(src, /return \{ ok: true, userId, role: memberRecord\.role \}/)
+  assert.match(src, /requireLeagueRole\(leagueId\)/) // 權限由共用函式檢查，auth.role 來自它的回傳
 })
