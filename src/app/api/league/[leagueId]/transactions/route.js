@@ -5,6 +5,7 @@ import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
+import { getPositionMap } from '@/lib/server/playerPositions'
 
 async function handleGet(request, { params }) {
     const { leagueId } = await params;
@@ -54,13 +55,8 @@ async function handleGet(request, { params }) {
                 .select('player_id, name, batter_or_pitcher, team')
                 .in('player_id', Array.from(playerIds));
 
-            // Fetch positions too for better modal display
-            const { data: batterPos } = await supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
-            const { data: pitcherPos } = await supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', Array.from(playerIds));
-
-            const posMap = {};
-            batterPos?.forEach(p => posMap[p.player_id] = p.position_list);
-            pitcherPos?.forEach(p => posMap[p.player_id] = p.position_list);
+            // 守位（分批、平行查詢，出錯會丟出）
+            const posMap = await getPositionMap(supabase, playerIds);
 
             if (!pError && players) {
                 players.forEach(p => {

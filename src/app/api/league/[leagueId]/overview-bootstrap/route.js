@@ -10,6 +10,7 @@ import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
+import { getPositionMap } from '@/lib/server/playerPositions'
 
 async function handleGet(request, { params }) {
   try {
@@ -200,28 +201,13 @@ async function handleGet(request, { params }) {
     let playerMap = {};
     if (playerIds.size > 0) {
       const ids = Array.from(playerIds);
-      const [playersRes, batterPosRes, pitcherPosRes] = await Promise.all([
+      const [playersRes, posMap] = await Promise.all([
         supabaseAdmin
           .from('player_list')
           .select('player_id, name, batter_or_pitcher, team')
           .in('player_id', ids),
-        supabaseAdmin
-          .from('v_batter_positions')
-          .select('player_id, position_list')
-          .in('player_id', ids),
-        supabaseAdmin
-          .from('v_pitcher_positions')
-          .select('player_id, position_list')
-          .in('player_id', ids),
+        getPositionMap(supabaseAdmin, ids),
       ]);
-
-      const posMap = {};
-      (batterPosRes.data || []).forEach((p) => {
-        posMap[p.player_id] = p.position_list;
-      });
-      (pitcherPosRes.data || []).forEach((p) => {
-        posMap[p.player_id] = p.position_list;
-      });
 
       if (!playersRes.error && playersRes.data) {
         playersRes.data.forEach((p) => {
