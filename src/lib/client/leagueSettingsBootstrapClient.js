@@ -1,11 +1,8 @@
+import { getMyManagerId } from '@/lib/client/currentUser';
 const settingsBootstrapCache = new Map();
 const settingsBootstrapInFlight = new Map();
 
-function getCurrentUserId() {
-  if (typeof document === 'undefined') return '';
-  const cookie = document.cookie.split('; ').find((row) => row.startsWith('user_id='));
-  return cookie?.split('=')[1] || '';
-}
+const getCurrentUserId = getMyManagerId;
 
 async function fetchLegacySettingsBootstrap(leagueId) {
   const currentUserId = getCurrentUserId();

@@ -1,6 +1,7 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
 import Dropdown from '@/components/Dropdown'
+import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
 
 import React, { useEffect, useState, useRef, useMemo } from 'react';
@@ -176,8 +177,7 @@ export default function PlayersPage() {
         setLoading(true);
 
         // 從 cookie 取得當前用戶的 user_id (即 manager_id)
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const userId = cookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
         if (userId) {
           setMyManagerId(userId);
         }

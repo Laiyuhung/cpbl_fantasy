@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { FormHero, Notice, GHOST_BTN, PRIMARY_BTN } from '@/components/leagueForm/ui';
@@ -38,10 +39,7 @@ export default function AnnouncementsPage() {
 
   const checkAdminStatus = async () => {
     try {
-      const userIdCookie = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('user_id='));
-      const userId = userIdCookie?.split('=')[1];
+      const userId = getMyManagerId() || undefined;
 
       if (userId) {
         const data = await getUsernameInfo()

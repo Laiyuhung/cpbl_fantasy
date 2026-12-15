@@ -1,5 +1,6 @@
 'use client';
 import Dropdown from '@/components/Dropdown'
+import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useRef, useState } from 'react';
@@ -185,8 +186,7 @@ export default function LeagueSettingsPage() {
       setSuccessMessage({ title: '產生選秀順序中…', description: '請稍候…' });
       setShowSuccessNotification(true);
 
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const managerId = cookie?.split('=')[1];
+      const managerId = getMyManagerId() || undefined;
       const res = await fetch(`/api/league/${leagueId}/draft/init`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -259,8 +259,7 @@ export default function LeagueSettingsPage() {
         }
 
         // Get current user's role and nickname from member list.
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const currentUserId = cookie?.split('=')[1];
+        const currentUserId = getMyManagerId() || undefined;
         if (currentUserId) {
           setCurrentUserId(currentUserId);
           const currentMember = result.members?.find(m => m.manager_id === currentUserId);
@@ -359,8 +358,7 @@ export default function LeagueSettingsPage() {
 
     setEditingNickname(true);
     try {
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const managerId = cookie?.split('=')[1];
+      const managerId = getMyManagerId() || undefined;
 
       const response = await fetch(`/api/league/${leagueId}/member`, {
         method: 'PATCH',
@@ -805,8 +803,7 @@ export default function LeagueSettingsPage() {
         }
       } else {
         // Delete team/member
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const managerId = cookie?.split('=')[1];
+        const managerId = getMyManagerId() || undefined;
 
         const response = await fetch(`/api/league/${leagueId}/member`, {
           method: 'DELETE',

@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
@@ -104,8 +105,7 @@ export default function ProfilePage() {
 
     useEffect(() => {
         const fetchUser = async () => {
-            const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-            const uid = cookie?.split('=')[1];
+            const uid = getMyManagerId() || undefined;
 
             if (!uid) {
                 router.push('/login');
@@ -144,8 +144,7 @@ export default function ProfilePage() {
 
         setMessage({ type: '', text: '' });
 
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const uid = cookie?.split('=')[1];
+        const uid = getMyManagerId() || undefined;
 
         try {
             const res = await fetch('/api/user/profile', {
@@ -213,8 +212,7 @@ export default function ProfilePage() {
             return;
         }
 
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const uid = cookie?.split('=')[1];
+        const uid = getMyManagerId() || undefined;
 
         try {
             const res = await fetch('/api/user/password', {

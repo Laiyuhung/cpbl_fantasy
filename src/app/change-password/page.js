@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { isLoggedIn } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation'
 import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
 import { clearNavbarBootstrapCache } from '@/lib/client/navbarBootstrapClient'
@@ -28,7 +29,7 @@ export default function ChangePasswordPage() {
 
     const checkAuth = async () => {
       // 未帶 user_id cookie，直接視為未登入
-      const hasCookie = document.cookie.split('; ').some(row => row.startsWith('user_id='))
+      const hasCookie = isLoggedIn()
       if (!hasCookie) {
         router.replace('/login')
         return

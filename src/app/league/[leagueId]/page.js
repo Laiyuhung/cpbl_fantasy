@@ -1,6 +1,7 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
 
@@ -306,8 +307,7 @@ export default function LeaguePage() {
   }, [leagueId, leagueStatus]);
 
   useEffect(() => {
-    const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-    const userId = cookie?.split('=')[1];
+    const userId = getMyManagerId() || undefined;
     if (userId) setMyManagerId(userId);
   }, []);
 
@@ -602,8 +602,7 @@ export default function LeaguePage() {
 
 
           // 获取当前用户的权限
-          const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-          const currentUserId = cookie?.split('=')[1];
+          const currentUserId = getMyManagerId() || undefined;
           if (currentUserId) {
             const currentMember = result.members?.find(m => m.manager_id === currentUserId);
             setCurrentUserRole(currentMember?.role || 'member');

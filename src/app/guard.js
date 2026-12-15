@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useState, useRef } from 'react'
+import { getMyManagerId, isLoggedIn as hasLoginCookie } from '@/lib/client/currentUser';
 import { usePathname, useRouter } from 'next/navigation'
 import Navbar from '@/components/Navbar'
 import { getLeagueOverview } from '@/lib/client/leagueOverviewClient'
@@ -24,7 +25,7 @@ export default function GuardLayout({ children }) {
 
   // 登入／登出當下立刻同步「有沒有登入」，側欄才不用等到下一次換頁才出現或消失
   useEffect(() => {
-    const sync = () => setIsLoggedIn(document.cookie.includes('user_id='))
+    const sync = () => setIsLoggedIn(hasLoginCookie())
     window.addEventListener('auth-changed', sync)
     return () => window.removeEventListener('auth-changed', sync)
   }, [])
@@ -34,7 +35,7 @@ export default function GuardLayout({ children }) {
     if (redirectingRef.current === pathname) return
     redirectingRef.current = null
 
-    const loggedIn = document.cookie.includes('user_id=')
+    const loggedIn = hasLoginCookie()
     setIsLoggedIn(loggedIn)
     setIsReady(true)
 
@@ -73,8 +74,7 @@ export default function GuardLayout({ children }) {
     }
 
     const checkVerificationStatus = async () => {
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const uid = cookie?.split('=')[1];
+      const uid = getMyManagerId() || undefined;
       if (uid) {
         const leagueMatch = pathname.match(/^\/league\/([^\/]+)$/);
 

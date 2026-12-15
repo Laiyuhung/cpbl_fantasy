@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation';
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 
@@ -30,10 +31,7 @@ export default function AdminAnnouncementsPage() {
   useEffect(() => {
     const checkAccess = async () => {
       try {
-        const userIdCookie = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('user_id='));
-        const userId = userIdCookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
 
         if (!userId) {
           router.push('/login');
@@ -91,10 +89,7 @@ export default function AdminAnnouncementsPage() {
     setError('');
 
     try {
-      const userIdCookie = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('user_id='));
-      const userId = userIdCookie?.split('=')[1];
+      const userId = getMyManagerId() || undefined;
 
       const method = editingId ? 'PUT' : 'POST';
       const url = editingId
@@ -146,10 +141,7 @@ export default function AdminAnnouncementsPage() {
     setError('');
 
     try {
-      const userIdCookie = document.cookie
-        .split('; ')
-        .find(row => row.startsWith('user_id='));
-      const userId = userIdCookie?.split('=')[1];
+      const userId = getMyManagerId() || undefined;
 
       const res = await fetch(`/api/admin/announcements?userId=${userId}&id=${id}`, {
         method: 'DELETE'
