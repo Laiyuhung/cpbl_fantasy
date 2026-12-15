@@ -1,5 +1,6 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin';
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
 
 /**
  * 檢查玩家是否被淘汰並且聯盟鎖定淘汰球隊
@@ -21,7 +22,7 @@ export async function checkEliminatedStatus(leagueId, managerId) {
       return { isEliminated: false, reason: null };
     }
 
-    const lockEliminated = settings?.lock_eliminated_teams?.toLowerCase() === 'yes';
+    const lockEliminated = normalizeLeagueSettings(settings).lockEliminatedTeams;
     
     if (!lockEliminated) {
       return { isEliminated: false, reason: null };
