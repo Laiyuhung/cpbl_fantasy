@@ -1,5 +1,4 @@
 import { requireSelf } from '@/lib/server/auth';
-import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getActiveRosterLimit } from '@/lib/shared/rosterSlots';
@@ -93,64 +92,26 @@ export async function POST(request, { params }) {
         // 2. Calculate Total Rounds：NA 格不算選秀輪數
         const totalRounds = getActiveRosterLimit(settings.roster_positions || {});
 
-        // 3. Generate Picks (Snake Draft)
-        const picks = [];
+        // 3. 產生蛇形順位、設定狀態與第 1 順位時限：資料庫 draft_init 在同一個交易內完成（#113）。
+        // 失敗整段回滾——不會再出現「舊順位已刪、新順位沒寫進去」的聯盟；同時有人重複初始化由函式的鎖擋下。
         const teamCount = shuffledMembers.length;
-        let globalPickCount = 1;
-
-        for (let round = 1; round <= totalRounds; round++) {
-            const isEven = round % 2 === 0;
-            const roundPicks = [];
-            for (let i = 0; i < teamCount; i++) {
-                const teamIndex = isEven ? (teamCount - 1 - i) : i;
-                const manager = shuffledMembers[teamIndex];
-
-                roundPicks.push({
-                    league_id: leagueId,
-                    round_number: round,
-                    pick_number: globalPickCount,
-                    manager_id: manager.manager_id,
-                    is_auto_picked: false
-                });
-                globalPickCount++;
-            }
-            picks.push(...roundPicks);
-        }
-
-        // 4. Transaction: Clear old picks -> Insert new
-        await supabase.from('draft_picks').delete().eq('league_id', leagueId);
-
-        const { error: insertError } = await supabase
-            .from('draft_picks')
-            .insert(picks);
-
-        if (insertError) throw insertError;
-
-        // Ensure status is 'pre-draft' (waiting for time)
-        await supabase.from('league_statuses').update({ status: 'pre-draft' }).eq('league_id', leagueId);
-
-        // Set deadline for pick 1 if live_draft_time is configured
-        if (settings.live_draft_time && settings.live_draft_pick_time) {
-            // Parse live_draft_pick_time (e.g., "1 Minute", "30 Seconds")
-            const durationSeconds = draftPickDurationSeconds(settings.live_draft_pick_time); // 含 10 秒緩衝
-
-            // Calculate deadline = live_draft_time + pick_time
-            const startTime = new Date(settings.live_draft_time);
-            const deadline = new Date(startTime.getTime() + durationSeconds * 1000);
-
-            await supabase
-                .from('draft_picks')
-                .update({ deadline: deadline.toISOString() })
-                .eq('league_id', leagueId)
-                .eq('pick_number', 1);
-
-            console.log(`[Draft Init] Set pick 1 deadline to ${deadline.toISOString()} (start: ${settings.live_draft_time} + ${durationSeconds}s)`);
+        const { data: initResult, error: initError } = await supabase.rpc('draft_init', {
+            p_league_id: leagueId,
+            p_total_rounds: totalRounds,
+            p_manager_order: shuffledMembers.map((m) => m.manager_id),
+        });
+        if (initError) throw initError;
+        if (!initResult?.ok) {
+            return NextResponse.json(
+                { success: false, error: initResult?.error || '初始化失敗', ...(initResult?.code ? { code: initResult.code } : {}) },
+                { status: initResult?.status || 500 }
+            );
         }
 
         return NextResponse.json({
             success: true,
             message: `選秀已初始化：${teamCount} 隊、共 ${totalRounds} 輪`,
-            total_picks: picks.length
+            total_picks: initResult.total_picks
         });
 
     } catch (error) {
