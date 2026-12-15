@@ -9,6 +9,8 @@ import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { withTiming } from '@/lib/server/handler'
 import { processAddDrop } from '@/lib/server/rosterTransactions'
+import { loadOwnerships } from '@/lib/server/loaders/ownership'
+import { ApiError } from '@/lib/shared/apiError'
 
 // POST - 新增球員到隊伍（只加不丟）。驗證與寫入與 add-drop 共用同一份（rosterTransactions.js，#97）：
 // 淘汰隊伍、每週上限、名單／外籍上限、NA 格位、競爭情況都在那裡，寫入是資料庫的單一交易。
@@ -49,36 +51,15 @@ async function handleGet(req, { params }) {
   try {
     const { leagueId } = await params;
 
-    if (!leagueId) {
-      return NextResponse.json(
-        { success: false, error: '缺少聯盟編號' },
-        { status: 400 }
-      );
+    // 只有成員、網站管理員、公開聯盟的訪客能看（#69）；缺聯盟編號由 loader 回 400
+    if (leagueId) {
+      const { errorResponse: readError } = await requireLeagueReadable(leagueId);
+      if (readError) return readError;
     }
 
-    // 只有成員、網站管理員、公開聯盟的訪客能看（#69）
-    const { errorResponse: readError } = await requireLeagueReadable(leagueId);
-    if (readError) return readError;
-
-    // 獲取該聯盟所有球員的擁有權狀態
-    const { data: ownerships, error } = await supabase
-      .from('league_player_ownership')
-      .select('*')
-      .eq('league_id', leagueId);
-
-    if (error) {
-      console.error('Supabase error:', error);
-      return NextResponse.json(
-        { success: false, error: '讀取持有資料失敗' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      ownerships: ownerships || [],
-    });
+    return NextResponse.json(await loadOwnerships(leagueId));
   } catch (err) {
+    if (err instanceof ApiError) return NextResponse.json({ success: false, error: err.message }, { status: err.status });
     console.error('Server error:', err);
     return NextResponse.json(
       { success: false, error: '伺服器發生錯誤' },
