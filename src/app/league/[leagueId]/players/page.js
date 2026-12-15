@@ -1,6 +1,8 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
 import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
+import { listTrades } from '@/lib/client/tradeClient';
+import { proposeTrade } from '@/lib/client/tradeClient';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
@@ -348,9 +350,8 @@ export default function PlayersPage() {
   const fetchActiveTrades = async () => {
     if (!myManagerId) return;
     try {
-      const res = await fetch(`/api/trade/list?league_id=${leagueId}&manager_id=${myManagerId}`);
-      const data = await res.json();
-      if (data.success) {
+      const data = await listTrades(leagueId, myManagerId);
+      {
         const tradeIds = new Set();
         data.trades.forEach(t => {
           if (['pending', 'accepted'].includes(t.status)) {
@@ -1010,42 +1011,20 @@ export default function PlayersPage() {
       return;
     }
     try {
-      const res = await fetch('/api/trade/pending', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          league_id: leagueId,
-          initiator_manager_id: myManagerId,
-          recipient_manager_id: tradeTargetManagerId,
-          initiator_player_ids: selectedMyPlayers,
-          recipient_player_ids: selectedTheirPlayers
-        })
+      await proposeTrade({ leagueId, initiatorId: myManagerId, recipientId: tradeTargetManagerId, initiatorPlayerIds: selectedMyPlayers, recipientPlayerIds: selectedTheirPlayers });
+      setTradeSuccessMessage({
+        title: '交易提案已送出！',
+        description: '你的交易提案已送出，等待對方回應。'
       });
-      const data = await res.json();
-      if (data.success) {
-        setTradeSuccessMessage({
-          title: '交易提案已送出！',
-          description: '你的交易提案已送出，等待對方回應。'
-        });
-        setShowTradeSuccessNotification(true);
-        setShowTradeModal(false); // 立即关闭modal避免重复提交
-        setTimeout(() => {
-          setShowTradeSuccessNotification(false);
-        }, 4000);
-      } else {
-        setTradeErrorMessage({
-          title: '交易失敗',
-          description: data.error || '無法送出交易提案，請稍後再試。'
-        });
-        setShowTradeErrorNotification(true);
-        setTimeout(() => {
-          setShowTradeErrorNotification(false);
-        }, 4000);
-      }
+      setShowTradeSuccessNotification(true);
+      setShowTradeModal(false); // 立即关闭modal避免重复提交
+      setTimeout(() => {
+        setShowTradeSuccessNotification(false);
+      }, 4000);
     } catch (err) {
       setTradeErrorMessage({
         title: '交易失敗',
-        description: '交易失敗，請稍後再試'
+        description: err?.message || '無法送出交易提案，請稍後再試。'
       });
       setShowTradeErrorNotification(true);
       setTimeout(() => {

@@ -1,4 +1,5 @@
 import StatSkeleton from '@/components/StatSkeleton';
+import { proposeTrade } from '@/lib/client/tradeClient';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -893,30 +894,13 @@ export default function LeagueDailyRoster({
             return;
         }
         try {
-            const res = await fetch('/api/trade/pending', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    league_id: leagueId,
-                    initiator_manager_id: myManagerId,
-                    recipient_manager_id: tradeTargetManagerId,
-                    initiator_player_ids: selectedMyPlayers,
-                    recipient_player_ids: selectedTheirPlayers
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                setTradeSuccessMessage({ title: 'Trade Proposal Sent!', description: 'Your trade request has been submitted.' });
-                setShowTradeSuccessNotification(true);
-                setShowTradeModal(false);
-                setTimeout(() => setShowTradeSuccessNotification(false), 4000);
-            } else {
-                setTradeErrorMessage({ title: 'Trade Failed', description: data.error || 'Failed to submit trade.' });
-                setShowTradeErrorNotification(true);
-                setTimeout(() => setShowTradeErrorNotification(false), 4000);
-            }
+            await proposeTrade({ leagueId, initiatorId: myManagerId, recipientId: tradeTargetManagerId, initiatorPlayerIds: selectedMyPlayers, recipientPlayerIds: selectedTheirPlayers });
+            setTradeSuccessMessage({ title: 'Trade Proposal Sent!', description: 'Your trade request has been submitted.' });
+            setShowTradeSuccessNotification(true);
+            setShowTradeModal(false);
+            setTimeout(() => setShowTradeSuccessNotification(false), 4000);
         } catch (err) {
-            setTradeErrorMessage({ title: 'Trade Failed', description: 'Please try again later' });
+            setTradeErrorMessage({ title: 'Trade Failed', description: err?.message || 'Failed to submit trade.' });
             setShowTradeErrorNotification(true);
             setTimeout(() => setShowTradeErrorNotification(false), 4000);
         } finally {
