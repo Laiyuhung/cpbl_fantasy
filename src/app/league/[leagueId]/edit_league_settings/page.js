@@ -1000,7 +1000,7 @@ const EditLeagueSettingsPage = () => {
         setBootstrapScheduleData(Array.isArray(payload.scheduleData) ? payload.scheduleData : []);
         setHasDraftOrder(Boolean(payload.hasDraftOrder));
         setDraftOrder(Array.isArray(payload.draftOrder) ? payload.draftOrder : []);
-        setBootstrapReady(Boolean(payload.apiIntegrationBeta));
+        setBootstrapReady(Boolean(payload.success));
       } catch (err) {
         setError(errMsg(err, '載入聯盟設定失敗'));
       } finally {

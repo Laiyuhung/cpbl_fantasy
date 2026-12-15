@@ -1,34 +1,6 @@
+import { apiFetch } from '@/lib/client/apiFetch';
 const playersBootstrapCache = new Map();
 const playersBootstrapInFlight = new Map();
-
-async function fetchLegacyPlayersBootstrap(leagueId) {
-  const [playersRes, ownershipsRes, leagueRes, settingsRes] = await Promise.all([
-    fetch('/api/playerslist?available=true'),
-    fetch(`/api/league/${leagueId}/ownership`),
-    fetch(`/api/league/${leagueId}`),
-    fetch(`/api/league-settings?league_id=${leagueId}`),
-  ]);
-
-  const [playersData, ownershipsData, leagueData, settingsData] = await Promise.all([
-    playersRes.json(),
-    ownershipsRes.json(),
-    leagueRes.json(),
-    settingsRes.json(),
-  ]);
-
-  if (!playersRes.ok || !playersData?.success) {
-    throw new Error(playersData?.error || '讀取球員失敗');
-  }
-
-  return {
-    success: true,
-    apiIntegrationBeta: false,
-    players: playersData.players || [],
-    ownerships: ownershipsData?.ownerships || [],
-    league: leagueData?.success ? leagueData : null,
-    settings: settingsData?.success ? settingsData : null,
-  };
-}
 
 export async function getPlayersBootstrap(leagueId, { forceRefresh = false } = {}) {
   if (!leagueId) {
@@ -45,17 +17,9 @@ export async function getPlayersBootstrap(leagueId, { forceRefresh = false } = {
 
   const request = (async () => {
     try {
-      const betaRes = await fetch(`/api/league/${leagueId}/players-bootstrap`);
-      const betaData = await betaRes.json().catch(() => null);
-
-      if (betaRes.ok && betaData?.success) {
-        playersBootstrapCache.set(leagueId, betaData);
-        return betaData;
-      }
-
-      const legacyData = await fetchLegacyPlayersBootstrap(leagueId);
-      playersBootstrapCache.set(leagueId, legacyData);
-      return legacyData;
+      const data = await apiFetch(`/api/league/${leagueId}/players-bootstrap`, { fallbackError: '讀取球員資料失敗' });
+      playersBootstrapCache.set(leagueId, data);
+      return data;
     } finally {
       playersBootstrapInFlight.delete(leagueId);
     }
