@@ -38,3 +38,9 @@ export function isKnownPushEndpoint(endpoint) {
   return PUSH_HOST_SUFFIXES.some((s) => host === s || host.endsWith('.' + s))
 }
 export const MAX_PUSH_SUBSCRIPTIONS = 10
+
+// UUID 格式（球員、聯盟等編號）：不是這個格式就不要丟給資料庫（會變成 500）
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export function isUuid(v) {
+  return typeof v === 'string' && UUID.test(v)
+}

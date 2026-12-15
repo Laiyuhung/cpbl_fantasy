@@ -11,6 +11,7 @@ import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
+import { isUuid } from '@/lib/shared/queryInput'
 
 export async function POST(request, { params }) {
     const { leagueId } = await params;
@@ -25,6 +26,10 @@ export async function POST(request, { params }) {
 
         if (!managerId || !addPlayerId) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
+        }
+        // #271：球員編號格式不對（或根本不存在）是呼叫端的錯，回 400；不要讓資料庫的錯誤變成 500
+        if (!isUuid(addPlayerId) || (dropPlayerId && !isUuid(dropPlayerId))) {
+            return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
         }
 
         // Check if manager is eliminated
@@ -124,9 +129,12 @@ export async function POST(request, { params }) {
                 .from('player_list')
                 .select('team, name')
                 .eq('player_id', dropPlayerId)
-                .single();
+                .maybeSingle();
 
             if (dpError) throw dpError;
+            if (!dropPlayerData) {
+                return NextResponse.json({ success: false, error: '找不到要丟棄的球員' }, { status: 400 });
+            }
             dropPlayerInfo = dropPlayerData;
 
             const { data: rosterPos, error: rpError } = await supabase
@@ -205,7 +213,10 @@ export async function POST(request, { params }) {
             .from('player_list')
             .select('*')
             .eq('player_id', addPlayerId)
-            .single();
+            .maybeSingle();
+        if (!addPlayer) {
+            return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
+        }
 
         const { data: addPlayerStatus } = await supabase
             .from('real_life_player_status')
