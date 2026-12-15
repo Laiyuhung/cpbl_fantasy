@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { cronOverall } from '@/lib/shared/cronHealth'
+import { cronOverall, criticalCronSnapshot } from '@/lib/shared/cronHealth'
 
 // 健康檢查：資料庫通不通、花多久。給外部監控（UptimeRobot 之類）或部署後手動確認用。
 // 只回 ok／耗時，不回任何資料、不回錯誤細節（細節只寫進 log）。
@@ -19,13 +19,20 @@ export async function GET() {
   }
   const db_ms = Date.now() - started
   let cron = 'unknown' // view 還沒建立或查不到時
+  let critical_crons = []
   if (dbOk) {
     try {
-      const { data, error } = await supabaseAdmin.from('cron_health').select('active,last_status,last_success_at')
-      if (!error && data) cron = cronOverall(data)
+      let { data, error } = await supabaseAdmin.from('cron_health').select('jobname,active,last_status,last_success_at,business_last_ok')
+      if (error && /business_last_ok/.test(error.message || '')) {
+        ({ data, error } = await supabaseAdmin.from('cron_health').select('jobname,active,last_status,last_success_at'))
+      }
+      if (!error && data) {
+        cron = cronOverall(data)
+        critical_crons = criticalCronSnapshot(data)
+      }
     } catch { /* 維持 unknown */ }
   }
   const headers = { 'Cache-Control': 'no-store' }
-  if (!dbOk) return NextResponse.json({ ok: false, success: false, error: '資料庫無法連線', db: 'error', db_ms, cron }, { status: 503, headers })
-  return NextResponse.json({ ok: true, success: true, db: 'ok', db_ms, cron, time: new Date().toISOString() }, { headers })
+  if (!dbOk) return NextResponse.json({ ok: false, success: false, error: '資料庫無法連線', db: 'error', db_ms, cron, critical_crons }, { status: 503, headers })
+  return NextResponse.json({ ok: true, success: true, db: 'ok', db_ms, cron, critical_crons, time: new Date().toISOString() }, { headers })
 }
