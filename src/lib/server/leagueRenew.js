@@ -69,7 +69,3 @@ export async function loadRenewSource(oldLeagueId) {
   }
   return { settings, members: members || [], categoryWeights }
 }
-
-export function jsonError(error, status = 400, extra = {}) {
-  return NextResponse.json({ success: false, error, ...extra }, { status })
-}
