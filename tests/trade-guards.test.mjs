@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { validateTradeShape, validateTradeParties } from '../src/lib/shared/tradeValidation.js'
-const { makeTradeTransition } = await import('../src/lib/server/tradeTransition.js')
+const { makeTradeTransition } = await import('../src/lib/server/domains/trade/repo.js')
 const { ApiError } = await import('../src/lib/server/handler.js')
 
 const base = { initiatorId: 'A', recipientId: 'B', initiatorIds: ['00000000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000002'], recipientIds: ['00000000-0000-4000-8000-000000000003'] }
@@ -58,22 +58,22 @@ function fakeDb(initial) {
   }
 }
 test('pending 的交易可以改狀態', async () => {
-  const db = fakeDb('pending'); await makeTradeTransition(db, 't1')({ status: 'accepted' }); assert.equal(db.row.status, 'accepted')
+  const db = fakeDb('pending'); await makeTradeTransition('t1', { client: db })({ status: 'accepted' }); assert.equal(db.row.status, 'accepted')
 })
 test('同時取消與接受：先到的生效，後到的 409，不會把已取消的變成已接受', async () => {
   const db = fakeDb('pending')
-  await makeTradeTransition(db, 't1')({ status: 'cancelled' })
-  await assert.rejects(makeTradeTransition(db, 't1')({ status: 'accepted' }), (e) => e instanceof ApiError && e.status === 409)
+  await makeTradeTransition('t1', { client: db })({ status: 'cancelled' })
+  await assert.rejects(makeTradeTransition('t1', { client: db })({ status: 'accepted' }), (e) => e instanceof ApiError && e.status === 409)
   assert.equal(db.row.status, 'cancelled')
 })
 test('已經不是 pending（accepted／rejected／其他）一律 409', async () => {
   for (const s of ['accepted', 'rejected', 'cancelled', 'auto canceled - deadline past']) {
-    const db = fakeDb(s); await assert.rejects(makeTradeTransition(db, 't1')({ status: 'cancelled' }), (e) => e.status === 409, s); assert.equal(db.row.status, s)
+    const db = fakeDb(s); await assert.rejects(makeTradeTransition('t1', { client: db })({ status: 'cancelled' }), (e) => e.status === 409, s); assert.equal(db.row.status, s)
   }
 })
 test('資料庫錯誤原樣丟出', async () => {
   const db = { from: () => { const q = { update: () => q, eq: () => q, select: () => q, then: (r) => Promise.resolve({ data: null, error: new Error('db down') }).then(r) }; return q } }
-  await assert.rejects(makeTradeTransition(db, 't1')({}), /db down/)
+  await assert.rejects(makeTradeTransition('t1', { client: db })({}), /db down/)
 })
 test('持有人比對不分 id 大小寫', () => {
   const up = '00000000-0000-4000-8000-00000000000A'

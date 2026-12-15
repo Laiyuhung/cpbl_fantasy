@@ -8,7 +8,7 @@ import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { loadStartingStatus } from '@/lib/server/loaders/startingStatus'
 import { loadRoster } from '@/lib/server/loaders/roster'
 import { loadAcquisitionSummary } from '@/lib/server/loaders/acquisitions'
-import { loadTradeList } from '@/lib/server/loaders/tradeList'
+import { listActiveTrades as loadTradeList } from '@/lib/server/domains/trade'
 import { loadWatched } from '@/lib/server/loaders/watched'
 import { loadRankings } from '@/lib/server/loaders/rankings'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';

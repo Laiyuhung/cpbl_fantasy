@@ -194,6 +194,12 @@ const LEAGUE_WRITE_ROUTES = [
 ]
 test('聯盟寫入類 route 都有檢查聯盟成員', () => {
   const byRel = new Map(routes.map((r) => [r.rel, r]))
-  const missing = LEAGUE_WRITE_ROUTES.filter((k) => !/requireSelfInLeague|requireLeagueMember|requireLeagueRole/.test(byRel.get(k)?.src || ''))
+  // 已遷移到領域的 route（交易）：成員檢查在領域的 service（用 assertLeagueMember 丟 ApiError），route 檔本身只剩身分確認
+  const domainSrc = { trade: fs.readFileSync(new URL('../src/lib/server/domains/trade/service.js', import.meta.url), 'utf8') }
+  const missing = LEAGUE_WRITE_ROUTES.filter((k) => {
+    const src = byRel.get(k)?.src || ''
+    if (/requireSelfInLeague|requireLeagueMember|requireLeagueRole/.test(src)) return false
+    return !(k.startsWith('trade/') && /import .*domains\/trade/.test(src) && /assertLeagueMember\(/.test(domainSrc.trade))
+  })
   assert.deepEqual(missing, [])
 })
