@@ -34,6 +34,12 @@ export async function getSessionUserId() {
  *
  *   const { userId, errorResponse } = await requireSelf(body.manager_id)
  *   if (errorResponse) return errorResponse
+ *
+ * 請求沒帶 id 也可以（前端不必再傳自己的 id）：之後一律用回傳的 userId，例如
+ *   let { manager_id } = body
+ *   const { userId: selfId, errorResponse } = await requireSelf(manager_id)
+ *   if (errorResponse) return errorResponse
+ *   manager_id = selfId
  */
 export async function requireSelf(claimedId) {
   const userId = await getSessionUserId()
