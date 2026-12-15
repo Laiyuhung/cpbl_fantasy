@@ -1,4 +1,5 @@
 import Dropdown from '@/components/Dropdown'
+import { listPendingTrades, respondTrade, vetoTrade } from '@/lib/client/tradeClient';
 import { useState, useEffect } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
@@ -29,9 +30,8 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
     const fetchTrades = async () => {
         setLoading(true);
         try {
-            const res = await fetch(`/api/trade/pending?league_id=${leagueId}&manager_id=${managerId}&time_window=${encodeURIComponent(timeWindow)}`);
-            const data = await res.json();
-            if (data.success) {
+            const data = await listPendingTrades(leagueId, managerId, timeWindow);
+            {
                 setTrades(data.trades);
                 if (data.settings) {
                     setSettings(data.settings);
@@ -184,25 +184,12 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
         }
 
         try {
-            const res = await fetch('/api/trade/respond', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    trade_id: tradeId,
-                    action,
-                    manager_id: managerId
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                // Remove trade from list or refresh
-                fetchTrades();
-            } else {
-                notify({ type: 'error', title: '操作失敗', message: data.error });
-            }
+            await respondTrade(tradeId, action, managerId);
+            // Remove trade from list or refresh
+            fetchTrades();
         } catch (error) {
             console.error('Action error:', error);
-            notify({ type: 'error', title: '操作失敗', message: '系統發生錯誤，請稍後再試' });
+            notify({ type: 'error', title: '操作失敗', message: error?.message || '系統發生錯誤，請稍後再試' });
         } finally {
             setProcessingAction(null);
         }
@@ -217,25 +204,13 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
         setProcessingAction(`${vetoConfirmId}-veto`);
 
         try {
-            const res = await fetch('/api/trade/veto', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    trade_id: vetoConfirmId,
-                    manager_id: managerId
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                // Refresh to update votes
-                fetchTrades();
-                setVetoConfirmId(null);
-            } else {
-                notify({ type: 'error', title: '否決失敗', message: data.error });
-            }
+            await vetoTrade(vetoConfirmId, managerId);
+            // Refresh to update votes
+            fetchTrades();
+            setVetoConfirmId(null);
         } catch (error) {
             console.error('Veto error:', error);
-            notify({ type: 'error', title: '否決失敗', message: '系統發生錯誤，請稍後再試' });
+            notify({ type: 'error', title: '否決失敗', message: error?.message || '系統發生錯誤，請稍後再試' });
         } finally {
             setProcessingAction(null);
         }

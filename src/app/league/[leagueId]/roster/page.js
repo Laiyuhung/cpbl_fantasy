@@ -1,6 +1,7 @@
 'use client';
 
 import { isYes } from '@/lib/shared/leagueSettings';
+import { listTrades, countTrades } from '@/lib/client/tradeClient';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import StatSkeleton from '@/components/StatSkeleton';
@@ -656,9 +657,8 @@ export default function RosterPage() {
             }
 
             try {
-                const res = await fetch(`/api/trade/list?league_id=${leagueId}&manager_id=${myManagerId}`);
-                const data = await res.json();
-                if (data.success && data.trades) {
+                const data = await listTrades(leagueId, myManagerId);
+                if (data.trades) {
                     const tradeIds = new Set();
                     data.trades.forEach(t => {
                         const status = t.status?.toLowerCase();
@@ -786,11 +786,8 @@ export default function RosterPage() {
 
         const fetchTrades = async () => {
             try {
-                const res = await fetch(`/api/trade/count?league_id=${leagueId}&manager_id=${myManagerId}`);
-                const data = await res.json();
-                if (data.success) {
-                    setPendingTradeCount(data.count);
-                }
+                const data = await countTrades(leagueId, myManagerId);
+                setPendingTradeCount(data.count);
             } catch (err) { console.error('Failed to fetch pending trades count:', err); }
         };
         fetchTrades();

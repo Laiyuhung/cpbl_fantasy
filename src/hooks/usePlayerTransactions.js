@@ -12,6 +12,7 @@ import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { getNaLimit } from '@/lib/shared/rosterSlots'
 import { notify } from '@/lib/client/notice'
+import { listTrades } from '@/lib/client/tradeClient'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
@@ -82,7 +83,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
 
   const fetchTradeLocks = async () => {
     try {
-      const data = await getJson(`/api/trade/list?league_id=${leagueId}&manager_id=${myManagerId}`)
+      const data = await listTrades(leagueId, myManagerId)
       const ids = new Set()
       if (data.success) {
         data.trades.forEach((t) => {
