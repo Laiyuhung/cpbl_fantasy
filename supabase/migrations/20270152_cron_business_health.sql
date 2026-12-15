@@ -5,7 +5,7 @@ create table if not exists public.cron_business_runs (
   id bigint generated always as identity primary key,
   jobname text not null,
   ran_at timestamptz not null default clock_timestamp(),
-  ok boolean not null,
+  ok boolean,
   error text
 );
 create index if not exists cron_business_runs_job_time on public.cron_business_runs (jobname, ran_at desc);
@@ -34,6 +34,11 @@ revoke all on function public.run_matchup_refresh_logged() from public, anon, au
 do $$
 begin
   if exists (select 1 from cron.job where jobname = 'matchup-rollover') then
+    insert into public.cron_business_runs (jobname, ran_at, ok)
+    select 'matchup-rollover', max(d.end_time), null
+    from cron.job j join cron.job_run_details d on d.jobid = j.jobid
+    where j.jobname = 'matchup-rollover' and d.status = 'succeeded'
+    having max(d.end_time) is not null;
     perform cron.unschedule('matchup-rollover');
   end if;
   perform cron.schedule('matchup-rollover', '2 16 * * *', 'select public.run_matchup_refresh_logged();');
@@ -48,10 +53,10 @@ select
   lr.start_time as last_run_at,
   lr.status as last_status,
   left(lr.return_message, 300) as last_message,
-  case when j.jobname = 'matchup-rollover' and br.ran_at is not null
-    then bs.last_success_at else ls.last_success_at end as last_success_at,
-  round(extract(epoch from (now() - (case when j.jobname = 'matchup-rollover' and br.ran_at is not null
-    then bs.last_success_at else ls.last_success_at end))) / 60)::int as minutes_since_success,
+  case when j.jobname = 'matchup-rollover'
+    then coalesce(bs.last_success_at, legacy_success.last_success_at) else ls.last_success_at end as last_success_at,
+  round(extract(epoch from (now() - (case when j.jobname = 'matchup-rollover'
+    then coalesce(bs.last_success_at, legacy_success.last_success_at) else ls.last_success_at end))) / 60)::int as minutes_since_success,
   coalesce(s.runs_24h, 0) as runs_24h,
   coalesce(s.failed_24h, 0) + coalesce(bf.failed_24h, 0) as failed_24h,
   br.ran_at as business_last_run_at,
@@ -73,13 +78,19 @@ left join lateral (
 ) s on true
 left join lateral (
   select b.ran_at, b.ok, b.error
-  from public.cron_business_runs b where b.jobname = j.jobname
+  from public.cron_business_runs b where b.jobname = j.jobname and b.ok is not null
   order by b.ran_at desc limit 1
 ) br on true
 left join lateral (
   select max(b.ran_at) as last_success_at
   from public.cron_business_runs b where b.jobname = j.jobname and b.ok
 ) bs on true
+-- 第一筆業務紀錄若失敗，保留切換 wrapper 前的最後一次成功時間。
+-- 排除 wrapper 開始後 pg_cron 記為 succeeded、實際卻回傳 ok:false 的執行。
+left join lateral (
+  select max(b.ran_at) as last_success_at
+  from public.cron_business_runs b where b.jobname = j.jobname and b.ok is null
+) legacy_success on true
 left join lateral (
   select count(*)::int as failed_24h
   from public.cron_business_runs b
