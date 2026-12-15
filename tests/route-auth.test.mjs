@@ -13,7 +13,7 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
 // 這些寫法算「有權限檢查」：require*()（auth.js、cronAuth 等）、getSessionUserId、isSiteAdmin、secretMatches。
 // 整個方法轉接到別的 route（export { POST } from '@/app/api/...'）時，權限由那邊把關。
-const AUTH_CALL = /\brequire\w+\(|\bgetSessionUserId\b|\bsecretMatches\(|\bisSiteAdmin\(/
+const AUTH_CALL = /\brequire\w+\(|\bgetSessionUserId\b|\bsecretMatches\(|\bisSiteAdmin\(|\baccess:\s*'(?:session|leagueMember|leagueAdmin|siteAdmin|cron)'/ // withApi 的 access 選項也算（public 不算）
 
 const PUBLIC_HANDLERS = {
   // 登入前／帳號流程：本來就不能要求登入
