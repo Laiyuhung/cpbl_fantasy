@@ -1,4 +1,5 @@
 import { getMyManagerId } from '@/lib/client/currentUser';
+import { apiFetch } from '@/lib/client/apiFetch';
 // /api/username 的前端共用入口：全站只該透過這裡呼叫。
 // 同一個登入者 5 分鐘內共用結果（記憶體＋sessionStorage，換頁、重新整理都不會再打 API），同時發出的請求合併成一次。
 // 未驗證信箱的結果只放記憶體（使用者可能剛在別的分頁驗證完），登入／登出／改密碼會清掉快取。
@@ -26,12 +27,7 @@ function writeStored(userId, data) {
 }
 
 async function fetchUsernameRaw() {
-  const res = await fetch('/api/username', { method: 'POST' });
-  const data = await res.json();
-  if (!res.ok) {
-    throw new Error(data?.error || '讀取使用者名稱失敗');
-  }
-  return data;
+  return apiFetch('/api/username', { method: 'POST', strict: false, fallbackError: '讀取使用者名稱失敗' });
 }
 
 // 回傳 /api/username 的原始內容：{ name, email_verified, must_change_password, is_admin, isAdmin }

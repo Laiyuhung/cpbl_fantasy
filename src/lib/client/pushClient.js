@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/client/apiFetch'
 // 瀏覽器端的推播工具：判斷這台裝置能不能收推播、登記／取消訂閱。
 //   iOS（iPhone／iPad）只有「加到主畫面」之後開啟的 App 才收得到推播（iOS 16.4 以上）；Android、電腦的瀏覽器直接可以。
 
@@ -42,9 +43,7 @@ export async function enablePush(vapidPublicKey) {
     await navigator.serviceWorker.ready
     let sub = await reg.pushManager.getSubscription()
     if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(vapidPublicKey) })
-    const res = await fetch('/api/notifications/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ subscription: sub.toJSON(), user_agent: navigator.userAgent }) })
-    const data = await res.json().catch(() => ({}))
-    if (!res.ok || !data.success) return { ok: false, error: data.error || '登記失敗' }
+    await apiFetch('/api/notifications/push', { body: { subscription: sub.toJSON(), user_agent: navigator.userAgent }, fallbackError: '登記失敗' })
     return { ok: true }
   } catch (e) {
     return { ok: false, error: String(e?.message || e) }
@@ -63,7 +62,7 @@ export async function disablePush() {
   try {
     const sub = await currentSubscription()
     if (sub) {
-      await fetch('/api/notifications/push', { method: 'DELETE', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ endpoint: sub.endpoint }) })
+      await apiFetch('/api/notifications/push', { method: 'DELETE', body: { endpoint: sub.endpoint } }).catch(() => {}) // 伺服器沒刪成功也要在本機取消訂閱
       await sub.unsubscribe()
     }
     return { ok: true }

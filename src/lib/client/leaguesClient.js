@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/client/apiFetch';
 const inFlightLeaguesRequests = new Map();
 
 export async function fetchManagerLeagues(userId) {
@@ -7,13 +8,12 @@ export async function fetchManagerLeagues(userId) {
     return inFlightLeaguesRequests.get(userId);
   }
 
-  const request = fetch('/api/managers/leagues', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ user_id: userId }),
-  })
-    .then((res) => res.json())
+  const request = apiFetch('/api/managers/leagues', { body: { user_id: userId }, strict: false })
     .then((data) => data?.leagues || [])
+    .catch((err) => {
+      if (err?.status) return []; // 伺服器回了錯誤（例如未登入）：和以前一樣當作沒有聯盟
+      throw err;
+    })
     .finally(() => {
       inFlightLeaguesRequests.delete(userId);
     });

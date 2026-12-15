@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/client/apiFetch';
 let createLeagueDisabledCache = null;
 let createLeagueDisabledPromise = null;
 
@@ -10,8 +11,7 @@ export async function getCreateLeagueDisabled({ forceRefresh = false } = {}) {
     return createLeagueDisabledPromise;
   }
 
-  createLeagueDisabledPromise = fetch('/api/system-settings/create-league')
-    .then((res) => res.json())
+  createLeagueDisabledPromise = apiFetch('/api/system-settings/create-league', { strict: false })
     .then((data) => {
       const disabled = Boolean(data?.success && data?.disabled);
       createLeagueDisabledCache = disabled;
