@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth'
-import { callRoute } from '@/lib/server/internalApi'
 import { getStatsSummary } from '@/lib/server/statsSummary'
 import { loadPlayersList } from '@/lib/server/loaders/playersList'
 import { loadOwnerships } from '@/lib/server/loaders/ownership'
@@ -8,7 +7,7 @@ import { loadLeagueOverview } from '@/lib/server/loaders/leagueOverview'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { loadStartingStatus } from '@/lib/server/loaders/startingStatus'
 import { loadRoster } from '@/lib/server/loaders/roster'
-import { GET as getAcquisitions } from '@/app/api/league/[leagueId]/acquisitions/route'
+import { loadAcquisitionSummary } from '@/lib/server/loaders/acquisitions'
 import { loadTradeList } from '@/lib/server/loaders/tradeList'
 import { loadWatched } from '@/lib/server/loaders/watched'
 import { loadRankings } from '@/lib/server/loaders/rankings'
@@ -28,14 +27,8 @@ async function handleGet(request, { params }) {
     const { userId, errorResponse: memberError } = await requireLeagueMember(leagueId)
     if (memberError) return memberError
 
-    const origin = new URL(request.url).origin;
     const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
     const defaultTimeWindow = DEFAULT_TIME_WINDOW;
-    // 直接呼叫各支 route 的處理函式（同一個請求內完成，不再用 HTTP 打自己）；登入身分由 cookies() 取得
-    const call = (handler, path, params) => callRoute(handler, origin, path, params);
-    // 選用的資料：呼叫丟出錯誤（例如確認聯盟成員時資料庫暫時出錯）時降級成「沒有這份資料」，頁面照常載入（和原本用 HTTP 呼叫時一樣）
-    const optional = (handler, path, params) => call(handler, path, params).catch(() => ({ ok: false, status: 500, json: async () => null }));
-    const p = { leagueId };
     // loader 直接呼叫（過渡：包成和 Response 一樣的 ok／status／json()，下面的處理邏輯不用改）
     const viaLoader = (fn) => fn().then(
       (data) => ({ ok: true, status: 200, json: async () => data }),
@@ -58,7 +51,7 @@ async function handleGet(request, { params }) {
         .eq('eliminated', true),
       viaLoader(async () => ({ success: true, date: todayDate, ...(await loadStartingStatus(todayDate)) })),
       viaLoader(() => loadRoster(leagueId, userId, todayDate)),
-      optional(getAcquisitions, `/api/league/${leagueId}/acquisitions?manager_id=${userId}`, p),
+      viaLoader(() => loadAcquisitionSummary(leagueId, userId)),
       viaLoader(async () => ({ success: true, ...(await loadTradeList(leagueId, userId)) })),
       viaLoader(() => loadWatched(leagueId, userId)),
       getStatsSummary({ type: 'batting', timeWindow: defaultTimeWindow, leagueId }).then((stats) => ({ ok: true, json: async () => ({ success: true, stats }) }), () => ({ ok: false, json: async () => null })),

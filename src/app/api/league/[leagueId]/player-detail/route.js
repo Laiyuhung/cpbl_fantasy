@@ -2,9 +2,9 @@ import { NextResponse } from 'next/server';
 import { requireLeagueReadable } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getPlayerRanks } from '@/lib/server/playerRanks';
-import { GET as getPlayerStats } from '@/app/api/playerStats/player/[playerId]/route';
+import { loadPlayerStats } from '@/lib/server/loaders/playerStats';
 import { getOwnershipPeriods } from '@/lib/server/ownershipPeriods';
-import { GET as getRecentGames } from '@/app/api/playerStats/recent-games/route';
+import { loadRecentGames } from '@/lib/server/loaders/recentGames';
 
 // 球員詳細視窗要的資料，一次回傳（原本要打 4 支 API，其中名次要抓 8 次完整排行榜）：
 //   設定的數據項目、各時間區間的數據、各區間的聯盟名次、近期比賽。
@@ -24,12 +24,8 @@ export async function GET(request, { params }) {
     const { errorResponse: readError } = await requireLeagueReadable(leagueId);
     if (readError) return readError;
 
-    const origin = new URL(request.url).origin;
-    const statsQuery = new URLSearchParams({ league_id: leagueId });
-    if (type) statsQuery.set('type', type);
-
-    const gamesQuery = new URLSearchParams({ player_id: playerId, type: type === 'pitcher' ? 'pitcher' : 'batter', league_id: leagueId });
-    if (team) gamesQuery.set('team', team);
+    // 失敗時和原本呼叫 route 一樣，回 { success: false, error }（不讓整個視窗失敗）
+    const asResult = (e) => ({ success: false, error: e?.message })
 
     const settled = await Promise.allSettled([
       supabaseAdmin
@@ -37,8 +33,8 @@ export async function GET(request, { params }) {
         .select('scoring_type, batter_stat_categories, pitcher_stat_categories, roster_positions')
         .eq('league_id', leagueId)
         .single(),
-      getPlayerStats(new Request(`${origin}/api/playerStats/player/${playerId}?${statsQuery}`), { params: Promise.resolve({ playerId }) }).then((r) => r.json()),
-      getRecentGames(new Request(`${origin}/api/playerStats/recent-games?${gamesQuery}`)).then((r) => r.json()),
+      loadPlayerStats(playerId, { type, leagueId }).catch(asResult),
+      loadRecentGames({ playerId, rawTeam: team || null, type: type === 'pitcher' ? 'pitcher' : 'batter', leagueId }).catch(asResult),
       getPlayerRanks(leagueId, playerId),
       getOwnershipPeriods(leagueId, playerId, type === 'pitcher'),
     ]);
