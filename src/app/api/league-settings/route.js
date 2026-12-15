@@ -9,26 +9,14 @@ import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } fro
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { loadReservedIds } from '@/lib/server/leagueJoin';
 import { isLeagueAdminOf, checkRenewable, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew';
-import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
+import { formToRow, toTaiwanIso } from '@/lib/shared/leagueSettingsSchema'
 import { ApiError } from '@/lib/shared/apiError'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { normalizeSchedule, generateLeagueSchedule } from '@/lib/shared/leagueSchedule'
 
 // 依固定順序排列 Roster Positions，並把舊鍵 'Minor' 統一成 'NA'（讀寫都經過這裡）
 const sortRosterPositions = normalizeRosterPositions;
-
-// 前端送來的設定物件裡，這個選項的鍵（對應資料庫欄位 allow_injured_to_injury_slot）
-const ALLOW_DIRECT_TO_NA_KEY = 'Allow non-major players from waivers or free agents to be added directly to the NA slot';
-
-// 將 datetime-local 字串視為台灣時間 (+08:00) 存成 ISO（UTC）
-const toTaiwanIso = (dt) => {
-  if (!dt) return null;
-  const [datePart, timePart] = dt.split('T');
-  if (!datePart || !timePart) return null;
-  const d = taiwanDateTimeToUtc(datePart, timePart);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
-};
 
 // 積分制的項目權重必須是 -10～10 的數字（前端有擋，但不能只靠前端）
 function hasInvalidWeights(categoryWeights) {
@@ -167,61 +155,9 @@ export async function POST(request) {
       );
     }
 
-    // 準備數據
-    const draftType = settings.general['Draft Type'];
+    // 準備數據（表單標籤 → 資料庫欄位的對照在 leagueSettingsSchema.js）
     const leagueData = {
-      // General
-      league_name: settings.general['League Name'],
-      draft_type: draftType,
-      live_draft_pick_time: draftType === 'Live Draft' ? settings.general['Live Draft Pick Time'] : null,
-      live_draft_time: draftType === 'Live Draft' ? toTaiwanIso(settings.general['Live Draft Time']) : null,
-      max_teams: parseInt(settings.general['Max Teams']),
-      scoring_type: settings.general['Scoring Type'],
-
-      // Acquisitions
-      trade_end_date: settings.acquisitions['Trade Deadline'],
-      max_acquisitions_per_week: settings.acquisitions['Max Acquisitions per Week'],
-
-      // Waivers
-      waiver_players_unfreeze_time: settings.waivers['Waiver Players Time'],
-      allow_injured_to_injury_slot: settings.waivers[ALLOW_DIRECT_TO_NA_KEY],
-      post_draft_players_unfreeze_time: settings.waivers['Post Draft Waiver Time'],
-
-      // Trading
-      trade_review: settings.trading['Trade Review'],
-      trade_reject_time: settings.trading['Trade Review'] === 'No review' ? null : settings.trading['Trade Reject Time'],
-      trade_reject_percentage: settings.trading['Trade Review'] === 'No review' ? null : settings.trading['Trade Reject percentage needed'],
-
-      // Roster
-      min_innings_pitched_per_week: settings.roster['Min Innings pitched per team per week'],
-      // 按預定義順序排列 roster_positions
-      roster_positions: sortRosterPositions(settings.roster['Roster Positions']),
-
-      // Foreigner Limits
-      foreigner_on_team_limit: settings.roster['Foreigner On Team Limit'] === 'No limit' ? null : parseInt(settings.roster['Foreigner On Team Limit']),
-      foreigner_active_limit: settings.roster['Foreigner Active Limit'] === 'No limit' ? null : parseInt(settings.roster['Foreigner Active Limit']),
-
-      // Scoring
-      start_scoring_on: settings.scoring['Start Scoring On'],
-      // 直接塞入前端传来的数组，保持顺序
-      batter_stat_categories: Array.isArray(settings.scoring['Batter Stat Categories'])
-        ? JSON.parse(JSON.stringify(settings.scoring['Batter Stat Categories']))
-        : [],
-      pitcher_stat_categories: Array.isArray(settings.scoring['Pitcher Stat Categories'])
-        ? JSON.parse(JSON.stringify(settings.scoring['Pitcher Stat Categories']))
-        : [],
-
-      // Playoffs
-      playoffs: settings.playoffs['Playoffs'],
-      playoffs_start: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Playoffs start'],
-      playoff_tie_breaker: settings.playoffs['Playoff/ranking Tie-Breaker'],
-      playoff_reseeding: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Playoff Reseeding'],
-      lock_eliminated_teams: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Lock Eliminated Teams'],
-
-      // League
-      make_league_publicly_viewable: settings.league['Make League Publicly Viewable'],
-      invite_permissions: settings.league['Invite Permissions'],
-      public_join_requires_approval: settings.league['Public Join Approval'] === 'Yes' ? 'Yes' : 'No',
+      ...formToRow(settings),
       ...(renewFrom ? { renewed_from: renewFrom } : {}),
     };
 
@@ -462,53 +398,7 @@ export async function PUT(request) {
         .eq('league_id', league_id);
     }
 
-    const draftType = settings.general['Draft Type'];
-    const leagueData = {
-      league_name: settings.general['League Name'],
-      draft_type: draftType,
-      live_draft_pick_time: draftType === 'Live Draft' ? settings.general['Live Draft Pick Time'] : null,
-      live_draft_time: draftType === 'Live Draft' ? toTaiwanIso(settings.general['Live Draft Time']) : null,
-      max_teams: parseInt(settings.general['Max Teams']),
-      scoring_type: settings.general['Scoring Type'],
-
-      trade_end_date: settings.acquisitions['Trade Deadline'],
-      max_acquisitions_per_week: settings.acquisitions['Max Acquisitions per Week'],
-
-      waiver_players_unfreeze_time: settings.waivers['Waiver Players Time'],
-      allow_injured_to_injury_slot: settings.waivers[ALLOW_DIRECT_TO_NA_KEY],
-      post_draft_players_unfreeze_time: settings.waivers['Post Draft Waiver Time'],
-
-      trade_review: settings.trading['Trade Review'],
-      trade_reject_time: settings.trading['Trade Review'] === 'No review' ? null : settings.trading['Trade Reject Time'],
-      trade_reject_percentage: settings.trading['Trade Review'] === 'No review' ? null : settings.trading['Trade Reject percentage needed'],
-
-      min_innings_pitched_per_week: settings.roster['Min Innings pitched per team per week'],
-      // 按預定義順序排列 roster_positions
-      roster_positions: sortRosterPositions(settings.roster['Roster Positions']),
-
-      // Foreigner Limits
-      foreigner_on_team_limit: settings.roster['Foreigner On Team Limit'] === 'No limit' ? null : parseInt(settings.roster['Foreigner On Team Limit']),
-      foreigner_active_limit: settings.roster['Foreigner Active Limit'] === 'No limit' ? null : parseInt(settings.roster['Foreigner Active Limit']),
-
-      start_scoring_on: settings.scoring['Start Scoring On'],
-      // 完全覆盖，无视原有数据，保持前端传来的顺序
-      batter_stat_categories: Array.isArray(settings.scoring['Batter Stat Categories'])
-        ? JSON.parse(JSON.stringify(settings.scoring['Batter Stat Categories']))
-        : [],
-      pitcher_stat_categories: Array.isArray(settings.scoring['Pitcher Stat Categories'])
-        ? JSON.parse(JSON.stringify(settings.scoring['Pitcher Stat Categories']))
-        : [],
-
-      playoffs: settings.playoffs['Playoffs'],
-      playoffs_start: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Playoffs start'],
-      playoff_tie_breaker: settings.playoffs['Playoff/ranking Tie-Breaker'],
-      playoff_reseeding: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Playoff Reseeding'],
-      lock_eliminated_teams: settings.playoffs['Playoffs'] === 'No playoffs' ? null : settings.playoffs['Lock Eliminated Teams'],
-
-      make_league_publicly_viewable: settings.league['Make League Publicly Viewable'],
-      invite_permissions: settings.league['Invite Permissions'],
-      public_join_requires_approval: settings.league['Public Join Approval'] === 'Yes' ? 'Yes' : 'No',
-    };
+    const leagueData = formToRow(settings);
 
     const { data, error } = await supabase
       .from('league_settings')
