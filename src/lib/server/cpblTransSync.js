@@ -19,13 +19,13 @@ import { loadConfig, loadNearbyGames, loadUsage } from './cpblLiveSync.js'
 import { getBlockedUntil, twDate } from './cpblIngest.js'
 import { friendlyError } from '../shared/apiError.js'
 import { inChunks } from './pagedQuery.js'
+import { createLease } from './scrapeLease.js'
 
 const MIN = 60 * 1000
 const SLACK_MS = 25 * 1000
 const SETTING_KEY = 'cpbl_trans_auto'
 const STATE_KEY = 'trans_last'
-const LOCK_KEY = 'trans_lock'
-const LOCK_MS = 120 * 1000 // 比一輪最長可能的執行時間長，避免上一輪還在跑、下一輪就把鎖搶走
+const lease = createLease('trans_lock', 120 * 1000) // 鎖 120 秒：比一輪最長可能的執行時間長，避免上一輪還在跑、下一輪就把鎖搶走
 const TOKEN_TTL_MS = 45 * MIN
 const HARD_FLOOR_CREDITS = 100 // 手動執行也不會把 Scrape.do 額度用到比這個更低
 
@@ -225,19 +225,9 @@ async function getLastFetchMs(supabase) {
 async function setLastFetch(supabase, at, lastError = null) {
   await supabase.from('cpbl_scrape_state').upsert({ key: STATE_KEY, updated_at: at.toISOString(), last_error: lastError ? String(lastError).slice(0, 500) : null }, { onConflict: 'key' })
 }
-export async function claimLock(supabase, now) {
-  const epoch = new Date(0).toISOString()
-  const a = await supabase.from('cpbl_scrape_state').upsert({ key: LOCK_KEY, updated_at: epoch }, { onConflict: 'key', ignoreDuplicates: true })
-  if (a.error) throw a.error
-  const { data, error } = await supabase.from('cpbl_scrape_state').update({ updated_at: now.toISOString() }).eq('key', LOCK_KEY).lt('updated_at', new Date(now.getTime() - LOCK_MS).toISOString()).select('key')
-  if (error) throw error
-  return (data || []).length > 0
-}
-// 只有「持有者」能釋放：claimLock 寫入的 updated_at（本輪開始時間）就是持有憑證。
-// 如果這一輪跑太久、鎖已經被下一輪搶走，這裡的條件就不成立，不會把別人的鎖解掉。
-export async function releaseLock(supabase, now) {
-  await supabase.from('cpbl_scrape_state').update({ updated_at: new Date(0).toISOString() }).eq('key', LOCK_KEY).eq('updated_at', now.toISOString())
-}
+export const claimLock = (supabase, now) => lease.claim(supabase, now)
+// 只有「持有者」能釋放（見 scrapeLease.js）
+export const releaseLock = (supabase, now) => lease.release(supabase, now)
 
 /** 要抓哪一年哪一個月：台灣時間今天所在的月份；每月 1～2 日連上個月一起看（月底最後一天的異動可能晚幾天才出現）。 */
 export function monthsToFetch(now = new Date()) {
