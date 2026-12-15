@@ -5,6 +5,7 @@ import { USER_COOKIE, SESSION_COOKIE, verifySession } from '@/lib/shared/session
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { isValidInviteCode } from '@/lib/server/inviteCode'
 import { isTestLeague } from '@/lib/server/testLeagues'
+import { ApiError } from '@/lib/shared/apiError'
 
 /**
  * 授權查詢本身失敗（資料庫逾時、暫時失敗）：回 500，不是 403。
@@ -144,6 +145,19 @@ export async function checkLeagueRole(userId, leagueId, allowedRoles = LEAGUE_AD
     }
   }
   return { userId, role: member.role }
+}
+
+/**
+ * checkLeagueMember 的「丟錯誤」版（給領域的 service 用，它不回傳 HTTP 物件）：
+ * 是成員（或網站管理員）就回 { userId, role, isSiteAdmin }；否則丟 ApiError（403 不是成員／500 權限檢查失敗），訊息與 requireLeagueMember 相同。
+ */
+export async function assertLeagueMember(userId, leagueId, opts) {
+  const r = await checkLeagueMember(userId, leagueId, opts)
+  if (r.errorResponse) {
+    const body = await r.errorResponse.json().catch(() => ({}))
+    throw new ApiError(r.errorResponse.status, body?.error || '權限檢查失敗，請稍後再試')
+  }
+  return r
 }
 
 export const LEAGUE_MEMBER_ROLES = ['Commissioner', 'Co-Commissioner', 'member']
