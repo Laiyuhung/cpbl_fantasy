@@ -7,13 +7,14 @@ import { parseQuery, parseBody } from '@/lib/server/validate';
 import { makeTradeTransition } from '@/lib/server/tradeTransition';
 
 export const POST = withApi(async (request) => {
-    const { trade_id, action, manager_id } = parseBody(await request.json(), {
+    let { trade_id, action, manager_id } = parseBody(await request.json(), {
         trade_id: { type: 'string', label: '交易編號', max: 100 },
         action: { type: 'string', label: '動作', max: 20 },
-        manager_id: { type: 'uuid', label: '玩家編號' },
+        manager_id: { type: 'uuid', label: '玩家編號', required: false },
     });
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
     if (authError) return authError;
+    manager_id = selfId;
 
     // 1. Fetch trade details
     const { data: trade, error: fetchError } = await supabase

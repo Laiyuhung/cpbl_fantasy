@@ -5,9 +5,10 @@ import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
 
 export async function POST(request) {
   try {
-    const { user_id } = await request.json();
-    const { errorResponse: authError } = await requireSelf(user_id);
+    let { user_id } = await request.json();
+    const { errorResponse: authError, userId: selfId } = await requireSelf(user_id);
     if (authError) return authError;
+    user_id = selfId;
 
     if (!user_id) {
       return NextResponse.json(

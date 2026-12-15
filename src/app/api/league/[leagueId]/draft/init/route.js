@@ -9,9 +9,10 @@ export async function POST(request, { params }) {
 
     try {
         const body = await request.json().catch(() => ({})); // Handle empty body
-        const { managerId } = body;
-        const { errorResponse: authError } = await requireSelf(managerId);
+        let { managerId } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelf(managerId);
         if (authError) return authError;
+        managerId = selfId;
 
         // 0. 只有主委／共同管理員可以初始化選秀（也一定要帶 managerId）
         if (!managerId) {

@@ -11,9 +11,10 @@ export async function POST(request, { params }) {
         const body = await request.json();
 
         // Frontend sends 'targetSlot'
-        const { managerId, addPlayerId, dropPlayerId, targetSlot: requestedSlot } = body;
-        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
+        let { managerId, addPlayerId, dropPlayerId, targetSlot: requestedSlot } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
+        managerId = selfId;
 
         return await processAddDrop({ leagueId, managerId, addPlayerId, dropPlayerId, requestedSlot });
     } catch (error) {

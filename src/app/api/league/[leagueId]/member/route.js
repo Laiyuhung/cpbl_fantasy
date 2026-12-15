@@ -113,9 +113,10 @@ export async function PATCH(request, { params }) {
   try {
     const { leagueId } = await params;
     const body = await request.json();
-    const { manager_id, nickname } = body;
-    const { errorResponse: authError } = await requireSelf(manager_id);
+    let { manager_id, nickname } = body;
+    const { errorResponse: authError, userId: selfId } = await requireSelf(manager_id);
     if (authError) return authError;
+    manager_id = selfId;
 
     if (!leagueId || !manager_id) {
       return NextResponse.json(

@@ -18,9 +18,10 @@ export async function POST(req, { params }) {
   try {
     const { leagueId } = await params;
     const body = await req.json();
-    const { player_id, manager_id, position } = body;
-    const { errorResponse: authError } = await requireSelfInLeague(manager_id, leagueId);
+    let { player_id, manager_id, position } = body;
+    const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(manager_id, leagueId);
     if (authError) return authError;
+    manager_id = selfId;
 
     if (!leagueId || !player_id || !manager_id) {
       return NextResponse.json(
@@ -73,9 +74,10 @@ export async function DELETE(req, { params }) {
   try {
     const { leagueId } = await params;
     const body = await req.json();
-    const { player_id, manager_id } = body;
-    const { errorResponse: authError } = await requireSelfInLeague(manager_id, leagueId);
+    let { player_id, manager_id } = body;
+    const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(manager_id, leagueId);
     if (authError) return authError;
+    manager_id = selfId;
 
     // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
     const { isEliminated, reason: eliminatedReason } = await checkEliminatedStatus(leagueId, manager_id);

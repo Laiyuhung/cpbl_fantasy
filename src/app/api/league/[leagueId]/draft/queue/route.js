@@ -9,9 +9,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 export async function GET(request, { params }) {
     const { leagueId } = await params;
     const { searchParams } = new URL(request.url);
-    const managerId = searchParams.get('managerId');
-    const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
+    let managerId = searchParams.get('managerId');
+    const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(managerId, leagueId);
     if (authError) return authError;
+    managerId = selfId;
 
     if (!managerId) {
         return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
@@ -58,9 +59,10 @@ export async function POST(request, { params }) {
     const { leagueId } = await params;
     try {
         const body = await request.json();
-        const { managerId, playerId } = body;
-        const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
+        let { managerId, playerId } = body;
+        const { errorResponse: authError, userId: selfId } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
+        managerId = selfId;
 
         // Get max rank
         const { data: maxRankData } = await supabase
