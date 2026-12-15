@@ -49,3 +49,16 @@ export function friendlyError(err, fallback = DEFAULT_MESSAGE, showRaw = false) 
   const msg = out || (fallback && HAS_CJK.test(fallback) ? fallback : DEFAULT_MESSAGE)
   return showRaw && raw ? `${msg}（${raw}）` : msg
 }
+
+/**
+ * 預期中的失敗（要回給使用者的狀態碼＋中文訊息）。伺服器端的 route、lib 都用它表示失敗：
+ * withApi 會轉成 { success: false, error } 加狀態碼；loader 丟出，由呼叫端決定要擋下或降級。
+ * 放在 shared（不依賴 Next），所以 shared 層的共用邏輯也能丟。
+ */
+export class ApiError extends Error {
+  constructor(status, message) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}

@@ -1,6 +1,6 @@
 import 'server-only'
 import { NextResponse } from 'next/server'
-import { friendlyError } from '@/lib/shared/apiError'
+import { friendlyError, ApiError } from '@/lib/shared/apiError'
 import { runWithStats, getStats, shouldReportTiming, serverTimingValue } from '@/lib/server/requestStats'
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 
@@ -19,13 +19,7 @@ import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 //   成功 { success: true, ...data }
 //   失敗 { success: false, error }
 
-export class ApiError extends Error {
-  constructor(status, message) {
-    super(message)
-    this.name = 'ApiError'
-    this.status = status
-  }
-}
+export { ApiError }
 
 export function ok(data = {}, init) {
   return NextResponse.json({ success: true, ...data }, init)
