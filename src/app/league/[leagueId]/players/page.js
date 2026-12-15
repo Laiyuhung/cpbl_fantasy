@@ -266,7 +266,7 @@ export default function PlayersPage() {
         setBootstrapReady(true);
       } catch (err) {
         console.error('Unexpected error:', err);
-        setBootstrapReady(true);
+        setBootstrapReady(false);
         setError('載入球員資料時發生錯誤，請重新整理');
       } finally {
         setLoading(false);
@@ -966,7 +966,7 @@ export default function PlayersPage() {
   // 加入／Waiver／放棄：和聯盟首頁共用同一套流程（src/hooks/usePlayerTransactions.js）
   const tx = usePlayerTransactions({
     leagueId,
-    myManagerId,
+    myManagerId: bootstrapReady ? myManagerId : null,
     getOwnership: (player) => ownerships.find((o) => o.player_id === player.player_id),
     // 球員持有與「本週 Add 次數」各自重新讀取：其中一個失敗，另一個照樣更新（頁首的 Add 計數才不會停在舊的數字）
     onChanged: async () => {

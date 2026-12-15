@@ -57,3 +57,11 @@ test('再確認的請求失敗：以第一次結果為準（擋下）', async ()
   const deps = { getUser: async () => ({}), fetchMembers: async (f) => { if (f) throw new Error('x'); return members(['u1', 'member']) } }
   assert.equal((await checkLeagueAccess({ currentUserId: 'u9', ...deps })).status, 'denied')
 })
+
+test('非成員只能看伺服器允許的公開聯盟首頁，私有聯盟與其他頁仍拒絕', async () => {
+  for (const [flag, allowPublicOverview, expected] of [['Yes', true, 'ok'], ['No', true, 'denied'], ['Yes', false, 'denied']]) {
+    const { deps } = mk({ list: { ...members(), league: { make_league_publicly_viewable: flag } } })
+    const r = await checkLeagueAccess({ ...deps, currentUserId: 'visitor', allowPublicOverview })
+    assert.deepEqual([r.status, r.isAdmin, r.role], [expected, false, ''])
+  }
+})

@@ -507,10 +507,11 @@ export default function RosterPage() {
                     setPendingTradeCount(payload.pendingTradeCount);
                     skipInitialPendingTradeCountFetchRef.current = true;
                 }
+                setBootstrapReady(true);
             } catch (err) {
                 console.error('Failed to fetch roster bootstrap:', err);
-            } finally {
-                setBootstrapReady(true);
+                setBootstrapReady(false);
+                setError(errMsg(err, '載入陣容失敗，請重新整理'));
             }
         };
 

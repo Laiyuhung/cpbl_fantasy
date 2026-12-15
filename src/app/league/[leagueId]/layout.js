@@ -40,6 +40,7 @@ export default function LeagueLayout({ children }) {
         const currentUserId = getMyManagerId() || undefined;
         const access = await checkLeagueAccess({
           currentUserId,
+          allowPublicOverview: pathname === `/league/${leagueId}`,
           getUser: getCurrentUsername,
           fetchMembers: async (fresh) => {
             const res = await fetch(`/api/league/${leagueId}${fresh ? '?fresh=1' : ''}`);
