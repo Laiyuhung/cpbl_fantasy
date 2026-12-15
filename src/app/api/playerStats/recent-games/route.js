@@ -5,9 +5,10 @@ import { getRegisteredTeams } from '@/lib/server/gameDayStatus';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { getTeamHistory, teamOn, teamSegments } from '@/lib/server/playerTeams';
 import { getPlayerStatusRows, statusOn, yearOf } from '@/lib/server/realLifeStatusHistory';
-import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData';
+import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 
 // 除錯 log 只在開發環境輸出（Workers 上 log 有 CPU 與記錄量成本）
 const debugLog = process.env.NODE_ENV === 'production' ? () => {} : (...args) => console.log(...args)
@@ -155,30 +156,7 @@ export async function GET(request) {
     }
 
     try {
-        let scoringType = '';
-        let batterCategories = [];
-        let pitcherCategories = [];
-        let categoryWeights = { batter: {}, pitcher: {} };
-
-        if (leagueId) {
-            const { data: leagueSettings } = await supabaseAdmin
-                .from('league_settings')
-                .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-                .eq('league_id', leagueId)
-                .single();
-
-            scoringType = leagueSettings?.scoring_type || '';
-            batterCategories = Array.isArray(leagueSettings?.batter_stat_categories) ? leagueSettings.batter_stat_categories : [];
-            pitcherCategories = Array.isArray(leagueSettings?.pitcher_stat_categories) ? leagueSettings.pitcher_stat_categories : [];
-
-            if (scoringType === FANTASY_POINTS_SCORING_TYPE) {
-                const { data: weightRows } = await supabaseAdmin
-                    .from('league_stat_category_weights')
-                    .select('category_type, category_name, weight')
-                    .eq('league_id', leagueId);
-                categoryWeights = buildCategoryWeights(weightRows);
-            }
-        }
+        const { scoringType, batterCategories, pitcherCategories, categoryWeights } = await loadLeagueScoring(supabaseAdmin, leagueId);
 
         const withFantasyPoints = (games, categoryType) => {
             if (scoringType !== FANTASY_POINTS_SCORING_TYPE || !Array.isArray(games)) {
