@@ -15,6 +15,7 @@ import { GET as getRankings } from '@/app/api/league/[leagueId]/rankings/route'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
+import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
 
 async function handleGet(request, { params }) {
   try {
@@ -29,7 +30,7 @@ async function handleGet(request, { params }) {
 
     const origin = new URL(request.url).origin;
     const todayDate = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
-    const defaultTimeWindow = '2027 Season';
+    const defaultTimeWindow = DEFAULT_TIME_WINDOW;
     // 直接呼叫各支 route 的處理函式（同一個請求內完成，不再用 HTTP 打自己）；登入身分由 cookies() 取得
     const call = (handler, path, params) => callRoute(handler, origin, path, params);
     // 選用的資料：呼叫丟出錯誤（例如確認聯盟成員時資料庫暫時出錯）時降級成「沒有這份資料」，頁面照常載入（和原本用 HTTP 呼叫時一樣）

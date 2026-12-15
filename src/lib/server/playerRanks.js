@@ -3,18 +3,9 @@ import 'server-only'
 // 計算方式與 /api/league/[leagueId]/rankings 完全相同，但一次算完所有時間區間，並在伺服器記憶體快取，
 // 球員詳細視窗不用再為了「一個名次」去抓 8 次完整排行榜。
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { RANK_TIME_WINDOWS } from '@/lib/shared/season';
 
-export const RANK_TIME_WINDOWS = [
-    'Today',
-    'Yesterday',
-    'Last 7 Days',
-    'Last 14 Days',
-    'Last 30 Days',
-    '2027 Season',
-    '2027 Spring Training',
-    '2026 Season',
-    '2025 Season', // 只有選秀室還在用
-];
+export { RANK_TIME_WINDOWS };
 
 // Map League Settings strings to View Columns
 const BATTER_STAT_MAP = {
