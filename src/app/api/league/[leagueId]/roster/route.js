@@ -1,22 +1,8 @@
-import { NextResponse } from 'next/server';
-import { requireLeagueMember } from '@/lib/server/auth';
-import { withTiming } from '@/lib/server/handler'
-import { loadRoster } from '@/lib/server/loaders/roster'
-import { ApiError } from '@/lib/shared/apiError'
+import { withApi } from '@/lib/server/handler'
+import { getRoster } from '@/lib/server/domains/roster'
 
-async function handleGet(request, { params }) {
-    const { leagueId } = await params;
-    const { errorResponse: authError } = await requireLeagueMember(leagueId);
-    if (authError) return authError;
-    const { searchParams } = new URL(request.url);
-
-    try {
-        return NextResponse.json(await loadRoster(leagueId, searchParams.get('manager_id'), searchParams.get('game_date')));
-    } catch (error) {
-        if (error instanceof ApiError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
-        console.error('Error fetching roster:', error);
-        return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
-    }
-}
-
-export const GET = withTiming(handleGet)
+// 某位經理人某天的名單。?manager_id=&game_date=
+export const GET = withApi(async (request, { params }) => {
+  const sp = new URL(request.url).searchParams
+  return getRoster((await params).leagueId, sp.get('manager_id'), sp.get('game_date'))
+}, { access: 'leagueMember', label: 'league/roster', fallback: '伺服器發生錯誤' })
