@@ -16,7 +16,12 @@ test('isForeigner：空值、沒有 identity、不認識的值都不是外籍', 
 })
 
 test('原始碼裡不再有區分大小寫或自創縮寫的外籍判斷（#183）', async () => {
-  const { execSync } = await import('node:child_process')
-  const out = execSync(`git grep -nE "=== 'Foreigner'|=== 'F'|=== 'foreign'|=== 'f'|identity\\.ilike\\.f" -- src || true`, { encoding: 'utf8' })
+  const { execFileSync } = await import('node:child_process')
+  let out = ''
+  try {
+    out = execFileSync('git', ['grep', '-nE', "=== 'Foreigner'|=== 'F'|=== 'foreign'|=== 'f'|identity\\.ilike\\.f", '--', 'src'], { encoding: 'utf8' })
+  } catch (error) {
+    if (error.status !== 1) throw error // git grep 1 代表沒有符合的行
+  }
   assert.equal(out.trim(), '', out)
 })

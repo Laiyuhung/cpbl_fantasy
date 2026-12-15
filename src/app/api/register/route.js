@@ -77,7 +77,7 @@ export async function POST(request) {
       const existing = existingUsers[0];
       const quota = checkDailyEmailQuota(existing); // 與驗證信、重設信合併計算每日上限
       if (quota.allowed) {
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev';
         try {
           await supabase
             .from('managers')
@@ -130,7 +130,7 @@ export async function POST(request) {
     }
 
     // Send verification email
-    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+    const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev';
     const verificationLink = `${baseUrl}/verify-email?token=${verification_token}`;
     
     try {

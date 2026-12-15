@@ -23,6 +23,6 @@ async function handleGet(req) {
 }
 
 // 新增球員 API（只有網站管理員）
-export const POST = withApi(async (request) => ({ Player_no: await addPlayer(await request.json()) }), { access: 'siteAdmin', label: 'playerslist POST' })
+export const POST = withApi(async (request) => ({ player_id: await addPlayer(await request.json()) }), { access: 'siteAdmin', label: 'playerslist POST' })
 
 export const GET = withTiming(handleGet)

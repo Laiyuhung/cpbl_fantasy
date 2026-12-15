@@ -173,6 +173,7 @@ export async function addToQueue(leagueId, managerId, playerId) {
   const { data: maxRankData } = await repo.maxQueueRank(leagueId, managerId)
   const nextRank = (maxRankData && maxRankData.length > 0) ? maxRankData[0].rank_order + 1 : 1
   const { error } = await repo.insertQueueItem({ league_id: leagueId, manager_id: managerId, player_id: playerId, rank_order: nextRank })
+  if (error?.code === '23505') throw new ApiError(409, '球員已在待選清單中')
   if (error) throw dbFail(error)
   return {}
 }

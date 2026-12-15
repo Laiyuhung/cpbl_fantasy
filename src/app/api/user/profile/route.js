@@ -143,7 +143,7 @@ export async function PUT(request) {
 
             // 信要等 update 成功才寄：update 可能因唯一索引（同信箱競態）失敗，
             // 那時舊信箱不該收到一封其實沒有發生的「信箱已變更」通知。
-            const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+            const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev';
             mailsAfterUpdate = {
                 verificationLink: `${baseUrl}/verify-email?token=${verification_token}`,
                 name: updateData.name || currentUser.name || 'Manager',

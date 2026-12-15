@@ -12,7 +12,6 @@ import { fail } from '@/lib/server/handler'
 //           { action: 'run' }          立刻執行一輪（會扣 credits；不看總開關，其他安全閥照常）
 //           { action: 'clear_block' }  手動解除官網斷路器
 export const dynamic = 'force-dynamic'
-export const maxDuration = 60
 
 const serverError = (err, fallback) => fail(500, friendlyError(err, fallback, true))
 

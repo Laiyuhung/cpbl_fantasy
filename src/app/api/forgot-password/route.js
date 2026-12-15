@@ -57,7 +57,7 @@ export async function POST(request) {
           return
         }
 
-        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app'
+        const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev'
         await sendPasswordResetLinkEmail(data.email_address, data.name, `${baseUrl}/reset-password?token=${token}`)
       } catch (e) {
         console.error('Password reset email failed:', e)

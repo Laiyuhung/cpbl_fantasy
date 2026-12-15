@@ -60,7 +60,7 @@ export async function POST(request) {
                     return;
                 }
 
-                const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpblfantasy.vercel.app';
+                const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev';
                 await sendVerificationEmail(email, `${baseUrl}/verify-email?token=${verification_token}`, user.name);
             } catch (e) {
                 console.error('Resend verification email failed:', e);
