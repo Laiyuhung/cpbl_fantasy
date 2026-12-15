@@ -6,6 +6,7 @@
 // 時間差衝突（兩位玩家同時搶同一位球員等）由伺服器 API 判斷並回覆，這裡把結果用中文顯示並重新整理資料。
 // 用法：const { handleAddPlayer, handleDropPlayer, modals } = usePlayerTransactions({ leagueId, myManagerId, getOwnership, onChanged })
 //   handleAddPlayer(player, isWaiver)／handleDropPlayer(player)；modals 放進畫面任何位置；onChanged：成功後要重新載入資料。
+import { isYes } from '@/lib/shared/leagueSettings';
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -200,7 +201,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       const status = (player.real_life_status || 'Active').toUpperCase()
       const isNaEligible = isNaEligibleStatus(status)
       const minorLimit = getNaLimit(cfg)
-      const allowNa = (settings.allow_injured_to_injury_slot || '').toLowerCase() === 'yes'
+      const allowNa = isYes(settings.allow_injured_to_injury_slot)
 
       setCurrentRosterState(myRoster)
       setNaLimitState(minorLimit)

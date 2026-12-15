@@ -1,4 +1,5 @@
 'use client';
+import { isYes } from '@/lib/shared/leagueSettings';
 import Dropdown from '@/components/Dropdown'
 import PageLoader from '@/components/PageLoader';
 
@@ -110,7 +111,7 @@ export default function PlayersPage() {
   const [lockEliminatedTeams, setLockEliminatedTeams] = useState('No');
 
   const isCurrentUserEliminated = () => {
-    const lockEnabled = lockEliminatedTeams?.toLowerCase() === 'yes';
+    const lockEnabled = isYes(lockEliminatedTeams);
     const isEliminated = eliminated?.some(e => String(e.manager_id) === String(myManagerId));
     return lockEnabled && isEliminated;
   };

@@ -1,4 +1,5 @@
 'use client';
+import { isYes } from '@/lib/shared/leagueSettings';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
@@ -276,7 +277,7 @@ export default function LeaguePage() {
 
   // Elimination check function
   const isCurrentUserEliminated = () => {
-    const lockEnabled = lockEliminatedTeams?.toLowerCase() === 'yes';
+    const lockEnabled = isYes(lockEliminatedTeams);
     const userIsEliminated = eliminated?.some(e => String(e.manager_id) === String(myManagerId));
     return lockEnabled && userIsEliminated;
   };
