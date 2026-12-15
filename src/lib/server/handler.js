@@ -116,3 +116,12 @@ export function withApi(handler, { label, fallback } = {}) {
         return response
     })
 }
+
+/**
+ * 給還沒轉成 withApi 的 route 在 catch 裡用：ApiError 照它的狀態碼與訊息回應，其他錯誤走 friendlyError（500）。
+ * 領域函式（lib／shared）失敗時丟 ApiError，route 只要在最外層的 catch 呼叫這個就好。
+ */
+export function errorToResponse(err, fallback = '伺服器發生錯誤') {
+  if (err instanceof ApiError) return fail(err.status, err.message)
+  return fail(500, friendlyError(err, fallback))
+}

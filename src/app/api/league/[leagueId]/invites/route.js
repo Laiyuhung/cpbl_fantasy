@@ -3,6 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/server/leagueRenew'
 import { checkLeagueJoinable } from '@/lib/server/leagueJoin'
 import { friendlyError } from '@/lib/shared/apiError'
+import { errorToResponse } from '@/lib/server/handler'
 import { notify } from '@/lib/server/notify'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。
@@ -139,7 +140,6 @@ export async function POST(request, { params }) {
       const { data: inv } = await supabaseAdmin.from('league_invites').select('id, manager_id, created_at').eq('id', body.invite_id).eq('league_id', leagueId).eq('status', 'pending').maybeSingle()
       if (!inv) return jsonError('這筆邀請已經處理過了（對方可能已接受、婉拒或已取消）', 409)
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
       const last = (await lastRemindAt([inv.id]))[inv.id] || inv.created_at
       const nextAt = new Date(last).getTime() + REMIND_COOLDOWN_HOURS * 3600 * 1000
       if (Date.now() < nextAt) {
@@ -169,7 +169,6 @@ export async function POST(request, { params }) {
       if (found.error) return jsonError(found.error, 404)
       const target = found.manager
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
       if (joinable.memberIds.includes(target.manager_id)) return jsonError(`${target.name} 已經是聯盟成員了`, 400)
       const { data: existing } = await supabaseAdmin.from('league_invites').select('id').eq('league_id', leagueId).eq('manager_id', target.manager_id).eq('status', 'pending').maybeSingle()
       if (existing) return jsonError(`已經邀請過 ${target.name} 了，可以在下方按「再提醒」`, 409)
@@ -187,7 +186,6 @@ export async function POST(request, { params }) {
       const ids = [...new Set((Array.isArray(body.manager_ids) ? body.manager_ids : []).filter((x) => typeof x === 'string'))]
       if (!ids.length) return jsonError('請選擇要邀請的人', 400)
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
 
       const { data: settings } = await supabaseAdmin.from('league_settings').select('renewed_from').eq('league_id', leagueId).maybeSingle()
       if (!settings?.renewed_from) return jsonError('這個聯盟不是續開來的，請用邀請連結邀請玩家', 400)
@@ -213,6 +211,6 @@ export async function POST(request, { params }) {
     return jsonError('不支援的動作', 400)
   } catch (err) {
     console.error('[invites] 失敗：', err)
-    return jsonError(friendlyError(err, '邀請失敗'), 500)
+    return errorToResponse(err, '邀請失敗')
   }
 }

@@ -1,28 +1,29 @@
 import 'server-only'
 // 加入聯盟的共用檢查與寫入（直接加入、管理員核准公開加入申請都用這裡）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { ApiError } from '@/lib/server/handler'
 
 /**
  * 這個聯盟現在能加入嗎？
- * 回傳 { error, status } 表示不行；或 { settings, memberIds }（settings 是整列 league_settings）。
+ * 不能加入時丟 ApiError（狀態碼＋中文訊息）；可以時回傳 { settings, memberIds, reservedIds }（settings 是整列 league_settings）。
  */
 export async function checkLeagueJoinable(leagueId) {
   const { data: statusData, error: statusError } = await supabaseAdmin
     .from('league_statuses').select('status').eq('league_id', leagueId).single()
-  if (statusError || !statusData) return { error: '找不到這個聯盟', status: 404 }
-  if (statusData.status !== 'pre-draft') return { error: '這個聯盟已經選秀完成，球季已開始', status: 400 }
+  if (statusError || !statusData) throw new ApiError(404, '找不到這個聯盟')
+  if (statusData.status !== 'pre-draft') throw new ApiError(400, '這個聯盟已經選秀完成，球季已開始')
 
   const { data: finalized } = await supabaseAdmin
     .from('league_finalized_status').select('league_id').eq('league_id', leagueId).maybeSingle()
-  if (finalized) return { error: '這個聯盟已鎖定隊伍名單，請聯絡管理員解除鎖定', status: 403 }
+  if (finalized) throw new ApiError(403, '這個聯盟已鎖定隊伍名單，請聯絡管理員解除鎖定')
 
   const { data: settings, error: settingsError } = await supabaseAdmin
     .from('league_settings').select('*').eq('league_id', leagueId).single()
-  if (settingsError || !settings) return { error: '讀取聯盟設定失敗', status: 500 }
+  if (settingsError || !settings) throw new ApiError(500, '讀取聯盟設定失敗')
 
   const { data: members, error: membersError } = await supabaseAdmin
     .from('league_members').select('manager_id').eq('league_id', leagueId)
-  if (membersError) return { error: '讀取聯盟成員失敗', status: 500 }
+  if (membersError) throw new ApiError(500, '讀取聯盟成員失敗')
 
   const memberIds = (members || []).map((m) => m.manager_id)
   return { settings, memberIds, reservedIds: await loadReservedIds(leagueId, memberIds) }
@@ -47,17 +48,16 @@ export async function loadReservedIds(leagueId, memberIds = null) {
 
 /**
  * 這個人現在能不能占一個席位？席位 = 成員 + 別人的待處理邀請；他自己有邀請的話，那個席位本來就是他的。
- * 回傳 { ok: true } 或 { ok: false, error, status }（給 joinable 用，需要 memberIds、reservedIds、settings.max_teams）。
+ * 不行時丟 ApiError(400)（給 joinable 用，需要 memberIds、reservedIds、settings.max_teams）。
  */
 export function checkSeatFor(joinable, managerId) {
   const max = Number(joinable.settings?.max_teams) || 0
   const members = joinable.memberIds.length
   const others = (joinable.reservedIds || []).filter((id) => id !== managerId).length
-  if (members >= max) return { ok: false, error: '聯盟名額已滿', status: 400 }
+  if (members >= max) throw new ApiError(400, '聯盟名額已滿')
   if (members + others >= max) {
-    return { ok: false, error: `聯盟名額已被邀請中的玩家預留（${others} 位受邀的人還沒回覆）。請等對方回覆，或請管理員先取消邀請`, status: 400 }
+    throw new ApiError(400, `聯盟名額已被邀請中的玩家預留（${others} 位受邀的人還沒回覆）。請等對方回覆，或請管理員先取消邀請`)
   }
-  return { ok: true }
 }
 
 /** join_league 函式的回傳（或錯誤）→ 呼叫端用的 { ok } 或 { error, status }（純函式，方便測試） */
@@ -69,13 +69,14 @@ export function mapJoinRpcResult(data, error) {
 }
 
 /**
- * 把人加進聯盟。呼叫前 route 已經先用 checkLeagueJoinable／checkSeatFor 檢查過（為了給使用者清楚的訊息），
+ * 把人加進聯盟（失敗丟 ApiError）。呼叫前 route 已經先用 checkLeagueJoinable／checkSeatFor 檢查過（為了給使用者清楚的訊息），
  * 真正的「檢查名額＋新增成員」交給資料庫函式 join_league 在同一個交易、對這個聯盟上鎖後再做一次，
  * 同時加入的人不會把人數擠過上限（#112）。
  */
 export async function insertLeagueMember(leagueId, managerId) {
   const { data, error } = await supabaseAdmin.rpc('join_league', { p_league_id: leagueId, p_manager_id: managerId })
-  return mapJoinRpcResult(data, error)
+  const result = mapJoinRpcResult(data, error)
+  if (result.error) throw new ApiError(result.status, result.error)
 }
 
 /**
@@ -91,9 +92,12 @@ export async function settleStaleJoinRequests(leagueId, managerId = null) {
   const { data: pending, error } = await q
   if (error || !pending || pending.length === 0) return
   const now = new Date().toISOString()
-  const joinable = await checkLeagueJoinable(leagueId)
-  if (joinable.error) {
-    if (joinable.status === 404 || joinable.status === 500) return // 查不到就不動它
+  let joinable
+  try {
+    joinable = await checkLeagueJoinable(leagueId)
+  } catch (e) {
+    if (!(e instanceof ApiError)) throw e
+    if (e.status === 404 || e.status === 500) return // 查不到就不動它
     await supabaseAdmin.from('league_join_requests').update({ status: 'rejected', decided_at: now })
       .in('id', pending.map((r) => r.id)).eq('status', 'pending')
     return

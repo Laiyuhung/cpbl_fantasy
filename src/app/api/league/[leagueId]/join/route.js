@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { isValidInviteCode } from '@/lib/server/inviteCode';
 import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin';
 import { isTestLeague } from '@/lib/server/testData';
+import { ApiError } from '@/lib/server/handler';
 
 // 加入聯盟有兩條路：
 //   ① 邀請連結（帶 code）：邀請碼每天（台灣日期）換一組；碼正確就直接加入，不需要審核。
@@ -34,7 +35,6 @@ export async function POST(request, { params }) {
     }
 
     const joinable = await checkLeagueJoinable(leagueId);
-    if (joinable.error) return NextResponse.json({ success: false, error: joinable.error }, { status: joinable.status });
     const { settings, memberIds } = joinable;
 
     // 有待處理的邀請（資料表還沒建時當作沒有）
@@ -67,8 +67,7 @@ export async function POST(request, { params }) {
       }, { status: 409 });
     }
     // 席位 = 成員 + 邀請中的人（被邀請的人先占一個席位，不會被其他人擠掉）
-    const seat = checkSeatFor(joinable, manager_id);
-    if (!seat.ok) return NextResponse.json({ success: false, error: seat.error }, { status: seat.status });
+    checkSeatFor(joinable, manager_id);
 
     // 公開加入且聯盟要求審核 → 只送出申請
     if (needsApprovalNow) {
@@ -86,14 +85,14 @@ export async function POST(request, { params }) {
       return NextResponse.json({ success: true, pending: true, message: '申請已送出，等聯盟管理員審核通過後就會加入' });
     }
 
-    const inserted = await insertLeagueMember(leagueId, manager_id);
-    if (inserted.error) return NextResponse.json({ success: false, error: inserted.error }, { status: inserted.status });
+    await insertLeagueMember(leagueId, manager_id);
     await settleStaleJoinRequests(leagueId, manager_id); // 之前如果有待審申請，這次直接加入後就算完成
     // 加入後，掛著的邀請就算已接受（會通知管理員）
     await supabaseAdmin.from('league_invites').update({ status: 'accepted', decided_at: new Date().toISOString() })
       .eq('league_id', leagueId).eq('manager_id', manager_id).eq('status', 'pending');
     return NextResponse.json({ success: true, message: '成功加入聯盟' });
   } catch (error) {
+    if (error instanceof ApiError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     console.error('Server error:', error);
     return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
