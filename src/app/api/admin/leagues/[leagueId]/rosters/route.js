@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { getPositionMap } from '@/lib/server/playerPositions';
 import supabase from '@/lib/server/supabaseAdmin';
 import { requireSiteAdmin } from '@/lib/server/auth'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -60,20 +61,14 @@ export async function GET(request, { params }) {
 
         // 4. Fetch positions, real life status, and schedule
         const [
-            { data: batterPositions },
-            { data: pitcherPositions },
+            positionMap,
             { data: realLifeStatus },
             { data: scheduleData }
         ] = await Promise.all([
-            supabase.from('v_batter_positions').select('player_id, position_list'),
-            supabase.from('v_pitcher_positions').select('player_id, position_list'),
+            getPositionMap(supabase, (rosterData || []).map((r) => r.player_id)), // 只查這份陣容裡的球員
             supabase.from('real_life_player_status').select('player_id, status'),
             supabase.from('cpbl_schedule').select('*').eq('date', searchDateStr).eq('major_game', true)
         ]);
-
-        const positionMap = {};
-        if (batterPositions) batterPositions.forEach(bp => positionMap[bp.player_id] = bp.position_list);
-        if (pitcherPositions) pitcherPositions.forEach(pp => positionMap[pp.player_id] = pp.position_list);
 
         const statusMap = {};
         if (realLifeStatus) realLifeStatus.forEach(s => statusMap[s.player_id] = s.status);

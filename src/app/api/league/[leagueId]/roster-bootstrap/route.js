@@ -5,6 +5,7 @@ import { requireLeagueMember } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
+import { getPositionMap } from '@/lib/server/playerPositions'
 import { getAcquisitionWindow, countAcquisitions } from '@/lib/server/acquisitions'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
@@ -108,20 +109,11 @@ async function getRosterForManager(leagueId, managerId, gameDate, filters) {
   // 只查這個陣容裡的球員（原本是整張表全抓，再自己挑）
   const rosterPlayerIds = Array.from(new Set((rosterData || []).map((item) => item.player_id).filter(Boolean)));
   const emptyRows = Promise.resolve({ data: [] });
-  const [batterPositions, pitcherPositions, realLifeStatus, scheduleData] = await Promise.all([
-    rosterPlayerIds.length ? supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
-    rosterPlayerIds.length ? supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', rosterPlayerIds) : emptyRows,
+  const [positionMap, realLifeStatus, scheduleData] = await Promise.all([
+    getPositionMap(supabaseAdmin, rosterPlayerIds),
     rosterPlayerIds.length ? supabaseAdmin.from('real_life_player_status').select('player_id, status').in('player_id', rosterPlayerIds) : emptyRows,
     filters.sched(supabaseAdmin.from('cpbl_schedule').select('*').eq('date', gameDate).eq('major_game', true)),
   ]);
-
-  const positionMap = {};
-  (batterPositions.data || []).forEach((bp) => {
-    positionMap[bp.player_id] = bp.position_list;
-  });
-  (pitcherPositions.data || []).forEach((pp) => {
-    positionMap[pp.player_id] = pp.position_list;
-  });
 
   const statusMap = {};
   (realLifeStatus.data || []).forEach((row) => {
@@ -432,15 +424,10 @@ async function getTransactionsBootstrap(leagueId, managerId) {
   let playerMap = {};
   if (playerIds.size > 0) {
     const ids = Array.from(playerIds);
-    const [playersRes, batterPosRes, pitcherPosRes] = await Promise.all([
+    const [playersRes, posMap] = await Promise.all([
       supabaseAdmin.from('player_list').select('player_id, name, batter_or_pitcher, team').in('player_id', ids),
-      supabaseAdmin.from('v_batter_positions').select('player_id, position_list').in('player_id', ids),
-      supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').in('player_id', ids),
+      getPositionMap(supabaseAdmin, ids),
     ]);
-
-    const posMap = {};
-    (batterPosRes.data || []).forEach((row) => { posMap[row.player_id] = row.position_list; });
-    (pitcherPosRes.data || []).forEach((row) => { posMap[row.player_id] = row.position_list; });
 
     (playersRes.data || []).forEach((player) => {
       playerMap[player.player_id] = {
