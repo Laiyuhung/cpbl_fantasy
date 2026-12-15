@@ -1,5 +1,5 @@
 import { requireSelf } from '@/lib/server/auth';
-import supabase from '@/lib/server/supabaseAdmin';
+import { loadTradeList } from '@/lib/server/loaders/tradeList';
 import { withApi } from '@/lib/server/handler';
 import { parseQuery, parseBody } from '@/lib/server/validate';
 
@@ -11,16 +11,5 @@ export const GET = withApi(async (request) => {
     const { errorResponse: authError } = await requireSelf(manager_id);
     if (authError) return authError;
 
-    // Fetch trades where the user is initiator or recipient
-    // And status is pending or accepted
-    const { data: trades, error } = await supabase
-        .from('pending_trade')
-        .select('id, status, initiator_manager_id, recipient_manager_id, initiator_player_ids, recipient_player_ids')
-        .eq('league_id', league_id)
-        .or(`initiator_manager_id.eq.${manager_id},recipient_manager_id.eq.${manager_id}`)
-        .in('status', ['pending', 'accepted']);
-
-    if (error) throw error;
-
-    return { trades };
+    return loadTradeList(league_id, manager_id);
 }, { label: 'trade/list' });

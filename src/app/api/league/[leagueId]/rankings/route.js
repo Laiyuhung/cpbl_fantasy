@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueReadable } from '@/lib/server/auth'
-import { getRankedList, RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
-import { friendlyError } from '@/lib/shared/apiError'
+import { loadRankings } from '@/lib/server/loaders/rankings';
+import { friendlyError, ApiError } from '@/lib/shared/apiError'
 import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
 
 // 聯盟球員排行榜（依聯盟設定的計分項目，把各項 Z 分數加總）。
@@ -14,20 +14,9 @@ export async function GET(request, { params }) {
         const { searchParams } = new URL(request.url);
         const timeWindow = searchParams.get('time_window') || DEFAULT_TIME_WINDOW;
 
-        if (!RANK_TIME_WINDOWS.includes(timeWindow)) {
-            return NextResponse.json({ success: false, error: 'time_window 不在支援的範圍內' }, { status: 400 });
-        }
-
-        if (!leagueId) {
-            return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
-        }
-
-        const rankings = await getRankedList(leagueId, timeWindow);
-        return NextResponse.json({ success: true, rankings });
+        return NextResponse.json(await loadRankings(leagueId, timeWindow));
     } catch (error) {
-        if (error?.status === 404) {
-            return NextResponse.json({ success: false, error: '找不到設定' }, { status: 404 });
-        }
+        if (error instanceof ApiError) return NextResponse.json({ success: false, error: error.message }, { status: error.status });
         console.error('Server error:', error);
         return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
     }
