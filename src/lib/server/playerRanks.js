@@ -4,6 +4,9 @@ import 'server-only'
 // 球員詳細視窗不用再為了「一個名次」去抓 8 次完整排行榜。
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { RANK_TIME_WINDOWS } from '@/lib/shared/season';
+import { loadCategoryWeights } from '@/lib/server/leagueScoring';
+
+const NO_WEIGHTS = { batter: {}, pitcher: {} };
 
 export { RANK_TIME_WINDOWS };
 
@@ -113,18 +116,12 @@ async function computeLeagueRanks(leagueId) {
     const batterCats = settings.batter_stat_categories || [];
     const pitcherCats = settings.pitcher_stat_categories || [];
 
-    const batterWeights = {};
-    const pitcherWeights = {};
-    const [wins, weightsRes] = await Promise.all([
+    const [wins, categoryWeights] = await Promise.all([
         Promise.all(RANK_TIME_WINDOWS.map((tw) => getWindowRows(tw))),
-        isH2HPoints
-            ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
-            : Promise.resolve({ data: [] }),
+        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
-    (weightsRes.data || []).forEach((w) => {
-        if (w.category_type === 'batter') batterWeights[w.category_name] = Number(w.weight);
-        else if (w.category_type === 'pitcher') pitcherWeights[w.category_name] = Number(w.weight);
-    });
+    const batterWeights = categoryWeights.batter;
+    const pitcherWeights = categoryWeights.pitcher;
 
     const sumZ = (row, cats, statMap, weights) => {
         let total = 0;
@@ -241,20 +238,14 @@ async function computeRankedList(leagueId, timeWindow) {
     const batterCats = settings.batter_stat_categories || [];
     const pitcherCats = settings.pitcher_stat_categories || [];
 
-    const [win, names, weightsRes] = await Promise.all([
+    const [win, names, categoryWeights] = await Promise.all([
         getWindowRows(timeWindow),
         getPlayerNames(),
-        isH2HPoints
-            ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
-            : Promise.resolve({ data: [] }),
+        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
 
-    const batterWeights = {};
-    const pitcherWeights = {};
-    (weightsRes.data || []).forEach((w) => {
-        if (w.category_type === 'batter') batterWeights[w.category_name] = Number(w.weight);
-        else if (w.category_type === 'pitcher') pitcherWeights[w.category_name] = Number(w.weight);
-    });
+    const batterWeights = categoryWeights.batter;
+    const pitcherWeights = categoryWeights.pitcher;
 
     const sumZ = (row, cats, statMap, weights) => {
         let total = 0;
@@ -362,19 +353,15 @@ export async function getTeamRankings(leagueId, timeWindow) {
     const batterCats = (settings.batter_stat_categories || []).filter((c) => BATTER_STAT_MAP[c]);
     const pitcherCats = (settings.pitcher_stat_categories || []).filter((c) => PITCHER_STAT_MAP[c]);
 
-    const [win, picksRes, membersRes, weightsRes] = await Promise.all([
+    const [win, picksRes, membersRes, weight] = await Promise.all([
         getWindowRows(timeWindow),
         supabaseAdmin.from('draft_picks').select('manager_id, player_id').eq('league_id', leagueId).not('player_id', 'is', null),
         supabaseAdmin.from('league_members').select('manager_id, nickname, joined_at').eq('league_id', leagueId).order('joined_at', { ascending: true }),
-        isH2HPoints
-            ? supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
-            : Promise.resolve({ data: [] }),
+        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
     if (picksRes.error) throw new Error(`draft_picks: ${picksRes.error.message}`);
     if (membersRes.error) throw new Error(`league_members: ${membersRes.error.message}`);
 
-    const weight = { batter: {}, pitcher: {} };
-    (weightsRes.data || []).forEach((w) => { if (weight[w.category_type]) weight[w.category_type][w.category_name] = Number(w.weight); });
     const wOf = (type, cat) => (isH2HPoints ? (weight[type][cat] ?? 1.0) : 1.0);
 
     const picksBy = new Map();
