@@ -2,6 +2,8 @@
 
 import DragScroll from '@/components/DragScroll';
 import { getMyManagerId } from '@/lib/client/currentUser';
+import { getLeagueStatus, getDraftState, getDraftPicks, getDraftRoster, pickPlayer, getQueue, addToQueue, removeFromQueue, reorderQueue, loadDraftResources, loadDraftStats } from '@/lib/client/draftClient';
+import { ApiClientError } from '@/lib/client/apiFetch';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -176,9 +178,8 @@ export default function DraftPage() {
             const freshByPush = realtimeLiveRef.current && Date.now() - lastConfirmRef.current < 60000;
             if (!document.hidden && !freshByPush) {
                 try {
-                    const res = await fetch(`/api/league/${leagueId}`);
-                    const data = await res.json();
-                    if (active && data.success && data.status) {
+                    const data = await getLeagueStatus(leagueId);
+                    if (active && data.status) {
                         lastConfirmRef.current = Date.now();
                         setLeagueStatus(data.status);
                         if (data.status !== 'pre-draft' && data.status !== 'drafting now') closed = true;
@@ -206,11 +207,8 @@ export default function DraftPage() {
 
         const fetchQueue = async () => {
             try {
-                const res = await fetch(`/api/league/${leagueId}/draft/queue?managerId=${myManagerId}`);
-                const data = await res.json();
-                if (data.success) {
-                    setQueue(data.queue || []);
-                }
+                const data = await getQueue(leagueId, myManagerId);
+                setQueue(data.queue || []);
             } catch (e) {
                 console.error(e);
             }
@@ -225,11 +223,8 @@ export default function DraftPage() {
 
         const fetchAssignments = async () => {
             try {
-                const res = await fetch(`/api/league/${leagueId}/draft/roster?manager_id=${myManagerId}`);
-                const data = await res.json();
-                if (data.success) {
-                    setDraftRosterAssignments(data.assignments || []);
-                }
+                const data = await getDraftRoster(leagueId, myManagerId);
+                setDraftRosterAssignments(data.assignments || []);
             } catch (e) {
                 console.error(e);
             }
@@ -257,11 +252,8 @@ export default function DraftPage() {
             setViewingLoading(true);
             setViewingRosterAssignments([]); // Clear previous data
             try {
-                const res = await fetch(`/api/league/${leagueId}/draft/roster?manager_id=${viewingManagerId}`);
-                const data = await res.json();
-                if (data.success) {
-                    setViewingRosterAssignments(data.assignments || []);
-                }
+                const data = await getDraftRoster(leagueId, viewingManagerId);
+                setViewingRosterAssignments(data.assignments || []);
             } catch (err) {
                 console.error(err);
             } finally {
@@ -274,21 +266,12 @@ export default function DraftPage() {
     const handleAddToQueue = async (player) => {
         setQueuingIds(prev => new Set(prev).add(player.player_id));
         try {
-            const res = await fetch(`/api/league/${leagueId}/draft/queue`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ managerId: myManagerId, playerId: player.player_id })
-            });
-            const data = await res.json();
-            if (data.success) {
-                const qRes = await fetch(`/api/league/${leagueId}/draft/queue?managerId=${myManagerId}`);
-                const qData = await qRes.json();
-                if (qData.success) setQueue(qData.queue);
-            } else {
-                notify({ type: 'error', title: '加入願望清單失敗' });
-            }
+            await addToQueue(leagueId, myManagerId, player.player_id);
+            const qData = await getQueue(leagueId, myManagerId);
+            setQueue(qData.queue);
         } catch (e) {
             console.error(e);
+            notify({ type: 'error', title: '加入願望清單失敗' });
         } finally {
             setQueuingIds(prev => {
                 const newSet = new Set(prev);
@@ -304,11 +287,7 @@ export default function DraftPage() {
         if (pid) setQueuingIds(prev => new Set(prev).add(pid));
 
         try {
-            await fetch(`/api/league/${leagueId}/draft/queue`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ queueId })
-            });
+            await removeFromQueue(leagueId, queueId);
             setQueue(prev => prev.filter(i => i.queue_id !== queueId));
         } catch (e) {
             console.error(e);
@@ -335,11 +314,7 @@ export default function DraftPage() {
 
         try {
             const payload = updatedRanking.map(item => ({ queue_id: item.queue_id, rank_order: item.rank_order }));
-            await fetch(`/api/league/${leagueId}/draft/queue`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ items: payload })
-            });
+            await reorderQueue(leagueId, payload);
         } catch (e) { console.error('Reorder failed', e); }
     };
 
@@ -362,11 +337,7 @@ export default function DraftPage() {
             // We use a separate async operation for each because the API is designed for single delete usually
             // but we could also implement bulk delete if needed. For now simple loop is fine.
             toRemove.forEach(item => {
-                fetch(`/api/league/${leagueId}/draft/queue`, {
-                    method: 'DELETE',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ queueId: item.queue_id })
-                }).catch(e => console.error('Silent queue cleanup failed', e));
+                removeFromQueue(leagueId, item.queue_id).catch(e => console.error('Silent queue cleanup failed', e));
             });
         }
     }, [draftState?.picks, queue, leagueId]);
@@ -397,12 +368,11 @@ export default function DraftPage() {
                 // 分頁在背景就先不抓（切回前景時 visibilitychange 會立刻補抓一次）
                 if (document.hidden) return;
                 const t0 = performance.now();
-                const res = await fetch(`/api/league/${leagueId}/draft/state`);
+                const data = await getDraftState(leagueId);
                 if (!active) return; // Ignore if unmounted during fetch
 
-                const data = await res.json();
-                setSync({ at: Date.now(), ms: Math.round(performance.now() - t0), ok: res.ok });
-                if (res.ok) lastConfirmRef.current = Date.now();
+                setSync({ at: Date.now(), ms: Math.round(performance.now() - t0), ok: true });
+                lastConfirmRef.current = Date.now();
                 setDraftState(data);
 
                 // Stop polling if draft is complete (but NOT if pre-draft)
@@ -563,9 +533,8 @@ export default function DraftPage() {
         if (mainTab !== 'results') return;
         let alive = true;
         setPicksLoading(true);
-        fetch(`/api/league/${leagueId}/draft-picks`)
-            .then(r => r.json())
-            .then(d => { if (alive && d.success) { setAllPicks(d.picks || []); setAllPositions(d.positions || {}); } })
+        getDraftPicks(leagueId)
+            .then(d => { if (alive) { setAllPicks(d.picks || []); setAllPositions(d.positions || {}); } })
             .catch(() => { })
             .finally(() => { if (alive) setPicksLoading(false); });
         return () => { alive = false; };
@@ -585,20 +554,15 @@ export default function DraftPage() {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const responses = await Promise.all([
-                    fetch('/api/playerslist?available=true'),
-                    fetch(`/api/league-settings?league_id=${leagueId}`),
-                    fetch(`/api/league/${leagueId}`),
-                ]);
-                const [playersData, settingsData, leagueData] = await Promise.all(responses.map(r => r.json()));
-                if (playersData.success) setPlayers(playersData.players || []);
-                if (settingsData.success && settingsData.data) {
+                const { players: playersData, settings: settingsData, league: leagueData } = await loadDraftResources(leagueId);
+                if (playersData?.success) setPlayers(playersData.players || []);
+                if (settingsData?.success && settingsData.data) {
                     setRosterPositions(settingsData.data.roster_positions || {});
                     setForeignerLimit(settingsData.data.foreigner_active_limit !== undefined ? settingsData.data.foreigner_active_limit : null);
                     setBatterStatCategories(settingsData.data.batter_stat_categories || []);
                     setPitcherStatCategories(settingsData.data.pitcher_stat_categories || []);
                 }
-                if (leagueData.success && leagueData.members) setMembers(leagueData.members);
+                if (leagueData?.success && leagueData.members) setMembers(leagueData.members);
             } catch (e) {
                 console.error('Failed to load draft resources', e);
             } finally {
@@ -614,20 +578,14 @@ export default function DraftPage() {
         const load = async () => {
             setStatsLoading(true);
             try {
-                const w = encodeURIComponent(statWindow);
-                const responses = await Promise.all([
-                    fetch(`/api/playerStats/batting-summary?time_window=${w}`),
-                    fetch(`/api/playerStats/pitching-summary?time_window=${w}`),
-                    fetch(`/api/league/${leagueId}/rankings?time_window=${w}`),
-                ]);
-                const [battingData, pitchingData, rankingsData] = await Promise.all(responses.map(r => r.json()));
+                const { batting: battingData, pitching: pitchingData, rankings: rankingsData } = await loadDraftStats(leagueId, statWindow);
                 if (!alive) return;
                 const statsMap = {};
-                if (battingData.success && battingData.stats) battingData.stats.forEach(s => statsMap[s.player_id] = s);
-                if (pitchingData.success && pitchingData.stats) pitchingData.stats.forEach(s => statsMap[s.player_id] = s);
+                if (battingData?.success && battingData.stats) battingData.stats.forEach(s => statsMap[s.player_id] = s);
+                if (pitchingData?.success && pitchingData.stats) pitchingData.stats.forEach(s => statsMap[s.player_id] = s);
                 setPlayerStats(statsMap);
                 const rankMap = {};
-                if (rankingsData.success && rankingsData.rankings) rankingsData.rankings.forEach(r => { rankMap[r.player_id] = r.rank; });
+                if (rankingsData?.success && rankingsData.rankings) rankingsData.rankings.forEach(r => { rankMap[r.player_id] = r.rank; });
                 setPlayerRankings(rankMap);
             } catch (e) {
                 console.error('Failed to load draft stats', e);
@@ -774,26 +732,24 @@ export default function DraftPage() {
         setPickingId(playerId); // Disable and show spinner for this ID
 
         try {
-            const res = await fetch(`/api/league/${leagueId}/draft/pick`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ managerId: myManagerId, playerId })
-            });
-            const data = await res.json();
-
-            if (!data.success) {
-                notify({ type: 'error', title: '選秀失敗', message: data.error });
+            try {
+                await pickPlayer(leagueId, myManagerId, playerId);
+            } catch (err) {
+                if (!(err instanceof ApiClientError) || !err.status) throw err;
+                notify({ type: 'error', title: '選秀失敗', message: err.message });
                 setPickingId(null); // Re-enable on failure
                 setPickSubmitting(false);
-            } else {
+                return;
+            }
+
+            {
                 // Remove from local queue
                 const qItem = queue.find(q => q.player_id === playerId);
                 if (qItem) handleRemoveFromQueue(qItem.queue_id);
 
                 // Keep all draft buttons disabled until state sync completes.
                 try {
-                    const stateRes = await fetch(`/api/league/${leagueId}/draft/state`);
-                    const stateData = await stateRes.json();
+                    const stateData = await getDraftState(leagueId);
                     setDraftState(stateData);
                 } catch (e) {
                     console.error('Draft state refresh failed', e);

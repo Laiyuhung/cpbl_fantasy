@@ -1,0 +1,66 @@
+// 選秀室的前端 API 入口（打哪支、帶什麼）。傳輸與錯誤處理在 apiFetch。
+// 一次載入多支的函式（loadDraftResources、loadDraftStats）允許其中幾支失敗：失敗的那一份回 null，不影響其他份。
+import { apiFetch } from '@/lib/client/apiFetch'
+
+const orNull = (promise) => promise.catch((err) => { console.error(err); return null })
+
+/** 聯盟目前狀態（pre-draft／drafting now／…）→ { status, ... } */
+export function getLeagueStatus(leagueId) {
+  return apiFetch(`/api/league/${leagueId}`, { fallbackError: '讀取聯盟狀態失敗' })
+}
+
+/** 選秀即時狀態（輪詢用）：目前輪到誰、時限、已選的球員。伺服器沒有 success 欄位以外的保證，所以只看 HTTP 狀態 */
+export function getDraftState(leagueId) {
+  return apiFetch(`/api/league/${leagueId}/draft/state`, { strict: false, fallbackError: '讀取選秀狀態失敗' })
+}
+
+/** 選秀結果（全部已選球員與守位） → { picks, positions } */
+export function getDraftPicks(leagueId) {
+  return apiFetch(`/api/league/${leagueId}/draft-picks`, { fallbackError: '讀取選秀結果失敗' })
+}
+
+/** 某位經理在選秀中的名單配置 → { assignments } */
+export function getDraftRoster(leagueId, managerId) {
+  return apiFetch(`/api/league/${leagueId}/draft/roster`, { query: { manager_id: managerId }, fallbackError: '讀取選秀名單失敗' })
+}
+
+/** 送出選秀 */
+export function pickPlayer(leagueId, managerId, playerId) {
+  return apiFetch(`/api/league/${leagueId}/draft/pick`, { body: { managerId, playerId }, fallbackError: '選秀失敗' })
+}
+
+/** 願望清單 → { queue } */
+export function getQueue(leagueId, managerId) {
+  return apiFetch(`/api/league/${leagueId}/draft/queue`, { query: { managerId }, fallbackError: '讀取願望清單失敗' })
+}
+export function addToQueue(leagueId, managerId, playerId) {
+  return apiFetch(`/api/league/${leagueId}/draft/queue`, { body: { managerId, playerId }, fallbackError: '加入願望清單失敗' })
+}
+export function removeFromQueue(leagueId, queueId) {
+  return apiFetch(`/api/league/${leagueId}/draft/queue`, { method: 'DELETE', body: { queueId }, fallbackError: '移出願望清單失敗' })
+}
+/** items: [{ queue_id, rank_order }] */
+export function reorderQueue(leagueId, items) {
+  return apiFetch(`/api/league/${leagueId}/draft/queue`, { method: 'PUT', body: { items }, fallbackError: '調整順序失敗' })
+}
+
+/** 進選秀室時一次載入：球員、聯盟設定、聯盟（含成員）。失敗的那份是 null */
+export async function loadDraftResources(leagueId) {
+  const [players, settings, league] = await Promise.all([
+    orNull(apiFetch('/api/playerslist', { query: { available: true }, fallbackError: '讀取球員失敗' })),
+    orNull(apiFetch('/api/league-settings', { query: { league_id: leagueId }, fallbackError: '讀取聯盟設定失敗' })),
+    orNull(apiFetch(`/api/league/${leagueId}`, { fallbackError: '讀取聯盟失敗' })),
+  ])
+  return { players, settings, league }
+}
+
+/** 某個數據區間的打擊／投球數據與聯盟排名。失敗的那份是 null */
+export async function loadDraftStats(leagueId, timeWindow) {
+  const query = { time_window: timeWindow }
+  const [batting, pitching, rankings] = await Promise.all([
+    orNull(apiFetch('/api/playerStats/batting-summary', { query, fallbackError: '讀取打擊數據失敗' })),
+    orNull(apiFetch('/api/playerStats/pitching-summary', { query, fallbackError: '讀取投球數據失敗' })),
+    orNull(apiFetch(`/api/league/${leagueId}/rankings`, { query, fallbackError: '讀取排名失敗' })),
+  ])
+  return { batting, pitching, rankings }
+}
