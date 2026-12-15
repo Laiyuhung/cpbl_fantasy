@@ -3,18 +3,10 @@ import { NextResponse } from 'next/server';
 import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus';
 import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
+import { STAT_TIME_WINDOWS } from '@/lib/shared/season';
 import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 
-const TIME_WINDOWS = [
-  'Today',
-  'Yesterday',
-  'Last 7 Days',
-  'Last 14 Days',
-  'Last 30 Days',
-  '2027 Season',
-  '2027 Spring Training',
-  '2026 Season',
-];
+const TIME_WINDOWS = STAT_TIME_WINDOWS;
 
 export async function GET(request, { params }) {
   try {

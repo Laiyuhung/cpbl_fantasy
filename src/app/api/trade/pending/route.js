@@ -5,6 +5,7 @@ import { isTradeDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { withApi, ApiError } from '@/lib/server/handler';
 import { parseQuery, parseBody } from '@/lib/server/validate';
 import { validateTradeShape, validateTradeParties } from '@/lib/shared/tradeValidation';
+import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
 import { getPositionMap, defaultPositionList } from '@/lib/server/playerPositions'
 
 // POST: 建立 pending trade
@@ -82,7 +83,7 @@ export const GET = withApi(async (request) => {
   const { league_id, manager_id, time_window } = parseQuery(request.url, {
     league_id: { type: 'uuid', label: '聯盟編號' },
     manager_id: { type: 'uuid', label: '玩家編號' },
-    time_window: { type: 'string', required: false, default: '2027 Season', max: 40 },
+    time_window: { type: 'string', required: false, default: DEFAULT_TIME_WINDOW, max: 40 },
   });
   const { errorResponse: authError } = await requireSelf(manager_id);
   if (authError) return authError;

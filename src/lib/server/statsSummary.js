@@ -6,6 +6,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError';
 import { RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
+import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
 
 const ROWS_TTL_MS = 60 * 1000;
 const SCORING_TTL_MS = 30 * 1000;
@@ -102,7 +103,7 @@ const SUMMARY_KINDS = {
 export async function getStatsSummary({ type, timeWindow, leagueId }) {
     const kind = SUMMARY_KINDS[type];
     if (!kind) throw new Error(`未知的統計類型：${type}`);
-    let stats = await getSummaryRows(kind.view, timeWindow || '2027 Season');
+    let stats = await getSummaryRows(kind.view, timeWindow || DEFAULT_TIME_WINDOW);
     if (leagueId) {
         const { settings, weightRows } = await getLeagueScoring(leagueId);
         if (settings?.scoring_type === FANTASY_POINTS_SCORING_TYPE) {
