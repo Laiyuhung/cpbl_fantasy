@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { loadCategoryWeights } from '@/lib/server/leagueScoring';
 import { FANTASY_POINTS_SCORING_TYPE } from '@/lib/shared/fantasyPoints';
 import { requireLeagueMember } from '@/lib/server/auth';
-import supabase from '@/lib/server/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin'
+import { getLeagueWeek } from '@/lib/server/leagueSchedule';
 import { friendlyError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 
@@ -20,14 +21,7 @@ export async function GET(request, { params }) {
     const dateParam = new URL(request.url).searchParams.get('date');
     const date = /^\d{4}-\d{2}-\d{2}$/.test(dateParam || '') ? dateParam : taiwanToday();
 
-    const { data: week } = await supabase
-      .from('league_schedule')
-      .select('week_number, week_start, week_end, week_type')
-      .eq('league_id', leagueId)
-      .lte('week_start', date)
-      .gte('week_end', date)
-      .limit(1)
-      .maybeSingle();
+    const { row: week } = await getLeagueWeek(supabase, leagueId, date);
     if (!week) return NextResponse.json({ success: true, week: null, matchup: null, settings: null });
 
     const [matchupRes, settingsRes] = await Promise.all([

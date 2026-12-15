@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
-import supabase from '@/lib/server/supabaseAdmin';
+import supabase from '@/lib/server/supabaseAdmin'
+import { getLeagueWeek } from '@/lib/server/leagueSchedule';
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows';
 import { friendlyError } from '@/lib/shared/apiError'
 import { withTiming } from '@/lib/server/handler'
@@ -54,13 +55,7 @@ async function handleGet(request, { params }) {
         // Use provided date, or fall back to today (Taiwan time)
         const todayTw = dateParam || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
 
-        const { data: weekData } = await supabase
-            .from('league_schedule')
-            .select('week_number, week_start, week_end')
-            .eq('league_id', leagueId)
-            .lte('week_start', todayTw)
-            .gte('week_end', todayTw)
-            .single();
+        const { row: weekData } = await getLeagueWeek(supabase, leagueId, todayTw, 'week_number, week_start, week_end');
 
         if (!weekData) {
             return NextResponse.json({ success: true, ip: 0, weekNumber: null, addCount: 0 });

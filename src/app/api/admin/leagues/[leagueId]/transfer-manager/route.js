@@ -1,33 +1,8 @@
 import { NextResponse } from 'next/server';
-import { getSessionUserId } from '@/lib/server/auth'
+import { requireLeagueRole } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
 import { isUuid } from '@/lib/shared/queryInput'
-
-async function requireLeagueTransferPermission(leagueId) {
-  const userId = await getSessionUserId()
-
-  if (!userId) {
-    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限或尚未登入' }, { status: 401 }) };
-  }
-
-  const { data: memberRecord, error: memberError } = await supabaseAdmin
-    .from('league_members')
-    .select('manager_id, role')
-    .eq('league_id', leagueId)
-    .eq('manager_id', userId)
-    .maybeSingle();
-
-  if (memberError || !memberRecord) {
-    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
-  }
-
-  if (memberRecord.role !== 'Commissioner' && memberRecord.role !== 'Co-Commissioner') {
-    return { ok: false, response: NextResponse.json({ success: false, error: '沒有權限' }, { status: 403 }) };
-  }
-
-  return { ok: true, userId, role: memberRecord.role };
-}
 
 function normalizeId(value) {
   return String(value ?? '').trim();
@@ -36,8 +11,8 @@ function normalizeId(value) {
 export async function GET(request, { params }) {
   try {
     const { leagueId } = await params;
-    const auth = await requireLeagueTransferPermission(leagueId);
-    if (!auth.ok) return auth.response;
+    const auth = await requireLeagueRole(leagueId); // 主委或共同管理員
+    if (auth.errorResponse) return auth.errorResponse;
 
     const { searchParams } = new URL(request.url);
     const oldManagerId = normalizeId(searchParams.get('old_manager_id'));
@@ -141,8 +116,8 @@ export async function GET(request, { params }) {
 export async function POST(request, { params }) {
   try {
     const { leagueId } = await params;
-    const auth = await requireLeagueTransferPermission(leagueId);
-    if (!auth.ok) return auth.response;
+    const auth = await requireLeagueRole(leagueId); // 主委或共同管理員
+    if (auth.errorResponse) return auth.errorResponse;
 
     const body = await request.json();
 

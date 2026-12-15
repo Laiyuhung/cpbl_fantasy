@@ -1,4 +1,4 @@
-import { requireSelf } from '@/lib/server/auth';
+import { requireSelf, checkLeagueRole } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
 import { getActiveRosterLimit } from '@/lib/shared/rosterSlots';
@@ -13,24 +13,12 @@ export async function POST(request, { params }) {
         const { errorResponse: authError } = await requireSelf(managerId);
         if (authError) return authError;
 
-        // 0. Verify Commissioner Role
-        if (managerId) {
-            const { data: member } = await supabase
-                .from('league_members')
-                .select('role')
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .single();
-
-            if (member?.role !== 'Commissioner' && member?.role !== 'Co-Commissioner') {
-                return NextResponse.json({ success: false, error: '只有管理員可以初始化選秀' }, { status: 403 });
-            }
-        }
-        // Note: If no managerId provided, we assume it's an internal call or fail? 
-        // User requested "Only admin can execute". So requiring managerId is safer.
-        else {
+        // 0. 只有主委／共同管理員可以初始化選秀（也一定要帶 managerId）
+        if (!managerId) {
             return NextResponse.json({ success: false, error: '缺少玩家編號' }, { status: 400 });
         }
+        const { errorResponse: roleError } = await checkLeagueRole(managerId, leagueId);
+        if (roleError) return roleError;
 
         // 0.3 Check if draft already generated
         const { count: pickCount } = await supabase
