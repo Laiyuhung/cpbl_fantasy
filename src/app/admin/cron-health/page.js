@@ -101,6 +101,7 @@ export default function CronHealthPage() {
                         <td className="px-3 py-2 text-gray-700">
                           {fmt(j.last_run_at)}
                           {j.last_status === 'failed' && j.last_message && <div className="mt-0.5 max-w-xs break-words text-xs text-red-700">{j.last_message}</div>}
+                          {j.business_last_ok === false && j.business_last_error && <div className="mt-0.5 max-w-xs break-words text-xs text-red-700">{j.business_last_error}</div>}
                         </td>
                         <td className="px-3 py-2 text-gray-700">{j.failed_24h} ／ {j.runs_24h}</td>
                       </tr>
@@ -109,9 +110,7 @@ export default function CronHealthPage() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-xs text-gray-500">
-              注意：run_matchup_refresh 等包裝函式出錯時會把錯誤放在回傳內容而不是丟出例外，pg_cron 仍記為成功，所以這裡看不到那一類失敗。
-            </p>
+            <p className="mt-3 text-xs text-gray-500">對戰換日排程的內部錯誤也會記錄並顯示；HTTP 回打錯誤依 pg_net 保留的紀錄統計。</p>
           </>
         )}
       </div>
