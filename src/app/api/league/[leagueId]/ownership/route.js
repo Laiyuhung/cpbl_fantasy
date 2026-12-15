@@ -3,7 +3,7 @@ import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { addTaiwanDays, getTaiwanDateString } from '@/lib/shared/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
 import { syncRosterForward } from '@/lib/server/rosterSync';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { parseWaiverDays } from '@/lib/shared/waiver'
@@ -141,10 +141,7 @@ export async function DELETE(req, { params }) {
     }
 
     // --- DROP RESTRICTION CHECK ---
-    const checkNow = new Date();
-    // Get Taiwan time for proper comparison
-    const taiwanTime = new Date(checkNow.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-    const checkDateStr = taiwanTime.toISOString().split('T')[0]; // YYYY-MM-DD format
+    const checkDateStr = taiwanToday(); // YYYY-MM-DD（台灣今天）
 
     const { data: dropPlayerInfo } = await supabase
       .from('player_list')

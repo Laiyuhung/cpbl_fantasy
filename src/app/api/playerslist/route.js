@@ -7,6 +7,7 @@ import { pagedQuery } from '@/lib/server/pagedQuery'
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 import { withTiming } from '@/lib/server/handler'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // 結果在伺服器記憶體快取 15 秒（同一時間很多人開球員頁時不用每次都做十幾次資料庫查詢）；
 // 新增球員（POST）會立刻清掉快取。
@@ -26,9 +27,7 @@ async function buildPlayers(availableOnly, dateOverride = null, seesTest = false
   };
 
   // 賽程日期：預設台灣今天；管理端可以指定某一天（?date=）
-  const now = new Date();
-  const nowTaiwan = new Date(now.toLocaleString("en-US", { timeZone: "Asia/Taipei" }));
-  const todayStr = `${nowTaiwan.getFullYear()}-${String(nowTaiwan.getMonth() + 1).padStart(2, '0')}-${String(nowTaiwan.getDate()).padStart(2, '0')}`;
+  const todayStr = taiwanToday();
   const scheduleDateStr = dateOverride || todayStr;
 
   // 互不相依的查詢同時送出（原本是一個接一個，再加第二批）

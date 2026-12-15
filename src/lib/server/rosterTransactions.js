@@ -7,7 +7,7 @@ import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 import { loadAddWindow } from '@/lib/server/addWindow'
-import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd, taiwanToday } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -228,8 +228,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
 
         // ------------- NEW ROSTER LIMIT CHECKS -------------
         // Get target date for checking roster limits
-        const tzNow = new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' }));
-        const checkDateStr = tzNow.toISOString().split('T')[0];
+        const checkDateStr = taiwanToday();
 
         let targetRosterSnapshot = [];
         const { data: currentRosterData } = await supabase

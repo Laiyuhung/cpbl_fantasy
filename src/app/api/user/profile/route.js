@@ -7,6 +7,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { sendVerificationEmail, sendEmailChangedNoticeEmail } from '@/lib/server/email';
 import bcrypt from 'bcryptjs';
 import { clientIp, loginLockedUntil, recordLoginFailure } from '@/lib/server/loginRateLimit';
+import { getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate'
 
 // GET: Fetch user profile
 export async function GET(request) {
@@ -109,17 +110,11 @@ export async function PUT(request) {
             }
 
             // --- Rate Limiting Logic ---
-            const taiwanTime = new Date().toLocaleString('en-US', { timeZone: 'Asia/Taipei' });
-            const nowInTaiwan = new Date(taiwanTime);
-
             let currentCount = currentUser.verification_email_sent_count || 0;
-            const lastSent = currentUser.last_verification_email_sent_at ? new Date(new Date(currentUser.last_verification_email_sent_at).toLocaleString('en-US', { timeZone: 'Asia/Taipei' })) : null;
 
-            // Check if last sent was "today" in Taiwan
-            const isSameDay = lastSent &&
-                lastSent.getFullYear() === nowInTaiwan.getFullYear() &&
-                lastSent.getMonth() === nowInTaiwan.getMonth() &&
-                lastSent.getDate() === nowInTaiwan.getDate();
+            // 上次寄出是不是「台灣的今天」
+            const isSameDay = Boolean(currentUser.last_verification_email_sent_at) &&
+                getTaiwanDateString(new Date(currentUser.last_verification_email_sent_at)) === taiwanToday();
 
             if (!isSameDay) {
                 currentCount = 0;
