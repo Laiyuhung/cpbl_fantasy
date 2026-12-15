@@ -5,7 +5,7 @@ import { requireLeagueMember } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { loadAddWindow } from '@/lib/server/addWindow'
+import { getAcquisitionWindow, countAcquisitions } from '@/lib/server/acquisitions'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule';
@@ -17,7 +17,7 @@ import {
 } from '@/lib/shared/fantasyPoints';
 import { friendlyError } from '@/lib/shared/apiError'
 import { ratio } from '@/lib/shared/derivedStats'
-import { taiwanToday, getTaiwanDateString, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
+import { taiwanToday, getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { withTiming } from '@/lib/server/handler'
 
 function getInitialDateFromSchedule(schedule) {
@@ -34,18 +34,6 @@ function getInitialDateFromSchedule(schedule) {
 
   const current = schedule.find((week) => todayStr >= week.week_start && todayStr <= week.week_end);
   return current?.week_start && current?.week_end ? todayStr : firstDate;
-}
-
-function parseAcquisitionLimit(limitValue) {
-  const parsed = parseInt(limitValue, 10);
-  return Number.isNaN(parsed) ? Infinity : parsed;
-}
-
-function formatDateRange(start, end) {
-  if (!start || !end) return '';
-  const startObj = new Date(start);
-  const endObj = new Date(end);
-  return `${startObj.getMonth() + 1}/${startObj.getDate()} - ${endObj.getMonth() + 1}/${endObj.getDate()}`;
 }
 
 function buildPlayerStatMap(rows = [], type = 'batting', leagueSettings = null) {
@@ -196,27 +184,17 @@ async function getRosterForManager(leagueId, managerId, gameDate, filters) {
 
 async function getWeeklyIp(leagueId, managerId, date, settings) {
   // 聯盟設定由呼叫端傳入（handler 已經查過一次，不再重查）
-  const { data: weekData } = await supabaseAdmin
-    .from('league_schedule')
-    .select('week_number, week_start, week_end')
-    .eq('league_id', leagueId)
-    .lte('week_start', date)
-    .gte('week_end', date)
-    .single();
-
-  const baseLimit = parseAcquisitionLimit(settings?.max_acquisitions_per_week || 'No maximum');
+  const acq = await getAcquisitionWindow(supabaseAdmin, {
+    leagueId, date, maxAcquisitionsPerWeek: settings?.max_acquisitions_per_week,
+  });
+  const weekData = acq.week;
 
   if (!weekData) {
     return { ip: 0, weekNumber: null, addCount: 0, weeklyAddLimit: null, weeklyAddWeek: '' };
   }
 
-  // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
-  const win = await loadAddWindow(supabaseAdmin, weekData, date);
-  const startTw = taiwanDayStart(win.start);
-  const endTw = taiwanDayEnd(win.end);
-
   // 週 IP、本週 Add 次數：兩個查詢同時進行
-  const [statsRes, addRes] = await Promise.all([
+  const [statsRes, counted] = await Promise.all([
     supabaseAdmin
       .from('v_weekly_manager_stats')
       .select('p_ip')
@@ -224,24 +202,15 @@ async function getWeeklyIp(leagueId, managerId, date, settings) {
       .eq('manager_id', managerId)
       .eq('week_number', weekData.week_number)
       .single(),
-    supabaseAdmin
-      .from('transactions')
-      .select('*', { count: 'exact', head: true })
-      .eq('league_id', leagueId)
-      .eq('manager_id', managerId)
-      .in('transaction_type', ['ADD', 'WAIVER ADD'])
-      .gte('transaction_time', startTw.toISOString())
-      .lte('transaction_time', endTw.toISOString()),
+    countAcquisitions(supabaseAdmin, { leagueId, managerIds: [managerId], window: acq.window }),
   ]);
-
-  const weeklyAddLimit = baseLimit === Infinity ? null : baseLimit * win.multiplier;
 
   return {
     ip: statsRes.data?.p_ip ?? 0,
     weekNumber: weekData.week_number,
-    addCount: addRes.count || 0,
-    weeklyAddLimit,
-    weeklyAddWeek: formatDateRange(win.start, win.end),
+    addCount: counted.counts[String(managerId)] || 0,
+    weeklyAddLimit: acq.limit === Infinity ? null : acq.limit,
+    weeklyAddWeek: acq.range,
     weekStart: weekData.week_start,
     weekEnd: weekData.week_end,
   };

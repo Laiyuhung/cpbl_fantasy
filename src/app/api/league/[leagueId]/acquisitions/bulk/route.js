@@ -1,21 +1,8 @@
 import { NextResponse } from 'next/server';
 import { requireLeagueMember } from '@/lib/server/auth';
 import supabase from '@/lib/server/supabaseAdmin';
-import { loadAddWindow } from '@/lib/server/addWindow'
-import { taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate'
-
-function parseLimit(limitStr) {
-  const parsed = parseInt(limitStr, 10);
-  if (Number.isNaN(parsed)) return Infinity;
-  return parsed;
-}
-
-function formatDateRange(start, end) {
-  if (!start || !end) return '';
-  const startObj = new Date(start);
-  const endObj = new Date(end);
-  return `${startObj.getMonth() + 1}/${startObj.getDate()} - ${endObj.getMonth() + 1}/${endObj.getDate()}`;
-}
+import { getAcquisitionUsage } from '@/lib/server/acquisitions'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 export async function POST(request, { params }) {
   const { leagueId } = await params;
@@ -61,106 +48,19 @@ export async function POST(request, { params }) {
       throw settingsError;
     }
 
-    const baseLimit = parseLimit(settings?.max_acquisitions_per_week || 'No maximum');
-    const todayTw = new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' });
-
-    const { data: week1, error: week1Error } = await supabase
-      .from('league_schedule')
-      .select('week_start')
-      .eq('league_id', leagueId)
-      .eq('week_number', 1)
-      .single();
-
-    if (week1Error && week1Error.code !== 'PGRST116') {
-      throw week1Error;
-    }
+    const acq = await getAcquisitionUsage(supabase, {
+      leagueId, managerIds, date: taiwanToday(),
+      maxAcquisitionsPerWeek: settings?.max_acquisitions_per_week, strict: true,
+    });
 
     const acquisitionsByManager = {};
     managerIds.forEach((managerId) => {
-      acquisitionsByManager[managerId] = {
-        usage: 0,
-        limit: '-',
-        remaining: '-',
-        week: '',
-      };
-    });
-
-    const isPreSeason = Boolean(week1?.week_start && todayTw < week1.week_start);
-
-    if (isPreSeason) {
-      managerIds.forEach((managerId) => {
-        acquisitionsByManager[managerId] = {
-          usage: 0,
-          limit: 'No Maximum',
-          remaining: 'Unlimited',
-          week: 'Pre-season',
-        };
-      });
-      return NextResponse.json({ success: true, acquisitionsByManager });
-    }
-
-    const { data: weekData, error: weekError } = await supabase
-      .from('league_schedule')
-      .select('week_start, week_end')
-      .eq('league_id', leagueId)
-      .lte('week_start', todayTw)
-      .gte('week_end', todayTw)
-      .single();
-
-    if (weekError && weekError.code !== 'PGRST116') {
-      throw weekError;
-    }
-
-    if (!weekData) {
-      managerIds.forEach((managerId) => {
-        acquisitionsByManager[managerId] = {
-          usage: 0,
-          limit: 0,
-          remaining: 0,
-          week: 'Off-season',
-        };
-      });
-      return NextResponse.json({ success: true, acquisitionsByManager });
-    }
-
-    // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
-    const win = await loadAddWindow(supabase, weekData, todayTw);
-    const effectiveLimit = baseLimit === Infinity ? Infinity : baseLimit * win.multiplier;
-
-    const startTw = taiwanDayStart(win.start);
-    const endTw = taiwanDayEnd(win.end);
-
-    const { data: transactionRows, error: txError } = await supabase
-      .from('transactions')
-      .select('manager_id')
-      .eq('league_id', leagueId)
-      .in('manager_id', managerIds)
-      .in('transaction_type', ['ADD', 'WAIVER ADD'])
-      .gte('transaction_time', startTw.toISOString())
-      .lte('transaction_time', endTw.toISOString());
-
-    if (txError) {
-      throw txError;
-    }
-
-    const usageMap = {};
-    (transactionRows || []).forEach((row) => {
-      const managerId = String(row.manager_id);
-      usageMap[managerId] = (usageMap[managerId] || 0) + 1;
-    });
-
-    const weekLabel = formatDateRange(win.start, win.end);
-
-    managerIds.forEach((managerId) => {
-      const usage = usageMap[managerId] || 0;
-      const limitDisplay = effectiveLimit === Infinity ? 'No Maximum' : effectiveLimit;
-      const remaining = effectiveLimit === Infinity ? 'Unlimited' : Math.max(0, effectiveLimit - usage);
-
+      const usage = acq.usage[managerId] || 0;
       acquisitionsByManager[managerId] = {
         usage,
-        limit: limitDisplay,
-        remaining,
-        week: weekLabel,
+        limit: acq.limit === Infinity ? 'No Maximum' : acq.limit,
+        remaining: acq.limit === Infinity ? 'Unlimited' : Math.max(0, acq.limit - usage),
+        week: acq.range,
       };
     });
 
