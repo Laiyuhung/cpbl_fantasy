@@ -1,6 +1,7 @@
 import supabase from '@/lib/server/supabaseAdmin';
 import { NextResponse } from 'next/server';
-import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
+import { loadLeagueOverview } from '@/lib/server/loaders/leagueOverview';
+import { ApiError } from '@/lib/shared/apiError';
 import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
 import { withTiming } from '@/lib/server/handler'
 
@@ -10,7 +11,7 @@ async function handleGet(request, { params }) {
     // 成員、網站管理員、公開聯盟、被邀請的人才能讀（#69）；原本沒有任何檢查
     const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true, inviteCode: new URL(request.url).searchParams.get('code') || '' });
     if (readError) return readError;
-    const payload = await getLeagueOverviewData(supabase, leagueId);
+    const payload = await loadLeagueOverview(leagueId);
 
     return NextResponse.json(
       payload,
@@ -21,20 +22,11 @@ async function handleGet(request, { params }) {
       }
     );
   } catch (error) {
-    console.error('Server error:', error);
-    const statusCode = error.statusCode || 500;
-
-    if (statusCode === 404) {
-      return NextResponse.json(
-        { success: false, error: '找不到這個聯盟' },
-        { status: 404 }
-      );
+    if (error instanceof ApiError) {
+      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
     }
-
-    return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤' },
-      { status: statusCode }
-    );
+    console.error('Server error:', error);
+    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
   }
 }
 

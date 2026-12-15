@@ -4,6 +4,7 @@ import { NextResponse } from 'next/server';
 import { isValidInviteCode } from '@/lib/server/inviteCode';
 import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin';
 import { isTestLeague } from '@/lib/server/testData';
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings';
 
 // 加入聯盟有兩條路：
 //   ① 邀請連結（帶 code）：邀請碼每天（台灣日期）換一組；碼正確就直接加入，不需要審核。
@@ -42,7 +43,7 @@ export async function POST(request, { params }) {
       .select('id').eq('league_id', leagueId).eq('manager_id', manager_id).eq('status', 'pending').maybeSingle();
     const viaInvite = Boolean(invite) || isValidInviteCode(leagueId, typeof code === 'string' ? code.trim() : '');
     // 測試聯盟不開放公開加入，只能邀請（避免正式上線後有人誤闖）
-    const isPublic = settings.make_league_publicly_viewable === 'Yes' && !(await isTestLeague(leagueId));
+    const isPublic = normalizeLeagueSettings(settings).isPublic && !(await isTestLeague(leagueId));
     if (!viaInvite && !isPublic) {
       const hadCode = typeof code === 'string' && code.trim() !== '';
       return NextResponse.json({ success: false,
@@ -56,7 +57,7 @@ export async function POST(request, { params }) {
     }
     // 畫面上顯示的是「申請加入」還是「加入」，要跟現在實際的審核設定一致；
     // 在他開著頁面期間管理員改了審核設定（或邀請被取消／過期），就不照舊動作，請他看清楚再按一次
-    const needsApprovalNow = !viaInvite && settings.public_join_requires_approval === 'Yes';
+    const needsApprovalNow = !viaInvite && normalizeLeagueSettings(settings).requiresJoinApproval;
     if (typeof expectApproval === 'boolean' && expectApproval !== needsApprovalNow) {
       return NextResponse.json({ success: false,
         error: needsApprovalNow
@@ -117,6 +118,6 @@ export async function GET(request, { params }) {
   // 這個人按下去會是「申請加入」還是直接「加入」：聯盟要求審核、而且他不是被邀請／沒帶有效邀請碼
   const { data: ls } = await supabaseAdmin.from('league_settings').select('public_join_requires_approval').eq('league_id', leagueId).maybeSingle();
   const code = (searchParams.get('code') || '').trim();
-  const needsApproval = ls?.public_join_requires_approval === 'Yes' && !invite && !isValidInviteCode(leagueId, code);
+  const needsApproval = normalizeLeagueSettings(ls).requiresJoinApproval && !invite && !isValidInviteCode(leagueId, code);
   return NextResponse.json({ success: true, needs_approval: needsApproval, pending: Boolean(data), requested_at: data?.created_at || null, invited: Boolean(invite), invite_id: invite?.id || null, invited_at: invite?.created_at || null, reserved_others: reservedOthers });
 }

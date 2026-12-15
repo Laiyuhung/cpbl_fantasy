@@ -1,7 +1,8 @@
 import { requireSelf, requireSelfInLeague } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { friendlyError } from '@/lib/shared/apiError'
+import { friendlyError, ApiError } from '@/lib/shared/apiError'
+import { loadWatched } from '@/lib/server/loaders/watched'
 
 // GET - Fetch watched players for a manager in a league
 export async function GET(request) {
@@ -12,27 +13,12 @@ export async function GET(request) {
         const { errorResponse: authError } = await requireSelfInLeague(managerId, leagueId);
         if (authError) return authError;
 
-        if (!leagueId || !managerId) {
-            return NextResponse.json({ success: false, error: '缺少聯盟編號或玩家編號' }, { status: 400 });
+        try {
+            return NextResponse.json(await loadWatched(leagueId, managerId));
+        } catch (err) {
+            if (err instanceof ApiError) return NextResponse.json({ success: false, error: err.message }, { status: err.status });
+            throw err;
         }
-
-        const { data, error } = await supabase
-            .from('watched_players')
-            .select('id, player_id, created_at')
-            .eq('league_id', leagueId)
-            .eq('manager_id', managerId)
-            .order('created_at', { ascending: false });
-
-        if (error) {
-            console.error('Error fetching watched players:', error);
-            return NextResponse.json({ success: false, error: friendlyError(error) }, { status: 500 });
-        }
-
-        return NextResponse.json({ 
-            success: true, 
-            watched: data || [],
-            watchedIds: (data || []).map(w => w.player_id)
-        });
     } catch (err) {
         console.error('Error in GET /api/watched:', err);
         return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
