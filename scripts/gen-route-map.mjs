@@ -20,7 +20,7 @@ const LEAGUE_DOMAIN = {
 const ADMIN_DOMAIN = {
   adminCpbl: ['cpbl-box-games', 'cpbl-schedule', 'cpbl-transactions', 'cpbl-live', 'starting-pitcher', 'starting-lineup', 'stats-entry', 'stats-entry-log', 'players', 'update-matchup-scores'],
   adminLeague: ['leagues', 'managers', 'quota'],
-  adminSystem: ['maintenance', 'notifications-switch', 'renew-switch', 'season-major', 'season-registration', 'schedule-weeks', 'schedule-delay'],
+  adminSystem: ['cron-health', 'maintenance', 'notifications-switch', 'renew-switch', 'season-major', 'season-registration', 'schedule-weeks', 'schedule-delay'],
   adminContent: ['announcements', 'feedback', 'photo-privacy'],
 }
 const TOP_DOMAIN = {
@@ -48,8 +48,10 @@ function domainOf(segs) {
 
 // ── 存取等級 ──
 const RANK = ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron']
-function accessOf(src) {
+function accessOf(src, url) {
   const found = new Set()
+  // 回應與否決在 trade service 內檢查成員資格，單看 route 只看得到 requireSelf。
+  if (url === '/api/trade/respond' || url === '/api/trade/veto') found.add('leagueMember')
   for (const m of src.matchAll(/access:\s*'(\w+)'/g)) found.add(m[1])
   if (/requireSiteAdmin|isSiteAdminFresh|requireLeagueAdminOrSite/.test(src)) found.add('siteAdmin')
   if (/requireCronSecret|CRON_SECRET/.test(src)) found.add('cron')
@@ -90,7 +92,7 @@ const rows = []
       const url = '/api' + (rel ? '/' + rel : '')
       const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((m) =>
         new RegExp(`export\\s+(async\\s+)?function\\s+${m}\\b|export\\s+const\\s+${m}\\b|export\\s*\\{[^}]*\\b${m}\\b`).test(src))
-      rows.push({ url, methods, domain: domainOf(segs), access: accessOf(src), withApi: /withApi\(/.test(src), callers: callerCount(url) })
+      rows.push({ url, methods, domain: domainOf(segs), access: accessOf(src, url), withApi: /withApi\(/.test(src), callers: callerCount(url) })
     }
   }
 })(apiRoot)
@@ -113,6 +115,6 @@ for (const [d, list] of byDomain) {
   md += '\n'
 }
 fs.mkdirSync('docs/architecture', { recursive: true })
-fs.writeFileSync('docs/architecture/route-map.md', md)
+fs.writeFileSync('docs/architecture/route-map.md', md.trimEnd() + '\n')
 console.log(`已寫入 docs/architecture/route-map.md（${rows.length} 支 route、${byDomain.size} 個領域）`)
 if (byDomain.has('(未分類)')) console.log('未分類：\n' + byDomain.get('(未分類)').map((r) => '  ' + r.url).join('\n'))

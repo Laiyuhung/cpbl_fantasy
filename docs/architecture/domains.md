@@ -44,7 +44,7 @@ route → 領域 index.js → service → repo → supabaseAdmin
 1. 領域之間**只能透過對方的 `index.js`**；不能 import 對方的 `service.js`／`repo.js`。
 2. `repo.js` 不 import `service.js`；`service.js` 不 import route。
 3. `lib/shared` 不 import 任何 server 或 client 程式。
-4. route 只做三件事：`withApi({ access }, handler)` 宣告誰能呼叫、解析請求（`parseBody`／`parseQuery`）、呼叫一個領域函式後回傳。**已遷移的 route 不直接 import `supabaseAdmin`。**
+4. route 只做三件事：`withApi(handler, { access })` 宣告誰能呼叫、解析請求（`parseBody`／`parseQuery`）、呼叫一個領域函式後回傳。**已遷移的 route 不直接 import `supabaseAdmin`。**
 5. 前端頁面與元件只呼叫 `client/api/<領域>.js`（或過渡期的 `*Client.js`），不自己寫 `fetch('/api/...')` 字串。
 
 ## 錯誤與回應
