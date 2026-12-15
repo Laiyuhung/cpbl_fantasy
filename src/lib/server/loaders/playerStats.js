@@ -1,0 +1,112 @@
+import supabase from '@/lib/server/supabaseAdmin';
+import 'server-only'
+import { getGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus';
+import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
+import { friendlyError, ApiError } from '@/lib/shared/apiError'
+import { STAT_TIME_WINDOWS } from '@/lib/shared/season';
+import { loadLeagueScoring } from '@/lib/server/leagueScoring'
+
+const TIME_WINDOWS = STAT_TIME_WINDOWS;
+
+// 球員各時間區間的數據（/api/playerStats/player/[id] 與 player-detail 共用）。
+// type：'batter'｜'pitcher'（省略就查球員資料判斷）；leagueId 有給且是積分制時加上 fp。失敗丟 ApiError。
+export async function loadPlayerStats(playerId, { type = null, leagueId = null } = {}) {
+  try {
+    if (!playerId || playerId === 'undefined' || playerId === 'null') {
+      throw new ApiError(400, '球員編號格式錯誤');
+    }
+
+    // Determine player type
+    let isPitcher = type === 'pitcher';
+    if (!type) {
+      const { data: playerInfo } = await supabase
+        .from('player_list')
+        .select('batter_or_pitcher')
+        .eq('player_id', playerId)
+        .single();
+
+      if (playerInfo) {
+        isPitcher = playerInfo.batter_or_pitcher === 'pitcher';
+      }
+    }
+
+    // Query the appropriate view
+    const viewName = isPitcher ? 'v_pitching_summary' : 'v_batting_summary';
+    const { data, error } = await supabase
+      .from(viewName)
+      .select('*')
+      .eq('player_id', playerId)
+      .in('time_window', TIME_WINDOWS);
+
+    if (error) {
+      console.error('Supabase error:', error);
+      throw new ApiError(500, friendlyError(error));
+    }
+
+    let scoringType = '';
+    let scopedCategories = [];
+    let scopedWeights = {};
+
+    if (leagueId) {
+      const scoring = await loadLeagueScoring(supabase, leagueId);
+      scoringType = scoring.scoringType;
+
+      if (scoring.isFantasyPoints) {
+        if (isPitcher) {
+          scopedCategories = scoring.pitcherCategories;
+          scopedWeights = scoring.categoryWeights.pitcher;
+        } else {
+          scopedCategories = scoring.batterCategories;
+          scopedWeights = scoring.categoryWeights.batter;
+        }
+      }
+    }
+
+    // Organize by time window
+    const statsByWindow = {};
+    TIME_WINDOWS.forEach(tw => {
+      const row = (data || []).find(d => d.time_window === tw) || null;
+      if (row && scoringType === FANTASY_POINTS_SCORING_TYPE) {
+        statsByWindow[tw] = {
+          ...row,
+          fp: calculateFantasyPoints(row, scopedCategories, scopedWeights),
+        };
+      } else {
+        statsByWindow[tw] = row;
+      }
+    });
+
+    // 今天／昨天沒有數據時，球隊若已登錄當天比賽 → 前端顯示「未上場」
+    // 二軍期間（球隊已登錄、球員沒有數據）→ 前端顯示「二軍」
+    // 有資料列但沒出賽（gp、ab… 全是 0 或空）等於沒數據，一樣要標「未上場」／「二軍」
+    const played = (row) => ['gp', 'ab', 'pa', 'app', 'out', 'tbf'].some((k) => Number(row?.[k]) > 0);
+    let dnp = { Today: false, Yesterday: false };
+    let minor = { Today: false, Yesterday: false };
+    try {
+      const [today, yesterday] = await Promise.all([getGameDayStatus(taiwanDate(0)), getGameDayStatus(taiwanDate(-1))]);
+      dnp = {
+        Today: !played(statsByWindow.Today) && today.dnp_player_ids.includes(playerId),
+        Yesterday: !played(statsByWindow.Yesterday) && yesterday.dnp_player_ids.includes(playerId),
+      };
+      minor = {
+        Today: !played(statsByWindow.Today) && today.minor_player_ids.includes(playerId),
+        Yesterday: !played(statsByWindow.Yesterday) && yesterday.minor_player_ids.includes(playerId),
+      };
+    } catch { /* 判斷失敗就不顯示未上場／二軍 */ }
+
+    return ({
+      success: true,
+      dnp,
+      minor,
+      batting: isPitcher ? {} : statsByWindow,
+      pitching: isPitcher ? statsByWindow : {},
+      isPitcher
+    });
+
+  } catch (err) {
+    if (err instanceof ApiError) throw err;
+    console.error('Unexpected error:', err);
+    throw new ApiError(500, '發生未預期的錯誤');
+  }
+}
+
