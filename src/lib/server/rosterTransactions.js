@@ -6,8 +6,8 @@ import 'server-only'
 import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
-import { loadAddWindow } from '@/lib/server/addWindow'
-import { addTaiwanDays, getTaiwanDateString, taiwanDayStart, taiwanDayEnd, taiwanToday } from '@/lib/shared/taiwanDate';
+import { getAcquisitionUsage } from '@/lib/server/acquisitions'
+import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -15,6 +15,8 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
 import { isUuid } from '@/lib/shared/queryInput'
+import { createLeagueRepo } from '@/lib/server/repos/leagueRepo';
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings';
 
 /** 呼叫端要先確認 managerId 是登入者本人、且是這個聯盟的成員。 */
 export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPlayerId, requestedSlot }) {
@@ -34,77 +36,31 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         }
 
         // 1. Fetch Settings
-        const { data: settings } = await supabase
-            .from('league_settings')
-            .select('roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot')
-            .eq('league_id', leagueId)
-            .single();
+        const { data: settings } = await createLeagueRepo(supabase).getSettings(
+            leagueId,
+            'roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot'
+        );
 
         const rosterConfig = settings?.roster_positions || {};
         const naLimit = getNaLimit(rosterConfig);
-        const allowInjuredToInjurySlot = (settings?.allow_injured_to_injury_slot || '').toLowerCase() === 'yes';
+        const norm = normalizeLeagueSettings(settings);
+        const allowInjuredToInjurySlot = norm.allowInjuredToInjurySlot;
 
         const waiverDays = parseWaiverDays(settings?.waiver_players_unfreeze_time);
 
-        const limitSetting = settings?.max_acquisitions_per_week;
-        let maxAcquisitions = Infinity;
-        if (limitSetting) {
-            const parsed = parseInt(limitSetting);
-            if (!isNaN(parsed)) {
-                maxAcquisitions = parsed;
-            }
-        }
-
         // --- MAX ACQUISITIONS CHECK ---
-        if (maxAcquisitions !== Infinity) {
-            // Determine Current Week via league_schedule
-            const now = new Date();
-            const todayTw = getTaiwanDateString(now);
-
-            // Check Pre-season first (Before Week 1)
-            const { data: week1 } = await supabase
-                .from('league_schedule')
-                .select('week_start')
-                .eq('league_id', leagueId)
-                .eq('week_number', 1)
-                .single();
-
-            // If we have a schedule and today is before Week 1 start, it's Pre-season -> Unlimited
-            const isPreSeason = week1 && todayTw < week1.week_start;
-
-            if (!isPreSeason) {
-                // Not Pre-season, check limit
-                const { data: weekData } = await supabase
-                    .from('league_schedule')
-                    .select('*')
-                    .eq('league_id', leagueId)
-                    .lte('week_start', todayTw)
-                    .gte('week_end', todayTw)
-                    .single();
-
-                if (weekData) {
-                    // 每週 Add 次數的區間：今天所在的異動週（schedule_week kind='add'），沒有才退回舊算法（#220）
-                    const win = await loadAddWindow(supabase, weekData, todayTw);
-                    const startTw = taiwanDayStart(win.start);
-                    const endTw = taiwanDayEnd(win.end);
-                    const currentAllotedLimit = maxAcquisitions * win.multiplier;
-
-                    const { count, error: countError } = await supabase
-                        .from('transactions')
-                        .select('*', { count: 'exact', head: true })
-                        .eq('league_id', leagueId)
-                        .eq('manager_id', managerId)
-                        .in('transaction_type', ['ADD', 'WAIVER ADD'])
-                        .gte('transaction_time', startTw.toISOString())
-                        .lte('transaction_time', endTw.toISOString());
-
-                    if (!countError && count >= currentAllotedLimit) {
-                        return NextResponse.json({
-                            success: false,
-                            error: `本週異動次數已達上限（${count}/${currentAllotedLimit}）`
-                        }, { status: 400 });
-                    }
-                }
+        const acq = await getAcquisitionUsage(supabase, {
+            leagueId, managerIds: [managerId], date: getTaiwanDateString(new Date()),
+            maxAcquisitionsPerWeek: settings?.max_acquisitions_per_week,
+        });
+        // 季前沒有上限；休賽期不在這裡擋（維持原本行為）
+        if (acq.window && acq.limit !== Infinity) {
+            const count = acq.usage[String(managerId)] || 0;
+            if (count >= acq.limit) {
+                return NextResponse.json({
+                    success: false,
+                    error: `本週異動次數已達上限（${count}/${acq.limit}）`
+                }, { status: 400 });
             }
         }
         // ------------------------------
@@ -308,19 +264,19 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         }
 
         // C. Foreigner Limits check
-        const foreignerOnTeamLimit = parseInt(settings?.foreigner_on_team_limit) || 999;
-        const foreignerActiveLimit = parseInt(settings?.foreigner_active_limit) || 999;
+        const foreignerOnTeamLimit = norm.foreignerOnTeamLimit; // null／0＝沒有上限
+        const foreignerActiveLimit = norm.foreignerActiveLimit;
 
         const foreigners = projectedRoster.filter(p => isForeigner(p.player));
         const foreignerCount = foreigners.length;
 
-        if (settings?.foreigner_on_team_limit && settings.foreigner_on_team_limit !== 'No limit') {
+        if (foreignerOnTeamLimit) {
             if (foreignerCount > foreignerOnTeamLimit) {
                 return NextResponse.json({ success: false, error: `外籍球員名單人數已超過上限（${foreignerCount}/${foreignerOnTeamLimit}）` }, { status: 400 });
             }
         }
 
-        if (settings?.foreigner_active_limit && settings.foreigner_active_limit !== 'No limit') {
+        if (foreignerActiveLimit) {
             const activeForeignerCount = foreigners.filter(p => !isInactiveOrNA(p.position)).length;
             if (activeForeignerCount > foreignerActiveLimit) {
                 return NextResponse.json({ success: false, error: `外籍球員先發人數已超過上限（${activeForeignerCount}/${foreignerActiveLimit}）` }, { status: 400 });

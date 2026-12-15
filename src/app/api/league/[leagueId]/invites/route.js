@@ -1,9 +1,11 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT, jsonError } from '@/lib/server/leagueRenew'
+import { requireLeagueAdminOrSite, isMissingSchema, RENEW_SQL_HINT } from '@/lib/server/leagueRenew'
 import { checkLeagueJoinable } from '@/lib/server/leagueJoin'
 import { friendlyError } from '@/lib/shared/apiError'
+import { errorToResponse } from '@/lib/server/handler'
 import { notify } from '@/lib/server/notify'
+import { fail } from '@/lib/server/handler'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。
 //   GET   → { pending: [{ id, manager_id, name, created_at, invited_by_name }], candidates: [{ manager_id, name }], max_teams, member_count }
@@ -110,7 +112,7 @@ export async function GET(_request, { params }) {
     return NextResponse.json({ success: true, pending, candidates, max_teams: settings?.max_teams || 0, member_count: memberIds.size })
   } catch (err) {
     console.error('[invites] 讀取失敗：', err)
-    return jsonError(friendlyError(err, '讀取邀請失敗'), 500)
+    return fail(500, friendlyError(err, '讀取邀請失敗'))
   }
 }
 
@@ -122,29 +124,28 @@ export async function POST(request, { params }) {
     const body = await request.json().catch(() => ({}))
 
     if (body.action === 'cancel') {
-      if (!body.invite_id) return jsonError('缺少邀請編號', 400)
+      if (!body.invite_id) return fail(400, '缺少邀請編號')
       const { data: inv } = await supabaseAdmin.from('league_invites').select('manager_id').eq('id', body.invite_id).eq('league_id', leagueId).eq('status', 'pending').maybeSingle()
       const { data, error } = await supabaseAdmin.from('league_invites')
         .update({ status: 'cancelled', decided_at: new Date().toISOString() })
         .eq('id', body.invite_id).eq('league_id', leagueId).eq('status', 'pending').select('id')
-      if (error) return isMissingSchema(error) ? jsonError(RENEW_SQL_HINT, 503) : jsonError(friendlyError(error, '取消邀請失敗'), 500)
-      if (!data?.length) return jsonError('這筆邀請已經處理過了（對方可能已接受或婉拒）', 409)
+      if (error) return isMissingSchema(error) ? fail(503, RENEW_SQL_HINT) : fail(500, friendlyError(error, '取消邀請失敗'))
+      if (!data?.length) return fail(409, '這筆邀請已經處理過了（對方可能已接受或婉拒）')
       // 提醒通知也一併收回（只刪還沒讀的；已經推到手機的收不回來）
       if (inv?.manager_id) await supabaseAdmin.from('notifications').delete().eq('manager_id', inv.manager_id).like('dedupe_key', `invite-remind:${body.invite_id}:%`).is('read_at', null)
       return NextResponse.json({ success: true })
     }
 
     if (body.action === 'remind') {
-      if (!body.invite_id) return jsonError('缺少邀請編號', 400)
+      if (!body.invite_id) return fail(400, '缺少邀請編號')
       const { data: inv } = await supabaseAdmin.from('league_invites').select('id, manager_id, created_at').eq('id', body.invite_id).eq('league_id', leagueId).eq('status', 'pending').maybeSingle()
-      if (!inv) return jsonError('這筆邀請已經處理過了（對方可能已接受、婉拒或已取消）', 409)
+      if (!inv) return fail(409, '這筆邀請已經處理過了（對方可能已接受、婉拒或已取消）')
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
       const last = (await lastRemindAt([inv.id]))[inv.id] || inv.created_at
       const nextAt = new Date(last).getTime() + REMIND_COOLDOWN_HOURS * 3600 * 1000
       if (Date.now() < nextAt) {
         const hrs = Math.ceil((nextAt - Date.now()) / 3600000)
-        return jsonError(`剛提醒過了，約 ${hrs} 小時後才能再提醒`, 429)
+        return fail(429, `剛提醒過了，約 ${hrs} 小時後才能再提醒`)
       }
       const [{ data: lg }, { data: me }] = await Promise.all([
         supabaseAdmin.from('league_settings').select('league_name').eq('league_id', leagueId).maybeSingle(),
@@ -157,7 +158,7 @@ export async function POST(request, { params }) {
         body: `${me?.name || '管理員'} 邀請你加入，點進去看規則並決定要不要加入`,
         link: `/invite/${inv.id}`, dedupe,
       })
-      if (rpcErr) return jsonError(friendlyError(rpcErr, '提醒失敗'), 500)
+      if (rpcErr) return fail(500, friendlyError(rpcErr, '提醒失敗'))
       // 邀請提醒不受對方的個別開關與靜音影響；只有管理員把全站通知總開關關閉時才不會產生，要誠實回報
       const { data: made } = await supabaseAdmin.from('notifications').select('id').eq('manager_id', inv.manager_id).eq('dedupe_key', dedupe).maybeSingle()
       if (!made) return NextResponse.json({ success: true, delivered: false, message: '網站的通知目前被管理員暫停，沒有送出提醒，請改用其他方式聯絡對方' })
@@ -166,53 +167,51 @@ export async function POST(request, { params }) {
 
     if (body.action === 'invite_by') {
       const found = await findManagerByIdentifier(body.identifier)
-      if (found.error) return jsonError(found.error, 404)
+      if (found.error) return fail(404, found.error)
       const target = found.manager
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
-      if (joinable.memberIds.includes(target.manager_id)) return jsonError(`${target.name} 已經是聯盟成員了`, 400)
+      if (joinable.memberIds.includes(target.manager_id)) return fail(400, `${target.name} 已經是聯盟成員了`)
       const { data: existing } = await supabaseAdmin.from('league_invites').select('id').eq('league_id', leagueId).eq('manager_id', target.manager_id).eq('status', 'pending').maybeSingle()
-      if (existing) return jsonError(`已經邀請過 ${target.name} 了，可以在下方按「再提醒」`, 409)
+      if (existing) return fail(409, `已經邀請過 ${target.name} 了，可以在下方按「再提醒」`)
       const r = roomFor(joinable)
-      if (r.room < 1) return jsonError(fullMessage(r, 1), 400)
+      if (r.room < 1) return fail(400, fullMessage(r, 1))
       const since = new Date(Date.now() - 24 * 3600 * 1000).toISOString()
       const { count: recent } = await supabaseAdmin.from('league_invites').select('id', { count: 'exact', head: true }).eq('league_id', leagueId).gte('created_at', since)
-      if ((recent || 0) >= DAILY_INVITE_LIMIT) return jsonError(`今天發出的邀請太多了（24 小時內最多 ${DAILY_INVITE_LIMIT} 筆），請明天再試`, 429)
+      if ((recent || 0) >= DAILY_INVITE_LIMIT) return fail(429, `今天發出的邀請太多了（24 小時內最多 ${DAILY_INVITE_LIMIT} 筆），請明天再試`)
       const { error } = await supabaseAdmin.from('league_invites').insert({ league_id: leagueId, manager_id: target.manager_id, invited_by: auth.userId })
-      if (error) return isMissingSchema(error) ? jsonError(RENEW_SQL_HINT, 503) : jsonError(friendlyError(error, '邀請失敗'), 500)
+      if (error) return isMissingSchema(error) ? fail(503, RENEW_SQL_HINT) : fail(500, friendlyError(error, '邀請失敗'))
       return NextResponse.json({ success: true, invited: 1, name: target.name })
     }
 
     if (body.action === 'invite') {
       const ids = [...new Set((Array.isArray(body.manager_ids) ? body.manager_ids : []).filter((x) => typeof x === 'string'))]
-      if (!ids.length) return jsonError('請選擇要邀請的人', 400)
+      if (!ids.length) return fail(400, '請選擇要邀請的人')
       const joinable = await checkLeagueJoinable(leagueId)
-      if (joinable.error) return jsonError(joinable.error, joinable.status)
 
       const { data: settings } = await supabaseAdmin.from('league_settings').select('renewed_from').eq('league_id', leagueId).maybeSingle()
-      if (!settings?.renewed_from) return jsonError('這個聯盟不是續開來的，請用邀請連結邀請玩家', 400)
+      if (!settings?.renewed_from) return fail(400, '這個聯盟不是續開來的，請用邀請連結邀請玩家')
       const { data: old } = await supabaseAdmin.from('league_members').select('manager_id').eq('league_id', settings.renewed_from)
       const allowed = new Set((old || []).map((m) => m.manager_id))
-      if (ids.some((id) => !allowed.has(id))) return jsonError('只能邀請續開來源聯盟的成員', 400)
+      if (ids.some((id) => !allowed.has(id))) return fail(400, '只能邀請續開來源聯盟的成員')
       const fresh = ids.filter((id) => !joinable.memberIds.includes(id))
-      if (!fresh.length) return jsonError('選的人都已經是聯盟成員了', 400)
+      if (!fresh.length) return fail(400, '選的人都已經是聯盟成員了')
 
       const rows = fresh.map((manager_id) => ({ league_id: leagueId, manager_id, invited_by: auth.userId }))
       // 已經有 pending 的就略過（唯一索引），其他照常寫入
       const { data: existing } = await supabaseAdmin.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('status', 'pending').in('manager_id', fresh)
       const skip = new Set((existing || []).map((e) => e.manager_id))
       const toInsert = rows.filter((r) => !skip.has(r.manager_id))
-      if (!toInsert.length) return jsonError('這些人都已經邀請過了', 409)
+      if (!toInsert.length) return fail(409, '這些人都已經邀請過了')
       // 邀請會先占席位：成員 + 已在邀請中的人 + 這次新邀請的人，不能超過隊伍數上限
       const r = roomFor(joinable)
-      if (toInsert.length > r.room) return jsonError(fullMessage(r, toInsert.length), 400)
+      if (toInsert.length > r.room) return fail(400, fullMessage(r, toInsert.length))
       const { error } = await supabaseAdmin.from('league_invites').insert(toInsert)
-      if (error) return isMissingSchema(error) ? jsonError(RENEW_SQL_HINT, 503) : jsonError(friendlyError(error, '邀請失敗'), 500)
+      if (error) return isMissingSchema(error) ? fail(503, RENEW_SQL_HINT) : fail(500, friendlyError(error, '邀請失敗'))
       return NextResponse.json({ success: true, invited: toInsert.length })
     }
-    return jsonError('不支援的動作', 400)
+    return fail(400, '不支援的動作')
   } catch (err) {
     console.error('[invites] 失敗：', err)
-    return jsonError(friendlyError(err, '邀請失敗'), 500)
+    return errorToResponse(err, '邀請失敗')
   }
 }

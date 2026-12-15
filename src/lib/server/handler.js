@@ -2,7 +2,8 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { friendlyError, ApiError } from '@/lib/shared/apiError'
 import { runWithStats, getStats, shouldReportTiming, serverTimingValue } from '@/lib/server/requestStats'
-import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
+import { getSessionUserId, isSiteAdmin, requireLeagueMember, requireLeagueRole, requireSiteAdmin } from '@/lib/server/auth'
+import { requireCronSecret } from '@/lib/server/cronAuth'
 
 // API route 共用的包裝：統一回應格式與錯誤處理，route 裡只需要寫商業邏輯。
 //
@@ -25,8 +26,9 @@ export function ok(data = {}, init) {
   return NextResponse.json({ success: true, ...data }, init)
 }
 
-export function fail(status, error) {
-  return NextResponse.json({ success: false, error }, { status })
+// extra：回應要多帶的欄位（例如 { rowErrors }、{ blocked }），會放在 error 後面
+export function fail(status, error, extra = {}) {
+  return NextResponse.json({ success: false, error, ...extra }, { status })
 }
 
 // options.label：出錯時印在伺服器 log 的前綴，方便找是哪個 API
@@ -88,12 +90,70 @@ function logLabel(request, label) {
     try { return new URL(request.url).pathname } catch { return 'api' }
 }
 
-export function withApi(handler, { label, fallback } = {}) {
+// ── 存取等級（access）──
+// 在 route 檔頭就看得出「誰能用」：
+//   withApi(handler, { access: 'leagueAdmin' })   // 預設 'public'（不檢查，和以前一樣）
+//   access:
+//     public        不檢查
+//     session       要登入                           → handler 第三個參數 { userId }
+//     leagueMember  聯盟成員或網站管理員             → { userId, role, isSiteAdmin }
+//     leagueAdmin   聯盟的管理員／共同管理員         → { userId, role, isSiteAdmin: false }
+//     siteAdmin     網站管理員                       → { userId, role: null, isSiteAdmin: true }
+//     cron          排程密鑰（Authorization: Bearer）→ {}
+//   leagueId：leagueMember／leagueAdmin 取聯盟編號的函式，預設讀 context.params.leagueId
+// 不通過時回 401／403（和各 require*() 的回應相同），handler 不會被呼叫。
+export const ACCESS_LEVELS = ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron']
+
+// 測試用：可以換掉驗證函式
+export const _auth = { getSessionUserId, requireLeagueMember, requireLeagueRole, requireSiteAdmin, requireCronSecret }
+
+async function resolveLeagueId(getLeagueId, request, context) {
+    if (typeof getLeagueId === 'function') return getLeagueId(request, context)
+    return (await context?.params)?.leagueId
+}
+
+async function checkAccess(access, { request, context, leagueId: getLeagueId }) {
+    switch (access) {
+        case 'public':
+            return { auth: {} }
+        case 'cron': {
+            const denied = _auth.requireCronSecret(request)
+            return denied ? { response: denied } : { auth: {} }
+        }
+        case 'session': {
+            const userId = await _auth.getSessionUserId()
+            return userId ? { auth: { userId } } : { response: fail(401, '請先登入') }
+        }
+        case 'siteAdmin': {
+            const { userId, errorResponse } = await _auth.requireSiteAdmin()
+            return errorResponse ? { response: errorResponse } : { auth: { userId, role: null, isSiteAdmin: true } }
+        }
+        case 'leagueMember':
+        case 'leagueAdmin': {
+            const leagueId = await resolveLeagueId(getLeagueId, request, context)
+            if (!leagueId) return { response: fail(400, '缺少聯盟編號') }
+            const r = access === 'leagueMember' ? await _auth.requireLeagueMember(leagueId) : await _auth.requireLeagueRole(leagueId)
+            if (r.errorResponse) return { response: r.errorResponse }
+            return { auth: { userId: r.userId, role: r.role ?? null, isSiteAdmin: Boolean(r.isSiteAdmin) } }
+        }
+        default:
+            throw new Error(`未知的 access：${access}（可用：${ACCESS_LEVELS.join('、')}）`)
+    }
+}
+
+export function withApi(handler, { label, fallback, access = 'public', leagueId } = {}) {
+    if (!ACCESS_LEVELS.includes(access)) throw new Error(`未知的 access：${access}（可用：${ACCESS_LEVELS.join('、')}）`)
     return (request, context) => runWithStats(async () => {
         const started = Date.now()
         let response
         try {
-            const result = await handler(guardJson(request), context)
+            const gate = await checkAccess(access, { request, context, leagueId })
+            if (gate.response) {
+                response = gate.response
+                await attachTiming(request, response, started)
+                return response
+            }
+            const result = await handler(guardJson(request), context, gate.auth)
             if (result instanceof Response) {
                 response = result
             } else if (result === null || result === undefined) {
@@ -115,4 +175,13 @@ export function withApi(handler, { label, fallback } = {}) {
         await attachTiming(request, response, started)
         return response
     })
+}
+
+/**
+ * 給還沒轉成 withApi 的 route 在 catch 裡用：ApiError 照它的狀態碼與訊息回應，其他錯誤走 friendlyError（500）。
+ * 領域函式（lib／shared）失敗時丟 ApiError，route 只要在最外層的 catch 呼叫這個就好。
+ */
+export function errorToResponse(err, fallback = '伺服器發生錯誤') {
+  if (err instanceof ApiError) return fail(err.status, err.message)
+  return fail(500, friendlyError(err, fallback))
 }

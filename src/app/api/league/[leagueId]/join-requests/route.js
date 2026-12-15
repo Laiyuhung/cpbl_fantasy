@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { requireLeagueAdminOrSite } from '@/lib/server/auth'
+import { ApiError } from '@/lib/server/handler'
 import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
 
 // 加入審核：聯盟的管理員與共同管理員（所有管理員）都可以看申請、核准或拒絕。
 // 網站管理員（admin 資料表）也可以代為審核。
@@ -14,7 +16,7 @@ export async function GET(_request, { params }) {
 
   await settleStaleJoinRequests(leagueId)
   const { data: ls } = await supabaseAdmin.from('league_settings').select('public_join_requires_approval').eq('league_id', leagueId).maybeSingle()
-  const requiresApproval = ls?.public_join_requires_approval === 'Yes'
+  const requiresApproval = normalizeLeagueSettings(ls).requiresJoinApproval
   const { data, error } = await supabaseAdmin
     .from('league_join_requests').select('id, manager_id, created_at').eq('league_id', leagueId).eq('status', 'pending').order('created_at', { ascending: true })
   if (error) return NextResponse.json({ success: true, requests: [], unavailable: true, requires_approval: requiresApproval }) // 資料表還沒建（SQL 未執行）：當作沒有申請
@@ -53,17 +55,23 @@ export async function POST(request, { params }) {
     const undo = async () => {
       await supabaseAdmin.from('league_join_requests').update({ status: 'pending', decided_at: null, decided_by: null }).eq('id', requestId)
     }
-    const joinable = await checkLeagueJoinable(leagueId)
-    if (joinable.error) { await undo(); return NextResponse.json({ success: false, error: joinable.error }, { status: joinable.status }) }
-    // 已經是成員了（例如又用邀請連結加入）：申請視為完成，不用再寫入
-    if (!joinable.memberIds.includes(req.manager_id)) {
-      const seat = checkSeatFor(joinable, req.manager_id)
-      if (!seat.ok) {
-        await undo()
-        return NextResponse.json({ success: false, error: `${seat.error}，無法核准` }, { status: seat.status })
+    // 任何一步不能做（聯盟不能加入、名額滿、寫入失敗）：把申請還原成待審，再把原因回給管理員
+    try {
+      const joinable = await checkLeagueJoinable(leagueId)
+      // 已經是成員了（例如又用邀請連結加入）：申請視為完成，不用再寫入
+      if (!joinable.memberIds.includes(req.manager_id)) {
+        try {
+          checkSeatFor(joinable, req.manager_id)
+        } catch (e) {
+          if (e instanceof ApiError) throw new ApiError(e.status, `${e.message}，無法核准`)
+          throw e
+        }
+        await insertLeagueMember(leagueId, req.manager_id)
       }
-      const inserted = await insertLeagueMember(leagueId, req.manager_id)
-      if (inserted.error) { await undo(); return NextResponse.json({ success: false, error: inserted.error }, { status: inserted.status }) }
+    } catch (e) {
+      await undo()
+      if (e instanceof ApiError) return NextResponse.json({ success: false, error: e.message }, { status: e.status })
+      throw e
     }
   }
   return NextResponse.json({ success: true, action })

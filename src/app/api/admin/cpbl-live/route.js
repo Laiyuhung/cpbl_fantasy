@@ -3,6 +3,7 @@ import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { buildStatus, validateConfig, runLiveTick } from '@/lib/server/cpblLiveSync'
 import { friendlyError } from '@/lib/shared/apiError'
+import { fail } from '@/lib/server/handler'
 
 // 後台「即時同步監控」。只有網站管理員。
 //   GET   → 設定、每場比賽的階段與下次抓取時間、本月用量、官網斷路器、最近的執行紀錄（只讀資料庫，不打官網）
@@ -13,7 +14,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60
 
-const fail = (err, fallback) => NextResponse.json({ success: false, error: friendlyError(err, fallback, true) }, { status: 500 })
+const serverError = (err, fallback) => fail(500, friendlyError(err, fallback, true))
 
 export async function GET() {
   const { errorResponse } = await requireSiteAdmin()
@@ -22,7 +23,7 @@ export async function GET() {
     return NextResponse.json({ success: true, ...(await buildStatus(supabaseAdmin)) })
   } catch (err) {
     console.error('[admin/cpbl-live GET]', err)
-    return fail(err, '讀取即時同步狀態失敗')
+    return serverError(err, '讀取即時同步狀態失敗')
   }
 }
 
@@ -41,7 +42,7 @@ export async function PUT(request) {
     return NextResponse.json({ success: true, ...(await buildStatus(supabaseAdmin)) })
   } catch (err) {
     console.error('[admin/cpbl-live PUT]', err)
-    return fail(err, '儲存設定失敗')
+    return serverError(err, '儲存設定失敗')
   }
 }
 
@@ -64,6 +65,6 @@ export async function POST(request) {
     return NextResponse.json({ success: false, error: '不認得的操作' }, { status: 400 })
   } catch (err) {
     console.error('[admin/cpbl-live POST]', err)
-    return fail(err, '操作失敗')
+    return serverError(err, '操作失敗')
   }
 }
