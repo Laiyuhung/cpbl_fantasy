@@ -21,7 +21,7 @@ const KIND_ICON = { trade: '🔁', waiver: '📝', move: '👥', league: '🏟�
 const PREF_ROWS = [
   { key: 'trade', label: '交易', desc: '有人向你提案、對方接受／拒絕／撤回、審核結果、交易成立' },
   { key: 'waiver', label: '我的 Waiver 結果', desc: '你的 Waiver 申請成功或失敗（含原因）' },
-  { key: 'move', label: '聯盟內其他人的異動', desc: '別人新增、釋出球員、Waiver 取得球員、其他人之間的交易成立' },
+  { key: 'move', label: '聯盟內其他人的異動', desc: '別人 Add、Drop 球員、Waiver 取得球員、其他人之間的交易成立' },
   { key: 'league', label: '聯盟管理', desc: '加入申請與審核結果、續開聯盟的邀請' },
   { key: 'draft', label: '選秀', desc: '輪到你選秀、再 3 手就輪到你（時間到會自動幫你選）' },
   { key: 'highlight', label: '球員表現', desc: '你持有的球員比賽中三振達 7 次（投手）或打出全壘打（打者），每場每人只通知一次' },
