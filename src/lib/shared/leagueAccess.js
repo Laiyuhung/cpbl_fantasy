@@ -5,7 +5,7 @@
 //
 // 身分（是不是網站管理員）與成員清單互不依賴，同時查；成員清單來自輕量的 /api/league/[id]
 // （有 15 秒伺服器端快取）。剛加入聯盟的人可能還看不到自己，所以被擋下前用不走快取的方式再確認一次。
-export async function checkLeagueAccess({ currentUserId, getUser, fetchMembers, onAdminCheckError }) {
+export async function checkLeagueAccess({ currentUserId, getUser, fetchMembers, onAdminCheckError, allowPublicOverview = false }) {
   const [userResult, membersResult] = await Promise.allSettled([
     getUser(),
     currentUserId ? fetchMembers(false) : Promise.resolve(null),
@@ -29,6 +29,10 @@ export async function checkLeagueAccess({ currentUserId, getUser, fetchMembers, 
   if (!(result?.success && result.members)) return { status: 'ok', isAdmin, role: '', error: '' }
 
   let me = result.members.find((m) => m.manager_id === currentUserId)
+  // 僅聯盟首頁可用伺服器已授權的公開資料，子頁仍要求成員資格。
+  if (!me && !isAdmin && allowPublicOverview && result.league?.make_league_publicly_viewable === 'Yes') {
+    return { status: 'ok', isAdmin: false, role: '', error: '' }
+  }
   if (!me && !isAdmin) {
     try {
       const fresh = await fetchMembers(true)

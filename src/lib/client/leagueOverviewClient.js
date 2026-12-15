@@ -1,17 +1,12 @@
+import { apiFetch } from '@/lib/client/apiFetch';
 const overviewCache = new Map();
 const overviewInFlight = new Map();
 
-async function fetchLegacyOverview(leagueId) {
-  const res = await fetch(`/api/league/${leagueId}`);
-  const data = await res.json();
-  if (!res.ok || !data?.success) {
-    throw new Error(data?.error || '讀取聯盟總覽失敗');
-  }
-
-  return {
-    ...data,
-    apiIntegrationBeta: false,
-  };
+// 非成員（例如公開聯盟的訪客、被邀請但還沒加入的人）打 bootstrap 會得到 403；
+// 這時改讀只需要「可閱讀」權限的 /api/league/[id]（只多一個請求，不是重試）。其他失敗直接丟錯誤。
+async function fetchReadOnlyOverview(leagueId) {
+  const data = await apiFetch(`/api/league/${leagueId}`, { fallbackError: '讀取聯盟總覽失敗' });
+  return { ...data, apiIntegrationBeta: false };
 }
 
 export async function getLeagueOverview(leagueId, { forceRefresh = false } = {}) {
@@ -29,31 +24,18 @@ export async function getLeagueOverview(leagueId, { forceRefresh = false } = {})
 
   const request = (async () => {
     try {
-      const betaRes = await fetch(`/api/league/${leagueId}/overview-bootstrap`);
-
-      if (betaRes.ok) {
-        const betaData = await betaRes.json();
-        if (betaData?.success) {
-          const payload = {
-            ...betaData,
-            apiIntegrationBeta: Boolean(betaData.apiIntegrationBeta),
-          };
-          overviewCache.set(leagueId, payload);
-          return payload;
-        }
+      try {
+        const data = await apiFetch(`/api/league/${leagueId}/overview-bootstrap`, { fallbackError: '讀取聯盟總覽失敗' });
+        const payload = { ...data, apiIntegrationBeta: Boolean(data.apiIntegrationBeta) };
+        overviewCache.set(leagueId, payload);
+        return payload;
+      } catch (err) {
+        if (err?.status !== 403) throw err;
       }
 
-      // 403 means user is not in beta; fall back to legacy endpoint.
-      if (betaRes.status !== 403) {
-        const betaData = await betaRes.json().catch(() => null);
-        if (betaData?.error) {
-          console.warn('overview-bootstrap fallback:', betaData.error);
-        }
-      }
-
-      const legacyPayload = await fetchLegacyOverview(leagueId);
-      overviewCache.set(leagueId, legacyPayload);
-      return legacyPayload;
+      const readOnly = await fetchReadOnlyOverview(leagueId);
+      overviewCache.set(leagueId, readOnly);
+      return readOnly;
     } finally {
       overviewInFlight.delete(leagueId);
     }
