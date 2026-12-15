@@ -163,6 +163,10 @@ export async function POST(request, { params }) {
       );
     }
 
+    if (!isUuid(oldManagerId) || !isUuid(newManagerId)) {
+      return NextResponse.json({ success: false, error: '玩家代碼格式不正確' }, { status: 400 });
+    }
+
     // 權限規則（副管理員不能轉副管理員的隊伍）要先看舊經理人的角色；其餘檢查與所有寫入都在資料庫函式的同一個交易內
     const { data: oldMember, error: oldMemberError } = await supabaseAdmin
       .from('league_members')
@@ -184,10 +188,6 @@ export async function POST(request, { params }) {
         { success: false, error: '只有聯盟管理員可以移轉副管理員的隊伍' },
         { status: 403 }
       );
-    }
-
-    if (!isUuid(leagueId) || !isUuid(oldManagerId) || !isUuid(newManagerId)) {
-      return NextResponse.json({ success: false, error: '找不到新玩家' }, { status: 404 });
     }
 
     const { data: result, error: rpcError } = await supabaseAdmin.rpc('transfer_league_manager', {
