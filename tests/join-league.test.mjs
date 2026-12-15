@@ -23,3 +23,15 @@ test('資料庫錯誤或沒有回傳 → 500「加入聯盟失敗」', () => {
 test('狀態碼缺少時當作 500；訊息缺少時用預設', () => {
   assert.deepEqual(mapJoinRpcResult({ ok: false }, null), { error: '加入聯盟失敗', status: 500 })
 })
+
+// ---- checkSeatFor：不行時丟 ApiError（#246） ----
+import { checkSeatFor } from '../src/lib/server/leagueJoin.js'
+import { ApiError } from '../src/lib/server/handler.js'
+
+test('checkSeatFor：有空位不丟、滿了丟 400、被邀請預留丟 400', () => {
+  const j = (n, reserved = []) => ({ settings: { max_teams: 4 }, memberIds: Array.from({ length: n }, (_, i) => `m${i}`), reservedIds: reserved })
+  assert.doesNotThrow(() => checkSeatFor(j(3), 'x'))
+  assert.throws(() => checkSeatFor(j(4), 'x'), (e) => e instanceof ApiError && e.status === 400 && e.message === '聯盟名額已滿')
+  assert.throws(() => checkSeatFor(j(3, ['a']), 'x'), (e) => e instanceof ApiError && e.status === 400 && /預留（1 位/.test(e.message))
+  assert.doesNotThrow(() => checkSeatFor(j(3, ['x']), 'x')) // 預留的是他自己
+})

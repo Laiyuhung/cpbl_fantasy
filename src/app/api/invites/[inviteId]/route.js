@@ -3,7 +3,7 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { getSessionUserId } from '@/lib/server/auth'
 import { checkLeagueJoinable, checkSeatFor, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
 import { friendlyError } from '@/lib/shared/apiError'
-import { fail } from '@/lib/server/handler'
+import { fail, ApiError } from '@/lib/server/handler'
 
 // 專屬邀請頁（/invite/<邀請編號>）的 API。邀請只對「被邀請的那一個人」有效：
 //   · 沒登入 → 401；邀請不存在、或不是你的 → 一律回同一個 404（不透露別人的邀請存不存在）。
@@ -36,11 +36,11 @@ export async function GET(_request, { params }) {
     // 還在等回覆的邀請：聯盟還能不能加入（選秀完成、鎖定名單就失效）
     let blockedReason = ''
     if (invite.status === 'pending' && !alreadyMember) {
-      const joinable = await checkLeagueJoinable(invite.league_id)
-      if (joinable.error) blockedReason = joinable.error
-      else {
-        const seat = checkSeatFor(joinable, userId)
-        if (!seat.ok) blockedReason = seat.error
+      try {
+        checkSeatFor(await checkLeagueJoinable(invite.league_id), userId)
+      } catch (e) {
+        if (!(e instanceof ApiError)) throw e
+        blockedReason = e.message
       }
     }
     return NextResponse.json({
@@ -81,17 +81,15 @@ export async function POST(request, { params }) {
 
     // 接受：和邀請連結加入一樣的檢查（聯盟還在選秀前、名單沒鎖定），席位是替他保留的
     const joinable = await checkLeagueJoinable(invite.league_id)
-    if (joinable.error) return fail(joinable.status, joinable.error)
     if (!joinable.memberIds.includes(userId)) {
-      const seat = checkSeatFor(joinable, userId)
-      if (!seat.ok) return fail(seat.status, seat.error)
-      const inserted = await insertLeagueMember(invite.league_id, userId)
-      if (inserted.error) return fail(inserted.status, inserted.error)
+      checkSeatFor(joinable, userId)
+      await insertLeagueMember(invite.league_id, userId)
     }
     await settleStaleJoinRequests(invite.league_id, userId)
     await supabaseAdmin.from('league_invites').update({ status: 'accepted', decided_at: new Date().toISOString() }).eq('id', invite.id).eq('status', 'pending')
     return NextResponse.json({ success: true, accepted: true, league_id: invite.league_id })
   } catch (err) {
+    if (err instanceof ApiError) return fail(err.status, err.message)
     console.error('[invite] POST 失敗：', err)
     return fail(500, friendlyError(err, '處理失敗，請稍後再試'))
   }
