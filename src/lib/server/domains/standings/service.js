@@ -1,0 +1,146 @@
+import 'server-only'
+import { ApiError } from '@/lib/shared/apiError'
+import { loadRankings } from '@/lib/server/loaders/rankings'
+import { getTeamRankings } from '@/lib/server/playerRanks'
+import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig'
+import { RANK_TIME_WINDOWS } from '@/lib/shared/season'
+import { friendlyError } from '@/lib/shared/apiError'
+import * as repo from './repo'
+
+// 聯盟排名、即時排名、最終排名、季後賽、球員排行、對戰紀錄、隊伍鎖定。
+// 呼叫端（route）已經確認身分與角色；錯誤丟 ApiError（訊息與狀態碼和原本的 route 相同）。
+
+const fail500 = (label, error, message) => {
+  console.error(`Error fetching ${label}:`, error)
+  return new ApiError(500, message)
+}
+
+export async function getStandings(leagueId) {
+  const { data: standings, error } = await repo.listStandings(leagueId)
+  if (error) throw fail500('standings', error, '讀取排名失敗')
+
+  const { data: waiverPriorities, error: waiverError } = await repo.listWaiverPriority(leagueId)
+  if (waiverError) console.error('Error fetching waiver priority:', waiverError) // 不讓整個請求失敗，只記錄
+
+  const clinchedIds = await repo.clinchedManagerIds(leagueId, standings)
+  return {
+    standings: standings.map((team) => {
+      const waiver = waiverPriorities?.find((w) => w.manager_id === team.manager_id)
+      return { ...team, waiver_rank: waiver ? waiver.rank : '-', clinched_playoffs: clinchedIds.has(team.manager_id) }
+    }),
+  }
+}
+
+export async function getLiveStandings(leagueId) {
+  const { data, error } = await repo.listLiveStandings(leagueId)
+  if (error) throw fail500('live standings', error, '讀取即時排名失敗')
+  return { standings: data || [], timestamp: new Date().toISOString() }
+}
+
+export async function getFinalStandings(leagueId) {
+  const { data, error } = await repo.listFinalStandings(leagueId)
+  if (error) throw fail500('final standings', error, '讀取最終排名失敗')
+  return { finalStandings: data }
+}
+
+// 總覽頁的季後賽對戰圖用：依對戰 id 取回對戰比分，限定在這個聯盟內
+export async function getPlayoffMatchups(leagueId, rawIds) {
+  const ids = (rawIds || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200)
+  if (ids.length === 0) return { matchups: [] }
+  const { data, error } = await repo.listMatchupsByIds(leagueId, ids)
+  if (error) throw new ApiError(500, friendlyError(error))
+  return { matchups: data || [] }
+}
+
+// 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程）
+export async function getPlayoffPlan(leagueId) {
+  const { data, error } = await repo.playoffPlan(leagueId)
+  if (error) {
+    console.error('[playoff-plan] rpc error:', error)
+    throw new ApiError(500, '讀取季後賽對戰圖失敗')
+  }
+  return { plan: data }
+}
+
+// 聯盟球員排行榜：loadRankings 回傳整包 { success, ... }（含快取），原樣交出
+export function getPlayerRankings(leagueId, timeWindow) {
+  return loadRankings(leagueId, timeWindow)
+}
+
+const ALLOWED_WINDOWS = new Set(RANK_TIME_WINDOWS.filter((w) => w.includes('Season') || w.includes('Spring Training')))
+
+// 玩家（隊伍）排名：每位玩家已選球員的各項 Z 分數加總，與其他玩家比較。
+export async function getManagerRankings(leagueId, timeWindow) {
+  const window = timeWindow || DRAFT_STAT_WINDOW
+  if (!ALLOWED_WINDOWS.has(window)) throw new ApiError(400, '不支援的數據區間')
+  try {
+    return await getTeamRankings(leagueId, window)
+  } catch (error) {
+    if (error?.status === 404) throw new ApiError(404, '找不到聯盟設定')
+    throw error
+  }
+}
+
+export async function getRecordBook(leagueId) {
+  const [settingsRes, scheduleRes, membersRes] = await Promise.all([
+    repo.findRecordBookSettings(leagueId), repo.listScheduleWeeks(leagueId), repo.listMembersWithNames(leagueId),
+  ])
+  if (settingsRes.error) throw new ApiError(500, '讀取聯盟設定失敗')
+  if (scheduleRes.error) throw new ApiError(500, '讀取聯盟賽程失敗')
+  if (membersRes.error) throw new ApiError(500, '讀取聯盟成員失敗')
+
+  const schedule = (scheduleRes.data || []).filter((week) => week.week_type === 'regular_season')
+  const weekNumbers = schedule.map((week) => week.week_number)
+  let matchups = []
+  let weeklyStats = []
+  if (weekNumbers.length > 0) {
+    const [matchupsRes, weeklyStatsRes] = await Promise.all([
+      repo.listMatchupsInWeeks(leagueId, weekNumbers), repo.listWeeklyManagerStats(leagueId, weekNumbers),
+    ])
+    if (matchupsRes.error) throw new ApiError(500, '讀取聯盟對戰失敗')
+    if (weeklyStatsRes.error) throw new ApiError(500, '讀取每週數據失敗')
+    matchups = matchupsRes.data || []
+    weeklyStats = weeklyStatsRes.data || []
+  }
+  const s = settingsRes.data
+  return {
+    schedule,
+    availableWeeks: weekNumbers,
+    matchups,
+    weeklyStats,
+    members: membersRes.data || [],
+    settings: {
+      league_name: s?.league_name || '',
+      scoring_type: s?.scoring_type || '',
+      batter_categories: s?.batter_stat_categories || [],
+      pitcher_categories: s?.pitcher_stat_categories || [],
+      min_innings_pitched_per_week: s?.min_innings_pitched_per_week || 0,
+    },
+  }
+}
+
+// 鎖定／解除鎖定隊伍名單（只有選秀前）。呼叫者已確認是聯盟管理員／共同管理員。
+export async function setTeamsFinalized(leagueId, userId, isFinalized) {
+  const { data: status, error: statusError } = await repo.findLeagueStatus(leagueId)
+  if (statusError || !status) throw new ApiError(500, '無法確認聯盟狀態，請稍後再試')
+  if (status.status !== 'pre-draft') throw new ApiError(400, '只有選秀前（pre-draft）才能鎖定或解除鎖定隊伍')
+
+  if (isFinalized) {
+    const { data: result, error } = await repo.finalizeTeamsRpc(leagueId, userId)
+    if (error) {
+      console.error('Error finalizing league teams:', error)
+      throw new ApiError(500, '鎖定隊伍失敗，請稍後再試')
+    }
+    if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '鎖定隊伍失敗，請稍後再試')
+    // 已經鎖定過了（重複按、或另一個視窗已經鎖定）→ 目標狀態已達成，當作成功
+    if (result.alreadyFinalized) return { alreadyFinalized: true, message: '隊伍已經是鎖定狀態' }
+    return { data: result.record, message: '隊伍已鎖定' }
+  }
+
+  const { error } = await repo.deleteFinalized(leagueId)
+  if (error) {
+    console.error('Error deleting finalized status:', error)
+    throw new ApiError(500, '解除鎖定失敗，請稍後再試')
+  }
+  return { message: '隊伍已解除鎖定' }
+}

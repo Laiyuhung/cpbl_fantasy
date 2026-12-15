@@ -2,7 +2,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/state/route.js', import.meta.url), 'utf8')
+// 選秀狀態的邏輯在 draft 領域（route 只剩一行呼叫）：service 與 repo 合起來檢查
+const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
+const src = read('../src/lib/server/domains/draft/service.js') + '\n' + read('../src/lib/server/domains/draft/repo.js')
 
 test('draft/state：不再有 JavaScript 備援引擎（不自行自動選秀、不改聯盟狀態）', () => {
   assert.ok(!src.includes('is_auto_picked'), '不該寫入自動選秀')

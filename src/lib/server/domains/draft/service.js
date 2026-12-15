@@ -1,0 +1,303 @@
+import 'server-only'
+import { ApiError, friendlyError } from '@/lib/shared/apiError'
+import { computeDraftLayout } from '@/lib/server/draftAutoLayout'
+import { defaultPositionList } from '@/lib/server/playerPositions'
+import { getActiveRosterLimit } from '@/lib/shared/rosterSlots'
+import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
+import { draftSlotDbError } from '@/lib/shared/draftSlots'
+import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
+import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
+import { isUuid } from '@/lib/shared/queryInput'
+import * as repo from './repo'
+
+// 選秀：順序、初始化、選人、陣容、待選清單、狀態。
+// 呼叫端（route）已經確認身分與角色；錯誤丟 ApiError（訊息與狀態碼和原本的 route 相同）。
+
+const MAX_QUEUE_ITEMS = 500
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const dbFail = (error) => new ApiError(500, friendlyError(error))
+
+// ───────────── 編輯聯盟設定頁用 ─────────────
+// 選秀是否已開始、第 1 輪的選秀順序（含暱稱）
+export async function getDraftOrder(leagueId) {
+  const [{ data: used }, { data: firstRound, error }] = await Promise.all([repo.hasPickedPlayer(leagueId), repo.listFirstRound(leagueId)])
+  if (error) throw dbFail(error)
+  const managerIds = [...new Set((firstRound || []).map((p) => p.manager_id))]
+  const { data: members } = managerIds.length ? await repo.listNicknames(leagueId, managerIds) : { data: [] }
+  const nick = Object.fromEntries((members || []).map((m) => [m.manager_id, m.nickname]))
+  return {
+    hasDraftStarted: Boolean(used && used.length > 0),
+    draftOrder: (firstRound || []).map((p) => ({ pick_number: p.pick_number, manager_id: p.manager_id, nickname: nick[p.manager_id] || '未知玩家' })),
+  }
+}
+
+// 所有選秀順位（含已選出的球員）與球員可守位置
+export async function getDraftPicks(leagueId) {
+  const { data: picks, error } = await repo.listPicksWithPlayers(leagueId)
+  if (error) throw dbFail(error)
+  const pickedIds = [...new Set((picks || []).map((p) => p.player_id).filter(Boolean))]
+  const positions = await repo.positionMap(pickedIds)
+  return { picks: picks || [], positions }
+}
+
+// ───────────── 選秀時間重設 ─────────────
+// 目前的重置狀態：聯盟狀態、選秀時間（被重置後是 NULL）、最近一筆重置紀錄
+async function getResetState(leagueId) {
+  const { data, error: statusError } = await repo.findLeagueStatus(leagueId)
+  if (statusError) return { error: statusError }
+  const status = data?.status || null
+  if (status !== DRAFT_RESET_STATUS) return { status, needsReset: false, resetRecord: null }
+  const [settingsRes, resetRes] = await Promise.all([repo.findLiveDraftTime(leagueId), repo.latestResetRecord(leagueId)])
+  if (settingsRes.error || resetRes.error) return { error: settingsRes.error || resetRes.error }
+  const resetRecord = resetRes.data?.[0] || null
+  return { status, resetRecord, needsReset: needsDraftReset({ status, liveDraftTime: settingsRes.data?.live_draft_time, hasResetRecord: Boolean(resetRecord) }) }
+}
+
+export async function getDraftResetState(leagueId) {
+  const state = await getResetState(leagueId)
+  if (state.error) throw dbFail(state.error)
+  return { needsReset: state.needsReset, resetRecord: state.needsReset ? state.resetRecord : null }
+}
+
+// 重新設定選秀時間（被重置後）。呼叫者已確認是聯盟管理員／共同管理員。
+export async function resetDraftTime(leagueId, newDraftTime) {
+  const state = await getResetState(leagueId)
+  if (state.error) throw dbFail(state.error)
+  if (!state.needsReset) throw new ApiError(400, '這個聯盟目前沒有需要重新設定的選秀時間')
+  if (!newDraftTime) throw new ApiError(400, '請提供新的選秀時間')
+
+  // datetime-local（台灣時間）→ UTC ISO
+  const [datePart, timePart] = newDraftTime.split('T')
+  if (!datePart || !timePart) throw new ApiError(400, '日期時間格式錯誤')
+  const d = taiwanDateTimeToUtc(datePart, timePart)
+  if (isNaN(d.getTime())) throw new ApiError(400, '日期時間格式錯誤')
+
+  // 選秀時段規則：只能整點／半點，同一時段最多 2 個聯盟（排除自己）
+  const check = await repo.validateSlot(d.toISOString(), leagueId)
+  if (!check.ok) throw new ApiError(check.status, check.error, { conflicts: check.conflicts })
+
+  const { data: updated, error: updateError } = await repo.setDraftTimeIfUnset(leagueId, d.toISOString())
+  if (updateError) {
+    // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
+    const slotError = draftSlotDbError(updateError)
+    if (slotError) throw new ApiError(slotError.status, slotError.error)
+    throw dbFail(updateError)
+  }
+  if (!updated?.length) throw new ApiError(409, '選秀時間剛剛已經被設定，請重新整理頁面')
+
+  const { error: deleteError } = await repo.deleteResetRecords(leagueId)
+  if (deleteError) console.error('Failed to delete draft reset record:', deleteError)
+  return { message: '選秀時間已更新', newDraftTime: d.toISOString() }
+}
+
+// ───────────── 初始化選秀／選人 ─────────────
+// 呼叫者已確認是聯盟管理員／共同管理員（且帶了 managerId）
+export async function initDraft(leagueId) {
+  const { count: pickCount } = await repo.countPicks(leagueId)
+  if (pickCount > 0) throw new ApiError(400, '選秀順序已經產生過了', { code: 'DRAFT_EXISTS' })
+
+  const { data: finalizedStatus } = await repo.findFinalized(leagueId)
+  if (!finalizedStatus) throw new ApiError(400, '聯盟必須先鎖定隊伍名單，才能產生選秀順序')
+
+  const { data: members, error: membersError } = await repo.listMembersByJoin(leagueId)
+  if (membersError || !members || members.length === 0) throw new ApiError(400, '沒有找到成員')
+  const { data: settings } = await repo.findInitSettings(leagueId)
+  if (!settings) throw new ApiError(400, '找不到設定')
+
+  // 隨機選秀順序（Fisher-Yates shuffle）
+  const shuffled = [...members]
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1))
+    ;[shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]]
+  }
+  // NA 格不算選秀輪數
+  const totalRounds = getActiveRosterLimit(settings.roster_positions || {})
+  // 失敗整段回滾——不會再出現「舊順位已刪、新順位沒寫進去」的聯盟；同時有人重複初始化由函式的鎖擋下
+  const { data: initResult, error: initError } = await repo.draftInitRpc(leagueId, totalRounds, shuffled.map((m) => m.manager_id))
+  if (initError) throw initError
+  if (!initResult?.ok) throw new ApiError(initResult?.status || 500, initResult?.error || '初始化失敗', initResult?.code ? { code: initResult.code } : undefined)
+  return { message: `選秀已初始化：${shuffled.length} 隊、共 ${totalRounds} 輪`, total_picks: initResult.total_picks }
+}
+
+export async function makePick(leagueId, managerId, playerId) {
+  if (!isUuid(playerId)) throw new ApiError(400, '找不到這位球員')
+  const { data: result, error } = await repo.draftMakePickRpc(leagueId, managerId, playerId)
+  if (error) throw error
+  if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '選秀失敗')
+  return {}
+}
+
+// ───────────── 選秀陣容（由選秀結果自動排位）─────────────
+export async function getDraftRoster(leagueId, managerId) {
+  if (!leagueId || !managerId) throw new ApiError(400, '缺少聯盟編號或玩家編號')
+  const [picksRes, settingsRes] = await Promise.all([repo.listManagerPicks(leagueId, managerId), repo.findRosterSettings(leagueId)])
+  if (picksRes.error) {
+    console.error('Error fetching draft picks for roster:', picksRes.error)
+    throw new ApiError(500, '資料庫錯誤')
+  }
+  const data = picksRes.data || []
+  const positionMap = await repo.positionMap([...new Set(data.map((item) => item.player_id).filter(Boolean))])
+  const players = data.map((item) => ({
+    player_id: item.player_id,
+    pick_number: item.pick_number,
+    name: item.player?.name,
+    team: item.player?.team,
+    batter_or_pitcher: item.player?.batter_or_pitcher,
+    identity: item.player?.identity,
+    original_name: item.player?.original_name,
+    position_list: positionMap[item.player_id] || defaultPositionList(item.player?.batter_or_pitcher),
+  }))
+  const limit = settingsRes.data?.foreigner_active_limit
+  const layout = computeDraftLayout(settingsRes.data?.roster_positions || {}, players, limit === null || limit === undefined ? null : parseInt(limit, 10))
+  return {
+    assignments: players.map((p) => ({ assignment_id: `auto-${p.player_id}`, league_id: leagueId, manager_id: managerId, roster_slot: layout.get(p.player_id), ...p })),
+  }
+}
+
+// ───────────── 待選清單 ─────────────
+export async function getQueue(leagueId, managerId) {
+  if (!managerId) throw new ApiError(400, '缺少玩家編號')
+  const { data: queue, error } = await repo.listQueue(leagueId, managerId)
+  if (error) throw dbFail(error)
+  // 已經被選走的球員不顯示（GET 只讀不寫，#114）；名次在回傳時重新編號
+  const { data: takenPicks } = await repo.listTakenPlayerIds(leagueId)
+  if (takenPicks && takenPicks.length > 0) {
+    const takenSet = new Set(takenPicks.map((p) => p.player_id))
+    const validQueue = (queue || []).filter((item) => !takenSet.has(item.player_id))
+    if (validQueue.length !== (queue || []).length) return { queue: validQueue.map((item, i) => ({ ...item, rank_order: i + 1 })) }
+  }
+  return { queue }
+}
+
+export async function addToQueue(leagueId, managerId, playerId) {
+  const { data: maxRankData } = await repo.maxQueueRank(leagueId, managerId)
+  const nextRank = (maxRankData && maxRankData.length > 0) ? maxRankData[0].rank_order + 1 : 1
+  const { error } = await repo.insertQueueItem({ league_id: leagueId, manager_id: managerId, player_id: playerId, rank_order: nextRank })
+  if (error) throw dbFail(error)
+  return {}
+}
+
+// items：[{ queue_id, rank_order }]；一次呼叫資料庫函式重排（#237），數量有上限
+export async function reorderQueue(leagueId, managerId, items) {
+  if (!items || !Array.isArray(items)) throw new ApiError(400, '項目內容格式錯誤')
+  if (items.length > MAX_QUEUE_ITEMS) throw new ApiError(400, `佇列項目太多（最多 ${MAX_QUEUE_ITEMS} 筆）`)
+  for (const item of items) {
+    if (!item || typeof item.queue_id !== 'string' || !UUID_RE.test(item.queue_id) || !Number.isFinite(Number(item.rank_order))) throw new ApiError(400, '項目內容格式錯誤')
+  }
+  const queueIds = items
+    .map((item, i) => ({ id: item.queue_id, rank: Number(item.rank_order), i }))
+    .sort((x, y) => x.rank - y.rank || x.i - y.i)
+    .map((x) => x.id)
+  const { error } = await repo.reorderQueueRpc(leagueId, managerId, queueIds)
+  if (error) throw dbFail(error)
+  return {}
+}
+
+export async function removeFromQueue(leagueId, managerId, queueId) {
+  const { error } = await repo.deleteQueueItem(leagueId, managerId, queueId)
+  if (error) throw dbFail(error)
+  return {}
+}
+
+// ───────────── 選秀狀態 ─────────────
+// 逐筆補上守位（一次查打者與投手兩個檢視）
+async function attachPositions(picks) {
+  if (!picks || picks.length === 0) return
+  const playerIds = picks.map((p) => p.player_id).filter(Boolean)
+  const [batterPosRes, pitcherPosRes] = await Promise.all([repo.batterPositions(playerIds), repo.pitcherPositions(playerIds)])
+  const posMap = {}
+  if (batterPosRes?.data) batterPosRes.data.forEach((b) => { posMap[b.player_id] = b.position_list })
+  if (pitcherPosRes?.data) pitcherPosRes.data.forEach((p) => { posMap[p.player_id] = p.position_list })
+  for (const pick of picks) {
+    if (pick.player && posMap[pick.player_id]) pick.player.position_list = posMap[pick.player_id]
+  }
+}
+
+async function runDraftTick(leagueId) {
+  try {
+    const { data, error } = await repo.tickLeague(leagueId)
+    if (error) return { ok: false, error }
+    return { ok: true, result: data }
+  } catch (error) {
+    return { ok: false, error }
+  }
+}
+
+export async function getDraftState(leagueId) {
+  const [statusRes, settingsRes, totalRes, remainingRes] = await Promise.all([
+    repo.findStatus(leagueId), repo.findStateSettings(leagueId), repo.countPicks(leagueId), repo.countRemaining(leagueId),
+  ])
+  const settings = settingsRes.data
+  const now = new Date()
+  const startTime = settings?.live_draft_time ? new Date(settings.live_draft_time) : null
+  const totalPicks = totalRes.count || 0
+  const remainingPicks = remainingRes.count || 0
+
+  // A：還沒產生選秀順序
+  if (totalPicks === 0) {
+    return { status: 'pre-draft', message: '尚未產生選秀順序', startTime: settings?.live_draft_time || null, serverTime: now.toISOString() }
+  }
+
+  // B：有順位、還有沒選的
+  if (remainingPicks > 0) {
+    let warning = null
+    if (startTime && now >= startTime) {
+      // 推進只交給資料庫（draft_tick_league）。呼叫失敗時只回傳目前的唯讀狀態並附警告，排程每 10 秒會再推進一次。
+      const tick = await runDraftTick(leagueId)
+      if (!tick.ok) {
+        console.error('[DraftState] draft_tick_league failed; returning read-only state', tick.error)
+        warning = '選秀進度更新暫時失敗，畫面為目前資料庫中的狀態，稍後會自動更新'
+      }
+    } else {
+      // 還沒到開始時間：一律當作 pre-draft
+      const [picksRes, nextPicksRes] = await Promise.all([repo.listTakenPicks(leagueId), repo.listUpcomingPicks(leagueId)])
+      await attachPositions(picksRes.data)
+      return {
+        status: 'pre-draft',
+        startTime: settings?.live_draft_time,
+        serverTime: now.toISOString(),
+        remainingPicks,
+        picks: picksRes.data || [],
+        nextPicks: nextPicksRes.data || [],
+        foreignerActiveLimit: settings?.foreigner_active_limit,
+      }
+    }
+
+    // 進行中
+    const { data: currentPicks } = await repo.findCurrentPick(leagueId)
+    const currentPick = currentPicks?.[0]
+    if (!currentPick) {
+      console.warn('[DraftState] Remaining > 0 but currentPick not found?')
+      return { status: 'completed' }
+    }
+
+    // 第 1 順位的時限一律以「目前的選秀開始時間 + 每順位時間」為準（選秀時間被改過時，舊的時限會留著，倒數就會跳出幾小時甚至幾天）
+    if (startTime && totalPicks > 0 && remainingPicks === totalPicks) {
+      const expected = new Date(startTime.getTime() + draftPickDurationSeconds(settings?.live_draft_pick_time) * 1000)
+      const stored = currentPick.deadline ? new Date(currentPick.deadline) : null
+      if (!stored || Math.abs(stored.getTime() - expected.getTime()) > 2000) {
+        const { error: fixErr } = await repo.setPickDeadline(currentPick.pick_id, expected.toISOString())
+        if (!fixErr) currentPick.deadline = expected.toISOString()
+      }
+    }
+
+    const [picksRes, nextPicksRes] = await Promise.all([repo.listTakenPicks(leagueId), repo.listUpcomingPicks(leagueId)])
+    await attachPositions(picksRes.data)
+    if (picksRes.error) console.error('[DraftState] Error fetching picks:', picksRes.error)
+    if (nextPicksRes.error) console.error('[DraftState] Error fetching nextPicks:', nextPicksRes.error)
+    return {
+      status: 'active',
+      currentPick,
+      picks: picksRes.data || [],
+      nextPicks: nextPicksRes.data || [],
+      serverTime: now.toISOString(),
+      foreignerActiveLimit: settings?.foreigner_active_limit,
+      ...(warning ? { warning } : {}),
+    }
+  }
+
+  // C：全部選完
+  const { data: picks } = await repo.listTakenPicks(leagueId)
+  await attachPositions(picks)
+  return { status: 'completed', picks: picks || [], foreignerActiveLimit: settings?.foreigner_active_limit }
+}

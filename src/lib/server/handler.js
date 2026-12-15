@@ -167,7 +167,7 @@ export function withApi(handler, { label, fallback, access = 'public', leagueId,
             }
         } catch (err) {
             if (err instanceof ApiError) {
-                response = fail(err.status, err.message)
+                response = fail(err.status, err.message, err.extra)
             } else {
                 console.error(`[${logLabel(request, label)}]`, err) // 沒有 label 也記 log，用請求路徑當前綴
                 response = fail(500, friendlyError(err, fallback, showRaw))
@@ -183,6 +183,6 @@ export function withApi(handler, { label, fallback, access = 'public', leagueId,
  * 領域函式（lib／shared）失敗時丟 ApiError，route 只要在最外層的 catch 呼叫這個就好。
  */
 export function errorToResponse(err, fallback = '伺服器發生錯誤') {
-  if (err instanceof ApiError) return fail(err.status, err.message)
+  if (err instanceof ApiError) return fail(err.status, err.message, err.extra)
   return fail(500, friendlyError(err, fallback))
 }
