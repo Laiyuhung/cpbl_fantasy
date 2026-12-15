@@ -1,6 +1,7 @@
 'use client';
 
 import Dropdown from '@/components/Dropdown'
+import { getMyManagerId } from '@/lib/client/currentUser';
 import StatSkeleton from '@/components/StatSkeleton';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import SlotPickerModal from './SlotPickerModal';
@@ -227,8 +228,7 @@ export default function RosterPage() {
 
     // Fetchers
     const refreshRoster = async () => {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const managerId = cookie?.split('=')[1];
+        const managerId = getMyManagerId() || undefined;
         if (!managerId || !selectedDate) return;
 
         // Note: We don't verify success here, handled in try/catch if needed, but simple fetch is fine
@@ -262,8 +262,7 @@ export default function RosterPage() {
         setActionLoading(true); // Blur ON
 
         try {
-            const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-            const managerId = cookie?.split('=')[1];
+            const managerId = getMyManagerId() || undefined;
             if (!managerId) return;
 
 
@@ -366,8 +365,7 @@ export default function RosterPage() {
 
     // Fetch bootstrap data (overview + settings) and initialize date/state
     useEffect(() => {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const id = cookie?.split('=')[1];
+        const id = getMyManagerId() || undefined;
         if (id) setMyManagerId(id);
 
         const fetchBootstrap = async () => {

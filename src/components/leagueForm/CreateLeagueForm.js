@@ -2,6 +2,7 @@
 
 // 建立聯盟表單（一般與特別賽季共用）。送出到資料庫的內容與舊版完全相同，只有畫面重新設計。
 import { useState, useEffect, useCallback, useMemo } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation';
 import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
 import { translateError } from '@/components/leagueForm/labels';
@@ -277,7 +278,7 @@ export default function CreateLeagueForm({
   // 續開：邀請對象（舊聯盟除了自己以外的成員，預設全選）
   const inviteCandidates = useMemo(() => {
     if (!renew?.members) return [];
-    const myId = typeof document === 'undefined' ? null : document.cookie.split('; ').find((row) => row.startsWith('user_id='))?.split('=')[1];
+    const myId = getMyManagerId() || null;
     return renew.members.filter((m) => m.manager_id !== myId);
   }, [renew]);
   const [inviteIds, setInviteIds] = useState(() => inviteCandidates.map((m) => m.manager_id));
@@ -304,8 +305,7 @@ export default function CreateLeagueForm({
   useEffect(() => {
     const fetchUserQuota = async () => {
       try {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const userId = cookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
 
         if (!userId) {
           setCreateLeagueDisabled(true);
@@ -712,8 +712,7 @@ export default function CreateLeagueForm({
     setSaveMessage('');
 
     try {
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const manager_id = cookie?.split('=')[1];
+      const manager_id = getMyManagerId() || undefined;
 
       if (!manager_id) {
         setSaveMessage('❌ 請先登入');

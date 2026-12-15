@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation';
 import PageLoader from '@/components/PageLoader';
 import { PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
@@ -20,10 +21,7 @@ export default function MaintenancePage() {
         if (!isMounted) return;
 
         // 1. 檢查管理員身分
-        const userIdCookie = document.cookie
-          .split('; ')
-          .find(row => row.startsWith('user_id='));
-        const userId = userIdCookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
 
         if (userId) {
           try {

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
@@ -93,9 +94,9 @@ export default function MatchupsPage() {
 
     // Get current user's manager ID
     useEffect(() => {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        if (cookie) {
-            setCurrentManagerId(cookie.split('=')[1]);
+        const myId = getMyManagerId();
+        if (myId) {
+            setCurrentManagerId(myId);
         }
     }, []);
 

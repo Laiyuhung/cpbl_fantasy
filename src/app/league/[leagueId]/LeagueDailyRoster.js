@@ -1,4 +1,5 @@
 import StatSkeleton from '@/components/StatSkeleton';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
@@ -182,8 +183,7 @@ export default function LeagueDailyRoster({
 
     // Get current user's manager ID
     useEffect(() => {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const userId = cookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
         if (userId) setMyManagerId(userId);
     }, []);
 

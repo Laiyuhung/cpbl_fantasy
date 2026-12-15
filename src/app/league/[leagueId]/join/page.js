@@ -1,5 +1,6 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
+import { getMyManagerId } from '@/lib/client/currentUser';
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -41,8 +42,7 @@ export default function JoinLeaguePage() {
     const fetchLeagueInfo = async () => {
       try {
         // Check if user is logged in
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const managerId = cookie?.split('=')[1];
+        const managerId = getMyManagerId() || undefined;
         setIsLoggedIn(!!managerId);
 
         let reservedOthers = 0;
@@ -123,8 +123,7 @@ export default function JoinLeaguePage() {
     if (!window.confirm('確定要婉拒這個邀請嗎？')) return;
     setDeclining(true);
     try {
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const managerId = cookie?.split('=')[1];
+      const managerId = getMyManagerId() || undefined;
       const res = await fetch(`/api/league/${leagueId}/join`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -150,8 +149,7 @@ export default function JoinLeaguePage() {
     setJoining(true);
     try {
       setApprovalChanged(false);
-      const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-      const managerId = cookie?.split('=')[1];
+      const managerId = getMyManagerId() || undefined;
 
       const response = await fetch(`/api/league/${leagueId}/join`, {
         method: 'POST',

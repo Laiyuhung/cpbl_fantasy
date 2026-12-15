@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useState, useEffect, useRef } from 'react';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import Link from 'next/link';
 
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
@@ -285,15 +286,8 @@ export default function HomePage() {
   const [scheduleGames, setScheduleGames] = useState(null)
 
   useEffect(() => {
-    const getCookie = (name) => {
-      const value = `; ${document.cookie}`;
-      const parts = value.split(`; ${name}=`);
-      if (parts.length === 2) return parts.pop().split(';').shift();
-      return null;
-    };
-
     const loadLegacyHomeData = async () => {
-      const userId = getCookie('user_id');
+      const userId = getMyManagerId() || null;
 
       if (!userId) {
         setIsGuest(true);

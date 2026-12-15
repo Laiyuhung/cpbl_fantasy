@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
@@ -44,9 +45,8 @@ export default function LoginPage() {
     // 避免重複重定向檢查
     if (isRedirecting) return
 
-    const cookieUserId = document.cookie.split('; ').find(row => row.startsWith('user_id='))
-    if (!cookieUserId) return
-    const user_id = cookieUserId.split('=')[1]
+    const user_id = getMyManagerId()
+    if (!user_id) return
 
     // 使用 timeout 避免與 guard.js 的重定向衝突
     const timeoutId = setTimeout(() => {

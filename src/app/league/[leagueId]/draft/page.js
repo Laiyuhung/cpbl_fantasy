@@ -1,6 +1,7 @@
 'use client';
 
 import DragScroll from '@/components/DragScroll';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -157,8 +158,7 @@ export default function DraftPage() {
 
     // Fetch Manager ID
     useEffect(() => {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const userId = cookie?.split('=')[1];
+        const userId = getMyManagerId() || undefined;
         if (userId) setMyManagerId(userId);
     }, []);
 
@@ -507,7 +507,7 @@ export default function DraftPage() {
             debounce = setTimeout(() => refetchRef.current?.(), 120);
         };
         // 上線狀態：用 Realtime Presence，key 是自己的 manager_id（同一人開多個分頁只算一位）
-        const selfId = document.cookie.split('; ').find(row => row.startsWith('user_id='))?.split('=')[1];
+        const selfId = getMyManagerId() || undefined;
         const channel = supabase
             .channel(`draft-room-${leagueId}`, selfId ? { config: { presence: { key: selfId } } } : undefined)
             .on('presence', { event: 'sync' }, () => {

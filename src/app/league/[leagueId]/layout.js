@@ -1,5 +1,6 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
+import { getMyManagerId } from '@/lib/client/currentUser';
 import { StateScreen } from '@/components/leagueForm/ui';
 
 import { useEffect, useState } from 'react';
@@ -36,8 +37,7 @@ export default function LeagueLayout({ children }) {
 
     const fetchUserRole = async () => {
       try {
-        const cookie = document.cookie.split('; ').find(row => row.startsWith('user_id='));
-        const currentUserId = cookie?.split('=')[1];
+        const currentUserId = getMyManagerId() || undefined;
         const access = await checkLeagueAccess({
           currentUserId,
           getUser: getCurrentUsername,
