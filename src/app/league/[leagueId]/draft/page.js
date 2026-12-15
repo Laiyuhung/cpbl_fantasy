@@ -1,6 +1,7 @@
 'use client';
 
 import DragScroll from '@/components/DragScroll';
+import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
@@ -881,8 +882,8 @@ export default function DraftPage() {
     const pitcherQualifyStats = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'k/9', 'k/bb', 'l', 'obpa', 'rl', 'win%']);
 
     // Stats where lower value = better ranking
-    const batterLowerIsBetter = new Set(['cs', 'k', 'gidp']);
-    const pitcherLowerIsBetter = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
+    const batterLowerIsBetter = lowerIsBetterAbbrs('batter');
+    const pitcherLowerIsBetter = lowerIsBetterAbbrs('pitcher');
 
     // Compute CPBL stat rankings
     const cpblStatRankings = useMemo(() => {

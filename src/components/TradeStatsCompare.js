@@ -2,6 +2,7 @@
 // 交易提案的「數據比較」步驟：把雙方要交換的球員，依選到的數據區間（今天、近 7 天、球季…）並排列出，
 // 每一邊有合計，最後一列是「收到 − 給出」的差異（對你有利的綠色、不利的紅色）。只讀、不會寫入任何資料。
 import Dropdown from '@/components/Dropdown'
+import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { extractStatAbbr, formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -55,9 +56,8 @@ export const TRADE_COMPARE_WINDOWS = [
 ]
 
 // 越低越好的項目（差異的顏色要反過來）
-const LOWER_BETTER = new Set(['K', 'CS', 'GIDP', 'ERA', 'WHIP', 'BB/9', 'H/9', 'L', 'BB', 'H', 'ER', 'RA', 'HR', 'OBPA', 'HBP', 'IBB', 'RL', 'HLD_NONE'])
-const BATTER_LOWER = new Set(['K', 'CS', 'GIDP'])
-const PITCHER_LOWER = new Set(['ERA', 'WHIP', 'BB/9', 'H/9', 'L', 'BB', 'H', 'ER', 'RA', 'HR', 'OBPA', 'HBP', 'IBB', 'RL'])
+const BATTER_LOWER = lowerIsBetterAbbrs('batter', { upper: true })
+const PITCHER_LOWER = lowerIsBetterAbbrs('pitcher', { upper: true })
 
 const num = (v) => { const n = Number(v); return Number.isFinite(n) ? n : 0 }
 const hasPlayed = (row) => !!row && ['gp', 'ab', 'pa', 'app', 'out', 'tbf'].some((k) => num(row[k]) > 0)

@@ -1,5 +1,6 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
+import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -8,8 +9,8 @@ import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
 import { estimateStandings } from '@/lib/shared/estimatedStandings';
 import DragScroll from '@/components/DragScroll';
 
-const BATTER_LOWER_BETTER = new Set(['cs', 'k', 'gidp']);
-const PITCHER_LOWER_BETTER = new Set(['era', 'whip', 'bb/9', 'bb', 'er', 'ra', 'h/9', 'h', 'hbp', 'hr', 'ibb', 'l', 'obpa', 'rl']);
+const BATTER_LOWER_BETTER = lowerIsBetterAbbrs('batter');
+const PITCHER_LOWER_BETTER = lowerIsBetterAbbrs('pitcher');
 
 const BATTER_SUM_FIELDS = ['b_gp', 'b_pa', 'b_ab', 'b_r', 'b_h', 'b_1b', 'b_2b', 'b_3b', 'b_hr', 'b_xbh', 'b_tb', 'b_rbi', 'b_bb', 'b_ibb', 'b_hbp', 'b_k', 'b_sb', 'b_cs', 'b_sh', 'b_sf', 'b_gidp', 'b_e', 'b_cyc'];
 const PITCHER_SUM_FIELDS = ['p_app', 'p_gs', 'p_rapp', 'p_tbf', 'p_pc', 'p_w', 'p_l', 'p_sv', 'p_hld', 'p_svhld', 'p_rw', 'p_rl', 'p_k', 'p_bb', 'p_ibb', 'p_hbp', 'p_h', 'p_hr', 'p_ra', 'p_er', 'p_qs', 'p_cg', 'p_sho', 'p_pg', 'p_nh'];
