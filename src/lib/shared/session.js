@@ -110,14 +110,39 @@ const FAIL_TTL_MS = 5 * 1000
 let lastConfigLog = 0
 const UNAVAILABLE_TTL_MS = 2 * 1000
 const STALE_VERSION_OK_MS = 10 * 60 * 1000 // 資料庫暫時查不到時，最多沿用這麼久以前查到的密碼版本
+const MAX_ENTRIES = 5000
+const MISMATCH_REFETCH_PER_USER_PER_SEC = 3 // 同一個使用者每秒最多因「簽章對不上」重查這麼多次（偽造簽章的流量上限）；超過的當 unavailable，不是 invalid
+const LOOKUP_BUDGET_PER_SEC = 100 // 每個 instance 每秒最多對資料庫做這麼多次「沒快取過的使用者」查詢；超過的當作暫時查不到（不登出）
 const checked = new Map() // `${userId}:${cookie 值}` → { until, state }
-const lastVersion = new Map() // userId → { at, version, epoch }
+const mismatchRefetch = new Map() // userId → { sec, n }
+const lastVersion = new Map() // userId → { at, version, epoch }（#236：正常路徑也用它：同一個使用者不論帶幾種簽章，30 秒內最多查一次）
+let budgetWindow = 0
+let budgetUsed = 0
+
+// Map 依插入順序：滿了就刪最舊的一筆，不要整個清空（#236：以前清空會讓所有正常使用者同時重查資料庫）
+function setBounded(map, key, value) {
+  if (map.has(key)) map.delete(key)
+  else if (map.size >= MAX_ENTRIES) map.delete(map.keys().next().value)
+  map.set(key, value)
+}
+function takeMismatchRefetch(id, nowMs) {
+  const sec = Math.floor(nowMs / 1000)
+  const cur = mismatchRefetch.get(id)
+  const n = cur && cur.sec === sec ? cur.n + 1 : 1
+  setBounded(mismatchRefetch, id, { sec, n })
+  return n <= MISMATCH_REFETCH_PER_USER_PER_SEC
+}
+function takeLookupToken(nowMs) {
+  const w = Math.floor(nowMs / 1000)
+  if (w !== budgetWindow) { budgetWindow = w; budgetUsed = 0 }
+  return ++budgetUsed <= LOOKUP_BUDGET_PER_SEC
+}
 
 /** 這個 server instance 剛改了某人的密碼或 session 世代：清掉他所有已驗證的 session 記錄 */
 export function rememberSessionVersion(userId, version, epoch = 0) {
   const id = String(userId)
   for (const k of checked.keys()) if (k.startsWith(id + ':')) checked.delete(k)
-  lastVersion.set(id, { at: Date.now(), version, epoch: Number(epoch) || 0 })
+  setBounded(lastVersion, id, { at: Date.now(), version, epoch: Number(epoch) || 0 })
 }
 
 async function restManager(id, select) {
@@ -133,8 +158,10 @@ async function restManager(id, select) {
 // 回傳 { version, epoch } 或 { unavailable: true }。
 //   · 查到帳號：{ version: 密碼版本, epoch: session 世代 }；查到「沒有這個帳號」：{ version: null }（真的無效）
 //   · 資料庫逾時／出錯：有不太舊的結果就沿用；沒有就回 unavailable —— 這不代表 session 無效，呼叫端不能因此把使用者登出
-async function fetchVersion(id) {
-  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY) {
+//   strict：簽章對不上時的重查。不能沿用舊結果（舊結果就是剛才對不上的那份）：額度用完或查不到都回 unavailable，絕不因此判 invalid
+async function fetchVersion(id, { strict = false } = {}) {
+  if (strict && !takeLookupToken(Date.now())) return { unavailable: true }
+  if (process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY && (strict || takeLookupToken(Date.now()))) {
     try {
       let res = await restManager(id, 'password,session_epoch')
       // 400：資料庫還沒套用 session_epoch 欄位的 migration → 只查密碼，世代視為 0（部署順序不會把大家登出）
@@ -143,11 +170,12 @@ async function fetchVersion(id) {
         const rows = await res.json()
         const version = rows?.[0] ? await passwordVersion(rows[0].password) : null
         const epoch = Number(rows?.[0]?.session_epoch) || 0
-        lastVersion.set(id, { at: Date.now(), version, epoch })
+        setBounded(lastVersion, id, { at: Date.now(), version, epoch })
         return { version, epoch }
       }
     } catch { /* 往下沿用舊結果 */ }
   }
+  if (strict) return { unavailable: true }
   const last = lastVersion.get(id)
   if (last && Date.now() - last.at < STALE_VERSION_OK_MS) return { version: last.version, epoch: last.epoch }
   return { unavailable: true }
@@ -179,29 +207,41 @@ export async function inspectSession(userId, value, { nowMs = Date.now() } = {})
   if (hit && hit.until > nowMs) {
     state = hit.state
   } else {
-    const { version, epoch, unavailable } = await fetchVersion(id)
-    if (unavailable) {
-      // 短暫記住（2 秒）避免資料庫慢的時候每個請求都再等 3 秒；不記成無效
-      if (checked.size > 5000) checked.clear()
-      checked.set(key, { until: nowMs + UNAVAILABLE_TTL_MS, state: 'unavailable' })
-      return none('unavailable')
-    }
+    // #236：密碼版本以使用者為單位快取 30 秒；簽章只需要「版本＋本機 HMAC」，所以同一個使用者帶任何簽章都不會多查資料庫
+    let cached = lastVersion.get(id)
+    let fromCache = !!(cached && nowMs - cached.at < OK_TTL_MS)
     let ok = false
-    if (version) {
-      let expected
-      try {
-        expected = parsed.kind === 'legacy' ? await signUserId(id, version) : await signSessionV2(id, version, epoch, parsed.iat)
-      } catch (e) {
-        // 設定錯誤（正式環境沒有設定 SESSION_SECRET）：不能讓每個請求（含 /login）都 500。
-        // 當作「無法判斷」→ 這次請求視為訪客、不刪 cookie；錯誤記到 log（每分鐘最多一次）。
-        if (nowMs - lastConfigLog > 60_000) { lastConfigLog = nowMs; console.error('[session] 無法驗證 session：', e?.message) }
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const { version, epoch, unavailable } = fromCache ? cached : await fetchVersion(id, { strict: attempt > 0 })
+      if (unavailable) {
+        // 短暫記住（2 秒）避免資料庫慢的時候每個請求都再等 3 秒；不記成無效
+        setBounded(checked, key, { until: nowMs + UNAVAILABLE_TTL_MS, state: 'unavailable' })
         return none('unavailable')
       }
-      ok = sameHex(expected, parsed.sig)
+      ok = false
+      if (version) {
+        let expected
+        try {
+          expected = parsed.kind === 'legacy' ? await signUserId(id, version) : await signSessionV2(id, version, epoch, parsed.iat)
+        } catch (e) {
+          // 設定錯誤（正式環境沒有設定 SESSION_SECRET）：不能讓每個請求（含 /login）都 500。
+          // 當作「無法判斷」→ 這次請求視為訪客、不刪 cookie；錯誤記到 log（每分鐘最多一次）。
+          if (nowMs - lastConfigLog > 60_000) { lastConfigLog = nowMs; console.error('[session] 無法驗證 session：', e?.message) }
+          return none('unavailable')
+        }
+        ok = sameHex(expected, parsed.sig)
+      }
+      // 對不上、而且用的是快取：可能是別的 instance（或 middleware 與 route 各自的快取）剛改了密碼／換發了新 session，
+      // 不論快取多新都重查一次。受「每使用者每秒」與「每 instance 每秒」兩層額度限制，用完回 unavailable（視為訪客、不刪 cookie）
+      if (ok || !fromCache) break
+      if (!takeMismatchRefetch(id, Date.now())) {
+        setBounded(checked, key, { until: nowMs + UNAVAILABLE_TTL_MS, state: 'unavailable' })
+        return none('unavailable')
+      }
+      fromCache = false
     }
-    if (checked.size > 5000) checked.clear()
     state = ok ? 'valid' : 'invalid'
-    checked.set(key, { until: nowMs + (ok ? OK_TTL_MS : FAIL_TTL_MS), state })
+    setBounded(checked, key, { until: nowMs + (ok ? OK_TTL_MS : FAIL_TTL_MS), state })
   }
 
   if (state !== 'valid' || !needsRefresh) return none(state)
@@ -223,4 +263,4 @@ export async function verifySession(userId, value) {
 }
 
 // 測試用：清掉記憶體裡的驗證結果與密碼版本
-export function _resetSessionCaches() { checked.clear(); lastVersion.clear() }
+export function _resetSessionCaches() { checked.clear(); lastVersion.clear(); mismatchRefetch.clear() }
