@@ -15,6 +15,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
 import { isUuid } from '@/lib/shared/queryInput'
+import { createLeagueRepo } from '@/lib/server/repos/leagueRepo';
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings';
 
 /** 呼叫端要先確認 managerId 是登入者本人、且是這個聯盟的成員。 */
@@ -35,11 +36,10 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         }
 
         // 1. Fetch Settings
-        const { data: settings } = await supabase
-            .from('league_settings')
-            .select('roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot')
-            .eq('league_id', leagueId)
-            .single();
+        const { data: settings } = await createLeagueRepo(supabase).getSettings(
+            leagueId,
+            'roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot'
+        );
 
         const rosterConfig = settings?.roster_positions || {};
         const naLimit = getNaLimit(rosterConfig);

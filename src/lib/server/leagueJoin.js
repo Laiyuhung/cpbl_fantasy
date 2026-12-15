@@ -1,27 +1,25 @@
 import 'server-only'
 // 加入聯盟的共用檢查與寫入（直接加入、管理員核准公開加入申請都用這裡）。
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
+import { leagueRepo } from '@/lib/server/repos/leagueRepo'
 
 /**
  * 這個聯盟現在能加入嗎？
  * 回傳 { error, status } 表示不行；或 { settings, memberIds }（settings 是整列 league_settings）。
  */
 export async function checkLeagueJoinable(leagueId) {
-  const { data: statusData, error: statusError } = await supabaseAdmin
-    .from('league_statuses').select('status').eq('league_id', leagueId).single()
-  if (statusError || !statusData) return { error: '找不到這個聯盟', status: 404 }
-  if (statusData.status !== 'pre-draft') return { error: '這個聯盟已經選秀完成，球季已開始', status: 400 }
+  const { data: status, error: statusError } = await leagueRepo.getStatus(leagueId)
+  if (statusError || !status) return { error: '找不到這個聯盟', status: 404 }
+  if (status !== 'pre-draft') return { error: '這個聯盟已經選秀完成，球季已開始', status: 400 }
 
   const { data: finalized } = await supabaseAdmin
     .from('league_finalized_status').select('league_id').eq('league_id', leagueId).maybeSingle()
   if (finalized) return { error: '這個聯盟已鎖定隊伍名單，請聯絡管理員解除鎖定', status: 403 }
 
-  const { data: settings, error: settingsError } = await supabaseAdmin
-    .from('league_settings').select('*').eq('league_id', leagueId).single()
+  const { data: settings, error: settingsError } = await leagueRepo.getSettings(leagueId)
   if (settingsError || !settings) return { error: '讀取聯盟設定失敗', status: 500 }
 
-  const { data: members, error: membersError } = await supabaseAdmin
-    .from('league_members').select('manager_id').eq('league_id', leagueId)
+  const { data: members, error: membersError } = await leagueRepo.listMembers(leagueId, 'manager_id')
   if (membersError) return { error: '讀取聯盟成員失敗', status: 500 }
 
   const memberIds = (members || []).map((m) => m.manager_id)
@@ -38,7 +36,7 @@ export async function loadReservedIds(leagueId, memberIds = null) {
   if (error || !data) return []
   let inLeague = memberIds
   if (!inLeague) {
-    const { data: members } = await supabaseAdmin.from('league_members').select('manager_id').eq('league_id', leagueId)
+    const { data: members } = await leagueRepo.listMembers(leagueId, 'manager_id')
     inLeague = (members || []).map((m) => m.manager_id)
   }
   const have = new Set(inLeague)
