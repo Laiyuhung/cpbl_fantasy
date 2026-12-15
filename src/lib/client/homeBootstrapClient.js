@@ -1,3 +1,4 @@
+import { apiFetch } from '@/lib/client/apiFetch';
 let homeBootstrapCache = null;
 let homeBootstrapPromise = null;
 
@@ -10,12 +11,8 @@ export async function getHomeBootstrap({ forceRefresh = false } = {}) {
     return homeBootstrapPromise;
   }
 
-  homeBootstrapPromise = fetch('/api/home/bootstrap')
-    .then((res) => res.json())
+  homeBootstrapPromise = apiFetch('/api/home/bootstrap', { fallbackError: '讀取首頁資料失敗' })
     .then((data) => {
-      if (!data?.success) {
-        throw new Error(data?.error || '讀取首頁資料失敗');
-      }
       homeBootstrapCache = data;
       return data;
     })

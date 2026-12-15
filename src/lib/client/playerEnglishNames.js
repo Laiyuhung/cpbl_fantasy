@@ -1,6 +1,7 @@
 'use client'
 // 球員英文姓對照（player_id → 英文姓）的前端快取：整個網頁只抓一次，所有頭像共用；抓不到（沒登入、還沒建欄位、斷線）就當作沒有，頭像改顯示中文姓名。
 import { useEffect, useState } from 'react'
+import { apiFetch } from '@/lib/client/apiFetch'
 
 const TTL_MS = 5 * 60 * 1000
 let cache = null // { names, at }
@@ -10,8 +11,7 @@ const listeners = new Set()
 function load() {
   if (cache && Date.now() - cache.at < TTL_MS) return Promise.resolve(cache.names)
   if (inflight) return inflight
-  inflight = fetch('/api/player-names', { credentials: 'same-origin' })
-    .then((res) => (res.ok ? res.json() : null))
+  inflight = apiFetch('/api/player-names', { strict: false })
     .then((json) => {
       cache = { names: json?.success ? json.names || {} : {}, at: json?.success ? Date.now() : Date.now() - TTL_MS + 15000 } // 失敗時 15 秒後才再試
       listeners.forEach((fn) => fn(cache.names))
