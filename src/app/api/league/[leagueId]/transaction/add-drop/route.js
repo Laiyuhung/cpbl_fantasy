@@ -169,8 +169,9 @@ export async function POST(request, { params }) {
                 .eq('player_id', dropPlayerId)
                 .single();
 
-            if (fetchDropError || !fetchedDropOwnership) {
-                throw new Error('要釋出的球員不在你的名單裡');
+            if (fetchDropError && fetchDropError.code !== 'PGRST116') throw fetchDropError;
+            if (!fetchedDropOwnership) {
+                return NextResponse.json({ success: false, error: '要釋出的球員不在你的名單裡' }, { status: 400 });
             }
 
             dropOwnership = fetchedDropOwnership;
