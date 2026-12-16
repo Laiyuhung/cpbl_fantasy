@@ -302,7 +302,7 @@ ollback_scoring_views.sql`
 - [ ] Vercel 上的 `CRON_SECRET` 環境變數沒有任何程式在用，可以刪除（2026-12-09 重新檢查：程式裡確實沒有使用 `CRON_SECRET`；Vercel 環境變數那邊我看不到）
 - [ ] 專案放在 OneDrive 內會反覆出現檔案佔位、熱更新失效的問題，建議搬到 OneDrive 以外的資料夾
 - [x] 獨立的 `SESSION_SECRET`：正式環境現在**必須**設定（至少 32 字元，Cloudflare 與 Vercel 都要設），沒設定時登入會失敗、其他請求當訪客；只有本機開發／測試才退回 service role key（#167）
-- [x] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/server/draftAutoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定（2026-12-09 重新檢查：update_league_lifecycle 已改用 draft_roster_layout 排位，不再一律寫 BN）
+- [x] **選秀結束後的正式陣容沒有套用選秀頁的自動排位**：選秀頁（`draft/roster`，`src/lib/server/domains/draft/autoLayout.js`）現在會把選到的球員自動排成「盡量先發、放不下才 BN」，但選秀結束 15 分鐘後，資料庫函式 `update_league_lifecycle`（E 段）仍把所有人的球員一律寫成 `BN`，所以正式陣容全是板凳，玩家得自己去陣容頁按 Start Active。要不要把同一套排位帶進正式陣容（需改該資料庫函式，或在選秀結束時另外寫入）待決定（2026-12-09 重新檢查：update_league_lifecycle 已改用 draft_roster_layout 排位，不再一律寫 BN）
 
 ### 尚未驗證
 - [ ] 在球季進行中的聯盟實際測試新增／釋出球員後的陣容同步（測試聯盟已結束，新增不會產生陣容資料，這段只用模擬資料驗證過同步邏輯）
