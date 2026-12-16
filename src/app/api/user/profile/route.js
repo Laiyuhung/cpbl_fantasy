@@ -5,7 +5,7 @@ import { requireSelf } from '@/lib/server/auth';
 import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { sendVerificationEmail, sendEmailChangedNoticeEmail } from '@/lib/server/email';
-import bcrypt from 'bcryptjs';
+import { verifyPassword } from '@/lib/server/passwordHash';
 import { clientIp, loginLockedUntil, recordLoginFailure } from '@/lib/server/loginRateLimit';
 import { getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate'
 
@@ -94,7 +94,7 @@ export async function PUT(request) {
             if (typeof currentPassword !== 'string' || currentPassword === '') {
                 return NextResponse.json({ success: false, error: '更換信箱需要輸入目前的密碼', code: 'PASSWORD_REQUIRED' }, { status: 400 });
             }
-            const passwordOk = await bcrypt.compare(currentPassword, currentUser.password || '').catch(() => false);
+            const passwordOk = await verifyPassword(currentPassword, currentUser.password || '');
             if (!passwordOk) {
                 await recordLoginFailure(currentUser.email_address, ip);
                 return NextResponse.json({ success: false, error: '目前的密碼不正確', code: 'PASSWORD_WRONG' }, { status: 403 });

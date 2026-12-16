@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { newToken, hashToken } from '@/lib/server/emailToken'
 import supabase from '@/lib/server/supabaseAdmin';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '@/lib/server/passwordHash';
 import { sendVerificationEmail, sendAccountExistsEmail } from '@/lib/server/email';
 import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
 import { clientIp, registerRateLimited, REGISTER_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit';
@@ -73,7 +73,7 @@ export async function POST(request) {
     // 信箱已經註冊過：回應與「註冊成功」完全相同（不透露哪些信箱有帳號，#176），
     // 另外寄一封「你已經有帳號」給帳號本人。為了讓兩條路徑耗時相近，同樣做一次密碼雜湊。
     if (existingUsers && existingUsers.length > 0) {
-      await bcrypt.hash(password, 10);
+      await hashPassword(password);
       const existing = existingUsers[0];
       const quota = checkDailyEmailQuota(existing); // 與驗證信、重設信合併計算每日上限
       if (quota.allowed) {
@@ -96,9 +96,8 @@ export async function POST(request) {
     const verification_token_expires = new Date();
     verification_token_expires.setHours(verification_token_expires.getHours() + 24); // 24 hours expiry
 
-    // Hash password
-    const saltRounds = 10;
-    const hashedPassword = await bcrypt.hash(password, saltRounds);
+    // Hash password（PBKDF2，#353）
+    const hashedPassword = await hashPassword(password);
 
     // Insert new manager
     const { error } = await supabase

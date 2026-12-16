@@ -39,8 +39,14 @@ async function hmacHex(message) {
   return toHex(signature)
 }
 
-/** 密碼雜湊 → 密碼版本（雜湊本身不會進 cookie；cookie 裡只有用密鑰做的 HMAC） */
+/**
+ * 密碼雜湊 → 密碼版本（雜湊本身不會進 cookie；cookie 裡只有用密鑰做的 HMAC）。
+ * 從舊 bcrypt 自動換成 PBKDF2 的雜湊結尾帶著 `$v=<換新前的版本>`（#353，見 server/passwordHash.js）：
+ * 直接用那個版本，換格式才不會讓其他裝置的 session 失效。使用者自己改密碼時不帶這段，版本照常改變。
+ */
 export async function passwordVersion(passwordHash) {
+  const kept = /^pbkdf2-sha256\$[^$]+\$[^$]+\$[^$]+\$v=([0-9a-f]{16})$/.exec(String(passwordHash || ''))
+  if (kept) return kept[1]
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(passwordHash || '')))
   return toHex(digest).slice(0, 16)
 }
