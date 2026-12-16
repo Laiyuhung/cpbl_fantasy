@@ -61,3 +61,14 @@ export const listPendingJoinRequests = (leagueId) => supabase.from('league_join_
 export const findJoinRequest = (leagueId, requestId) => supabase.from('league_join_requests').select('id, manager_id, status').eq('id', requestId).eq('league_id', leagueId).maybeSingle()
 export const claimJoinRequest = (requestId, status, decidedBy) => supabase.from('league_join_requests').update({ status, decided_at: now(), decided_by: decidedBy }).eq('id', requestId).eq('status', 'pending').select('id')
 export const restoreJoinRequest = (requestId) => supabase.from('league_join_requests').update({ status: 'pending', decided_at: null, decided_by: null }).eq('id', requestId)
+
+// ── 接手隊伍請求（league_transfer_requests，#175）──
+const TRANSFER_REQUEST_COLUMNS = 'id, league_id, old_manager_id, new_manager_id, requested_by, status, failure_reason, created_at, expires_at, responded_at'
+export const findTransferRequest = (id) => supabase.from('league_transfer_requests').select(TRANSFER_REQUEST_COLUMNS).eq('id', id).maybeSingle()
+export const listPendingTransferRequests = (leagueId) => supabase.from('league_transfer_requests').select(TRANSFER_REQUEST_COLUMNS).eq('league_id', leagueId).eq('status', 'pending').order('created_at', { ascending: true })
+export const insertTransferRequest = (row) => supabase.from('league_transfer_requests').insert(row)
+// 只改還在等待中的那幾筆；回傳被改到的 id
+export const closePendingTransferRequestsOfTeam = (leagueId, oldManagerId, status) => supabase.from('league_transfer_requests').update({ status, responded_at: now() }).eq('league_id', leagueId).eq('old_manager_id', oldManagerId).eq('status', 'pending').select('id')
+export const closeTransferRequest = (id, status, extra = {}) => supabase.from('league_transfer_requests').update({ status, responded_at: now(), ...extra }).eq('id', id).eq('status', 'pending').select('id')
+export const acceptTransferRequestRpc = (id, managerId) => supabase.rpc('accept_league_transfer_request', { p_request_id: id, p_manager_id: managerId })
+export const deleteUnreadNotificationByDedupe = (managerId, dedupe) => supabase.from('notifications').delete().eq('manager_id', managerId).eq('dedupe_key', dedupe).is('read_at', null)
