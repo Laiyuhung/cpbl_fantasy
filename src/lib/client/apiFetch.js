@@ -58,11 +58,13 @@ function makeSignal(timeoutMs, outer) {
  *                                   回應沒有 success 欄位的舊 API 傳 false，只看 HTTP 狀態
  * @param {object} [opts.headers]    額外的標頭
  * @param {string} [opts.fallbackError] 伺服器沒給錯誤訊息時顯示的中文
+ * @param {string} [opts.cache]   傳給 fetch 的 cache（例如 'no-store'，略過瀏覽器快取）
  */
 export async function apiFetch(path, opts = {}) {
-  const { body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal, strict = true, headers, fallbackError = '請求失敗，請稍後再試' } = opts
+  const { body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal, strict = true, headers, cache, fallbackError = '請求失敗，請稍後再試' } = opts
   const method = opts.method || (body !== undefined ? 'POST' : 'GET')
   const init = { method, headers: { ...(headers || {}) }, signal: makeSignal(timeoutMs, signal) }
+  if (cache) init.cache = cache
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)
@@ -92,4 +94,19 @@ export async function apiFetch(path, opts = {}) {
     throw new ApiClientError(data?.error || fallbackError, { status: res.status, data })
   }
   return data
+}
+
+/**
+ * 伺服器有回應（不論成功或失敗）就回傳回應內容，只有連不上、逾時、回應不是 JSON 才丟出。
+ * 給「伺服器拒絕」和「連線失敗」要顯示不同提示的畫面用：
+ *   const result = await responseOf(updateNickname(...))
+ *   if (result.success) { ... } else { 顯示 result.error }
+ */
+export async function responseOf(promise) {
+  try {
+    return await promise
+  } catch (err) {
+    if (err instanceof ApiClientError && err.data) return err.data
+    throw err
+  }
 }

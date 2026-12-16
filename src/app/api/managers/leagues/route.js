@@ -1,30 +1,12 @@
-import { requireSelf } from '@/lib/server/auth';
-import supabase from '@/lib/server/supabaseAdmin';
-import { NextResponse } from 'next/server';
-import { getManagerLeagues } from '@/lib/server/getManagerLeagues';
+import { withApi, ApiError } from '@/lib/server/handler'
+import { requireSelf } from '@/lib/server/auth'
+import { listMyLeagues } from '@/lib/server/domains/membership'
 
-export async function POST(request) {
-  try {
-    let { user_id } = await request.json();
-    const { errorResponse: authError, userId: selfId } = await requireSelf(user_id);
-    if (authError) return authError;
-    user_id = selfId;
-
-    if (!user_id) {
-      return NextResponse.json(
-        { success: false, error: '缺少使用者編號' },
-        { status: 400 }
-      );
-    }
-
-    const enrichedLeagues = await getManagerLeagues(supabase, user_id);
-
-    return NextResponse.json({ success: true, leagues: enrichedLeagues });
-  } catch (error) {
-    console.error('Server error:', error);
-    return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤' },
-      { status: 500 }
-    );
-  }
-}
+// 我參加的聯盟（含戰績與本週對戰）。body { user_id }（選填，帶了就必須是自己）
+export const POST = withApi(async (request) => {
+  const { user_id } = await request.json()
+  const { errorResponse, userId } = await requireSelf(user_id)
+  if (errorResponse) return errorResponse
+  if (!userId) throw new ApiError(400, '缺少使用者編號')
+  return listMyLeagues(userId)
+}, { label: 'managers/leagues', fallback: '伺服器發生錯誤' })

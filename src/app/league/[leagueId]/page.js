@@ -1,7 +1,12 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
-import { proposeTrade } from '@/lib/client/tradeClient';
+import { proposeTrade } from '@/lib/client/api/trade';
+import { getRosters, getOwnerships, getBulkAcquisitions, getTransactions, listWatched, setWatched } from '@/lib/client/api/roster';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
+import { getDraftResetState, resetDraftTime } from '@/lib/client/api/draft';
+import { getMatchups } from '@/lib/client/api/matchup';
+import { getInviteLink } from '@/lib/client/api/membership';
+import { getStandings, getFinalStandings, getPlayoffMatchups, getPlayoffPlan } from '@/lib/client/api/standings';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
@@ -294,9 +299,8 @@ export default function LeaguePage() {
 
     const checkDraftReset = async () => {
       try {
-        const res = await fetch(`/api/league/${leagueId}/draft-reset`);
-        const data = await res.json();
-        if (data.success && data.needsReset) {
+        const data = await getDraftResetState(leagueId);
+        if (data.needsReset) {
           setDraftResetNeeded(true);
           setDraftResetReason(data.resetRecord?.reset_reason || '');
         }
@@ -360,9 +364,8 @@ export default function LeaguePage() {
     if (!bootstrapReady || !leagueId || !myManagerId || bootstrapHasWatched) return;
     const fetchWatched = async () => {
       try {
-        const res = await fetch(`/api/watched?league_id=${leagueId}&manager_id=${myManagerId}`);
-        const data = await res.json();
-        if (data.success && data.watchedIds) {
+        const data = await listWatched(leagueId, myManagerId);
+        if (data.watchedIds) {
           setWatchedPlayerIds(new Set(data.watchedIds));
         }
       } catch (e) {
@@ -388,24 +391,7 @@ export default function LeaguePage() {
     }
 
     try {
-      const res = await fetch('/api/watched', {
-        method: isCurrentlyWatched ? 'DELETE' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ league_id: leagueId, manager_id: myManagerId, player_id: player.player_id })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        // Rollback on failure
-        if (isCurrentlyWatched) {
-          setWatchedPlayerIds(prev => new Set(prev).add(player.player_id));
-        } else {
-          setWatchedPlayerIds(prev => {
-            const next = new Set(prev);
-            next.delete(player.player_id);
-            return next;
-          });
-        }
-      }
+      await setWatched(leagueId, myManagerId, player.player_id, !isCurrentlyWatched);
     } catch (e) {
       console.error('Failed to toggle watch:', e);
       // Rollback on error
@@ -641,10 +627,7 @@ export default function LeaguePage() {
       let data = null;
       let error = null;
       try {
-        const res = await fetch(`/api/league/${leagueId}/playoff-matchups?ids=${encodeURIComponent(matchupIds.join(','))}`);
-        const json = await res.json();
-        if (res.ok && json.success) data = json.matchups;
-        else error = json.error || 'failed';
+        data = (await getPlayoffMatchups(leagueId, matchupIds)).matchups;
       } catch (e) {
         error = e;
       }
@@ -672,9 +655,8 @@ export default function LeaguePage() {
   useEffect(() => {
     if (!leagueId || !hasPlayoffs) { setPlayoffPlan(null); return; }
     let cancelled = false;
-    fetch(`/api/league/${leagueId}/playoff-plan`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => { if (!cancelled) setPlayoffPlan(json?.success ? json.plan : null); })
+    getPlayoffPlan(leagueId)
+      .then((json) => { if (!cancelled) setPlayoffPlan(json.plan); })
       .catch(() => { if (!cancelled) setPlayoffPlan(null); });
     return () => { cancelled = true; };
   }, [leagueId, hasPlayoffs, leagueStatus, currentWeek]);
@@ -690,14 +672,9 @@ export default function LeaguePage() {
           return;
         }
 
-        const res = await fetch(`/api/league/${leagueId}/acquisitions/bulk`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ manager_ids: managerIds }),
-        });
-        const data = await res.json();
+        const data = await getBulkAcquisitions(leagueId, managerIds);
 
-        if (data?.success && data.acquisitionsByManager) {
+        if (data.acquisitionsByManager) {
           setWeeklyAddMap(data.acquisitionsByManager);
           return;
         }
@@ -715,11 +692,8 @@ export default function LeaguePage() {
   const fetchMatchups = async (week) => {
     setMatchupsLoading(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/matchups?week=${week}`);
-      const data = await res.json();
-      if (data.success) {
-        setMatchups(data.matchups);
-      }
+      const data = await getMatchups(leagueId, week);
+      setMatchups(data.matchups);
     } catch (e) {
       console.error("Error fetching matchups", e);
     } finally {
@@ -730,11 +704,8 @@ export default function LeaguePage() {
   const fetchFinalStandings = async () => {
     setFinalStandingsLoading(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/final-standings`);
-      const data = await res.json();
-      if (data.success) {
-        setFinalStandings(data.finalStandings || []);
-      }
+      const data = await getFinalStandings(leagueId);
+      setFinalStandings(data.finalStandings || []);
     } catch (e) {
       console.error("Error fetching final standings", e);
     } finally {
@@ -753,15 +724,8 @@ export default function LeaguePage() {
         setStandingsLoading(true);
       }
       try {
-        const response = await fetch(`/api/league/${leagueId}/standings`);
-        const result = await response.json();
-
-        if (response.ok && result.success) {
-          setStandings(result.standings || []);
-        } else {
-          console.error('Failed to fetch standings:', result.error);
-          setStandings([]);
-        }
+        const result = await getStandings(leagueId);
+        setStandings(result.standings || []);
       } catch (error) {
         console.error('Error fetching standings:', error);
         setStandings([]);
@@ -781,12 +745,9 @@ export default function LeaguePage() {
         setTransLoading(true);
       }
       try {
-        const response = await fetch(`/api/league/${leagueId}/transactions`);
-        const result = await response.json();
-        if (result.success) {
-          setTransactions(result.transactions || []);
-          setWaiverResults(result.waivers || []);
-        }
+        const result = await getTransactions(leagueId);
+        setTransactions(result.transactions || []);
+        setWaiverResults(result.waivers || []);
       } catch (error) {
         console.error('Error fetching transactions:', error);
       } finally {
@@ -868,11 +829,8 @@ export default function LeaguePage() {
 
   const refreshOwnerships = async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/ownership`);
-      const data = await res.json();
-      if (data.success) {
-        setDailyRosterOwnerships(data.ownerships || []);
-      }
+      const data = await getOwnerships(leagueId);
+      setDailyRosterOwnerships(data.ownerships || []);
     } catch (error) {
       console.error('Failed to refresh ownerships:', error);
     }
@@ -982,14 +940,9 @@ export default function LeaguePage() {
     const fetchTradeRosters = async () => {
       setIsFetchingTradeData(true);
       try {
-        const [myRes, theirRes] = await Promise.all([
-          fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`),
-          fetch(`/api/league/${leagueId}/roster?manager_id=${tradeTargetManagerId}`),
-        ]);
-        const myData = await myRes.json();
-        const theirData = await theirRes.json();
-        if (myData.success) setTradeMyRoster(myData.roster || []);
-        if (theirData.success) setTradeTheirRoster(theirData.roster || []);
+        const [myRoster, theirRoster] = await getRosters(leagueId, [myManagerId, tradeTargetManagerId]);
+        if (myRoster) setTradeMyRoster(myRoster);
+        if (theirRoster) setTradeTheirRoster(theirRoster);
       } catch (error) {
         console.error('Failed to fetch trade rosters:', error);
       } finally {
@@ -1171,21 +1124,13 @@ export default function LeaguePage() {
 
     setDraftResetSaving(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/draft-reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newDraftTime }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setDraftResetSuccess(true);
-        setDraftResetNeeded(false);
-        setTimeout(() => window.location.reload(), 1500);
-      } else {
-        setDraftResetError(data.error || '更新選秀時間失敗');
-      }
+      await resetDraftTime(leagueId, newDraftTime);
+      setDraftResetSuccess(true);
+      setDraftResetNeeded(false);
+      setTimeout(() => window.location.reload(), 1500);
     } catch (e) {
-      setDraftResetError('網路連線發生問題，請稍後再試');
+      // 伺服器回的錯誤照原樣顯示；連不上（沒有回應內容）維持原本的提示
+      setDraftResetError(e?.data ? e.message : '網路連線發生問題，請稍後再試');
     } finally {
       setDraftResetSaving(false);
     }
@@ -1235,14 +1180,14 @@ export default function LeaguePage() {
 
   const copyInviteLink = async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/invite`);
-      const data = await res.json();
-      if (!res.ok || !data.path) { alert(data.error || '取得邀請連結失敗'); return; }
+      const data = await getInviteLink(leagueId);
+      if (!data.path) { alert('取得邀請連結失敗'); return; }
       await navigator.clipboard.writeText(`${window.location.origin}${data.path}`);
       setShowCopied(true);
       setTimeout(() => setShowCopied(false), 2000);
-    } catch {
-      alert('取得邀請連結失敗，請稍後再試');
+    } catch (e) {
+      // 伺服器回的錯誤照原樣顯示；連不上或複製失敗維持原本的提示
+      alert(e?.data ? e.message : '取得邀請連結失敗，請稍後再試');
     }
   };
 

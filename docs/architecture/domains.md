@@ -34,7 +34,7 @@ src/lib/server/domains/<領域>/
   schema.js    （需要時）請求內容的驗證規則（用 lib/server/validate.js 的規格）
 src/lib/client/api/<領域>.js   前端對應的 API 模組（打哪支網址、帶什麼參數，底層用 apiFetch）
 ```
-現有的 `src/lib/client/tradeClient.js`、`rosterClient.js`、`draftClient.js` 是這個目錄的前身，遷移到該領域時搬進 `client/api/`。
+`client/api/` 底下的模組都建在 `src/lib/client/apiFetch.js` 上（JSON 序列化、逾時、安全解析、中文錯誤 `ApiClientError`、401 集中導去登入頁）。已搬入：`trade.js`、`roster.js`、`draft.js`、`matchup.js`、`standings.js`、`membership.js`（原 `leaguesClient.js`）。
 
 ## 依賴方向
 ```
@@ -55,7 +55,7 @@ route → 領域 index.js → service → repo → supabaseAdmin
 - 一次遷一個領域，一個領域一個 PR，**行為不變**：遷移前後用同一組請求比對回應（本專案做過的「舊／新比對」腳本與 twin worktree 流程），比對沒有差異才合併。
 - 順序：先做 `trade`（5 支、已用 withApi，當範本，見 D03），工具把關（ESLint，見 D04）後，再依 route-map 的支數與風險由小到大：`player`、`matchup`、`membership`、`standings`、`draft`、`roster`、`leagueRead`，最後是 admin 四個領域。
 - 還沒遷移的 route 維持現狀，不要為了規範而順手重寫。
-- 遷移某領域的同時，把該領域前端頁面裡的直接 `fetch('/api/...')` 換成 `client/api/<領域>.js`，並把 D04 的 lint 規則對該領域升為 error。
+- 遷移某領域的同時，把該領域前端頁面裡的直接 `fetch('/api/...')` 換成 `client/api/<領域>.js`，並把 D04 的 lint 規則對該領域升為 error（在 `eslint.config.mjs` 的 `CLIENT_API_DOMAINS` 加上該領域的網址）。
 
 ## 新功能怎麼放
 1. 先在 [route-map.md](route-map.md) 找它屬於哪個領域。

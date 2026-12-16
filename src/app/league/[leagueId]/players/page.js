@@ -1,8 +1,9 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
 import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
-import { listTrades } from '@/lib/client/tradeClient';
-import { proposeTrade } from '@/lib/client/tradeClient';
+import { listTrades, proposeTrade } from '@/lib/client/api/trade';
+import { getRoster, getRosters, getOwnerships, getAcquisitions, listWatched, setWatched } from '@/lib/client/api/roster';
+import { getPlayerRankings } from '@/lib/client/api/standings';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
@@ -130,14 +131,9 @@ export default function PlayersPage() {
       const fetchTradeRosters = async () => {
         setIsFetchingTradeData(true);
         try {
-          const [myRes, theirRes] = await Promise.all([
-            fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`),
-            fetch(`/api/league/${leagueId}/roster?manager_id=${tradeTargetManagerId}`)
-          ]);
-          const myData = await myRes.json();
-          const theirData = await theirRes.json();
-          if (myData.success) setTradeMyRoster(myData.roster || []);
-          if (theirData.success) setTradeTheirRoster(theirData.roster || []);
+          const [myRoster, theirRoster] = await getRosters(leagueId, [myManagerId, tradeTargetManagerId]);
+          if (myRoster) setTradeMyRoster(myRoster);
+          if (theirRoster) setTradeTheirRoster(theirRoster);
         } catch (e) {
           console.error("Failed to fetch trade rosters", e);
         } finally {
@@ -337,11 +333,8 @@ export default function PlayersPage() {
   const fetchAcquisitions = async () => {
     if (!myManagerId) return;
     try {
-      const res = await fetch(`/api/league/${leagueId}/acquisitions?manager_id=${myManagerId}`, { cache: 'no-store' });
-      const data = await res.json();
-      if (data.success) {
-        setAcquisitionData(data);
-      }
+      const data = await getAcquisitions(leagueId, myManagerId, { cache: 'no-store' });
+      setAcquisitionData(data);
     } catch (e) {
       console.error('Failed to fetch acquisitions', e);
     }
@@ -397,9 +390,7 @@ export default function PlayersPage() {
       }
 
       try {
-        const res = await fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}&game_date=${statusDate}`);
-        const data = await res.json();
-        if (!data.success) return;
+        const data = await getRoster(leagueId, myManagerId, statusDate);
 
         const lockMap = {};
         (data.roster || []).forEach((item) => {
@@ -437,11 +428,8 @@ export default function PlayersPage() {
   const fetchWatchedPlayers = async () => {
     if (!myManagerId || !leagueId) return;
     try {
-      const res = await fetch(`/api/watched?league_id=${leagueId}&manager_id=${myManagerId}`);
-      const data = await res.json();
-      if (data.success) {
-        setWatchedPlayerIds(new Set(data.watchedIds || []));
-      }
+      const data = await listWatched(leagueId, myManagerId);
+      setWatchedPlayerIds(new Set(data.watchedIds || []));
     } catch (e) {
       console.error('Failed to fetch watched players:', e);
     }
@@ -473,28 +461,7 @@ export default function PlayersPage() {
     }
 
     try {
-      const res = await fetch('/api/watched', {
-        method: isCurrentlyWatched ? 'DELETE' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          league_id: leagueId,
-          manager_id: myManagerId,
-          player_id: player.player_id
-        })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        // Rollback on failure
-        if (isCurrentlyWatched) {
-          setWatchedPlayerIds(prev => new Set([...prev, player.player_id]));
-        } else {
-          setWatchedPlayerIds(prev => {
-            const newSet = new Set(prev);
-            newSet.delete(player.player_id);
-            return newSet;
-          });
-        }
-      }
+      await setWatched(leagueId, myManagerId, player.player_id, !isCurrentlyWatched);
     } catch (e) {
       console.error('Failed to toggle watch:', e);
       // Rollback on error
@@ -569,18 +536,13 @@ export default function PlayersPage() {
     const fetchRankings = async () => {
       setFetchingRankings(true);
       try {
-        const res = await fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`, { cache: 'no-store' });
-        const data = await res.json();
+        const data = await getPlayerRankings(leagueId, timeWindow, { cache: 'no-store' });
         if (reqId !== rankingsReqRef.current) return;
-        if (data.success) {
-          const rankMap = {};
-          data.rankings.forEach(p => {
-            rankMap[p.player_id] = p.rank;
-          });
-          setPlayerRankings(rankMap);
-        } else {
-          setPlayerRankings({});
-        }
+        const rankMap = {};
+        data.rankings.forEach(p => {
+          rankMap[p.player_id] = p.rank;
+        });
+        setPlayerRankings(rankMap);
       } catch (e) {
         console.error('Failed to fetch rankings', e);
         if (reqId === rankingsReqRef.current) setPlayerRankings({});
@@ -974,9 +936,8 @@ export default function PlayersPage() {
     onChanged: async () => {
       await Promise.allSettled([
         (async () => {
-          const ownershipsRes = await fetch(`/api/league/${leagueId}/ownership`, { cache: 'no-store' });
-          const ownershipsData = await ownershipsRes.json();
-          if (ownershipsData.success) setOwnerships(ownershipsData.ownerships || []);
+          const ownershipsData = await getOwnerships(leagueId, { cache: 'no-store' });
+          setOwnerships(ownershipsData.ownerships || []);
         })(),
         fetchAcquisitions(),
       ]);
