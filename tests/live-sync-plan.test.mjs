@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { planGame, validateConfig, DEFAULT_CONFIG } from '../src/lib/server/cpblLiveSync.js'
+import { planGame, validateConfig, DEFAULT_CONFIG } from '../src/lib/server/domains/adminCpbl/cpblLiveSync.js'
 
 const MIN = 60_000
 const cfg = { ...DEFAULT_CONFIG, enabled: true }

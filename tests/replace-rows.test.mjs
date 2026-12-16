@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { applyTeamLineup } = await import('../src/lib/server/lineupSync.js')
-const { registerFromRows } = await import('../src/lib/server/cpblTransSync.js')
+const { applyTeamLineup } = await import('../src/lib/server/domains/adminCpbl/lineupSync.js')
+const { registerFromRows } = await import('../src/lib/server/domains/adminCpbl/cpblTransSync.js')
 
 // 通用的假查詢：每個 from(table) 回傳 builder，select/eq/in/... 都回自己，await 時回傳 results[table]
 function fakeDb({ results = {}, rpcResult = { data: { ok: true }, error: null }, upsertResult } = {}) {

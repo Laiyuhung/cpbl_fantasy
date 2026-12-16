@@ -3,11 +3,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fakeDb } from '../scripts/fake-db.mjs'
-import { createScrapeDoMeter, scrapeDoFetch, clearScrapeDoTokenCache } from '../src/lib/server/cpblLive.js'
-import { trackScrapeDo, recordScrapeDoUsage, loadScrapeDoUsage, monthStartIso } from '../src/lib/server/scrapeDoUsage.js'
-import { manualIngest, ingestToday } from '../src/lib/server/cpblIngest.js'
-import { runLiveTick, DEFAULT_CONFIG } from '../src/lib/server/cpblLiveSync.js'
-import { runTransTick } from '../src/lib/server/cpblTransSync.js'
+import { createScrapeDoMeter, scrapeDoFetch, clearScrapeDoTokenCache } from '../src/lib/server/domains/adminCpbl/cpblLive.js'
+import { trackScrapeDo, recordScrapeDoUsage, loadScrapeDoUsage, monthStartIso } from '../src/lib/server/domains/adminCpbl/scrapeDoUsage.js'
+import { manualIngest, ingestToday } from '../src/lib/server/domains/adminCpbl/cpblIngest.js'
+import { runLiveTick, DEFAULT_CONFIG } from '../src/lib/server/domains/adminCpbl/cpblLiveSync.js'
+import { runTransTick } from '../src/lib/server/domains/adminCpbl/cpblTransSync.js'
 import { SCRAPE_DO_SOURCES } from '../src/lib/shared/scrapeDoSources.js'
 
 // ── 假的 Scrape.do ─────────────────────────────────────────────────────

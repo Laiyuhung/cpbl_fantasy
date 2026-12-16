@@ -14,8 +14,8 @@ import './ensure-react-server.mjs' // 必須是第一個 import
 import { fileURLToPath } from 'node:url'
 import dotenv from 'dotenv'
 import { createClient } from '@supabase/supabase-js'
-import { ingestToday, ingestBackfill, manualIngest } from '../src/lib/server/cpblIngest.js'
-import { createScrapeDoMeter, usingScrapeDo } from '../src/lib/server/cpblLive.js'
+import { ingestToday, ingestBackfill, manualIngest } from '../src/lib/server/domains/adminCpbl/cpblIngest.js'
+import { createScrapeDoMeter, usingScrapeDo } from '../src/lib/server/domains/adminCpbl/cpblLive.js'
 
 dotenv.config({ path: fileURLToPath(new URL('../.env.local', import.meta.url)), quiet: true })
 

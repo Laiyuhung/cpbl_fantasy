@@ -1,5 +1,5 @@
 import 'server-only'
-import { taiwanDateOfMs } from '../shared/taiwanDate.js'
+import { taiwanDateOfMs } from '../../../shared/taiwanDate.js'
 // 把中職官網的比賽數據「抓進資料庫」。玩家只讀資料庫（cpbl_game_boxscores），不會直接打官網。
 //
 //   ingestToday      每 5 分鐘由排程呼叫：今天、已過開賽時間、資料庫顯示還沒結束（或還沒抓過）的比賽，一場一場抓進來
@@ -14,8 +14,8 @@ import { taiwanDateOfMs } from '../shared/taiwanDate.js'
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
 import { fetchCpblBox, fetchCpblBoxes, usingScrapeDo } from './cpblLive.js'
 import { trackScrapeDo } from './scrapeDoUsage.js'
-import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from '../shared/cpblScheduleTables.js'
-import { friendlyError } from '../shared/apiError.js'
+import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from '../../../shared/cpblScheduleTables.js'
+import { friendlyError } from '../../../shared/apiError.js'
 
 export const DEFAULTS = {
   delayMs: 5000,       // 場與場之間的間隔

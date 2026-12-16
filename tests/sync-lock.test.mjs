@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { fakeDb } from '../scripts/fake-db.mjs'
-import * as live from '../src/lib/server/cpblLiveSync.js'
-import * as trans from '../src/lib/server/cpblTransSync.js'
+import * as live from '../src/lib/server/domains/adminCpbl/cpblLiveSync.js'
+import * as trans from '../src/lib/server/domains/adminCpbl/cpblTransSync.js'
 
 for (const [name, m, key] of [['即時同步', live, 'live_lock'], ['交易同步', trans, 'trans_lock']]) {
   const row = (db) => db.t?.cpbl_scrape_state?.find((r) => r.key === key)
@@ -30,7 +30,7 @@ for (const [name, m, key] of [['即時同步', live, 'live_lock'], ['交易同�
 }
 
 // 共用的租約鎖：直接測 createLease（key 與 ttl 可自訂）
-import { createLease } from '../src/lib/server/scrapeLease.js'
+import { createLease } from '../src/lib/server/domains/adminCpbl/scrapeLease.js'
 
 test('createLease：不同 key 互不影響，ttl 可自訂', async () => {
   const db = fakeDb()

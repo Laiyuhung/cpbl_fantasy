@@ -1,7 +1,7 @@
 'use client'
 
 // 即時同步監控（後台）：中職比賽中的自動抓取。總開關、各階段頻率、額度保護、每場比賽現況、執行紀錄。
-// 抓取本身由資料庫排程每分鐘喚醒伺服器（見 supabase/migrations/20261231_cpbl_live_sync.sql、src/lib/server/cpblLiveSync.js）。
+// 抓取本身由資料庫排程每分鐘喚醒伺服器（見 supabase/migrations/20261231_cpbl_live_sync.sql、src/lib/server/domains/adminCpbl/cpblLiveSync.js）。
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'

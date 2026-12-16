@@ -1,10 +1,8 @@
 import { NextResponse } from 'next/server'
 import { requireSiteAdmin } from '@/lib/server/auth'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { manualIngest } from '@/lib/server/cpblIngest'
-import { usingScrapeDo } from '@/lib/server/cpblLive'
+import { manualIngestGame, usingScrapeDo, buildTeamText } from '@/lib/server/domains/adminCpbl'
 import { kindCodeOf } from '@/lib/shared/cpblScheduleTables'
-import { buildTeamText } from '@/lib/server/cpblBoxText'
 import { friendlyError } from '@/lib/shared/apiError'
 
 // 後台「數據登錄」一鍵帶入官網數據。
@@ -54,7 +52,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: '尚未啟用 Scrape.do（需設定 CPBL_FETCH_VIA=scrapedo 與 SCRAPE_DO_TOKEN 並重啟伺服器）' }, { status: 503 })
     }
     if (!stored?.data || refresh !== false) {
-      const { status, ...result } = await manualIngest(supabaseAdmin, { season, kindCode, gameNo }, { usageSource: 'admin_cpbl_import' })
+      const { status, ...result } = await manualIngestGame({ season, kindCode, gameNo }, { usageSource: 'admin_cpbl_import' })
       if (result.outcome !== 'ok') {
         return NextResponse.json({ success: false, error: friendlyError(result, '從官網取得數據失敗', true), outcome: result.outcome, blockedUntil: result.blockedUntil || null }, { status: status || 502 })
       }

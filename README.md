@@ -8,7 +8,7 @@
 |---|---|
 | 前端／後端 | Next.js 15（App Router）、React 19、Tailwind CSS；API 都在 `src/app/api` |
 | 資料庫 | Supabase（PostgreSQL）：資料表、檢視表、函式、RLS，排程用 `pg_cron`，選秀室用 Realtime |
-| 資料來源 | 中職官網（經 Scrape.do 代抓，見 `src/lib/server/cpblLive.js`） |
+| 資料來源 | 中職官網（經 Scrape.do 代抓，見 `src/lib/server/domains/adminCpbl/cpblLive.js`） |
 | 部署 | **目標：Cloudflare Workers（OpenNext）**；切換完成前正式站仍在 Vercel |
 
 ```mermaid

@@ -10,49 +10,22 @@ import 'server-only'
 //     not_created 這個賽季官網還沒建立（例如 2027：聯盟尚未建立，點進官網只會顯示「不存在」）
 //     not_stored 官網應該有這場，但還沒抓進我們的資料庫（cpbl_game_boxscores）：進行中的比賽由排程每 5 分鐘抓，歷史比賽要補抓
 //   available 的意思是「資料庫裡有這場的數據」，玩家與後台都只讀資料庫，不會直接打官網。
-import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { CURRENT_TABLE, kindCodeOf } from '@/lib/shared/cpblScheduleTables'
+//   資料庫查詢在 repo.js（listScheduleGames／listStoredBoxes／listBoxscoreStatus／getBoxScrapeState），這裡只做純計算。
+import { kindCodeOf } from '@/lib/shared/cpblScheduleTables'
 import { taiwanDateOfMs } from '@/lib/shared/taiwanDate'
 
 export const KIND_LABEL = { A: '一軍', G: '熱身賽（春訓）', D: '二軍' }
 export const STATUS_LABEL = { available: '可查看', upcoming: '尚未開打', postponed: '延賽', not_created: '官網尚未建立', not_stored: '尚未抓取' }
-const COLS = 'uuid, date, game_no, time, away, home, stadium, is_postponed, remark, away_team_score, home_team_score, major_game, stage'
 
 const todayTW = () => taiwanDateOfMs(Date.now())
 export { kindCodeOf }
 export const boxUrlOf = (season, kindCode, gameSno) => `https://www.cpbl.com.tw/box?year=${season}&kindCode=${kindCode}&gameSno=${gameSno}`
 
-async function fetchAll(table) {
-  let out = [], from = 0
-  for (;;) {
-    const { data, error } = await supabaseAdmin.from(table).select(COLS).order('date', { ascending: true }).order('game_no', { ascending: true }).range(from, from + 999)
-    if (error) throw error
-    out = out.concat(data || [])
-    if (!data || data.length < 1000) return out
-    from += 1000
-  }
-}
-
-/** 全部賽季的比賽。 */
-export async function loadAllGames() {
-  const rows = await fetchAll(CURRENT_TABLE)
-  return rows.map((g) => ({ ...g, source_table: CURRENT_TABLE }))
-}
-
-/** 資料庫裡已經抓進來的比賽：Map<'season-kind-game_no', { finished, fetched_at }>（只算真的抓成功、有 fetched_at 的）。 */
-export async function loadStored() {
+/** 已抓進資料庫的比賽（repo.listStoredBoxes 的列）→ Map<'season-kind-game_no', { finished, fetched_at }>。 */
+export function storedMap(rows) {
   const map = new Map()
-  let from = 0
-  for (;;) {
-    const { data, error } = await supabaseAdmin.from('cpbl_game_boxscores').select('season, kind_code, game_no, finished, fetched_at').not('fetched_at', 'is', null).order('season').order('kind_code').order('game_no').range(from, from + 999)
-    if (error) {
-      if (error.code === '42P01' || error.code === 'PGRST205') return map // 資料表還沒建立（尚未執行 20261204）：當作都還沒抓
-      throw error
-    }
-    for (const r of data || []) map.set(`${r.season}-${r.kind_code}-${r.game_no}`, { finished: r.finished, fetched_at: r.fetched_at })
-    if (!data || data.length < 1000) return map
-    from += 1000
-  }
+  for (const r of rows || []) map.set(`${r.season}-${r.kind_code}-${r.game_no}`, { finished: r.finished, fetched_at: r.fetched_at })
+  return map
 }
 
 /** 加上 season／kindCode／boxUrl／box 狀態。官網「已建立」的賽季＝這個賽季至少有一場已經有比分。 */
@@ -82,26 +55,13 @@ export function decorateGames(rows, stored = new Map()) {
 }
 
 const keyOfGame = (season, kind, no) => `${season}-${kind}-${no}`
-const isMissingTable = (e) => e && (e.code === '42P01' || e.code === 'PGRST205')
 
 /**
  * 「寫入資料庫」的狀況（給後台頁面）：已經打完的比賽有幾場已存進 cpbl_game_boxscores、還剩幾場、進行中幾場、
  * 最近寫入了哪些、抓取失敗的比賽、官網斷路器（被擋住時暫停到什麼時候）。
- * all＝decorateGames 的結果（拿來知道「哪些比賽已經打完」，以賽程表有比分為準）。
+ * all＝decorateGames 的結果（拿來知道「哪些比賽已經打完」，以賽程表有比分為準）；rows＝repo.listBoxscoreStatus；state＝repo.getBoxScrapeState。
  */
-export async function loadIngestSummary(all) {
-  const rows = []
-  for (let from = 0; ; from += 1000) {
-    const { data, error } = await supabaseAdmin.from('cpbl_game_boxscores')
-      .select('season, kind_code, game_no, game_date, finished, status_text, fetched_at, fetch_count, last_error, last_error_at')
-      .order('season').order('kind_code').order('game_no').range(from, from + 999)
-    if (error) { if (isMissingTable(error)) return { tableMissing: true, serverTime: new Date().toISOString() }; throw error }
-    rows.push(...(data || []))
-    if (!data || data.length < 1000) break
-  }
-  const { data: state, error: stErr } = await supabaseAdmin.from('cpbl_scrape_state').select('blocked_until, last_error, updated_at').eq('key', 'box').maybeSingle()
-  if (stErr && !isMissingTable(stErr)) throw stErr
-
+export function summarizeIngest(all, rows, state) {
   const byKey = new Map(rows.map((r) => [keyOfGame(r.season, r.kind_code, r.game_no), r]))
   const played = new Map() // 已經打完的比賽（賽程表有比分、不是延賽）：key → 賽事代碼
   for (const g of all) if (g.away_score !== null && g.home_score !== null && g.status !== 'postponed') played.set(keyOfGame(g.season, g.kindCode, g.game_no), g.kindCode)
