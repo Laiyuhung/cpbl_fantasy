@@ -201,14 +201,12 @@ export async function removeFromQueue(leagueId, managerId, queueId) {
 }
 
 // ───────────── 選秀狀態 ─────────────
-// 逐筆補上守位（一次查打者與投手兩個檢視）
+// 逐筆補上守位（共用的 getPositionMap）。選秀室每幾秒輪詢一次狀態：守位查不到時照舊只是不顯示，
+// 不讓整個狀態請求失敗（lenient，和原本忽略錯誤的行為相同）
 async function attachPositions(picks) {
   if (!picks || picks.length === 0) return
   const playerIds = picks.map((p) => p.player_id).filter(Boolean)
-  const [batterPosRes, pitcherPosRes] = await Promise.all([repo.batterPositions(playerIds), repo.pitcherPositions(playerIds)])
-  const posMap = {}
-  if (batterPosRes?.data) batterPosRes.data.forEach((b) => { posMap[b.player_id] = b.position_list })
-  if (pitcherPosRes?.data) pitcherPosRes.data.forEach((p) => { posMap[p.player_id] = p.position_list })
+  const posMap = await repo.positionMap(playerIds, { lenient: true })
   for (const pick of picks) {
     if (pick.player && posMap[pick.player_id]) pick.player.position_list = posMap[pick.player_id]
   }
