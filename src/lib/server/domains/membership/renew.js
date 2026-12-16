@@ -3,11 +3,10 @@ import 'server-only'
 //   · 誰能續開、管理邀請：該聯盟的管理員與共同管理員，或網站管理員。
 //   · 只有「已結束（finished）」的聯盟能續開，而且一個聯盟只能續開一次（league_settings.renewed_from 唯一）。
 //   · 資料表／欄位還沒建（SQL 20270107 未執行）時不丟錯，回傳 unavailable，畫面顯示提示。
-import { NextResponse } from 'next/server'
-import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { LEAGUE_ADMIN_ROLES, requireLeagueAdminOrSite } from '@/lib/server/auth'
+import { LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 import { FLAGS, getFlag } from '@/lib/server/systemFlags'
+import * as repo from './repo'
 
 export const RENEW_KEY = FLAGS.renew.key
 
@@ -22,18 +21,15 @@ export const isMissingSchema = (error) => Boolean(error) && (
   error.code === '42P01' || error.code === '42703' || error.code === 'PGRST205' || error.code === 'PGRST204'
   || /does not exist|Could not find the (table|column)/i.test(error.message || ''))
 
-// 該聯盟的管理員／共同管理員，或網站管理員（共用版本在 auth.js）
-export { requireLeagueAdminOrSite }
-
 /** 這個人是不是該聯盟的管理員／共同管理員（不看網站管理員），給「以誰的身分續開」判斷用 */
 export async function isLeagueAdminOf(leagueId, managerId) {
-  const { data } = await supabaseAdmin.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', managerId).maybeSingle()
+  const { data } = await repo.findMemberRole(leagueId, managerId)
   return Boolean(data && LEAGUE_ADMIN_ROLES.includes(data.role))
 }
 
 /** 這個聯盟已經被續開成哪一個聯盟？回傳 { league_id, name } 或 null；欄位還沒建回傳 { unavailable: true } */
 export async function findRenewedLeague(oldLeagueId) {
-  const { data, error } = await supabaseAdmin.from('league_settings').select('league_id, league_name').eq('renewed_from', oldLeagueId).maybeSingle()
+  const { data, error } = await repo.findLeagueRenewedFrom(oldLeagueId)
   if (error) return isMissingSchema(error) ? { unavailable: true } : { error }
   return data ? { league_id: data.league_id, name: data.league_name } : null
 }
@@ -43,7 +39,7 @@ export async function findRenewedLeague(oldLeagueId) {
  *   reason：not-finished（還沒結束）、renewed（已經續開過）、unavailable（資料庫還沒更新）、closed（後台還沒開放續開；網站管理員不受限）
  */
 export async function checkRenewable(oldLeagueId, { isSiteAdmin = false } = {}) {
-  const { data: st } = await supabaseAdmin.from('league_statuses').select('status').eq('league_id', oldLeagueId).maybeSingle()
+  const { data: st } = await repo.findLeagueStatusRow(oldLeagueId)
   if (!st) return { ok: false, reason: 'not-found', status: 404, error: '找不到這個聯盟' }
   if (st.status !== 'finished') return { ok: false, reason: 'not-finished', status: 400, error: '這個聯盟還沒結束，賽季結束後才能續開' }
   const renewed = await findRenewedLeague(oldLeagueId)
@@ -57,9 +53,9 @@ export async function checkRenewable(oldLeagueId, { isSiteAdmin = false } = {}) 
 /** 續開來源的完整資料：設定、積分權重、成員（建立續開表單、預填用） */
 export async function loadRenewSource(oldLeagueId) {
   const [{ data: settings, error: sErr }, { data: members }, { data: weightRows }] = await Promise.all([
-    supabaseAdmin.from('league_settings').select('*').eq('league_id', oldLeagueId).single(),
-    supabaseAdmin.from('league_members').select('manager_id, nickname, role').eq('league_id', oldLeagueId),
-    supabaseAdmin.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', oldLeagueId),
+    repo.findAllLeagueSettings(oldLeagueId),
+    repo.listMembersWithRole(oldLeagueId),
+    repo.listCategoryWeights(oldLeagueId),
   ])
   if (sErr || !settings) return { error: '讀取聯盟設定失敗' }
   if (settings.roster_positions) settings.roster_positions = normalizeRosterPositions(settings.roster_positions)

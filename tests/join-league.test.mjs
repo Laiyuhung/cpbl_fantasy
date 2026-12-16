@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mapJoinRpcResult } from '../src/lib/server/leagueJoin.js'
+import { mapJoinRpcResult } from '../src/lib/server/domains/membership/join.js'
 
 test('join_league 回傳 ok → { ok: true }', () => {
   assert.deepEqual(mapJoinRpcResult({ ok: true }, null), { ok: true })
@@ -25,7 +25,7 @@ test('狀態碼缺少時當作 500；訊息缺少時用預設', () => {
 })
 
 // ---- checkSeatFor：不行時丟 ApiError（#246） ----
-import { checkSeatFor } from '../src/lib/server/leagueJoin.js'
+import { checkSeatFor } from '../src/lib/server/domains/membership/join.js'
 import { ApiError } from '../src/lib/server/handler.js'
 
 test('checkSeatFor：有空位不丟、滿了丟 400、被邀請預留丟 400', () => {

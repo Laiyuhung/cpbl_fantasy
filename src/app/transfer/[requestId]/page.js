@@ -6,7 +6,7 @@ import Link from 'next/link'
 import { useParams, useRouter } from 'next/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero, Chip, Notice, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui'
-import { getTransferRequest, respondTransferRequest } from '@/lib/client/transferClient'
+import { getTransferRequest, respondTransferRequest } from '@/lib/client/api/membership'
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—')
 

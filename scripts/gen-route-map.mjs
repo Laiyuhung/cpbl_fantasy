@@ -27,7 +27,7 @@ const TOP_DOMAIN = {
   trade: 'trade', waiver_claims: 'roster', watched: 'roster', draft_timeline: 'draft', 'draft-timeline': 'draft',
   playerStats: 'player', playerslist: 'player', 'player-names': 'player', 'starting-status': 'player',
   history: 'standings', schedule: 'schedule', 'schedule-dates': 'schedule', 'cpbl-schedule': 'schedule',
-  'league-settings': 'leagueSettings', 'public-leagues': 'leagueRead', managers: 'membership', invites: 'membership',
+  'league-settings': 'leagueSettings', 'public-leagues': 'leagueRead', managers: 'membership', invites: 'membership', 'transfer-requests': 'membership',
   login: 'account', logout: 'account', 'logout-all': 'account', register: 'account', 'forgot-password': 'account', 'reset-password': 'account',
   'verify-email': 'account', 'resend-verification': 'account', 'change-password': 'account', user: 'account', username: 'account',
   navbar: 'home', home: 'home', announcements: 'home', feedback: 'home', notifications: 'notifications', 'system-settings': 'home',
