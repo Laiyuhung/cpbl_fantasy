@@ -3,7 +3,7 @@ import { newToken, hashToken } from '@/lib/server/emailToken'
 import supabase from '@/lib/server/supabaseAdmin';
 import { hashPassword } from '@/lib/server/passwordHash';
 import { sendVerificationEmail, sendAccountExistsEmail } from '@/lib/server/email';
-import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
+import { checkDailyEmailQuota, claimDailyEmailQuota } from '@/lib/server/emailRateLimit';
 import { clientIp, registerRateLimited, REGISTER_LIMITED_MESSAGE } from '@/lib/server/loginRateLimit';
 import { normalizeEmail, isValidEmail, cleanName } from '@/lib/shared/accountInput';
 
@@ -79,11 +79,8 @@ export async function POST(request) {
       if (quota.allowed) {
         const baseUrl = process.env.NEXT_PUBLIC_BASE_URL || 'https://cpbl-fantasy.cpblfantasy.workers.dev';
         try {
-          await supabase
-            .from('managers')
-            .update({ verification_email_sent_count: quota.nextCount, last_verification_email_sent_at: new Date().toISOString() })
-            .eq('manager_id', existing.manager_id);
-          await sendAccountExistsEmail(existing.email_address, existing.name, `${baseUrl}/login`, `${baseUrl}/forgot-password`);
+          // 原子地扣今日額度，同時送來的請求只有額度內的會寄
+          if (await claimDailyEmailQuota(supabase, existing.manager_id, quota.nextCount)) await sendAccountExistsEmail(existing.email_address, existing.name, `${baseUrl}/login`, `${baseUrl}/forgot-password`);
         } catch (emailError) {
           console.error('Failed to send account-exists email:', emailError);
         }

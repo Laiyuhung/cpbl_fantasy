@@ -4,7 +4,7 @@ import { newToken, hashToken } from '@/lib/server/emailToken'
 import { NextResponse, after } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { sendVerificationEmail } from '@/lib/server/email';
-import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit';
+import { checkDailyEmailQuota, claimDailyEmailQuota } from '@/lib/server/emailRateLimit';
 
 export async function POST(request) {
     try {
@@ -41,6 +41,9 @@ export async function POST(request) {
         // 3. 寫入新 token 並寄信：放到背景（回應先送出），這樣「帳號存在」與「不存在」的回應時間才一致（#178）
         after(async () => {
             try {
+                // 先原子地扣今日額度：同時送來的請求只有額度內的會寄
+                if (!(await claimDailyEmailQuota(supabaseAdmin, user.manager_id, quota.nextCount))) return;
+
                 const verification_token = newToken();
                 const verification_token_expires = new Date();
                 verification_token_expires.setHours(verification_token_expires.getHours() + 24);
@@ -49,9 +52,7 @@ export async function POST(request) {
                     .from('managers')
                     .update({
                         verification_token: hashToken(verification_token),
-                        verification_token_expires: verification_token_expires.toISOString(),
-                        verification_email_sent_count: quota.nextCount,
-                        last_verification_email_sent_at: new Date().toISOString()
+                        verification_token_expires: verification_token_expires.toISOString()
                     })
                     .eq('manager_id', user.manager_id);
 
