@@ -41,3 +41,13 @@ test('跨領域與 route 只能透過 index，同領域 service 可呼叫 repo',
 test('前端直接 fetch API 保持警告等級', async () => {
   await check('src/app/home/page.js', "fetch('/api/home/bootstrap')", 1, 'no-restricted-syntax')
 })
+
+test('adminLeague 的 route（#322）也套用領域依賴規則：不能直接連資料庫、只能透過 index', async () => {
+  for (const file of ['src/app/api/admin/leagues/route.js', 'src/app/api/admin/leagues/[leagueId]/transfer-manager/route.js', 'src/app/api/admin/managers/route.js', 'src/app/api/admin/quota/history/route.js']) {
+    await check(file, "import db from '@/lib/server/supabaseAdmin'", 2)
+    await check(file, "import '@/lib/server/domains/adminLeague/repo'", 2)
+    await check(file, "import '@/lib/server/domains/adminLeague'", 0)
+  }
+  // 還沒遷移的其他後台 route 不受影響
+  await check('src/app/api/admin/cron-health/route.js', "import db from '@/lib/server/supabaseAdmin'", 0)
+})
