@@ -47,3 +47,6 @@ revoke all on function public.password_hash(text) from public, anon, authenticat
 revoke all on function public.password_verify(text, text) from public, anon, authenticated;
 grant execute on function public.password_hash(text) to service_role;
 grant execute on function public.password_verify(text, text) to service_role;
+
+-- 登記為已執行（需要先套用 20270121_schema_migrations.sql）
+insert into public.schema_migrations (version) values ('20270154_password_bcrypt_in_db') on conflict do nothing;
