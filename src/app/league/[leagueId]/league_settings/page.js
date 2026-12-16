@@ -16,6 +16,8 @@ import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
 import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
 import { setLeagueFinalized } from '@/lib/client/api/standings'
+import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
+import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
@@ -356,20 +358,10 @@ export default function LeagueSettingsPage() {
     try {
       const managerId = getMyManagerId() || undefined;
 
-      const response = await fetch(`/api/league/${leagueId}/member`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          manager_id: managerId,
-          nickname: newNickname.trim()
-        }),
-      });
+      // 伺服器有回應（成功或拒絕）都拿到內容；連不上才進 catch
+      const result = await responseOf(updateNickname(leagueId, managerId, newNickname.trim()));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         const oldNickname = currentNickname;
         setCurrentNickname(newNickname.trim());
         setShowNicknameModal(false);
@@ -621,20 +613,9 @@ export default function LeagueSettingsPage() {
   const handleUpdateMemberRole = async (managerId, newRole) => {
     setUpdatingPermissions(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/member/role`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          manager_id: managerId,
-          role: newRole
-        }),
-      });
+      const result = await responseOf(changeMemberRole(leagueId, managerId, newRole));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         // Update local member list
         const updatedMember = members.find(m => m.manager_id === managerId);
         setMembers(prevMembers =>
@@ -688,17 +669,9 @@ export default function LeagueSettingsPage() {
 
     setDeletingMember(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/member`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ manager_id: memberToDelete.manager_id }),
-      });
+      const result = await responseOf(removeMember(leagueId, memberToDelete.manager_id));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         // Remove member from local list
         setMembers(prevMembers =>
           prevMembers.filter(m => m.manager_id !== memberToDelete.manager_id)
@@ -801,17 +774,9 @@ export default function LeagueSettingsPage() {
         // Delete team/member
         const managerId = getMyManagerId() || undefined;
 
-        const response = await fetch(`/api/league/${leagueId}/member`, {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_id: managerId }),
-        });
+        const result = await responseOf(removeMember(leagueId, managerId));
 
-        const result = await response.json();
-
-        if (response.ok && result.success) {
+        if (result.success) {
           setShowDeleteModal(false);
           setDeleting(false);
 

@@ -4,7 +4,7 @@ export {
   getInviteLink, joinLeague, getJoinStatus, getMyInvite, respondToMyInvite,
   listJoinRequests, decideJoinRequest, listInvites, manageInvites,
   removeMember, updateNickname, assertRoleChangeInput, changeMemberRole,
-  getRenewInfo, getCreateLeagueQuota, transferLeagueManager,
+  getRenewInfo, getCreateLeagueQuota, listMyLeagues, getManagerLeagueHistory, transferLeagueManager,
   findTransferTarget, listTransferRequests, createTransferRequest, cancelTransferRequest, cancelTeamTransferRequests,
   getMyTransferRequest, respondToMyTransferRequest, TRANSFER_REQUEST_DAYS,
 } from './service'

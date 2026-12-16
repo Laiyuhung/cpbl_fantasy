@@ -95,3 +95,18 @@ export async function apiFetch(path, opts = {}) {
   }
   return data
 }
+
+/**
+ * 伺服器有回應（不論成功或失敗）就回傳回應內容，只有連不上、逾時、回應不是 JSON 才丟出。
+ * 給「伺服器拒絕」和「連線失敗」要顯示不同提示的畫面用：
+ *   const result = await responseOf(updateNickname(...))
+ *   if (result.success) { ... } else { 顯示 result.error }
+ */
+export async function responseOf(promise) {
+  try {
+    return await promise
+  } catch (err) {
+    if (err instanceof ApiClientError && err.data) return err.data
+    throw err
+  }
+}

@@ -2,13 +2,14 @@
 // 已結束聯盟上的「續開下一季」入口：只有聯盟管理員／共同管理員（與網站管理員）看得到；SQL 還沒執行或不能續開時整塊不顯示。
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { getRenewInfo } from '@/lib/client/api/membership'
 
 export default function RenewBanner({ leagueId }) {
   const [info, setInfo] = useState(null)
   useEffect(() => {
     if (!leagueId) return
     let cancelled = false
-    fetch(`/api/league/${leagueId}/renew-info`).then((r) => r.json()).then((j) => { if (!cancelled && j?.success !== false) setInfo(j) }).catch(() => { })
+    getRenewInfo(leagueId).then((j) => { if (!cancelled) setInfo(j) }).catch(() => { })
     return () => { cancelled = true }
   }, [leagueId])
   if (!info) return null
