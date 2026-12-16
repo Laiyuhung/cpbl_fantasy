@@ -10,6 +10,7 @@
 //   · 比分重算規則與資料庫 update_matchup_scores 相同：每項目勝 +1、平手不計分；FP 聯盟為「數值 × 權重」加總。
 import { calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
 import { era, whip, per9 } from '@/lib/shared/derivedStats';
+import { statColumn, isLowerIsBetterColumn } from '@/lib/shared/statCategories';
 
 const num = (v) => {
     const n = Number(v);
@@ -137,21 +138,14 @@ export function applyToManagerStats(stats, md) {
 }
 
 // ── 比分：和 update_matchup_scores 同規則 ──
-const LOWER_IS_BETTER = new Set(['p_l', 'p_rl', 'p_bb', 'p_ibb', 'p_hbp', 'p_h', 'p_hr', 'p_ra', 'p_er', 'p_era', 'p_whip', 'p_bb/9', 'p_h/9', 'p_obpa', 'b_k', 'b_cs', 'b_gidp', 'b_e']);
+// 越低越好、項目名稱 → 欄位的對照都取自 statCategories.js 的 metadata
 const abbrOf = (cat) => (/\(([^)]+)\)\s*$/.exec(String(cat)) || [])[1] || String(cat);
 
 export function batterColumn(cat) {
-    return `b_${abbrOf(cat).toLowerCase().replace(/[+ ]/g, '')}`;
+    return statColumn('batter', cat) ?? `b_${abbrOf(cat).toLowerCase().replace(/[+ ]/g, '')}`;
 }
 export function pitcherColumn(cat) {
-    const a = abbrOf(cat).toLowerCase().replace(/[+/ ]/g, '');
-    if (a === 'ip') return 'p_ip';
-    if (a === 'out') return 'p_outs';
-    if (a === 'kbb') return 'p_k/bb';
-    if (a === 'k9') return 'p_k/9';
-    if (a === 'bb9') return 'p_bb/9';
-    if (a === 'h9') return 'p_h/9';
-    return `p_${a}`;
+    return statColumn('pitcher', cat) ?? `p_${abbrOf(cat).toLowerCase().replace(/[+/ ]/g, '')}`;
 }
 
 function pitcherValue(col, stats, isFp) {
@@ -173,7 +167,7 @@ export function computeScores(statsA, statsB, settings) {
     let a = 0, b = 0, ties = 0;
     const compare = (col, va, vb) => {
         if (va === vb) { ties += 1; return; }
-        const lower = LOWER_IS_BETTER.has(col);
+        const lower = isLowerIsBetterColumn(col);
         if (lower ? va < vb : va > vb) a += 1; else b += 1;
     };
     for (const cat of settings?.batter_categories || []) {

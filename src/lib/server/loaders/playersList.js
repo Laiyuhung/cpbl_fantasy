@@ -3,6 +3,7 @@ import supabase from '@/lib/server/supabaseAdmin'
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { pagedQuery } from '@/lib/server/pagedQuery'
+import { getAllPositionMap } from '@/lib/server/playerPositions'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
 import { ApiError } from '@/lib/shared/apiError'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
@@ -32,16 +33,15 @@ async function buildPlayers(availableOnly, dateOverride = null, seesTest = false
   // seesTest：球員列表是全站性的，模擬賽季的假賽程只有網站管理員看得到（由呼叫端算好，快取要分開存）
   const [
     { data: players, error },
-    { data: batterPositions, error: batterError },
-    { data: pitcherPositions, error: pitcherError },
+    positionMap,
     { data: realLifeStatus, error: statusError },
     { data: scheduleData, error: scheduleError },
     rosterPercentageMap,
     teamHistory,
   ] = await Promise.all([
     pagedQuery(playersQuery),
-    pagedQuery(() => supabase.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
-    pagedQuery(() => supabase.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    // 守位查不到只記 log、照舊顯示沒有守位（lenient），和狀態、賽程查不到時一樣不讓整份球員列表失敗
+    getAllPositionMap(supabase, { lenient: true }),
     pagedQuery(() => supabase.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
     (() => { const q = supabase.from('cpbl_schedule').select('*').eq('date', scheduleDateStr).eq('major_game', true); return seesTest ? q : withoutSimSchedule(q) })(),
     // 球員持有率（排除 test_league，且排除 pre-draft / drafting now）：共用的 60 秒快取
@@ -56,15 +56,8 @@ async function buildPlayers(availableOnly, dateOverride = null, seesTest = false
     failure.isFetchFailure = true;
     throw failure;
   }
-  if (batterError) console.error('Error fetching batter positions:', batterError);
-  if (pitcherError) console.error('Error fetching pitcher positions:', pitcherError);
   if (statusError) console.error('Error fetching real life status:', statusError);
   if (scheduleError) console.error('Error fetching schedule:', scheduleError);
-
-  // 建立位置對照表
-  const positionMap = {};
-  (batterPositions || []).forEach(bp => { positionMap[bp.player_id] = bp.position_list; });
-  (pitcherPositions || []).forEach(pp => { positionMap[pp.player_id] = pp.position_list; });
 
   // 建立狀態對照表
   const statusMap = {};
