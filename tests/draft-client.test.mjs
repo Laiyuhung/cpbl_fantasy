@@ -1,6 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { getQueue, addToQueue, removeFromQueue, reorderQueue, getDraftRoster, pickPlayer, getDraftState, loadDraftResources, loadDraftStats } from '../src/lib/client/draftClient.js'
+import {
+  getQueue, addToQueue, removeFromQueue, reorderQueue, getDraftRoster, pickPlayer, getDraftState, loadDraftResources, loadDraftStats,
+  getDraftResetState, resetDraftTime, initDraft, getDraftTimeline,
+} from '../src/lib/client/api/draft.js'
 
 function mock(handler) {
   const calls = []
@@ -53,4 +56,23 @@ test('一次載入多支：其中一支失敗只有那份是 null', async () => 
     assert.equal(calls[0].url, '/api/playerStats/batting-summary?time_window=2026+Season')
     assert.equal(calls[2].url, '/api/league/L/rankings?time_window=2026+Season')
   } finally { console.error = origErr }
+})
+
+test('選秀重置、初始化、時程：路徑與參數', async () => {
+  const calls = mock(() => null)
+  await getDraftResetState('L')
+  await resetDraftTime('L', '2027-04-01T10:00:00.000Z')
+  await initDraft('L', 'M')
+  await getDraftTimeline({ proposedTime: '2027-04-01T10:00:00.000Z', excludeLeagueId: 'L' })
+  await getDraftTimeline({ proposedTime: null, excludeLeagueId: null })
+  assert.deepEqual([calls[0].init.method, calls[0].url], ['GET', '/api/league/L/draft-reset'])
+  assert.deepEqual([calls[1].init.method, calls[1].url, JSON.parse(calls[1].init.body)], ['POST', '/api/league/L/draft-reset', { newDraftTime: '2027-04-01T10:00:00.000Z' }])
+  assert.deepEqual([calls[2].url, JSON.parse(calls[2].init.body)], ['/api/league/L/draft/init', { managerId: 'M' }])
+  assert.equal(calls[3].url, '/api/draft-timeline?proposedTime=2027-04-01T10%3A00%3A00.000Z&excludeLeagueId=L')
+  assert.equal(calls[4].url, '/api/draft-timeline')
+})
+
+test('時程讀取失敗：伺服器沒給訊息時用原本畫面上的「無法載入時間線」', async () => {
+  mock(() => ({ status: 500, body: { success: false } }))
+  await assert.rejects(getDraftTimeline(), (e) => e.message === '無法載入時間線' && Boolean(e.data))
 })

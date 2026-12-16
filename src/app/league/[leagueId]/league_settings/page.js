@@ -14,6 +14,7 @@ import { getRoleLabel } from '@/lib/shared/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
+import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function LeagueSettingsPage() {
@@ -95,15 +96,14 @@ export default function LeagueSettingsPage() {
 
     try {
       // 1. 選秀順位（含球員與可守位置）改由後端提供
-      const picksRes = await fetch(`/api/league/${leagueId}/draft-picks`);
-      const picksJson = await picksRes.json().catch(() => ({}));
-      const error = picksRes.ok && picksJson.success ? null : (picksJson.error || 'failed');
+      let picksJson = {};
+      try {
+        picksJson = await getDraftPicks(leagueId);
+      } catch (e) {
+        console.error("Error fetching draft picks:", e.message);
+      }
       const picks = picksJson.picks || null;
       const positionMap = picksJson.positions || {};
-
-      if (error) {
-        console.error("Error fetching draft picks:", error);
-      }
 
       if (picks && picks.length > 0) {
         setHasDraftOrder(true);
@@ -187,24 +187,14 @@ export default function LeagueSettingsPage() {
       setShowSuccessNotification(true);
 
       const managerId = getMyManagerId() || undefined;
-      const res = await fetch(`/api/league/${leagueId}/draft/init`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ managerId })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
-        setShowSuccessNotification(true);
-        hideNoticeLater(3000);
+      await initDraft(leagueId, managerId);
+      setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
+      setShowSuccessNotification(true);
+      hideNoticeLater(3000);
 
-        // Fetch new order immediately without reload
-        await fetchDraftOrder();
-        setIsDraftOrderOpen(true);
-      } else {
-        setSuccessMessage({ title: '發生錯誤', description: data.error, isError: true });
-        setShowSuccessNotification(true);
-      }
+      // Fetch new order immediately without reload
+      await fetchDraftOrder();
+      setIsDraftOrderOpen(true);
     } catch (e) {
       setSuccessMessage({ title: '發生錯誤', description: errMsg(e), isError: true });
       setShowSuccessNotification(true);

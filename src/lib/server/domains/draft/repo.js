@@ -1,7 +1,7 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getPositionMap } from '@/lib/server/playerPositions'
-import { validateDraftTime } from '@/lib/shared/draftSlots'
+import { validateDraftTime, loadDraftSchedule } from '@/lib/shared/draftSlots'
 
 // 選秀順序、選秀進行、待選清單的資料表／函式操作。回傳 { data, error }，由 service 決定怎麼處理錯誤。
 const PLAYER_COLS = 'name, team, batter_or_pitcher, identity, original_name'
@@ -14,6 +14,9 @@ export const listPicksWithPlayers = (leagueId) => supabase.from('draft_picks')
   .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
   .eq('league_id', leagueId).order('pick_number', { ascending: true })
 export const positionMap = (playerIds) => getPositionMap(supabase, playerIds)
+
+// ── 選秀時程（建立聯盟時看的時間線）：全站 Live Draft 聯盟的選秀時間（含重排後的時段），失敗丟出原始錯誤 ──
+export const loadSchedule = () => loadDraftSchedule(supabase)
 
 // ── 選秀時間重設 ──
 export const findLeagueStatus = (leagueId) => supabase.from('league_statuses').select('status').eq('league_id', leagueId).single()

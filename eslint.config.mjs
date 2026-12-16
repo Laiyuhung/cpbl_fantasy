@@ -55,6 +55,10 @@ const CLIENT_API_DOMAINS = {
     /^\/api\/league\/[^/?]+\/(?:acquisitions|ownership|roster|transaction|transactions|weekly-ip)(?:[/?]|$)/,
     /^\/api\/(?:waiver_claims|watched)(?:[/?]|$)/,
   ],
+  draft: [
+    /^\/api\/league\/[^/?]+\/(?:draft|draft-order|draft-picks|draft-reset)(?:[/?]|$)/,
+    /^\/api\/draft-timeline(?:[/?]|$)/,
+  ],
 };
 
 const clientFetchDomains = {

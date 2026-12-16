@@ -3,6 +3,7 @@ import { isYes } from '@/lib/shared/leagueSettings';
 import { proposeTrade } from '@/lib/client/api/trade';
 import { getRosters, getOwnerships, getBulkAcquisitions, getTransactions, listWatched, setWatched } from '@/lib/client/api/roster';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
+import { getDraftResetState, resetDraftTime } from '@/lib/client/api/draft';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
@@ -295,9 +296,8 @@ export default function LeaguePage() {
 
     const checkDraftReset = async () => {
       try {
-        const res = await fetch(`/api/league/${leagueId}/draft-reset`);
-        const data = await res.json();
-        if (data.success && data.needsReset) {
+        const data = await getDraftResetState(leagueId);
+        if (data.needsReset) {
           setDraftResetNeeded(true);
           setDraftResetReason(data.resetRecord?.reset_reason || '');
         }
@@ -1138,21 +1138,13 @@ export default function LeaguePage() {
 
     setDraftResetSaving(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/draft-reset`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ newDraftTime }),
-      });
-      const data = await res.json();
-      if (data.success) {
-        setDraftResetSuccess(true);
-        setDraftResetNeeded(false);
-        setTimeout(() => window.location.reload(), 1500);
-      } else {
-        setDraftResetError(data.error || '更新選秀時間失敗');
-      }
+      await resetDraftTime(leagueId, newDraftTime);
+      setDraftResetSuccess(true);
+      setDraftResetNeeded(false);
+      setTimeout(() => window.location.reload(), 1500);
     } catch (e) {
-      setDraftResetError('網路連線發生問題，請稍後再試');
+      // 伺服器回的錯誤照原樣顯示；連不上（沒有回應內容）維持原本的提示
+      setDraftResetError(e?.data ? e.message : '網路連線發生問題，請稍後再試');
     } finally {
       setDraftResetSaving(false);
     }

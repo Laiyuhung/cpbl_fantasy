@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { getDraftTimeline } from '@/lib/client/api/draft';
 
 /**
  * DraftTimelineInline 元件 - 顯示 now 到 4/20 的已排選秀時間（只顯示時間）
@@ -29,22 +30,7 @@ export default function DraftTimelineInline({
     setError('');
 
     try {
-      const params = new URLSearchParams();
-      const normalizedProposedTime = toApiDateTime(proposedTime);
-      if (normalizedProposedTime) params.append('proposedTime', normalizedProposedTime);
-      if (excludeLeagueId) params.append('excludeLeagueId', excludeLeagueId);
-
-      const res = await fetch(`/api/draft-timeline?${params}`, {
-        method: 'GET',
-        headers: { 'Content-Type': 'application/json' },
-      });
-
-      const data = await res.json();
-
-      if (!res.ok || !data.success) {
-        setError(data.error || '無法載入時間線');
-        return;
-      }
+      const data = await getDraftTimeline({ proposedTime: toApiDateTime(proposedTime), excludeLeagueId });
 
       setTimelineData(data);
 
@@ -52,6 +38,11 @@ export default function DraftTimelineInline({
         onConflictDetected(data.conflicts || []);
       }
     } catch (err) {
+      // 伺服器回的錯誤照原樣顯示；連不上（沒有回應內容）維持原本的提示
+      if (err?.data) {
+        setError(err.message);
+        return;
+      }
       console.error('Error fetching timeline:', err);
       setError('載入時間線失敗');
     } finally {
