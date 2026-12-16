@@ -63,6 +63,26 @@ async function attachTiming(request, response, started) {
     } catch { /* 標頭不可寫（例如已是不可變的 Response）就略過，不影響回應 */ }
 }
 
+// 同一個請求的 JSON body 只解析一次：withApi 的 leagueId 取值函式（leagueIdFromBody）先讀過，handler 再讀拿到同一份。
+const jsonBodies = new WeakMap()
+
+/** 讀取 JSON body（同一個請求只解析一次）；不是 JSON 或空的 → ApiError(400, '請求內容格式不正確') */
+export function readJsonBody(request) {
+    let p = jsonBodies.get(request)
+    if (!p) {
+        p = (async () => {
+            try {
+                return await request.json()
+            } catch (e) {
+                if (e instanceof SyntaxError || e?.name === 'SyntaxError') throw new ApiError(400, '請求內容格式不正確')
+                throw e
+            }
+        })()
+        jsonBodies.set(request, p)
+    }
+    return p
+}
+
 // request.json() 解析失敗（body 不是 JSON、或是空的）一律回 400，不要被當成 500 或被轉成「登入已失效」。
 // route 照舊呼叫 request.json()，不用改；自己有 .catch() 的 route 也不受影響。
 function guardJson(request) {
@@ -70,14 +90,7 @@ function guardJson(request) {
     return new Proxy(request, {
         get(target, key) {
             if (key === 'json') {
-                return async () => {
-                    try {
-                        return await target.json()
-                    } catch (e) {
-                        if (e instanceof SyntaxError || e?.name === 'SyntaxError') throw new ApiError(400, '請求內容格式不正確')
-                        throw e
-                    }
-                }
+                return () => readJsonBody(target)
             }
             const v = Reflect.get(target, key, target)
             return typeof v === 'function' ? v.bind(target) : v
@@ -101,6 +114,7 @@ function logLabel(request, label) {
 //     siteAdmin     網站管理員                       → { userId, role: null, isSiteAdmin: true }
 //     cron          排程密鑰（Authorization: Bearer）→ {}
 //   leagueId：leagueMember／leagueAdmin 取聯盟編號的函式，預設讀 context.params.leagueId
+//             聯盟編號在 query／body 時用 validate.js 的 leagueIdFromQuery()／leagueIdFromBody()（會先驗證格式）
 // 不通過時回 401／403（和各 require*() 的回應相同），handler 不會被呼叫。
 export const ACCESS_LEVELS = ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron']
 

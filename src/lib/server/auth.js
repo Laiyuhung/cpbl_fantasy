@@ -58,6 +58,17 @@ export async function requireSelf(claimedId) {
 }
 
 /**
+ * requireSelf 的「丟錯誤」版，給已用 withApi 宣告 access（已確認登入、成員）的 route 或領域用：
+ * 請求自稱的 id（若有）必須等於登入者，否則丟 ApiError(403)（訊息與 requireSelf 相同）。回傳登入者的 userId。
+ */
+export function assertSelf(userId, claimedId) {
+  if (claimedId !== undefined && claimedId !== null && claimedId !== '' && String(claimedId) !== userId) {
+    throw new ApiError(403, '無權以其他使用者的身分操作')
+  }
+  return userId
+}
+
+/**
  * 寫入類 API 用：登入者必須是 claimedId 本人（防冒名），而且是這個聯盟的成員（或網站管理員）。
  * 只做 requireSelf 的話，任何登入的人都能帶著自己的 id 對別人的聯盟寫入（#65）。
  * 回傳 { userId, role, isSiteAdmin } 或 { errorResponse }；之後一律用回傳的 userId，不要用 body 裡的 id。

@@ -231,12 +231,12 @@
 | `/api/league/[leagueId]/acquisitions/bulk` | POST | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/ownership` | GET, POST, DELETE | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/roster/move` | POST | 登入 | ✓ | 1 |
+| `/api/league/[leagueId]/roster/move` | POST | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/transaction/add-drop` | POST | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/transactions` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/weekly-ip` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/waiver_claims` | POST | 聯盟成員 | ✓ | 1 |
-| `/api/waiver_claims/manage` | GET, PUT, DELETE | 登入 | ✓ | 1 |
+| `/api/waiver_claims/manage` | GET, PUT, DELETE | 聯盟成員 | ✓ | 1 |
 | `/api/watched` | GET, POST, DELETE | 聯盟成員 | ✓ | 1 |
 
 ## schedule（3）
