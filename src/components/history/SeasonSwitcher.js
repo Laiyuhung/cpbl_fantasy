@@ -4,6 +4,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
+import { getHistoryOverview } from '@/lib/client/api/standings'
 
 const SELECT = 'rounded-lg border border-beige-400 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100'
 
@@ -13,7 +14,7 @@ export default function SeasonSwitcher({ season, isTest, tab }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch(`/api/history${isTest ? '?includeTest=1' : ''}`).then((r) => r.json()).then((j) => { if (!cancelled && j.success) setSeasons(j.seasons) }).catch(() => { })
+    getHistoryOverview({ includeTest: isTest }).then((j) => { if (!cancelled) setSeasons(j.seasons) }).catch(() => { })
     return () => { cancelled = true }
   }, [isTest])
 

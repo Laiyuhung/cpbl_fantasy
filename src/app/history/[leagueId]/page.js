@@ -15,6 +15,7 @@ import SettingsTab from '@/components/history/SettingsTab'
 import SeasonSwitcher from '@/components/history/SeasonSwitcher'
 import SeriesRankings from '@/components/history/SeriesRankings'
 import { errMsg } from '@/lib/client/clientError'
+import { getHistoryLeague, getHistorySeries } from '@/lib/client/api/standings'
 
 const TABS = [
   { key: 'standings', label: '戰績' },
@@ -43,11 +44,11 @@ export default function HistoryLeaguePage() {
   useEffect(() => {
     if (!leagueId) return
     let cancelled = false
-    fetch(`/api/history/${leagueId}`).then((r) => r.json().then((j) => ({ status: r.status, j }))).then(({ status, j }) => {
-      if (cancelled) return
-      setState(j.success ? { loading: false, error: '', status, data: j } : { loading: false, error: j.error || '讀取失敗', status, data: null })
-    }).catch((e) => !cancelled && setState({ loading: false, error: errMsg(e), status: 0, data: null }))
-    fetch(`/api/history/${leagueId}/series`).then((r) => r.json()).then((j) => !cancelled && setSeries(j.success ? j : null)).catch(() => {})
+    // 失敗時 ApiClientError 帶著狀態碼（403 沒參加過、404 不是歷史聯盟），畫面依此顯示不同說明
+    getHistoryLeague(leagueId).then((j) => {
+      if (!cancelled) setState({ loading: false, error: '', status: 200, data: j })
+    }).catch((e) => !cancelled && setState({ loading: false, error: errMsg(e), status: e?.status || 0, data: null }))
+    getHistorySeries(leagueId).then((j) => !cancelled && setSeries(j)).catch(() => {})
     return () => { cancelled = true }
   }, [leagueId])
 

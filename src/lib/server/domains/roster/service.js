@@ -4,7 +4,7 @@ import { getTaiwanDateString, taiwanToday, addTaiwanDays, taiwanDayStart, taiwan
 import { getNaLimit } from '@/lib/shared/rosterSlots'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT, parseWaiverDays } from '@/lib/shared/waiver'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated'
+import { checkEliminatedStatus } from '@/lib/server/domains/standings'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
 import { processAddDrop } from '@/lib/server/rosterTransactions'
 import { loadRoster } from '@/lib/server/loaders/roster'

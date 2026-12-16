@@ -8,7 +8,7 @@ import { NextResponse } from 'next/server';
 import supabase from '@/lib/server/supabaseAdmin';
 import { getAcquisitionUsage } from '@/lib/server/acquisitions'
 import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
+import { checkEliminatedStatus } from '@/lib/server/domains/standings';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'

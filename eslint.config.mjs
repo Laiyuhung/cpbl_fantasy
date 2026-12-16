@@ -60,8 +60,10 @@ const CLIENT_API_DOMAINS = {
     /^\/api\/draft-timeline(?:[/?]|$)/,
   ],
   matchup: [/^\/api\/league\/[^/?]+\/matchups(?:[/?]|$)/],
-  // 歷史賽季 /api/history/* 還沒遷移，不在這裡
-  standings: [/^\/api\/league\/[^/?]+\/(?:standings|rankings|team-rankings|final-standings|record-book|playoff-matchups|playoff-plan|finalized)(?:[/?]|$)/],
+  standings: [
+    /^\/api\/league\/[^/?]+\/(?:standings|rankings|team-rankings|final-standings|record-book|playoff-matchups|playoff-plan|finalized)(?:[/?]|$)/,
+    /^\/api\/history(?:[/?:]|$)/, // 歷史賽季（#318）；`/api/history${query}` 會變成 /api/history:x，也要擋
+  ],
   membership: [
     /^\/api\/league\/[^/?]+\/(?:member|invite|invites|join|join-requests|renew-info)(?:[/?]|$)/,
     /^\/api\/(?:managers|invites|create_league_quota)(?:[/?]|$)/,
@@ -130,6 +132,9 @@ const eslintConfig = [
       "src/app/api/admin/players/**/*.js", "src/app/api/admin/starting-lineup/**/*.js", "src/app/api/admin/starting-pitcher/**/*.js",
       "src/app/api/admin/stats-entry/**/*.js", "src/app/api/admin/stats-entry-log/**/*.js", "src/app/api/admin/update-matchup-scores/**/*.js",
       "src/app/api/batting-insert/**/*.js", "src/app/api/pitching-insert/**/*.js",
+      // standings（#318）：排名、季後賽、紀錄簿與歷史賽季
+      "src/app/api/league/*/{standings,rankings,team-rankings,final-standings,record-book,playoff-matchups,playoff-plan,finalized}/**/*.js",
+      "src/app/api/history/**/*.js",
     ],
     plugins: { architecture: { rules: { "domain-imports": domainImports } } },
     rules: { "architecture/domain-imports": "error" },

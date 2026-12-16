@@ -45,6 +45,7 @@ const PUBLIC_HANDLERS = {
   'playerStats/game-day-status/route.js#GET': '比賽日狀態（公開）',
   'playerStats/player/[playerId]/route.js#GET': '球員數據（公開）',
   'playerStats/recent-games/route.js#GET': '球員近期比賽（公開）',
+  'history/[leagueId]/available/route.js#GET': '只回「這個聯盟有沒有歷史頁」的布林值；沒登入、不是成員都回 available: false（登入與成員檢查在 standings 領域的 getHistoryAvailability）',
 }
 
 function routeFiles(dir, out = []) {

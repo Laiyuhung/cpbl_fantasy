@@ -1,5 +1,4 @@
 // 排名、戰績、季後賽、紀錄簿的前端 API 入口（打哪支、帶什麼）。傳輸與錯誤處理在 apiFetch；失敗一律丟 ApiClientError（中文 message）。
-// 歷史賽季（/api/history/*）還沒遷移，不在這裡。
 import { apiFetch } from '@/lib/client/apiFetch'
 
 /** 目前戰績排名 → { standings } */
@@ -45,4 +44,41 @@ export function getTeamRankings(leagueId, timeWindow) {
 /** 鎖定／解除鎖定隊伍（主委／副主委） */
 export function setLeagueFinalized(leagueId, isFinalized) {
   return apiFetch(`/api/league/${leagueId}/finalized`, { method: 'PATCH', body: { is_finalized: isFinalized }, fallbackError: '發生錯誤，請再試一次。' })
+}
+
+// ── 歷史賽季（/api/history/*）──
+
+/** 歷史賽季總覽：依賽季分組的歷史聯盟＋跨賽季個人成績 → { isSiteAdmin, archived, overview, seasons }。includeTest 只有網站管理員有效 */
+export function getHistoryOverview({ includeTest = false } = {}) {
+  return apiFetch('/api/history', { query: { includeTest: includeTest ? '1' : undefined }, fallbackError: '讀取失敗' })
+}
+
+/** 單一歷史聯盟的概況（設定、成員、戰績、賽程、季後賽）。沒參加過 → 403、不是歷史聯盟 → 404（ApiClientError.status） */
+export function getHistoryLeague(leagueId) {
+  return apiFetch(`/api/history/${leagueId}`, { fallbackError: '讀取失敗' })
+}
+
+/** 這個聯盟有沒有歷史頁可以看 → { available, season } */
+export function getHistoryAvailability(leagueId) {
+  return apiFetch(`/api/history/${leagueId}/available`, { fallbackError: '讀取失敗' })
+}
+
+/** 同一個盟的歷年排名 → { series_id, seasons, joined_seasons, ... } */
+export function getHistorySeries(leagueId) {
+  return apiFetch(`/api/history/${leagueId}/series`, { fallbackError: '讀取歷年排名失敗' })
+}
+
+/** 歷史聯盟的對戰：不帶 week → 整季比分 { matchups }；帶 week → 那一週含各類別 { categories_available, matchups } */
+export function getHistoryMatchups(leagueId, week) {
+  return apiFetch(`/api/history/${leagueId}/matchups`, { query: { week }, fallbackError: '讀取對戰失敗' })
+}
+
+/** 歷史聯盟的異動紀錄 → { counts, transactions } */
+export function getHistoryTransactions(leagueId) {
+  return apiFetch(`/api/history/${leagueId}/transactions`, { fallbackError: '讀取失敗' })
+}
+
+/** 歷史聯盟的選秀結果 → { draft, picks } */
+export function getHistoryDraft(leagueId) {
+  return apiFetch(`/api/history/${leagueId}/draft`, { fallbackError: '讀取失敗' })
 }

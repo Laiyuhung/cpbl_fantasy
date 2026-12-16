@@ -6,6 +6,7 @@ import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui'
 import { RankBadge, SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Empty, Loading, fmtRecord, rankText } from '@/components/history/ui'
 import { errMsg } from '@/lib/client/clientError'
+import { getHistoryOverview } from '@/lib/client/api/standings'
 
 const STAT_CARD = 'rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-sm dark:border-white/10 dark:bg-slate-900/70'
 
@@ -27,11 +28,9 @@ export default function HistoryPage() {
   useEffect(() => {
     let cancelled = false
     setState((s) => ({ ...s, loading: true }))
-    fetch(`/api/history${includeTest ? '?includeTest=1' : ''}`)
-      .then((r) => r.json().then((j) => ({ ok: r.ok, j })))
-      .then(({ ok, j }) => {
+    getHistoryOverview({ includeTest })
+      .then((j) => {
         if (cancelled) return
-        if (!ok || !j.success) return setState({ loading: false, error: j.error || '讀取失敗', data: null })
         setState({ loading: false, error: '', data: j })
         // 網址帶 ?season=2026（從聯盟頁切換賽季過來）就直接停在那個賽季
         const fromUrl = new URLSearchParams(window.location.search).get('season')
