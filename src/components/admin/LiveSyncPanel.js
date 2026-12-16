@@ -9,6 +9,7 @@ import PageLoader from '@/components/PageLoader'
 import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import { getLiveSync, liveSyncAction, saveLiveSyncConfig, getScrapeCredits, settle } from '@/lib/client/api/adminCpbl'
 import useVisiblePolling from '@/hooks/useVisiblePolling'
 import { SCRAPE_DO_SOURCES as SOURCE_LABEL } from '@/lib/shared/scrapeDoSources'
 
@@ -82,12 +83,12 @@ export default function LiveSyncPanel() {
   }, [])
   const load = useCallback(async () => {
     try {
-      const j = await fetch('/api/admin/cpbl-live', { cache: 'no-store' }).then((r) => r.json())
+      const j = await settle(getLiveSync())
       if (j.success) { setError(''); apply(j) } else setError(j.error || '讀取失敗')
     } catch (e) { setError(errMsg(e, '讀取失敗')) }
   }, [apply])
   const loadSd = useCallback(async () => {
-    try { setSd(await fetch('/api/admin/stats-entry/scrape-credits', { cache: 'no-store' }).then((r) => r.json())) } catch (e) { setSd({ success: false, error: errMsg(e) }) }
+    try { setSd(await settle(getScrapeCredits())) } catch (e) { setSd({ success: false, error: errMsg(e) }) }
   }, [])
   useEffect(() => {
     if (!ready) return
@@ -101,7 +102,7 @@ export default function LiveSyncPanel() {
     if (confirmText && !window.confirm(confirmText)) return
     setBusy(action); setMsg(null)
     try {
-      const j = await fetch('/api/admin/cpbl-live', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action }) }).then((r) => r.json())
+      const j = await settle(liveSyncAction(action))
       if (action === 'clear_block') setMsg(j.success ? { ok: true, text: '已解除斷路器' } : { ok: false, text: j.error })
       else setMsg({ ok: j.success && j.result?.status !== 'error', text: j.result ? `${action === 'dry' ? '試算' : '執行'}結果：${j.result.message}${j.result.games ? '（' + j.result.games.map((g) => `${g.key} ${PHASE[g.phase]?.[0] || g.phase}`).join('、') + '）' : ''}` : j.error })
       await load(); loadSd()
@@ -110,8 +111,7 @@ export default function LiveSyncPanel() {
   const save = async (patch) => {
     setBusy('save'); setMsg(null)
     try {
-      const res = await fetch('/api/admin/cpbl-live', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify(patch) })
-      const j = await res.json()
+      const j = await settle(saveLiveSyncConfig(patch))
       if (!j.success) setMsg({ ok: false, text: j.error || '儲存失敗' })
       else { setMsg({ ok: true, text: '已儲存' }); setDirty(false); dirtyRef.current = false; apply(j) }
     } catch (e) { setMsg({ ok: false, text: errMsg(e) }) } finally { setBusy('') }

@@ -8,6 +8,7 @@ import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import { restDayInfo } from '@/lib/shared/twHolidays';
+import * as api from '@/lib/client/api/adminCpbl';
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'];
 const TEAM_SHORT = { '統一獅': '統一', '中信兄弟': '中信', '樂天桃猿': '樂天', '富邦悍將': '富邦', '味全龍': '味全', '台鋼雄鷹': '台鋼' };
@@ -72,12 +73,11 @@ export default function CpblScheduleAdmin() {
     const load = useCallback(async () => {
         setLoading(true);
         try {
-            const res = await fetch(`/api/admin/cpbl-schedule?from=${range.from}&to=${range.to}`);
-            const data = await res.json();
-            if (data.success) setGames(data.data || []);
-            else notify(`載入失敗：${data.error}`, 'err');
-        } catch {
-            notify('載入失敗，請稍後再試', 'err');
+            const data = await api.listSchedule(range);
+            setGames(data.data || []);
+        } catch (e) {
+            const body = api.serverBody(e);
+            notify(body ? `載入失敗：${body.error}` : '載入失敗，請稍後再試', 'err');
         } finally {
             setLoading(false);
         }
@@ -133,11 +133,13 @@ export default function CpblScheduleAdmin() {
         const preview = list.slice(0, 5).map((g) => `${g.date.slice(5)} #${g.game_no} ${g.away}@${g.home}`).join('\n');
         if (!window.confirm(`確定要刪除選取的 ${list.length} 場賽事嗎？此動作無法復原。\n\n${preview}${list.length > 5 ? `\n…還有 ${list.length - 5} 場` : ''}`)) return;
         try {
-            const res = await fetch('/api/admin/cpbl-schedule/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'delete', uuids: list.map((g) => g.uuid) }) });
-            const data = await res.json();
-            if (data.success) { setSel(new Map()); notify(`已刪除 ${data.count} 場賽事`); load(); }
-            else notify(`${data.error}${data.blocked?.length ? `：${data.blocked.slice(0, 3).join('；')}${data.blocked.length > 3 ? '…' : ''}` : ''}`, 'err');
-        } catch { notify('刪除失敗，請稍後再試', 'err'); }
+            const data = await api.bulkSchedule({ action: 'delete', uuids: list.map((g) => g.uuid) });
+            setSel(new Map()); notify(`已刪除 ${data.count} 場賽事`); load();
+        } catch (e) {
+            const data = api.serverBody(e);
+            if (!data) { notify('刪除失敗，請稍後再試', 'err'); return; }
+            notify(`${data.error}${data.blocked?.length ? `：${data.blocked.slice(0, 3).join('；')}${data.blocked.length > 3 ? '…' : ''}` : ''}`, 'err');
+        }
     };
 
     const tabBtn = (active, tone = 'cyan') => `flex-1 rounded-md px-3 py-1.5 text-sm font-bold transition-all ${active
@@ -344,8 +346,8 @@ function EditModal({ game, onClose, onSaved }) {
 
     useEffect(() => {
         let cancelled = false;
-        fetch(`/api/admin/cpbl-schedule?related=${game.uuid}`).then((r) => r.json())
-            .then((d) => { if (!cancelled && d.success) setRelated((d.data || []).filter((x) => x.uuid !== game.uuid)); })
+        api.listRelatedGames(game.uuid)
+            .then((d) => { if (!cancelled) setRelated((d.data || []).filter((x) => x.uuid !== game.uuid)); })
             .catch(() => { });
         return () => { cancelled = true; };
     }, [game.uuid]);
@@ -353,26 +355,27 @@ function EditModal({ game, onClose, onSaved }) {
     const activeMakeup = related.find((x) => !x.is_postponed && x.date !== game.date) || related.find((x) => !x.is_postponed);
     const wantsMakeup = form.is_postponed && !activeMakeup && makeup.date;
 
-    const call = async (method, body, url = '/api/admin/cpbl-schedule') => {
+    const call = async (request) => {
         setBusy(true); setError('');
         try {
-            const res = await fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
-            const data = await res.json();
-            if (!data.success) { setError(data.error || '操作失敗'); return null; }
-            return data;
-        } catch { setError('操作失敗，請稍後再試'); return null; } finally { setBusy(false); }
+            return await request();
+        } catch (e) {
+            const data = api.serverBody(e);
+            setError(data ? (data.error || '操作失敗') : '操作失敗，請稍後再試');
+            return null;
+        } finally { setBusy(false); }
     };
 
     const save = async () => {
         const payload = { uuid: game.uuid, updates: { ...form, game_no: Number(form.game_no) } };
         if (wantsMakeup) payload.reschedule = { date: makeup.date, time: makeup.time, stadium: makeup.stadium };
-        const data = await call('PUT', payload);
+        const data = await call(() => api.updateScheduleGame(payload));
         if (data) onSaved(data.warning || (data.newGame ? `已儲存，並新增補賽 ${data.newGame.date}` : '已儲存'), data.warning ? 'err' : 'ok');
     };
 
     const remove = async () => {
         if (!window.confirm(`確定要刪除 #${game.game_no}（${game.away} @ ${game.home}，${game.date}）嗎？`)) return;
-        const data = await call('DELETE', null, `/api/admin/cpbl-schedule?uuid=${game.uuid}`);
+        const data = await call(() => api.deleteScheduleGame(game.uuid));
         if (data) onSaved('已刪除賽事');
     };
 
@@ -459,8 +462,8 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
     useEffect(() => {
         const year = dates[0].slice(0, 4);
         let cancelled = false;
-        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${form.major_game}&stage=${form.stage}`).then((r) => r.json())
-            .then((d) => { if (!cancelled && d.success) { set('startNo', d.next_no); setUsed(new Set(d.used || [])); } }).catch(() => { });
+        api.getNextGameNo({ year, major: form.major_game, stage: form.stage })
+            .then((d) => { if (!cancelled) { set('startNo', d.next_no); setUsed(new Set(d.used || [])); } }).catch(() => { });
         return () => { cancelled = true; };
     }, [form.major_game, form.stage, dates[0]]);
 
@@ -505,10 +508,12 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
         setBusy(true);
         try {
             const schedules = chosen.map((d, i) => ({ date: d, time: timeFor(d), away: form.away, home: form.home, stadium: form.stadium, major_game: form.major_game, stage: form.stage, game_no: nos[i] }));
-            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules }) });
-            const data = await res.json();
-            if (data.success) onSaved(data.count); else setError(data.error || '新增失敗');
-        } catch { setError('新增失敗，請稍後再試'); } finally { setBusy(false); }
+            const data = await api.createScheduleGames(schedules);
+            onSaved(data.count);
+        } catch (e) {
+            const data = api.serverBody(e);
+            setError(data ? (data.error || '新增失敗') : '新增失敗，請稍後再試');
+        } finally { setBusy(false); }
     };
 
     return (
@@ -589,11 +594,13 @@ function BulkEditModal({ games, onClose, onSaved }) {
         setBusy(true);
         try {
             const updates = { swap: f.swap || undefined, away: f.away || undefined, home: f.home || undefined, time: f.time || undefined, stadium: f.stadium || undefined, clear_stadium: f.clearStadium || undefined };
-            const res = await fetch('/api/admin/cpbl-schedule/bulk', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'update', uuids: games.map((g) => g.uuid), updates }) });
-            const data = await res.json();
-            if (data.success) onSaved(data.message || `已修改 ${data.count} 場賽事`);
-            else { setError(data.error || '修改失敗'); setBlocked(data.blocked || []); }
-        } catch { setError('修改失敗，請稍後再試'); } finally { setBusy(false); }
+            const data = await api.bulkSchedule({ action: 'update', uuids: games.map((g) => g.uuid), updates });
+            onSaved(data.message || `已修改 ${data.count} 場賽事`);
+        } catch (e) {
+            const data = api.serverBody(e);
+            if (data) { setError(data.error || '修改失敗'); setBlocked(data.blocked || []); }
+            else setError('修改失敗，請稍後再試');
+        } finally { setBusy(false); }
     };
 
     return (
@@ -636,8 +643,8 @@ function AddModal({ date, defaults, onClose, onSaved }) {
     useEffect(() => {
         if (!/^\d{4}$/.test(year) || form.is_makeup) return;
         let cancelled = false;
-        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${form.major_game}&stage=${form.stage}`).then((r) => r.json())
-            .then((d) => { if (!cancelled && d.success) set('game_no', d.next_no); }).catch(() => { });
+        api.getNextGameNo({ year, major: form.major_game, stage: form.stage })
+            .then((d) => { if (!cancelled) set('game_no', d.next_no); }).catch(() => { });
         return () => { cancelled = true; };
     }, [year, form.major_game, form.stage, form.is_makeup]);
 
@@ -645,8 +652,8 @@ function AddModal({ date, defaults, onClose, onSaved }) {
     useEffect(() => {
         if (!form.is_makeup || !/^\d{4}$/.test(year)) return;
         let cancelled = false;
-        fetch(`/api/admin/cpbl-schedule?open_postponed=1&year=${year}`).then((r) => r.json())
-            .then((d) => { if (!cancelled && d.success) setOpenPostponed(d.data || []); }).catch(() => { });
+        api.listOpenPostponed(year)
+            .then((d) => { if (!cancelled) setOpenPostponed(d.data || []); }).catch(() => { });
         return () => { cancelled = true; };
     }, [form.is_makeup, year]);
 
@@ -660,10 +667,12 @@ function AddModal({ date, defaults, onClose, onSaved }) {
     const save = async () => {
         setBusy(true); setError('');
         try {
-            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: [{ ...form, game_no: Number(form.game_no), original_schedule_uuid: form.original_schedule_uuid || null }] }) });
-            const data = await res.json();
-            if (data.success) onSaved(`已新增 ${form.date} 的${form.is_makeup ? '補賽' : '賽事'}`); else setError(data.error || '新增失敗');
-        } catch { setError('新增失敗，請稍後再試'); } finally { setBusy(false); }
+            await api.createScheduleGames([{ ...form, game_no: Number(form.game_no), original_schedule_uuid: form.original_schedule_uuid || null }]);
+            onSaved(`已新增 ${form.date} 的${form.is_makeup ? '補賽' : '賽事'}`);
+        } catch (e) {
+            const data = api.serverBody(e);
+            setError(data ? (data.error || '新增失敗') : '新增失敗，請稍後再試');
+        } finally { setBusy(false); }
     };
 
     return (
@@ -725,8 +734,8 @@ function BatchPanel({ onDone, onError }) {
         const year = config.startDate.slice(0, 4);
         if (!/^\d{4}$/.test(year)) return;
         let cancelled = false;
-        fetch(`/api/admin/cpbl-schedule?next_no=1&year=${year}&major=${config.majorGame}&stage=${config.stage}`).then((r) => r.json())
-            .then((d) => { if (!cancelled && d.success) { setC('startGameNo', d.next_no); setUsedNos(new Set(d.used || [])); } }).catch(() => { });
+        api.getNextGameNo({ year, major: config.majorGame, stage: config.stage })
+            .then((d) => { if (!cancelled) { setC('startGameNo', d.next_no); setUsedNos(new Set(d.used || [])); } }).catch(() => { });
         return () => { cancelled = true; };
     }, [config.startDate.slice(0, 4), config.majorGame, config.stage]);
 
@@ -750,11 +759,13 @@ function BatchPanel({ onDone, onError }) {
     const submit = async () => {
         setBusy(true); setMsg('');
         try {
-            const res = await fetch('/api/admin/cpbl-schedule', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ schedules: games }) });
-            const data = await res.json();
-            if (data.success) { const first = games[0]?.date; setGames([]); onDone(first, data.count); }
-            else { setMsg(data.error || '新增失敗'); onError?.(data.error || '新增失敗'); }
-        } catch { setMsg('新增失敗，請稍後再試'); } finally { setBusy(false); }
+            const data = await api.createScheduleGames(games);
+            const first = games[0]?.date; setGames([]); onDone(first, data.count);
+        } catch (e) {
+            const data = api.serverBody(e);
+            if (data) { setMsg(data.error || '新增失敗'); onError?.(data.error || '新增失敗'); }
+            else setMsg('新增失敗，請稍後再試');
+        } finally { setBusy(false); }
     };
 
     return (

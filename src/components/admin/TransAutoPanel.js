@@ -2,6 +2,7 @@
 // 升降登錄「自動登錄」面板：開關、狀態、手動預覽／抓取、最近結果。排程在資料庫 pg_cron（cpbl_trans_tick，開賽前窗口內才呼叫）→ /api/cron/cpbl-ingest?mode=trans。
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell'
+import { getTransAuto, transAutoAction, settle } from '@/lib/client/api/adminCpbl'
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }) : '—')
 const STATUS_TEXT = { new: '會新登錄', inserted: '已登錄', existing: '已有', unmatched: '找不到球員', unknown: '不處理', error: '失敗' }
@@ -17,9 +18,7 @@ export default function TransAutoPanel() {
 
   const load = useCallback(async () => {
     try {
-      const r = await fetch('/api/admin/cpbl-transactions/auto', { cache: 'no-store' })
-      const j = await r.json()
-      if (!r.ok || !j.success) throw new Error(j.error || '讀取失敗')
+      const j = await getTransAuto({ fallbackError: '讀取失敗' })
       setSt(j); setError('')
     } catch (e) { setError(e.message || '讀取失敗') }
   }, [])
@@ -28,10 +27,9 @@ export default function TransAutoPanel() {
   const post = async (body, key) => {
     setBusy(key); setError('')
     try {
-      const r = await fetch('/api/admin/cpbl-transactions/auto', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const j = await r.json()
+      const j = await settle(transAutoAction(body)) // 伺服器回的失敗也當成回應：抓一次的結果要照樣顯示
       if (body.action === 'run') setResult(j)
-      else if (!r.ok || !j.success) throw new Error(j.error || '處理失敗')
+      else if (!j.success) throw new Error(j.error || '處理失敗')
       if (body.action === 'run' && !j.success && j.status !== 'low_credits') setError(j.message || j.error || '抓取失敗')
     } catch (e) { setError(e.message || '處理失敗') } finally { setBusy(''); load() }
   }

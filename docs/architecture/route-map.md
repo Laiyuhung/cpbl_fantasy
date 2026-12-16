@@ -62,13 +62,13 @@
 | `/api/admin/cpbl-box-games` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/cpbl-box-games/ingest` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/cpbl-live` | GET, POST, PUT | 站台管理員 | ✓ | 1 |
-| `/api/admin/cpbl-schedule` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 3 |
-| `/api/admin/cpbl-schedule/bulk` | POST | 站台管理員 | ✓ | 1 |
-| `/api/admin/cpbl-schedule/score` | PUT | 站台管理員 | ✓ | 1 |
-| `/api/admin/cpbl-transactions` | GET, POST | 站台管理員 | ✓ | 2 |
+| `/api/admin/cpbl-schedule` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 1 |
+| `/api/admin/cpbl-schedule/bulk` | POST | 站台管理員 | ✓ | 0 |
+| `/api/admin/cpbl-schedule/score` | PUT | 站台管理員 | ✓ | 0 |
+| `/api/admin/cpbl-transactions` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/cpbl-transactions/auto` | GET, POST | 站台管理員 | ✓ | 1 |
-| `/api/admin/players` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 2 |
-| `/api/admin/players/transfer` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 2 |
+| `/api/admin/players` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 1 |
+| `/api/admin/players/transfer` | GET, POST, PUT, DELETE | 站台管理員 | ✓ | 1 |
 | `/api/admin/starting-lineup` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 | `/api/admin/starting-pitcher` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 | `/api/admin/stats-entry-log` | GET, POST | 站台管理員 | ✓ | 1 |
@@ -76,7 +76,7 @@
 | `/api/admin/stats-entry/cpbl-import` | POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/stats-entry/game-registered` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/stats-entry/pitching` | POST | 站台管理員 | ✓ | 1 |
-| `/api/admin/stats-entry/scrape-credits` | GET | 站台管理員 | ✓ | 2 |
+| `/api/admin/stats-entry/scrape-credits` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/update-matchup-scores` | POST | 站台管理員 | ✓ | 1 |
 | `/api/batting-insert` | POST | 站台管理員 | ✓ | 0 |
 | `/api/cpbl/box-cadence` | GET | 登入 | ✓ | 1 |
