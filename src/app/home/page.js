@@ -6,7 +6,7 @@ import Link from 'next/link';
 
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
-import { getHomeBootstrap } from '@/lib/client/homeBootstrapClient';
+import { getHomeBootstrap } from '@/lib/client/api/leagueRead';
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
 import { fetchManagerLeagues } from '@/lib/client/api/membership';
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';

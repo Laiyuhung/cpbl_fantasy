@@ -14,7 +14,7 @@ import { notify } from '@/lib/client/notice';
 import { getCreateLeagueQuota } from '@/lib/client/api/membership';
 import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
 import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/shared/leagueFormMap';
-import { defaultSettings, SETTING_OPTIONS } from '@/lib/shared/leagueSettingsSchema';
+import { defaultSettings, buildSettingOptions, isAverageBasedCategory, sortByOptions } from '@/lib/shared/leagueSettingsSchema';
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
@@ -23,28 +23,8 @@ const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster',
 
 const cloneSettings = (settings) => JSON.parse(JSON.stringify(settings));
 
+// 預設值、下拉選項、比率型數據清單都在 leagueSettingsSchema.js（建立與編輯共用）；開始計分日、季後賽開始日由頁面依賽季表傳入
 const buildInitialSettings = (startScoring, playoffsStart = '') => defaultSettings({ startScoring, playoffsStart });
-
-// 下拉選項與預設值在 leagueSettingsSchema.js（建立與編輯共用）；開始計分日、季後賽開始日由頁面依賽季表傳入
-const baseOptions = SETTING_OPTIONS;
-
-const isAverageBasedCategory = (category) => {
-  const averageCategories = [
-    'Batting Average (AVG)',
-    'On-base Percentage (OBP)',
-    'Slugging Percentage (SLG)',
-    'On-base + Slugging Percentage (OPS)',
-    'Earned Run Average (ERA)',
-    '(Walks + Hits)/ Innings Pitched (WHIP)',
-    'Winning Percentage (WIN%)',
-    'Strikeouts per Nine Innings (K/9)',
-    'Walks Per Nine Innings (BB/9)',
-    'Strikeout to Walk Ratio (K/BB)',
-    'Hits Per Nine Innings (H/9)',
-    'On-base Percentage Against (OBPA)',
-  ];
-  return averageCategories.includes(category);
-};
 
 function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
   const [allScheduleData, setAllScheduleData] = useState([]);
@@ -248,7 +228,7 @@ function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
 export default function CreateLeagueForm({
   defaultStartScoring,
   startScoringOptions,
-  playoffsStartOptions = null, // 沒給就用預設的 8～9 月日期
+  playoffsStartOptions = null, // 季後賽開始日可選項（依賽季表；沒給就沒有可選日期）
   defaultPlayoffsStart = null, // 預設的季後賽開始日（沒給就用 playoffsStartOptions 的第一個）
   weekStarts = [], // 這個賽季全部對戰週的第一天（'YYYY-MM-DD'）：檢查季後賽＋準備週放不放得下
   closedAfter = null, // 例如 '2027-04-16'：超過這天就不能再建立；null 代表不設限
@@ -266,7 +246,7 @@ export default function CreateLeagueForm({
       base,
     );
   }, [defaultStartScoring, defaultPlayoffsStart, playoffsStartOptions, startScoringOptions, renew]);
-  const settingOptions = useMemo(() => ({ ...baseOptions, 'Start Scoring On': startScoringOptions, ...(playoffsStartOptions ? { 'Playoffs start': playoffsStartOptions } : {}) }), [startScoringOptions, playoffsStartOptions]);
+  const settingOptions = useMemo(() => buildSettingOptions({ startScoring: startScoringOptions, playoffsStart: playoffsStartOptions }), [startScoringOptions, playoffsStartOptions]);
   const [settings, setSettings] = useState(() => cloneSettings(initialSettings));
   const [isSaving, setIsSaving] = useState(false);
   const [saveMessage, setSaveMessage] = useState('');
@@ -481,14 +461,7 @@ export default function CreateLeagueForm({
         ? Array.from(new Set([...current, option]))
         : current.filter((o) => o !== option);
 
-      const optionsList = settingOptions[key] || [];
-      if (optionsList.length > 0) {
-        next = next.sort((a, b) => {
-          const indexA = optionsList.indexOf(a);
-          const indexB = optionsList.indexOf(b);
-          return indexA - indexB;
-        });
-      }
+      next = sortByOptions(next, settingOptions[key]);
 
       return {
         ...prev,

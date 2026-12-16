@@ -8,7 +8,7 @@ import { useParams, useRouter } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { fieldLabel, optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
 import { FormHero, Chip, Notice, StateScreen, INPUT, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap, clearLeagueSettingsBootstrapCache } from '@/lib/client/leagueSettingsBootstrapClient';
+import { getLeagueSettingsBootstrap, clearLeagueSettingsBootstrapCache } from '@/lib/client/api/leagueRead';
 import { NA_SLOT_DESCRIPTION, getNaLimit, normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import { getRoleLabel } from '@/lib/shared/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
