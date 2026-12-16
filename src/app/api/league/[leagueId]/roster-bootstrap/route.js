@@ -5,7 +5,7 @@ import { requireLeagueMember } from '@/lib/server/auth'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData';
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
-import { getPositionMap } from '@/lib/server/playerPositions'
+import { getPositionMap, getAllPositionMap } from '@/lib/server/playerPositions'
 import { getAcquisitionWindow, countAcquisitions } from '@/lib/server/acquisitions'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
@@ -354,17 +354,13 @@ async function getPlayerRosterAndStats(leagueId, gameDate, f, leagueSettings) {
 }
 
 async function getPlayersBootstrap() {
-  const [playersRes, batterPosRes, pitcherPosRes, realStatusRes, rosterPercentageMap] = await Promise.all([
+  // 球員總表的其他欄位（球員、真實狀態）查不到都是降級成空的；守位也照舊降級（lenient），不讓整頁失敗
+  const [playersRes, positionMap, realStatusRes, rosterPercentageMap] = await Promise.all([
     pagedQuery(() => supabaseAdmin.from('player_list').select('*').order('add_date', { ascending: false }).order('player_id', { ascending: true })),
-    pagedQuery(() => supabaseAdmin.from('v_batter_positions').select('player_id, position_list').order('player_id', { ascending: true })),
-    pagedQuery(() => supabaseAdmin.from('v_pitcher_positions').select('player_id, position_list').order('player_id', { ascending: true })),
+    getAllPositionMap(supabaseAdmin, { lenient: true }),
     pagedQuery(() => supabaseAdmin.from('real_life_player_status').select('player_id, status').order('player_id', { ascending: true })),
     getRosterPercentageMap(supabaseAdmin),
   ]);
-
-  const positionMap = {};
-  (batterPosRes.data || []).forEach((row) => { positionMap[row.player_id] = row.position_list; });
-  (pitcherPosRes.data || []).forEach((row) => { positionMap[row.player_id] = row.position_list; });
 
   const statusMap = {};
   (realStatusRes.data || []).forEach((row) => { statusMap[row.player_id] = row.status; });
