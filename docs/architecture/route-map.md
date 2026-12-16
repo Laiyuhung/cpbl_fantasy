@@ -1,15 +1,16 @@
 # API route 對領域的對照表
 
-> 由 `node scripts/gen-route-map.mjs` 自動產生（共 152 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
+> 由 `node scripts/gen-route-map.mjs` 自動產生（共 153 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：116 / 152**
+**withApi 已套用：117 / 153**
 
 ## 各領域支數
 
 | 領域 | 支數 | 已用 withApi |
 |---|---|---|
+| (未分類) | 1 | 1 |
 | account | 13 | 3 |
 | adminContent | 3 | 2 |
 | adminCpbl | 24 | 24 |
@@ -28,6 +29,12 @@
 | schedule | 3 | 0 |
 | standings | 16 | 9 |
 | trade | 5 | 5 |
+
+## (未分類)（1）
+
+| 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
+|---|---|---|---|---|
+| `/api/transfer-requests/[requestId]` | GET, POST | 登入 | ✓ | 1 |
 
 ## account（13）
 
@@ -94,7 +101,7 @@
 | `/api/admin/leagues/[leagueId]/rosters` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/leagues/[leagueId]/test-flag` | POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/leagues/[leagueId]/transactions` | GET | 站台管理員 | ✓ | 1 |
-| `/api/admin/leagues/[leagueId]/transfer-manager` | GET, POST | 聯盟管理員 | ✓ | 1 |
+| `/api/admin/leagues/[leagueId]/transfer-manager` | GET, POST | 聯盟成員 | ✓ | 1 |
 | `/api/admin/managers` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/quota` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/quota/history` | GET | 站台管理員 | ✓ | 1 |
