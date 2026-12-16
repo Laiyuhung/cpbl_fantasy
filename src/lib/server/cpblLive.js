@@ -219,12 +219,32 @@ async function getPage(url) {
 //     它的 setCookies 參數不能跟 customHeaders 一起用，一起用會回 400（2026-11-30 實測）
 //   · 流程跟直接連一樣：先 GET box 頁拿驗證 token，再用同一個 session POST /box/getlive
 //   · token 不會出現在任何錯誤訊息或回傳值裡
-const scrapeDoUsage = { calls: 0, credits: 0, remaining: null }
-export const getScrapeDoUsage = () => ({ ...scrapeDoUsage })
 export const usingScrapeDo = () => process.env.CPBL_FETCH_VIA === 'scrapedo' && !!process.env.SCRAPE_DO_TOKEN
-const SCRAPE_DO_TIMEOUT_MS = 25_000 // 一個請求最多等 25 秒；一場要兩個請求，加起來要在 Vercel 的 60 秒上限內
+// 一個請求最多等 25 秒；一場要兩個請求，加起來要在呼叫端的 60 秒內。
+// 排程（資料庫 pg_net 打 /api/cron/*）等回應的上限是 60 秒（timeout_milliseconds := 60000）；
+// Cloudflare Workers 本身不限制單次請求的牆鐘時間，但呼叫端一斷線，Workers 就會中止這個請求，所以實際上限仍是 60 秒。
+const SCRAPE_DO_TIMEOUT_MS = 25_000
 
-async function viaScrapeDo(session, { url, method = 'GET', body, headers }) {
+/**
+ * Scrape.do 用量計數器（#117）：每次請求（一輪排程、一次後台按鈕）各自建一個，傳給下面的抓取函式，
+ * 只累計「這次」打了幾個請求、扣多少 credits、帳戶剩餘。以前是模組全域變數，
+ * 同一個執行個體（isolate）同時處理兩個請求時，兩邊的「前後差」會互相算到對方的用量。
+ * 寫進資料庫（scrape_do_usage）由 scrapeDoUsage.js 的 trackScrapeDo 負責。
+ */
+export function createScrapeDoMeter() {
+  return {
+    calls: 0, credits: 0, remaining: null,
+    add(res) {
+      this.calls++
+      this.credits += Number(res.headers.get('scrape.do-request-cost')) || 0
+      const remaining = res.headers.get('scrape.do-remaining-credits')
+      if (remaining !== null) this.remaining = Number(remaining)
+    },
+    snapshot() { return { calls: this.calls, credits: this.credits, remaining: this.remaining } },
+  }
+}
+
+async function viaScrapeDo(session, { url, method = 'GET', body, headers, meter }) {
   const q = new URLSearchParams({ token: process.env.SCRAPE_DO_TOKEN, url, super: 'true', geoCode: 'tw', sessionId: String(session) })
   if (headers) q.set('customHeaders', 'True')
   let res
@@ -234,25 +254,22 @@ async function viaScrapeDo(session, { url, method = 'GET', body, headers }) {
     throw new Error(`Scrape.do 連線失敗（${String(e?.cause?.code || e?.name || e?.message).slice(0, 60)}）`)
   }
   const text = await res.text()
-  scrapeDoUsage.calls++
-  scrapeDoUsage.credits += Number(res.headers.get('scrape.do-request-cost')) || 0
-  const remaining = res.headers.get('scrape.do-remaining-credits')
-  if (remaining !== null) scrapeDoUsage.remaining = Number(remaining)
+  meter?.add(res)
   if (res.status === 401 || res.status === 403) throw new Error(`Scrape.do 拒絕請求（HTTP ${res.status}）：請檢查 SCRAPE_DO_TOKEN 與額度`)
   if (res.status === 429) throw new Error('Scrape.do 速率或並行上限（HTTP 429）')
   return { status: res.status, text }
 }
 
 const newSession = () => Math.floor(Math.random() * 900000) + 1
-/** 其他頁面（例如升降登錄）也要走 Scrape.do 時用：同一個 session 同一個 IP；用量一樣累計在 getScrapeDoUsage()。 */
+/** 其他頁面（例如升降登錄）也要走 Scrape.do 時用：同一個 session 同一個 IP；用量累計在 opts.meter（createScrapeDoMeter()）。 */
 export const scrapeDoFetch = (opts) => viaScrapeDo(opts.session ?? newSession(), opts)
 export const newScrapeDoSession = () => newSession()
 export const CPBL_ORIGIN = ORIGIN
 const pageUrlOf = ({ year, kindCode, gameSno }) => `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
 
 // 步驟 1：打開（任何一場的）box 頁拿驗證 token。token 與 cookie 綁在同一個 session，不綁場次，所以同一個 session 可以給很多場共用。
-async function scrapeDoToken(session, p) {
-  const page = await viaScrapeDo(session, { url: pageUrlOf(p) })
+async function scrapeDoToken(session, p, meter) {
+  const page = await viaScrapeDo(session, { url: pageUrlOf(p), meter })
   // 官網的 CDN 規則會對被擋的來源回 404、內容 NOT FOUND（即使是 Scrape.do 的機房 IP 也一樣）
   if (page.status === 404 && /^\s*NOT FOUND\s*$/i.test(page.text)) throw new Error('官網回 404 NOT FOUND（來源被擋）：Scrape.do 這次用的 IP 被官網拒絕')
   if (page.status >= 400) throw new Error(`Scrape.do 取得官網頁面失敗（HTTP ${page.status}）`)
@@ -262,10 +279,10 @@ async function scrapeDoToken(session, p) {
 }
 
 // 步驟 2：用 token 要某一場的資料（POST /box/getlive）
-async function scrapeDoLive(session, token, p) {
+async function scrapeDoLive(session, token, p, meter) {
   const body = new URLSearchParams({ __RequestVerificationToken: token, GameSno: String(p.gameSno), KindCode: p.kindCode, Year: String(p.year), PrevOrNext: '', PresentStatus: '' }).toString()
   const live = await viaScrapeDo(session, {
-    url: `${ORIGIN}/box/getlive`, method: 'POST', body,
+    url: `${ORIGIN}/box/getlive`, method: 'POST', body, meter,
     headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: pageUrlOf(p), Origin: ORIGIN },
   })
   let json = null
@@ -283,28 +300,28 @@ let sdAuth = null // { session, token, at }
 export const getScrapeDoTokenCache = () => (sdAuth ? { ageMs: Date.now() - sdAuth.at } : null)
 export const clearScrapeDoTokenCache = () => { sdAuth = null }
 
-async function fetchRawViaScrapeDo(p) {
+async function fetchRawViaScrapeDo(p, meter) {
   const fresh = async () => {
     const session = newSession()
-    const token = await scrapeDoToken(session, p)
+    const token = await scrapeDoToken(session, p, meter)
     sdAuth = { session, token, at: Date.now() }
     return sdAuth
   }
   if (sdAuth && Date.now() - sdAuth.at < SCRAPE_DO_TOKEN_TTL_MS) {
     const a = sdAuth
-    try { return await scrapeDoLive(a.session, a.token, p) } catch (e) {
+    try { return await scrapeDoLive(a.session, a.token, p, meter) } catch (e) {
       // 可能是 token／session 過期：只重試一次（會多扣 20）。不是過期而是這場本來就沒資料時，重試也一樣失敗，錯誤照常丟出
       sdAuth = null
       const b = await fresh()
-      return scrapeDoLive(b.session, b.token, p)
+      return scrapeDoLive(b.session, b.token, p, meter)
     }
   }
   const a = await fresh()
-  return scrapeDoLive(a.session, a.token, p)
+  return scrapeDoLive(a.session, a.token, p, meter)
 }
 
-async function fetchRaw({ year, kindCode, gameSno }) {
-  if (usingScrapeDo()) return fetchRawViaScrapeDo({ year, kindCode, gameSno })
+async function fetchRaw({ year, kindCode, gameSno }, meter) {
+  if (usingScrapeDo()) return fetchRawViaScrapeDo({ year, kindCode, gameSno }, meter)
   const pageUrl = `${ORIGIN}/box?year=${year}&kindCode=${kindCode}&gameSno=${gameSno}`
   const { html, cookie } = await getPage(pageUrl)
   const token = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/.exec(html)?.[1]
@@ -326,34 +343,35 @@ async function fetchRaw({ year, kindCode, gameSno }) {
 /**
  * 直接向官網抓一場並整理成固定格式（不經快取）。給排程用：玩家不要直接呼叫這個，玩家讀資料庫（見 cpblIngest.js）。
  * 被官網擋（轉回首頁／403／429）時會丟出錯誤，呼叫端要停手，不要重試。
+ * opts.meter：這次請求的 Scrape.do 用量計數器（createScrapeDoMeter()）；走 Scrape.do 時每個請求都記在這裡。
  */
-export async function fetchCpblBox(p) {
-  return normalize(await fetchRaw(p), p)
+export async function fetchCpblBox(p, { meter } = {}) {
+  return normalize(await fetchRaw(p, meter), p)
 }
 
 /**
  * 一次抓多場。透過 Scrape.do 時：同一個 session、**頁面只打一次**拿 token，各場的資料請求再「同時」送出（最多 concurrency 個一起）。
  * 所以不管幾場，總時間都約等於「一個頁面請求＋一輪資料請求」（約 10～15 秒），不會隨場數一場一場加長，
- * credits 也從每場 20 降成「10＋每場 10」。這是為了讓 Vercel 的單次執行不會逾時。
+ * credits 也從每場 20 降成「10＋每場 10」。這是為了讓一輪在呼叫端（排程 pg_net）的 60 秒逾時內做完。
  * 回傳與輸入同順序的 [{ game, data } | { game, error }]；整批的頁面步驟失敗（被擋、格式改變）時直接丟出錯誤。
  * 沒有設定 Scrape.do、或只有一場時，就一場一場照原本的方式抓。
  * @param {{year:number, kindCode:string, gameSno:number}[]} list
  */
-export async function fetchCpblBoxes(list, { concurrency = 3 } = {}) {
+export async function fetchCpblBoxes(list, { concurrency = 3, meter } = {}) {
   if (!usingScrapeDo() || list.length <= 1) {
     const out = []
-    for (const game of list) { try { out.push({ game, data: await fetchCpblBox(game) }) } catch (error) { out.push({ game, error }) } }
+    for (const game of list) { try { out.push({ game, data: await fetchCpblBox(game, { meter }) }) } catch (error) { out.push({ game, error }) } }
     return out
   }
   const session = newSession()
-  const token = await scrapeDoToken(session, list[0])
+  const token = await scrapeDoToken(session, list[0], meter)
   const out = new Array(list.length)
   let next = 0
   const worker = async () => {
     while (next < list.length) {
       const i = next++
       const game = list[i]
-      try { out[i] = { game, data: normalize(await scrapeDoLive(session, token, game), game) } } catch (error) { out[i] = { game, error } }
+      try { out[i] = { game, data: normalize(await scrapeDoLive(session, token, game, meter), game) } } catch (error) { out[i] = { game, error } }
     }
   }
   await Promise.all(Array.from({ length: Math.min(concurrency, list.length) }, worker))
@@ -363,14 +381,15 @@ export async function fetchCpblBoxes(list, { concurrency = 3 } = {}) {
 /**
  * 取得一場比賽的即時（或已結束）數據。
  * @param {{year:number|string, kindCode:string, gameSno:number|string}} p  例：{ year: 2026, kindCode: 'A', gameSno: 308 }
+ * opts.meter：同 fetchCpblBox（命中快取時不會打官網、不會記用量）
  */
-export async function getCpblLiveBox(p) {
+export async function getCpblLiveBox(p, { meter } = {}) {
   const key = `${p.year}-${p.kindCode}-${p.gameSno}`
   const hit = cache.get(key)
   if (hit && Date.now() - hit.at < hit.ttl) return hit.data
   if (inflight.has(key)) return inflight.get(key)
   const job = (async () => {
-    const data = await fetchCpblBox(p)
+    const data = await fetchCpblBox(p, { meter })
     cache.set(key, { at: Date.now(), ttl: data.finished ? FINISHED_TTL_MS : LIVE_TTL_MS, data })
     if (cache.size > 200) cache.delete(cache.keys().next().value)
     return data
