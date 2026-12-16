@@ -196,3 +196,53 @@ test('沒有計分項目、沒有已計入的週次 → ready=false 並附原因
   assert.equal(res.ready, false)
   assert.match(res.reason, /還沒有計入戰績/)
 })
+
+test('每週各自四捨五入後再加總，不是把各週原始次數合併後才取整（審查回報的回歸案例）', () => {
+  // 一個「越高越好」的項目，兩週數值都是 A=2、B=1、C=1、D=0；B 每週對三人：1 勝 1 敗 1 和 → 該週取整 1-0-0
+  const stats = [1, 2].flatMap((wk) => [row('A', wk, { hr: 2 }), row('B', wk, { hr: 1 }), row('C', wk, { hr: 1 }), row('D', wk, { hr: 0 })])
+  const M = [mu(1, 'A', 'B', 1, 0, { done: true }), mu(1, 'C', 'D', 1, 0, { done: true }), mu(2, 'A', 'C', 1, 0, { done: true }), mu(2, 'B', 'D', 1, 0, { done: true })]
+  const one = run({ managerIds: ['A', 'B', 'C', 'D'], weeklyStats: stats.filter((x) => x.week_number === 1), countedWeeks: countedWeeksByManager(M.slice(0, 2)), batterCategories: ['HR'], pitcherCategories: [] })
+  const two = run({ managerIds: ['A', 'B', 'C', 'D'], weeklyStats: stats, countedWeeks: countedWeeksByManager(M), batterCategories: ['HR'], pitcherCategories: [] })
+  const b1 = by(one).B.est, b2 = by(two).B.est
+  assert.deepEqual([b1.w, b1.l, b1.t], [1, 0, 0])
+  assert.deepEqual([b2.w, b2.l, b2.t], [2, 0, 0], '兩週＝第 1 週估計＋第 2 週估計')
+  for (const x of two.rows) assert.equal(total(x.est), 2)
+  // 勝率與名次用顯示的累計估計戰績
+  assert.equal(b2.pct, 1)
+  assert.equal(by(two).B.est.rank, by(two).A.est.rank)
+})
+
+test('估計與即時的 W+L+T 不同時標記 gamesMatch=false（例如即時把輪空算進去），相同時為 true，沒有即時資料為 null', () => {
+  const ids = ['A', 'B', 'C']
+  const M = [
+    mu(1, 'A', 'B', 3, 0, { done: true }),
+    { week_number: 1, week_type: 'regular_season', manager_id_a: 'C', manager_id_b: null, score_a: 3, score_b: 0, winner_manager_id: 'C', is_tie: false },
+  ]
+  const live = [
+    { manager_id: 'A', wins: 3, losses: 0, ties: 0, win_pct: 1, rank: 1 },
+    { manager_id: 'B', wins: 0, losses: 3, ties: 0, win_pct: 0, rank: 3 },
+    { manager_id: 'C', wins: 3, losses: 0, ties: 0, win_pct: 1, rank: 1 }, // 即時 view 把輪空算給 C
+  ]
+  const res = run({ managerIds: ids, weeklyStats: W1.filter((x) => ids.includes(x.manager_id)), countedWeeks: countedWeeksByManager(M), liveStandings: live })
+  const r = by(res)
+  assert.equal(r.A.gamesMatch, true)
+  assert.equal(r.B.gamesMatch, true)
+  assert.equal(r.C.gamesMatch, false)
+  assert.equal(res.gamesMismatch, true)
+  const noLive = run({ managerIds: ids, weeklyStats: W1.filter((x) => ids.includes(x.manager_id)), countedWeeks: countedWeeksByManager(M) })
+  assert.equal(by(noLive).A.gamesMatch, null)
+  assert.equal(noLive.gamesMismatch, false)
+})
+
+test('賽季中改過計分項目：即時舊週用舊項目數，估計用目前項目數 → 標記不一致，不硬湊總數', () => {
+  // 第 1 週當時只有 2 個項目（即時記 2 場），現在聯盟有 3 個項目
+  const live = [
+    { manager_id: 'A', wins: 2, losses: 0, ties: 0, win_pct: 1, rank: 1 },
+    { manager_id: 'B', wins: 0, losses: 2, ties: 0, win_pct: 0, rank: 3 },
+    { manager_id: 'C', wins: 2, losses: 0, ties: 0, win_pct: 1, rank: 1 },
+    { manager_id: 'D', wins: 0, losses: 2, ties: 0, win_pct: 0, rank: 3 },
+  ]
+  const res = run({ managerIds: ['A', 'B', 'C', 'D'], weeklyStats: W1, countedWeeks: countedWeeksByManager(M1), liveStandings: live })
+  for (const x of res.rows) { assert.equal(total(x.est), 3); assert.equal(x.gamesMatch, false) }
+  assert.equal(res.gamesMismatch, true)
+})

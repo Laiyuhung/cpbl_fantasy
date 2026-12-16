@@ -1,9 +1,13 @@
 // 數據估計排名（類別制聯盟）：逐週估計、再把各週加總成賽季估計戰績（#357）。只用已經發生的數據，不預測未來。
 //   做法：對每一個「已計入即時戰績」的對戰週，各自用「該週」的數據，讓每位玩家跟聯盟裡其他每一位玩家逐項目比較
 //   （ERA、WHIP 等越低越好由 isLowerBetter 處理、比率項目用該週累計重算）；把對上 N-1 位玩家的結果平均成「一場對戰」，
-//   再把各週相加。某週有人（或所有人）沒有數據列，就當作全部 0 參與比較（全部 0 的兩人逐項平手），不沿用其他週的數據。
-//   · 哪些週算進去＝countedWeeksByManager：和聯盟首頁「即時」戰績（v_live_league_standings）同一套規則，所以估計的 W+L+T
-//     和即時的 W+L+T 一樣（類別制每週＝計分項目數，單勝制每週＝1）。
+//   該週先四捨五入成整數的 W-L-T（總和＝該週單位），再把各週的整數戰績相加。某週有人（或所有人）沒有數據列，就當作全部 0 參與比較（全部 0 的兩人逐項平手），不沿用其他週的數據。
+//   · 哪些週算進去＝countedWeeksByManager：和聯盟首頁「即時」戰績（v_live_league_standings）同一套規則
+//     （類別制每週＝目前的計分項目數，單勝制每週＝1）。正常情況下估計與即時的 W+L+T 相同，但以下情況會不同，
+//     所以每列回傳 gamesMatch，畫面在不同時標示出來，不宣稱兩邊必然一致：
+//       – 輪空：即時 view 會把沒有對手的對戰算給該玩家，估計不算（不能憑空增加估計戰績）
+//       – 賽季中改過計分項目：即時用當週的項目數，估計一律用目前的項目數
+//       – 資料時間差：估計讀即時對戰表，即時欄讀定時刷新的物化視圖，刷新前可能差一週
 //   · 再和即時戰績排行並排比較：差距 ▲ 表示即時名次比數據估計好（運氣較好／對手較弱）。
 //   · 純函式；resolveCategoryValue／isLowerBetter／makeEmptyAggregate／addRowToAggregate／normalizeStatRow 由呼叫端傳入。
 
@@ -65,7 +69,8 @@ export function countedWeeksByManager(matchups) {
  * @param liveStandings 聯盟首頁「即時」戰績排行的資料列（/api/league/[id]/standings/live）：{ manager_id, wins, losses, ties, win_pct, rank, record_display }
  * @param recordUnit 'category'（類別制：一週總和＝項目數）或 'matchup'（單勝制：一週只記一勝／一敗／一和，總和＝1）
  * @returns {{ ready:boolean, reason?:string, rows?:Array, weeks?:number[], hasLive?:boolean }}
- * rows[]：{ managerId, est:{w,l,t,pct,rank,games}, live:{record,pct,rank,games}|null, diff(估計名次 − 即時名次：正＝即時比數據好) }
+ * rows[]：{ managerId, est:{w,l,t,pct,rank,games}, live:{record,pct,rank,games}|null, gamesMatch:boolean|null, diff(估計名次 − 即時名次：正＝即時比數據好) }
+ * gamesMismatch：有任何一列估計與即時的 W+L+T 不同
  */
 export function estimateStandings({ managerIds, weeklyStats, countedWeeks, batterCategories, pitcherCategories, liveStandings, recordUnit = 'category', fns }) {
   const { resolveCategoryValue, isLowerBetter, makeEmptyAggregate, addRowToAggregate, normalizeStatRow } = fns
@@ -91,8 +96,9 @@ export function estimateStandings({ managerIds, weeklyStats, countedWeeks, batte
   const matchupUnit = recordUnit === 'matchup'
   const unitPerWeek = matchupUnit ? 1 : cats.length
 
-  // 累計「對上其他每一位玩家」的原始次數（整數）。每週對手數都是 N-1，所以最後除以 N-1 就等於「各週一場對戰平均」的加總
-  const raw = new Map(ids.map((id) => [id, { w: 0, l: 0, t: 0 }]))
+  // 每週先算「對上其他每一位玩家」的原始次數，除以對手數 N-1、四捨五入成該週的整數戰績，再累加到賽季估計（#357：逐週估計後加總）
+  const perOpp = ids.length - 1
+  const est = new Map(ids.map((id) => [id, { w: 0, l: 0, t: 0 }]))
   const units = new Map(ids.map((id) => [id, 0]))
 
   for (const wk of weeks) {
@@ -104,7 +110,7 @@ export function estimateStandings({ managerIds, weeklyStats, countedWeeks, batte
     for (const a of ids) {
       if (!counted.get(a).has(wk)) continue // 這週沒有計入即時戰績（還沒開打、輪空…）→ 不增加估計
       units.set(a, units.get(a) + unitPerWeek)
-      const rec = raw.get(a)
+      const rec = { w: 0, l: 0, t: 0 } // 這一週對上其他所有玩家的原始次數
       for (const b of ids) {
         if (b === a) continue
         let wa = 0, wb = 0
@@ -115,16 +121,14 @@ export function estimateStandings({ managerIds, weeklyStats, countedWeeks, batte
         })
         if (matchupUnit) { if (wa > wb) rec.w++; else if (wa < wb) rec.l++; else rec.t++ } // 單勝制：贏的項目比較多＝整場一勝
       }
+      const [w, l, t] = roundToTotal([rec.w / perOpp, rec.l / perOpp, rec.t / perOpp], unitPerWeek)
+      const sum = est.get(a)
+      sum.w += w; sum.l += l; sum.t += t
     }
   }
 
-  const estRank = rankMap(ids, raw)
-  const perOpp = ids.length - 1
-  const toRecord = (id) => {
-    const r = raw.get(id)
-    const [w, l, t] = roundToTotal([r.w / perOpp, r.l / perOpp, r.t / perOpp], units.get(id))
-    return { w, l, t }
-  }
+  // 勝率與名次都用畫面上顯示的累計估計戰績（各週整數戰績的加總）
+  const estRank = rankMap(ids, est)
 
   const liveBy = new Map((liveStandings || []).map((r) => [String(r.manager_id), r]))
   const rows = ids.map((id) => {
@@ -135,13 +139,16 @@ export function estimateStandings({ managerIds, weeklyStats, countedWeeks, batte
       rank: Number(l.rank),
       games: num(l.wins) + num(l.losses) + num(l.ties),
     } : null
+    const e = est.get(id)
     return {
       managerId: id,
-      // 各週「一場對戰平均」的加總，四捨五入成整數（總和＝已計入週次 × 每週單位，和即時戰績的 W+L+T 一樣）；勝率與名次用未四捨五入的累計
-      est: { ...toRecord(id), pct: pctOf(raw.get(id)), rank: estRank.get(id), games: units.get(id) },
+      // 各週整數戰績的加總（總和＝已計入週次 × 每週單位）；勝率與名次也用這個累計結果
+      est: { w: e.w, l: e.l, t: e.t, pct: pctOf(e), rank: estRank.get(id), games: units.get(id) },
       live,
+      // 估計與即時的 W+L+T 是否相同（輪空、賽季中改計分項目、資料刷新時間差會不同；沒有即時資料時為 null）
+      gamesMatch: live ? live.games === units.get(id) : null,
       diff: live ? estRank.get(id) - live.rank : 0, // 正＝即時名次比數據估計好（名次數字比較小）
     }
   }).sort((a, b) => a.est.rank - b.est.rank || b.est.pct - a.est.pct)
-  return { ready: true, rows, weeks, hasLive: liveBy.size > 0 }
+  return { ready: true, rows, weeks, hasLive: liveBy.size > 0, gamesMismatch: rows.some((r) => r.gamesMatch === false) }
 }

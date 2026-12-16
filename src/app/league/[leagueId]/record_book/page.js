@@ -311,6 +311,11 @@ function formatWeekRange(weeks) {
   return `第 ${parts.join('、')} 週`;
 }
 
+// 估計與即時的 W+L+T 不同時，在即時戰績旁標 *（滑鼠移上去看兩邊的場數）
+function GamesMismatchMark({ r }) {
+  return <span className="ml-0.5 font-bold text-amber-600 dark:text-amber-400" title={`估計 ${r.est.games}、即時 ${r.live.games}：可能是輪空、賽季中改過計分項目，或即時戰績還沒更新`} data-testid="games-mismatch">*</span>;
+}
+
 function EstimatedStandingsPanel({ estimate, managerById, isCategoryLeague, isOneWin }) {
   if (!isCategoryLeague) {
     return (
@@ -331,7 +336,7 @@ function EstimatedStandingsPanel({ estimate, managerById, isCategoryLeague, isOn
     : diff < 0 ? <span className="font-black text-rose-600 dark:text-rose-400" title="即時名次比數據估計差">▼ {-diff}</span>
     : <span className="text-slate-400">—</span>;
   return (
-    <Panel title="數據估計排名" description={`例行賽${formatWeekRange(estimate.weeks)}逐週估計後加總：每一週各自用該週的數據，每位玩家逐項目對上其他所有玩家，取一場對戰的平均（${isOneWin ? '單勝制每週 1 場' : '每週總和＝計分項目數'}），沒有數據的週次以 0 計（平手）。計入的週次和聯盟首頁的即時戰績相同，兩邊 W-L-T 的總數一致。`}>
+    <Panel title="數據估計排名" description={`例行賽${formatWeekRange(estimate.weeks)}逐週估計後加總：每一週各自用該週的數據，每位玩家逐項目對上其他所有玩家，取一場對戰的平均並四捨五入成該週的戰績（${isOneWin ? '單勝制每週 1 場' : '每週總和＝計分項目數'}），沒有數據的週次以 0 計（平手）。計入的週次照即時戰績的規則。${estimate.gamesMismatch ? '標 * 的玩家估計與即時的場數不同（可能是輪空、賽季中改過計分項目，或即時戰績還沒更新）。' : ''}`}>
       {/* 手機：第一排 名次＋名字＋差距，第二排估計／即時數據 */}
       <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
         {estimate.rows.map((r) => {
@@ -346,7 +351,7 @@ function EstimatedStandingsPanel({ estimate, managerById, isCategoryLeague, isOn
               <DragScroll className="mt-1.5 -mx-3 flex gap-1 overflow-x-auto px-3 pb-1 text-center">
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計</div><div className="font-mono text-xs font-bold text-slate-900 dark:text-white">{r.est.w}-{r.est.l}-{r.est.t}</div></div>
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.est.pct.toFixed(3)}</div></div>
-                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時{r.live ? ` #${r.live.rank}` : ''}</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.record : '—'}</div></div>
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時{r.live ? ` #${r.live.rank}` : ''}</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.record : '—'}{r.gamesMatch === false ? <GamesMismatchMark r={r} /> : null}</div></div>
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.pct.toFixed(3) : '—'}</div></div>
               </DragScroll>
             </li>
@@ -378,7 +383,7 @@ function EstimatedStandingsPanel({ estimate, managerById, isCategoryLeague, isOn
                   <td className={STICKY_TD}><span className="block max-w-[5.5rem] truncate sm:max-w-[14rem]" title={m ? getManagerLabel(m) : ''}>{m ? getManagerLabel(m) : '未知'}</span></td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:text-sm">{r.est.w}-{r.est.l}-{r.est.t}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.est.pct.toFixed(3)}</td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}{r.gamesMatch === false ? <GamesMismatchMark r={r} /> : null}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.pct.toFixed(3) : '—'}</td>
                   <td className="px-2 py-2.5 text-center text-xs font-bold text-slate-500 dark:text-slate-400">{r.live ? `#${r.live.rank}` : '—'}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center text-xs sm:text-sm"><Diff diff={r.diff} /></td>
