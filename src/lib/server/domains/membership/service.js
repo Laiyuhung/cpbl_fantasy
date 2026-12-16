@@ -496,27 +496,195 @@ export async function transferLeagueManager(leagueId, oldManagerId, newManagerId
   return { updatedTables: result.updated_tables }
 }
 
-// 移轉隊伍的「被加入的人同意」（#175）：新經理人在這個聯盟有待處理的邀請（league_invites）或加入申請（league_join_requests）。
-// 回傳兩者的 id（沒有就是 null）。資料表還沒建（SQL 未執行）時當作沒有；其他讀取錯誤原樣丟出。
-export async function findTransferConsent(leagueId, managerId) {
-  const [inviteRes, requestRes] = await Promise.all([
-    repo.findPendingInviteByTarget(leagueId, managerId),
-    repo.findMyPendingJoinRequest(leagueId, managerId),
-  ])
-  for (const { error } of [inviteRes, requestRes]) {
-    if (error && !isMissingSchema(error)) throw error
+// ───────────── 接手隊伍請求（#175）─────────────
+// 聯盟管理員不能再直接把隊伍塞給別人：先送出請求，對方登入後在 /transfer/<請求編號> 接受，移轉才發生。
+// 接受時的檢查與寫入都在資料庫函式 accept_league_transfer_request（同一個交易內呼叫 transfer_league_manager）。
+export const TRANSFER_REQUEST_DAYS = 7
+const TRANSFER_SQL_HINT = '接手隊伍請求的資料表還沒建立：請網站管理員先在 Supabase 執行 20270155_league_transfer_requests.sql'
+const TRANSFER_NOT_FOUND = '找不到這個移轉請求（可能不是給你的）'
+const transferLink = (id) => `/transfer/${id}`
+const isExpired = (r, now = Date.now()) => r.status === 'pending' && r.expires_at && new Date(r.expires_at).getTime() <= now
+const missingTransferSchema = (error) => isMissingSchema(error) || error?.code === '42883' || /accept_league_transfer_request|league_transfer_requests/.test(String(error?.message || ''))
+
+async function quietNotify(payload) {
+  try {
+    const { error } = await notify(payload)
+    if (error) console.error('[transfer] 通知失敗:', error)
+    return !error
+  } catch (e) {
+    console.error('[transfer] 通知失敗:', e)
+    return false
   }
-  return { inviteId: inviteRes.data?.id || null, joinRequestId: requestRes.data?.id || null }
 }
 
-// 移轉完成後，把用到的邀請標成「已接受」、加入申請標成「已核准」（decided_by = 執行移轉的人）。
-// 只改還是 pending 的那一筆；移轉已經完成，這裡失敗只記 log，不讓整個請求失敗
-// （之後 listInvites／settleStaleJoinRequests 也會把「已是成員」的邀請、申請補標）。
-export async function settleTransferConsent({ inviteId, joinRequestId } = {}, decidedBy) {
-  const [inviteRes, requestRes] = await Promise.all([
-    inviteId ? repo.acceptInviteById(inviteId) : null,
-    joinRequestId ? repo.claimJoinRequest(joinRequestId, 'approved', decidedBy) : null,
+// 用註冊信箱或使用者 ID 找要接手的玩家；找不到丟 404
+export async function findTransferTarget(identifier) {
+  const found = await findManagerByIdentifier(identifier)
+  if (found.error) throw new ApiError(404, found.error)
+  return found.manager
+}
+
+// 名稱：隊伍暱稱（還在聯盟的話）、各人的帳號名稱
+async function transferNames(leagueId, rows) {
+  const ids = [...new Set(rows.flatMap((r) => [r.old_manager_id, r.new_manager_id, r.requested_by]).filter(Boolean))]
+  const [{ data: managers }, { data: members }, { data: league }] = await Promise.all([
+    ids.length ? repo.listManagerNames(ids) : { data: [] },
+    repo.listMembersWithNickname(leagueId),
+    repo.findLeagueName(leagueId),
   ])
-  if (inviteRes?.error) console.error('[transfer] 標記邀請為已接受失敗:', inviteRes.error)
-  if (requestRes?.error) console.error('[transfer] 標記加入申請為已核准失敗:', requestRes.error)
+  const nameOf = Object.fromEntries((managers || []).map((m) => [m.manager_id, m.name]))
+  const nickOf = Object.fromEntries((members || []).map((m) => [m.manager_id, m.nickname]))
+  return {
+    leagueName: league?.league_name || '聯盟',
+    name: (id) => nameOf[id] || '—',
+    team: (id) => nickOf[id] || nameOf[id] || '—',
+  }
+}
+
+/** 這個聯盟還在等對方回覆的請求（過期的順手標成 expired，不列出）。資料表還沒建時回 unavailable。 */
+export async function listTransferRequests(leagueId) {
+  const { data, error } = await repo.listPendingTransferRequests(leagueId)
+  if (error) {
+    if (missingTransferSchema(error)) return { requests: [], unavailable: true }
+    throw error
+  }
+  const now = Date.now()
+  const expired = (data || []).filter((r) => isExpired(r, now))
+  await Promise.all(expired.map((r) => repo.closeTransferRequest(r.id, 'expired')))
+  const live = (data || []).filter((r) => !isExpired(r, now))
+  if (!live.length) return { requests: [] }
+  const names = await transferNames(leagueId, live)
+  return {
+    requests: live.map((r) => ({
+      id: r.id,
+      old_manager_id: r.old_manager_id,
+      old_manager_name: names.name(r.old_manager_id),
+      team_name: names.team(r.old_manager_id),
+      new_manager_id: r.new_manager_id,
+      new_manager_name: names.name(r.new_manager_id),
+      requested_by_name: names.name(r.requested_by),
+      created_at: r.created_at,
+      expires_at: r.expires_at,
+      link: transferLink(r.id),
+    })),
+  }
+}
+
+/**
+ * 送出接手請求（呼叫端已確認：送出的人是聯盟管理員／網站管理員、原成員可以被移轉、新玩家存在且還不是成員）。
+ * 同一支隊伍原本在等的請求會改成「已取消」；新玩家已經在等另一支隊伍的請求時擋下。
+ * 新玩家會收到站內通知；回傳的 link 也可以讓管理員自己傳給對方。
+ */
+export async function createTransferRequest(leagueId, { oldManagerId, newManagerId, requestedBy }) {
+  const { data: pending, error: listError } = await repo.listPendingTransferRequests(leagueId)
+  if (listError) throw missingTransferSchema(listError) ? new ApiError(503, TRANSFER_SQL_HINT) : listError
+  const now = Date.now()
+  const busy = (pending || []).find((r) => r.new_manager_id === newManagerId && r.old_manager_id !== oldManagerId && !isExpired(r, now))
+  if (busy) throw new ApiError(409, '這位玩家已經有一筆接手其他隊伍的請求還沒回覆，請先取消那一筆再送出')
+
+  const { data: replaced, error: closeError } = await repo.closePendingTransferRequestsOfTeam(leagueId, oldManagerId, 'cancelled')
+  if (closeError) throw closeError
+
+  const id = globalThis.crypto.randomUUID()
+  const expiresAt = new Date(now + TRANSFER_REQUEST_DAYS * 24 * 3600 * 1000).toISOString()
+  const { error } = await repo.insertTransferRequest({ id, league_id: leagueId, old_manager_id: oldManagerId, new_manager_id: newManagerId, requested_by: requestedBy, status: 'pending', expires_at: expiresAt })
+  if (error) {
+    if (missingTransferSchema(error)) throw new ApiError(503, TRANSFER_SQL_HINT)
+    if (error.code === '23505') throw new ApiError(409, '這支隊伍或這位玩家剛好已經有一筆等待中的請求，請重新整理後再試')
+    throw new ApiError(500, friendlyError(error, '送出請求失敗'))
+  }
+
+  const names = await transferNames(leagueId, [{ old_manager_id: oldManagerId, new_manager_id: newManagerId, requested_by: requestedBy }])
+  const notified = await quietNotify({
+    managerId: newManagerId, leagueId, kind: 'league',
+    title: `「${names.leagueName}」想請你接手一支隊伍`,
+    body: `${names.name(requestedBy)} 想把「${names.team(oldManagerId)}」交給你管理，點進去決定要不要接手（${TRANSFER_REQUEST_DAYS} 天內有效）`,
+    link: transferLink(id), dedupe: `transfer:${id}`,
+  })
+  return { request_id: id, link: transferLink(id), expires_at: expiresAt, replaced: (replaced || []).length, notified }
+}
+
+/** 管理員取消一筆還在等待的請求（必須是這個聯盟的） */
+export async function cancelTransferRequest(leagueId, requestId) {
+  if (!UUID_RE.test(String(requestId || ''))) throw new ApiError(400, '缺少請求編號')
+  const { data: r, error } = await repo.findTransferRequest(requestId)
+  if (error) throw missingTransferSchema(error) ? new ApiError(503, TRANSFER_SQL_HINT) : error
+  if (!r || r.league_id !== leagueId) throw new ApiError(404, '找不到這個移轉請求')
+  const { data, error: closeError } = await repo.closeTransferRequest(r.id, 'cancelled')
+  if (closeError) throw closeError
+  if (!data?.length) throw new ApiError(409, '這個移轉請求已經處理過了（對方可能已接受或婉拒）')
+  await repo.deleteUnreadNotificationByDedupe(r.new_manager_id, `transfer:${r.id}`)
+  return { cancelled: true }
+}
+
+/** 網站管理員直接移轉後，把這支隊伍還在等的請求都取消（失敗只記 log，移轉已經完成） */
+export async function cancelTeamTransferRequests(leagueId, oldManagerId) {
+  const { error } = await repo.closePendingTransferRequestsOfTeam(leagueId, oldManagerId, 'cancelled')
+  if (error && !missingTransferSchema(error)) console.error('[transfer] 取消等待中的請求失敗:', error)
+}
+
+// 只有請求的對象看得到；別人、不存在一律同一個 404
+async function loadMyTransferRequest(requestId, userId) {
+  if (!UUID_RE.test(String(requestId || ''))) throw new ApiError(404, TRANSFER_NOT_FOUND)
+  const { data: r, error } = await repo.findTransferRequest(requestId)
+  if (error) throw missingTransferSchema(error) ? new ApiError(404, TRANSFER_NOT_FOUND) : error
+  if (!r || r.new_manager_id !== userId) throw new ApiError(404, TRANSFER_NOT_FOUND)
+  if (isExpired(r)) {
+    await repo.closeTransferRequest(r.id, 'expired')
+    return { ...r, status: 'expired' }
+  }
+  return r
+}
+
+/** 接手請求頁（被請求的人）：請求狀態、聯盟、隊伍、誰送出的 */
+export async function getMyTransferRequest(requestId, userId) {
+  const r = await loadMyTransferRequest(requestId, userId)
+  const names = await transferNames(r.league_id, [r])
+  return {
+    request: { id: r.id, status: r.status, created_at: r.created_at, expires_at: r.expires_at, responded_at: r.responded_at ?? null, failure_reason: r.failure_reason || null },
+    league: { league_id: r.league_id, league_name: names.leagueName },
+    team_name: names.team(r.old_manager_id),
+    old_manager_name: names.name(r.old_manager_id),
+    requester_name: names.name(r.requested_by),
+  }
+}
+
+const TRANSFER_DONE_TEXT = {
+  accepted: '你已經接手這支隊伍了',
+  declined: '你已經婉拒這個請求了',
+  cancelled: '這個請求已被聯盟管理員取消',
+  expired: '這個請求已經過期，請聯盟管理員重新送出',
+  failed: '這個請求已經無法完成，請聯絡聯盟管理員',
+}
+
+/** 被請求的人回覆：accept（在資料庫的同一個交易內移轉）或 decline。結果通知送出請求的管理員（接受時也通知原成員）。 */
+export async function respondToMyTransferRequest(requestId, userId, action) {
+  if (!['accept', 'decline'].includes(action)) throw new ApiError(400, '不支援的動作')
+  const r = await loadMyTransferRequest(requestId, userId)
+  if (r.status !== 'pending') throw new ApiError(409, TRANSFER_DONE_TEXT[r.status] || '這個請求已經處理過了', { status: r.status })
+  const names = await transferNames(r.league_id, [r]) // 移轉前先取名稱（接受後隊伍暱稱會換成新成員的名稱）
+  const team = names.team(r.old_manager_id)
+  const me = names.name(userId)
+  const settingsLink = `/league/${r.league_id}/league_settings`
+
+  if (action === 'decline') {
+    const { data, error } = await repo.closeTransferRequest(r.id, 'declined')
+    if (error) throw new ApiError(500, friendlyError(error, '婉拒失敗，請稍後再試'))
+    if (!data?.length) throw new ApiError(409, '這個請求已經被處理過了')
+    if (r.requested_by) {
+      await quietNotify({ managerId: r.requested_by, leagueId: r.league_id, kind: 'league', title: `「${names.leagueName}」的接手請求被婉拒`, body: `${me} 婉拒接手「${team}」`, link: settingsLink, dedupe: `transfer-declined:${r.id}` })
+    }
+    return { declined: true }
+  }
+
+  const { data: result, error } = await repo.acceptTransferRequestRpc(r.id, userId)
+  if (error) throw missingTransferSchema(error) ? new ApiError(503, TRANSFER_SQL_HINT) : error
+  if (!result?.ok) {
+    throw new ApiError(result?.status || 500, result?.error || '移轉失敗', { status: result?.request_status, ...(result?.conflictedTables ? { conflictedTables: result.conflictedTables } : {}) })
+  }
+  await Promise.all([
+    r.requested_by && quietNotify({ managerId: r.requested_by, leagueId: r.league_id, kind: 'league', title: `「${names.leagueName}」的隊伍已完成移轉`, body: `${me} 接手了「${team}」`, link: settingsLink, dedupe: `transfer-accepted:${r.id}` }),
+    quietNotify({ managerId: r.old_manager_id, leagueId: r.league_id, kind: 'league', title: `你在「${names.leagueName}」的隊伍已移交`, body: `「${team}」已經交給 ${me} 管理`, link: null, dedupe: `transfer-handover:${r.id}` }),
+  ])
+  return { accepted: true, league_id: r.league_id }
 }

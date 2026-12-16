@@ -6,8 +6,8 @@ import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 import { clearTestLeagueCache } from '@/lib/server/testData'
 import { adjustQuota, getQuotaBalance, getQuotaHistory, isUuid as isQuotaUuid, listQuotaManagers, parseAdjustment, MAX_QUOTA_ADJUST, QUOTA_REASON_LABEL } from '@/lib/server/leagueQuota'
 import { getFinalStandings as readFinalStandings, replaceFinalStandings } from '@/lib/server/domains/standings'
-import { transferLeagueManager, findTransferConsent, settleTransferConsent } from '@/lib/server/domains/membership'
-import { isSiteAdminFresh } from '@/lib/server/auth'
+import { transferLeagueManager, findTransferTarget, listTransferRequests, createTransferRequest, cancelTransferRequest, cancelTeamTransferRequests } from '@/lib/server/domains/membership'
+import { isSiteAdminFresh, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import * as repo from './repo'
 
 // 後台「聯盟與經理管理」的業務規則。身分與角色由 route 的 withApi（access）確認後傳進來；
@@ -405,92 +405,108 @@ export async function getQuotaHistoryOf(managerId, rawLimit) {
   return { balance: bal.balance ?? 0, history: history.map((h) => ({ ...h, reason_label: QUOTA_REASON_LABEL[h.reason] || h.reason })) }
 }
 
-// ───────────── 移轉隊伍（換經理人）─────────────
+// ───────────── 移轉隊伍（換經理人，#175）─────────────
+// 聯盟管理員／共同管理員：送出「接手隊伍請求」，對方登入接受後才移轉（見 membership 領域）；季中也可以。
+// 網站管理員（不論是不是這個聯盟的成員）：可以送請求，也可以協助直接移轉（mode: 'direct'）。
 const normalizeId = (value) => String(value ?? '').trim()
+const NOT_ADMIN = '只有聯盟的管理員或共同管理員可以執行這個操作'
+
+// actor 來自 withApi 的 leagueMember：{ userId, role（在這個聯盟的角色，不是成員時 null）, isSiteAdmin }
+async function transferActor(actor) {
+  const isSiteAdmin = Boolean(actor?.isSiteAdmin) || (await isSiteAdminFresh(actor?.userId))
+  if (!isSiteAdmin && !LEAGUE_ADMIN_ROLES.includes(actor?.role)) throw new ApiError(403, NOT_ADMIN)
+  return { ...actor, isSiteAdmin }
+}
 
 function checkPair(leagueId, oldManagerId, newManagerId) {
   if (!leagueId || !oldManagerId || !newManagerId) throw new ApiError(400, '缺少 leagueId、old_manager_id 或 new_manager_id')
   if (oldManagerId === newManagerId) throw new ApiError(400, '原玩家與新玩家不能是同一人')
 }
 
-// 管理員不能被移轉；副管理員的隊伍只有聯盟管理員（Commissioner）能移轉：副管理員不能把另一位副管理員的隊伍轉走（#175）
-function checkOldMemberRole(oldRole, actorRole) {
+// 管理員不能被移轉；副管理員的隊伍只有聯盟管理員（Commissioner）或網站管理員能移轉（#175、#267）
+function checkOldMemberRole(oldRole, actor) {
   if (oldRole === 'Commissioner') throw new ApiError(403, '管理員不能被移轉')
-  if (oldRole === 'Co-Commissioner' && actorRole !== 'Commissioner') throw new ApiError(403, '只有聯盟管理員可以移轉副管理員的隊伍')
+  if (oldRole === 'Co-Commissioner' && actor.role !== 'Commissioner' && !actor.isSiteAdmin) throw new ApiError(403, '只有聯盟管理員可以移轉副管理員的隊伍')
 }
 
-// 被加入的人要同意（#175）：新經理人必須在這個聯盟有一筆待處理的邀請或加入申請；沒有的話只有網站管理員能執行。
-export const TRANSFER_NEEDS_CONSENT_MESSAGE = '對方在這個聯盟沒有待處理的邀請或加入申請，不能直接把隊伍移轉給他。請先到聯盟首頁的「邀請玩家」送出邀請（或請對方送出加入申請），再回來移轉；聯盟已經選秀、鎖定名單或名額已滿而無法邀請時，請聯絡網站管理員協助移轉。'
-const needsConsent = () => new ApiError(403, TRANSFER_NEEDS_CONSENT_MESSAGE, { code: 'TRANSFER_NEEDS_INVITE' })
-const consentKind = ({ inviteId, joinRequestId }) => (inviteId ? 'invite' : joinRequestId ? 'join_request' : 'none')
+// 新玩家：可以用註冊信箱或使用者 ID（和「邀請玩家」相同）
+const newTargetOf = (src) => normalizeId(src?.new_identifier ?? src?.new_manager_id ?? src?.new_player_id ?? src?.target_manager_id)
+const oldTargetOf = (src) => normalizeId(src?.old_manager_id ?? src?.old_player_id ?? src?.source_manager_id)
 
-/**
- * 移轉前的預覽（GET）：確認原玩家、新玩家都合法，回傳兩邊的名稱。actor：呼叫者 { userId, role }（role 是在這個聯盟的角色）。
- * 新玩家的名稱只回給「有待處理邀請或加入申請的人」（#175）：其他 id 一律 404（不論帳號存不存在，避免用預覽查任意玩家的名稱）；
- * 網站管理員不需要邀請也能移轉，但預覽一樣不帶名稱（new_manager_name 用 id 代替）。
- */
-export async function previewTransfer(leagueId, actor, query = {}) {
-  const oldManagerId = normalizeId(query.old_manager_id)
-  const newManagerId = normalizeId(query.new_manager_id)
-  checkPair(leagueId, oldManagerId, newManagerId)
-
-  const [oldMemberRes, newManagerRes, existingNewMemberRes, consent] = await Promise.all([
-    repo.findMemberWithName(leagueId, oldManagerId),
-    repo.findManager(newManagerId),
-    repo.findMemberId(leagueId, newManagerId),
-    findTransferConsent(leagueId, newManagerId),
-  ])
-
-  if (oldMemberRes.error || !oldMemberRes.data) throw new ApiError(404, '原玩家不是這個聯盟的成員')
-  checkOldMemberRole(oldMemberRes.data.role, actor.role)
-  if (newManagerRes.error) throw new ApiError(500, friendlyError(newManagerRes.error, undefined, true))
-  if (existingNewMemberRes.data) throw new ApiError(409, '新玩家已經是這個聯盟的成員')
-
-  const kind = consentKind(consent)
-  if (kind === 'none') {
-    if (!(await isSiteAdminFresh(actor.userId))) throw new ApiError(404, TRANSFER_NEEDS_CONSENT_MESSAGE, { code: 'TRANSFER_NEEDS_INVITE' })
-  }
-  if (!newManagerRes.data) throw new ApiError(404, '找不到新玩家')
-
-  return {
-    league_id: leagueId,
-    old_manager_id: oldManagerId,
-    new_manager_id: newManagerId,
-    old_manager_name: oldMemberRes.data.managers?.name || oldMemberRes.data.nickname || oldManagerId,
-    old_member_role: oldMemberRes.data.role,
-    new_manager_name: kind === 'none' ? newManagerId : (newManagerRes.data.name || newManagerId),
-    consent: kind,
-  }
+async function loadPair(leagueId, actor, oldManagerId, newIdentifier) {
+  if (!leagueId || !oldManagerId || !newIdentifier) checkPair(leagueId, oldManagerId, newIdentifier)
+  const { data: oldMember, error: oldMemberError } = await repo.findMemberWithName(leagueId, oldManagerId)
+  if (oldMemberError || !oldMember) throw new ApiError(404, '原玩家不是這個聯盟的成員')
+  checkOldMemberRole(oldMember.role, actor)
+  const target = await findTransferTarget(newIdentifier)
+  checkPair(leagueId, oldManagerId, target.manager_id)
+  const { data: existing } = await repo.findMemberId(leagueId, target.manager_id)
+  if (existing) throw new ApiError(409, '新玩家已經是這個聯盟的成員')
+  return { oldMember, target }
 }
 
 /**
- * 正式移轉（POST）。body 的欄位名稱有幾個舊別名（old_player_id、source_manager_id…）照樣接受。
- * 權限規則先在這裡檢查（角色、被加入的人要同意）；其餘檢查與所有寫入在 membership 領域的 transferLeagueManager（資料庫函式的單一交易）。
- * 移轉成功後，把用到的邀請／加入申請標成已處理。
+ * GET：
+ *   · 不帶參數 → 這個聯盟還在等對方回覆的接手請求 { requests, can_direct }
+ *   · ?old_manager_id=…&new_identifier=（信箱或使用者 ID；舊參數 new_manager_id 也接受）→ 預覽兩邊的名稱、這支隊伍是否已有等待中的請求
  */
-export async function transferManager(leagueId, actor, body) {
-  const oldManagerId = normalizeId(body?.old_manager_id ?? body?.old_player_id ?? body?.source_manager_id)
-  const newManagerId = normalizeId(body?.new_manager_id ?? body?.new_player_id ?? body?.target_manager_id)
-  checkPair(leagueId, oldManagerId, newManagerId)
-  if (!isUuid(oldManagerId) || !isUuid(newManagerId)) throw new ApiError(400, '玩家代碼格式不正確')
-
-  const { data: oldMember, error: oldMemberError } = await repo.findMemberRole(leagueId, oldManagerId)
-  if (oldMemberError) throw oldMemberError
-  if (!oldMember) throw new ApiError(404, '原玩家不是這個聯盟的成員')
-  checkOldMemberRole(oldMember.role, actor.role)
-
-  const consent = await findTransferConsent(leagueId, newManagerId)
-  const kind = consentKind(consent)
-  if (kind === 'none' && !(await isSiteAdminFresh(actor.userId))) throw needsConsent()
-
-  const { updatedTables } = await transferLeagueManager(leagueId, oldManagerId, newManagerId)
-  await settleTransferConsent(consent, actor.userId)
+export async function previewTransfer(leagueId, rawActor, query = {}) {
+  const actor = await transferActor(rawActor)
+  const oldManagerId = oldTargetOf(query)
+  const newIdentifier = newTargetOf(query)
+  if (!oldManagerId && !newIdentifier) {
+    return { ...(await listTransferRequests(leagueId)), can_direct: actor.isSiteAdmin }
+  }
+  const { oldMember, target } = await loadPair(leagueId, actor, oldManagerId, newIdentifier)
+  const { requests } = await listTransferRequests(leagueId)
+  const pending = requests.find((r) => r.old_manager_id === oldManagerId) || null
   return {
-    message: '玩家移轉完成',
+    league_id: leagueId,
+    old_manager_id: oldManagerId,
+    new_manager_id: target.manager_id,
+    old_manager_name: oldMember.managers?.name || oldMember.nickname || oldManagerId,
+    old_member_role: oldMember.role,
+    new_manager_name: target.name || target.manager_id,
+    can_direct: actor.isSiteAdmin,
+    pending_request: pending && { id: pending.id, new_manager_name: pending.new_manager_name, expires_at: pending.expires_at },
+  }
+}
+
+/**
+ * POST：
+ *   · { old_manager_id, new_identifier | new_manager_id } → 送出接手請求（對方接受後才移轉）
+ *   · 同上加 mode: 'direct' → 網站管理員協助直接移轉（寫入在 membership 領域的 transfer_league_manager 單一交易）
+ *   · { action: 'cancel', request_id } → 取消一筆還在等待的請求
+ * body 的舊欄位名稱（old_player_id、new_player_id、source_manager_id、target_manager_id）照樣接受。
+ */
+export async function transferManager(leagueId, rawActor, body = {}) {
+  const actor = await transferActor(rawActor)
+  if (body?.action === 'cancel') return cancelTransferRequest(leagueId, body.request_id)
+
+  const oldManagerId = oldTargetOf(body)
+  const newIdentifier = newTargetOf(body)
+  checkPair(leagueId, oldManagerId, newIdentifier)
+  if (!isUuid(oldManagerId)) throw new ApiError(400, '玩家代碼格式不正確')
+  const direct = body?.mode === 'direct'
+  if (direct && !actor.isSiteAdmin) throw new ApiError(403, '只有網站管理員可以不經對方同意直接移轉；請改用「送出接手請求」')
+
+  const { target } = await loadPair(leagueId, actor, oldManagerId, newIdentifier)
+  const newManagerId = target.manager_id
+
+  if (direct) {
+    const { updatedTables } = await transferLeagueManager(leagueId, oldManagerId, newManagerId)
+    await cancelTeamTransferRequests(leagueId, oldManagerId)
+    return { message: '玩家移轉完成', mode: 'direct', league_id: leagueId, old_manager_id: oldManagerId, new_manager_id: newManagerId, updated_tables: updatedTables }
+  }
+
+  const made = await createTransferRequest(leagueId, { oldManagerId, newManagerId, requestedBy: actor.userId })
+  return {
+    message: '已送出接手請求，對方接受後才會移轉',
+    mode: 'request',
     league_id: leagueId,
     old_manager_id: oldManagerId,
     new_manager_id: newManagerId,
-    updated_tables: updatedTables,
-    consent: kind,
+    new_manager_name: target.name || newManagerId,
+    ...made,
   }
 }
