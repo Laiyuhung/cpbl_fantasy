@@ -42,10 +42,13 @@ function renderEmailLayout({ heading, bodyHtml }) {
   return `
   <!DOCTYPE html>
   <html lang="zh-Hant">
+    <head>
+      <meta name="color-scheme" content="light only">
+    </head>
     <body style="margin:0;padding:0;background-color:#f1f5f9;font-family:'Microsoft JhengHei','PingFang TC',Arial,sans-serif;">
       <div style="max-width:600px;margin:0 auto;padding:24px 16px;">
         <!-- Header -->
-        <div style="background:linear-gradient(135deg,#0f172a 0%,#0c4a6e 100%);border-radius:14px 14px 0 0;padding:28px 24px;text-align:center;">
+        <div style="background-color:#0f172a;background-image:linear-gradient(135deg,#0f172a 0%,#0c4a6e 100%);border-radius:14px 14px 0 0;padding:28px 24px;text-align:center;">
           <div style="display:inline-block;width:44px;height:44px;line-height:44px;border-radius:12px;background:linear-gradient(135deg,#22d3ee,#0284c7);font-size:24px;">&#9918;</div>
           <h1 style="color:#ffffff;margin:12px 0 0;font-size:22px;letter-spacing:2px;">CPBL FANTASY</h1>
         </div>
