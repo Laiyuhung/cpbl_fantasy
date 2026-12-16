@@ -18,6 +18,8 @@ export const updateMemberNickname = (leagueId, managerId, nickname) => supabase.
 export const updateMemberRole = (leagueId, managerId, role) => supabase.from('league_members').update({ role }).eq('league_id', leagueId).eq('manager_id', managerId)
 export const findFinalized = (leagueId) => supabase.from('league_finalized_status').select('league_id').eq('league_id', leagueId).single()
 export const removeMemberRpc = (leagueId, managerId) => supabase.rpc('remove_league_member', { p_league_id: leagueId, p_manager_id: managerId })
+// 換經理人：所有寫入在資料庫函式的同一個交易內（#115）
+export const transferLeagueManagerRpc = (leagueId, oldManagerId, newManagerId) => supabase.rpc('transfer_league_manager', { p_league_id: leagueId, p_old_manager_id: oldManagerId, p_new_manager_id: newManagerId })
 
 // ── 管理員 ──
 export const findManagerName = (managerId) => supabase.from('managers').select('name').eq('manager_id', managerId).maybeSingle()

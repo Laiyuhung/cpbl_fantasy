@@ -43,6 +43,21 @@ export async function getFinalStandings(leagueId) {
   return { finalStandings: data }
 }
 
+// 整份取代某個聯盟的最終名次（後台手動設定用）。rows: [{ manager_id, rank }]，呼叫端已檢查格式與權限。
+export async function replaceFinalStandings(leagueId, rows) {
+  const { error: deleteError } = await repo.deleteFinalStandings(leagueId)
+  if (deleteError) {
+    console.error('Error deleting existing final standings:', deleteError)
+    throw new ApiError(500, '清除舊的最終排名失敗')
+  }
+  const { data, error: insertError } = await repo.insertFinalStandings(rows.map((r) => ({ league_id: leagueId, manager_id: r.manager_id, rank: r.rank })))
+  if (insertError) {
+    console.error('Error inserting final standings:', insertError)
+    throw new ApiError(500, '寫入最終排名失敗')
+  }
+  return { finalStandings: data }
+}
+
 // 總覽頁的季後賽對戰圖用：依對戰 id 取回對戰比分，限定在這個聯盟內
 export async function getPlayoffMatchups(leagueId, rawIds) {
   const ids = (rawIds || '').split(',').map((s) => s.trim()).filter(Boolean).slice(0, 200)
