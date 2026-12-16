@@ -26,10 +26,11 @@ export function fakeDb(seed = {}) {
       then(res, rej) { return Promise.resolve(run()).then(res, rej) },
     }
     function run() {
+      if (!rows) return { data: null, error: { code: 'PGRST205', message: `Could not find the table 'public.${table}' in the schema cache` } }
       const match = (r) => filters.every((f) => f(r))
       if (mode === 'insert') {
         const list = Array.isArray(payload) ? payload : [payload]
-        for (const p of list) { const r = { ...p }; if (table === 'cpbl_live_runs') r.id = ++runId; if (table === 'starting_lineup' && !r.id) r.id = `L${++runId}`; rows.push(r) }
+        for (const p of list) { const r = { ...p }; if (table === 'cpbl_live_runs' || table === 'scrape_do_usage') r.id = ++runId; if (table === 'starting_lineup' && !r.id) r.id = `L${++runId}`; rows.push(r) }
         return { data: null, error: null }
       }
       if (mode === 'upsert') {
@@ -54,6 +55,18 @@ export function fakeDb(seed = {}) {
     }
     return q
   }
-  return { from, t }
+  // rpc：只模擬 scrape_do_usage_summary（#117）。沒有 seed scrape_do_usage 時當作 migration 還沒執行（PGRST202），程式會退回舊算法
+  const rpc = async (name, args = {}) => {
+    if (name !== 'scrape_do_usage_summary' || !t.scrape_do_usage) return { data: null, error: { code: 'PGRST202', message: `Could not find the function public.${name}` } }
+    const rows = t.scrape_do_usage
+    const m = rows.filter((r) => r.used_at >= args.p_month_start)
+    const sum = (list) => list.reduce((s, r) => s + (r.credits || 0), 0)
+    const twDay = (iso) => new Date(Date.parse(iso) + 8 * 3600e3).toISOString().slice(0, 10)
+    const by = {}
+    for (const r of m) by[r.source] = (by[r.source] || 0) + (r.credits || 0)
+    const last = rows.filter((r) => r.remaining !== null && r.remaining !== undefined).sort((a, b) => (a.used_at < b.used_at ? 1 : -1))[0]
+    return { data: { month_credits: sum(m), today_credits: sum(m.filter((r) => r.used_at >= args.p_day_start)), runs: m.length, active_days: new Set(m.filter((r) => r.credits > 0).map((r) => twDay(r.used_at))).size, by_source: by, last_remaining: last?.remaining ?? null, last_remaining_at: last?.used_at ?? null }, error: null }
+  }
+  return { from, rpc, t }
 }
 

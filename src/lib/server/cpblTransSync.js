@@ -14,7 +14,8 @@ import 'server-only'
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 測試腳本都能直接用。
 import * as cheerio from 'cheerio'
-import { scrapeDoFetch, newScrapeDoSession, getScrapeDoUsage, usingScrapeDo, CPBL_ORIGIN } from './cpblLive.js'
+import { scrapeDoFetch, newScrapeDoSession, usingScrapeDo, CPBL_ORIGIN } from './cpblLive.js'
+import { trackScrapeDo } from './scrapeDoUsage.js'
 import { loadConfig, loadNearbyGames, loadUsage } from './cpblLiveSync.js'
 import { getBlockedUntil, twDate } from './cpblIngest.js'
 import { friendlyError } from '../shared/apiError.js'
@@ -86,9 +87,9 @@ let auth = null // { session, token, at }
 const TOKEN_RE = /name="__RequestVerificationToken"[^>]*value="([^"]+)"/
 const FORM_HEADERS = (year, month) => ({ 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8', 'X-Requested-With': 'XMLHttpRequest', Referer: `${CPBL_ORIGIN}/player/trans?year=${year}&month=${month}`, Origin: CPBL_ORIGIN })
 
-async function openPage(year, month) {
+async function openPage(year, month, meter) {
   const session = newScrapeDoSession()
-  const page = await scrapeDoFetch({ session, url: `${CPBL_ORIGIN}/player/trans?year=${year}&month=${month}` })
+  const page = await scrapeDoFetch({ session, meter, url: `${CPBL_ORIGIN}/player/trans?year=${year}&month=${month}` })
   if (page.status === 404 && /^\s*NOT FOUND\s*$/i.test(page.text)) throw new Error('官網回 404 NOT FOUND（來源被擋）：Scrape.do 這次用的 IP 被官網拒絕')
   if (page.status >= 400) throw new Error(`Scrape.do 取得官網頁面失敗（HTTP ${page.status}）`)
   const token = TOKEN_RE.exec(page.text)?.[1]
@@ -97,22 +98,22 @@ async function openPage(year, month) {
   return auth
 }
 
-async function postTrans(a, year, month) {
+async function postTrans(a, year, month, meter) {
   const body = new URLSearchParams({ __RequestVerificationToken: a.token, Year: String(year), Month: String(month), ClubNo: '', KindCode: '', Keyword: '' }).toString()
-  const res = await scrapeDoFetch({ session: a.session, url: `${CPBL_ORIGIN}/player/trans`, method: 'POST', body, headers: FORM_HEADERS(year, month) })
+  const res = await scrapeDoFetch({ session: a.session, meter, url: `${CPBL_ORIGIN}/player/trans`, method: 'POST', body, headers: FORM_HEADERS(year, month) })
   if (res.status >= 400) throw new Error(`官網回應失敗（HTTP ${res.status}）`)
   if (!/<table/i.test(res.text)) throw new Error('官網回傳的不是異動表格（token 可能過期）')
   return res.text
 }
 
-/** 取得某年某月的異動表格 HTML。 */
-export async function fetchTransHtml(year, month) {
+/** 取得某年某月的異動表格 HTML。opts.meter：這次請求的 Scrape.do 用量計數器（createScrapeDoMeter()）。 */
+export async function fetchTransHtml(year, month, { meter } = {}) {
   if (!usingScrapeDo()) throw new Error('還沒設定 Scrape.do（CPBL_FETCH_VIA=scrapedo 與 SCRAPE_DO_TOKEN），升降登錄自動抓取需要它')
   if (auth && Date.now() - auth.at < TOKEN_TTL_MS) {
-    try { return await postTrans(auth, year, month) } catch { auth = null /* token 可能過期：重拿一次再試（多扣 10） */ }
+    try { return await postTrans(auth, year, month, meter) } catch { auth = null /* token 可能過期：重拿一次再試（多扣 10） */ }
   }
-  const a = await openPage(year, month)
-  return postTrans(a, year, month)
+  const a = await openPage(year, month, meter)
+  return postTrans(a, year, month, meter)
 }
 
 // ── 登錄 ─────────────────────────────────────────────────────────────
@@ -282,21 +283,24 @@ export async function runTransTick(supabase, opts = {}) {
   }
 
   if (!(await claimLock(supabase, now))) return out('locked', '上一輪還在執行')
-  const u0 = getScrapeDoUsage()
   try {
     let scraped = []
     const budgetMs = opts.budgetMs || 0
     let skippedMonths = 0
-    for (let i = 0; i < months.length; i++) {
-      const { year, month } = months[i]
-      // #232：有時間預算時，用完就不再開始下一個月份（已抓到的照常登錄，剩下的留給下一輪）
-      if (i > 0 && budgetMs && Date.now() - t0 > budgetMs) { skippedMonths = months.length - i; break }
-      const html = opts.fetchHtml ? await opts.fetchHtml(year, month) : await fetchTransHtml(year, month)
-      scraped = scraped.concat(parseTransHtml(html))
-    }
-    const u1 = getScrapeDoUsage()
-    const credits = Math.max(0, u1.credits - u0.credits)
-    const remaining = u1.calls > u0.calls ? u1.remaining : null
+    // 這一輪自己的用量計數器：抓完（成功或失敗）都寫一筆 scrape_do_usage（來源 trans）
+    let meter = null
+    await trackScrapeDo(supabase, 'trans', async (m) => {
+      meter = m
+      for (let i = 0; i < months.length; i++) {
+        const { year, month } = months[i]
+        // #232：有時間預算時，用完就不再開始下一個月份（已抓到的照常登錄，剩下的留給下一輪）
+        if (i > 0 && budgetMs && Date.now() - t0 > budgetMs) { skippedMonths = months.length - i; break }
+        const html = opts.fetchHtml ? await opts.fetchHtml(year, month, { meter: m }) : await fetchTransHtml(year, month, { meter: m })
+        scraped = scraped.concat(parseTransHtml(html))
+      }
+    }, { now, detail: { trigger, months: months.length } })
+    const credits = meter.credits
+    const remaining = meter.calls ? meter.remaining : null
     await setLastFetch(supabase, now)
     const reg = await registerFromRows(supabase, scraped, { apply })
     const parts = [`官網 ${scraped.length} 筆`, ...(skippedMonths ? [`時間預算用完，${skippedMonths} 個月份留到下一輪`] : []), `${apply ? '新登錄' : '會新登錄'} ${apply ? reg.inserted : reg.newCount}`, `已有 ${reg.existing}`]

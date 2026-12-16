@@ -12,7 +12,8 @@ import { taiwanDateOfMs } from '../shared/taiwanDate.js'
 //   · 比賽結束（官網 GameStatus＝3）存下來後就不再抓
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 的 API 路由和 node 腳本（scripts/cpbl-ingest.mjs）都能直接用。
-import { fetchCpblBox, fetchCpblBoxes, getScrapeDoUsage, usingScrapeDo } from './cpblLive.js'
+import { fetchCpblBox, fetchCpblBoxes, usingScrapeDo } from './cpblLive.js'
+import { trackScrapeDo } from './scrapeDoUsage.js'
 import { tableForDate, tableForYear, tablesForRange, kindCodeOf } from '../shared/cpblScheduleTables.js'
 import { friendlyError } from '../shared/apiError.js'
 
@@ -22,7 +23,7 @@ export const DEFAULTS = {
   blockMinutes: 60,    // 被擋之後暫停多久
   maxAgeHours: 8,      // 開賽超過幾小時還沒結束就不再抓（避免取消／保留的比賽永遠重試）
   concurrency: 3,      // 透過 Scrape.do 時，各場資料請求同時送出的上限（Scrape.do 免費版同時最多 5 個）
-  budgetMs: 45_000,    // 一場一場抓時的時間預算：超過就不再開始新的一場（Vercel 單次執行上限 60 秒）
+  budgetMs: 45_000,    // 一場一場抓時的時間預算：超過就不再開始新的一場（呼叫端排程 pg_net 只等 60 秒，斷線後 Workers 會中止這個請求）
 }
 const STATE_KEY = 'box'
 const BOXES = 'cpbl_game_boxscores'
@@ -146,10 +147,12 @@ async function fetchCounts(supabase, games) {
 /**
  * 依序抓這些比賽（一次一場）。回傳 { selected, processed, finished, errors, blocked, skipped（陣列：這次沒抓的場次）}。
  * ingestToday／ingestBackfill 在斷路器暫停期間直接回傳 { paused: true, blockedUntil }，一個請求都不打。
- * opts: { now, delayMs, maxGames, blockMinutes, fetchBox（測試用，預設 fetchCpblBox）, log }
+ * opts: { now, delayMs, maxGames, blockMinutes, fetchBox（測試用，預設 fetchCpblBox）, log, meter }
+ *   meter：這次請求的 Scrape.do 用量計數器（呼叫端用 trackScrapeDo 建立並負責寫入資料庫）；這個函式本身不寫用量
  */
 export async function ingestGames(supabase, games, opts = {}) {
-  const o = { ...DEFAULTS, now: new Date(), fetchBox: fetchCpblBox, log: () => {}, ...opts }
+  const o = { ...DEFAULTS, now: new Date(), log: () => {}, ...opts }
+  const fetchBox = opts.fetchBox || ((p) => fetchCpblBox(p, { meter: o.meter }))
   const result = { selected: games.length, processed: [], finished: [], errors: [], blocked: null, skipped: [] }
   const todo = games.slice(0, o.maxGames)
   result.skipped = games.slice(o.maxGames).map((g) => keyOf(g.season, g.kindCode, g.gameNo))
@@ -159,7 +162,7 @@ export async function ingestGames(supabase, games, opts = {}) {
   let batch = null
   if (!opts.fetchBox && usingScrapeDo() && todo.length > 1) {
     try {
-      batch = await fetchCpblBoxes(todo.map((g) => ({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })), { concurrency: o.concurrency })
+      batch = await fetchCpblBoxes(todo.map((g) => ({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })), { concurrency: o.concurrency, meter: o.meter })
     } catch (e) { // 整批的頁面步驟就失敗了
       const keys = todo.map((x) => keyOf(x.season, x.kindCode, x.gameNo))
       if (isBlockError(e)) {
@@ -189,7 +192,7 @@ export async function ingestGames(supabase, games, opts = {}) {
     }
     try {
       if (batch && batch[i].error) throw batch[i].error
-      const data = batch ? batch[i].data : await o.fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
+      const data = batch ? batch[i].data : await fetchBox({ year: g.season, kindCode: g.kindCode, gameSno: g.gameNo })
       await saveOk(supabase, g, data, counts.get(key) || { count: 0, finishedAt: null, progressSig: null, progressAt: null }, o.now)
       result.processed.push(key)
       if (data.finished) result.finished.push(key)
@@ -211,7 +214,10 @@ export async function ingestGames(supabase, games, opts = {}) {
   return result
 }
 
-/** 排程入口（每 5 分鐘）：今天、已過開賽時間、資料庫顯示還沒結束的比賽。 */
+// 抓取結果裡給用量紀錄看的摘要（只放數字，不放整份結果）
+const usageDetail = (r) => (r ? { processed: r.processed?.length ?? 0, errors: r.errors?.length ?? 0, blocked: !!r.blocked } : null)
+
+/** 排程入口（每 5 分鐘）：今天、已過開賽時間、資料庫顯示還沒結束的比賽。opts.usageSource：用量紀錄的來源（預設 cron_today）。 */
 export async function ingestToday(supabase, opts = {}) {
   const now = opts.now || new Date()
   const blockedUntil = await getBlockedUntil(supabase)
@@ -219,17 +225,18 @@ export async function ingestToday(supabase, opts = {}) {
   const games = await selectTodayGames(supabase, { now, date: opts.date, maxAgeHours: opts.maxAgeHours, ignoreAge: !!opts.date })
   if (opts.dryRun) return { dryRun: true, selected: games.length, games: games.map((g) => keyOf(g.season, g.kindCode, g.gameNo)) }
   if (!games.length) return { selected: 0, processed: [], message: '現在沒有需要抓的比賽' }
-  return ingestGames(supabase, games, { ...opts, now })
+  return trackScrapeDo(supabase, opts.usageSource || 'cron_today', (meter) => ingestGames(supabase, games, { ...opts, now, meter }), { now, detail: usageDetail, meter: opts.meter })
 }
 
-/** 補歷史：opts.limit 限制這次最多補幾場（預設 20），場間隔建議 ≥ 5 秒。 */
+/** 補歷史：opts.limit 限制這次最多補幾場（預設 20），場間隔建議 ≥ 5 秒。opts.usageSource：用量紀錄的來源（預設 cron_backfill）。 */
 export async function ingestBackfill(supabase, opts = {}) {
   const now = opts.now || new Date()
   const blockedUntil = await getBlockedUntil(supabase)
   if (blockedUntil && blockedUntil > now) return { paused: true, blockedUntil: blockedUntil.toISOString(), selected: 0, processed: [] }
   const games = await selectBackfillGames(supabase, { from: opts.from, to: opts.to })
   if (opts.dryRun) return { dryRun: true, selected: games.length, games: games.slice(0, opts.limit || 20).map((g) => keyOf(g.season, g.kindCode, g.gameNo)) }
-  return { totalMissing: games.length, ...(await ingestGames(supabase, games, { ...opts, now, maxGames: opts.limit || 20 })) }
+  const r = await trackScrapeDo(supabase, opts.usageSource || 'cron_backfill', (meter) => ingestGames(supabase, games, { ...opts, now, maxGames: opts.limit || 20, meter }), { now, detail: usageDetail, meter: opts.meter })
+  return { totalMissing: games.length, ...r }
 }
 
 // ── 手動抓取（後台按鈕）──────────────────────────────────────────────
@@ -258,10 +265,10 @@ export async function findScheduleGame(supabase, { season, kindCode, gameNo }) {
  *   force: true                                   官網暫停期間仍然硬試一次（可能讓暫停延長）
  * 回傳 { status（給 HTTP 用）, outcome, message, game?, summary? }；
  *   outcome：ok／nothing／cooldown／paused／not_in_schedule／not_found／blocked／error／bad_request
+ * opts.usageSource：用量紀錄的來源（後台抓取 admin_box_ingest、數據登錄 admin_cpbl_import、腳本 script；預設 admin_manual）
  */
 export async function manualIngest(supabase, body = {}, opts = {}) {
   const now = opts.now || new Date()
-  const fetchBox = opts.fetchBox || fetchCpblBox
   const out = (status, outcome, message, extra = {}) => ({ status, outcome, message, ...extra })
 
   let game = null
@@ -288,11 +295,14 @@ export async function manualIngest(supabase, body = {}, opts = {}) {
   const key = keyOf(game.season, game.kindCode, game.gameNo)
 
   const started = Date.now()
-  const u0 = getScrapeDoUsage()
   const viaScrapeDo = usingScrapeDo() && !opts.fetchBox
-  // 回報用：用什麼方式抓、耗時、Scrape.do 這次扣的 credits 與帳戶剩餘
-  const meta = () => { const u1 = getScrapeDoUsage(); return { via: viaScrapeDo ? 'scrapedo' : 'direct', elapsedMs: Date.now() - started, ...(viaScrapeDo ? { scrapeDo: { credits: u1.credits - u0.credits, remaining: u1.remaining } } : {}) } }
-  const r = await ingestGames(supabase, [game], { now, fetchBox, delayMs: 0, maxGames: 1, blockMinutes: DEFAULTS.blockMinutes })
+  let meter = null
+  // 回報用：用什麼方式抓、耗時、Scrape.do 這次扣的 credits 與帳戶剩餘（只算這一次請求）
+  const meta = () => ({ via: viaScrapeDo ? 'scrapedo' : 'direct', elapsedMs: Date.now() - started, ...(viaScrapeDo ? { scrapeDo: { credits: meter?.credits ?? 0, remaining: meter?.remaining ?? null } } : {}) })
+  const r = await trackScrapeDo(supabase, opts.usageSource || 'admin_manual', (m) => {
+    meter = m
+    return ingestGames(supabase, [game], { now, ...(opts.fetchBox ? { fetchBox: opts.fetchBox } : {}), delayMs: 0, maxGames: 1, blockMinutes: DEFAULTS.blockMinutes, meter: m })
+  }, { now, detail: { game: key }, meter: opts.meter })
   if (r.blocked) return out(502, 'blocked', `官網擋住了這次的來源，已暫停到 ${r.blocked.until}（${r.blocked.reason}）`, { game: key, blockedUntil: r.blocked.until, ...meta() })
   if (r.errors.length) return out(r.errors[0].notFound ? 404 : 502, r.errors[0].notFound ? 'not_found' : 'error', r.errors[0].error, { game: key, ...meta() })
 

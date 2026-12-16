@@ -1,5 +1,5 @@
 // 測試用的假 PostgREST：把 supabaseAdmin 發出的 HTTP 請求（global fetch）接到記憶體裡的資料表。
-// 只支援測試會用到的部分：GET 的 eq／in 篩選、single／maybeSingle、insert／update／upsert／delete、rpc。
+// 只支援測試會用到的部分：GET 的 eq／in／ilike 篩選、single／maybeSingle、insert／update／upsert／delete、rpc。
 //   const db = installFakePostgrest({ league_members: [...] }, { rpc: { transfer_league_manager: (args) => ({ ok: true }) } })
 //   db.calls → [{ method, table, filters, body }]；db.fail[table] = { message, code } 讓那張表的下一個請求回錯誤
 // 呼叫前要先設好 NEXT_PUBLIC_SUPABASE_URL／SUPABASE_SERVICE_ROLE_KEY（supabaseAdmin 第一次使用時才讀）。
@@ -23,6 +23,10 @@ const matches = (row, filters) => filters.every(({ col, op, value }) => {
   if (op === 'eq') return v === value
   if (op === 'neq') return v !== value
   if (op === 'in') return value.includes(v)
+  if (op === 'ilike') { // % 是萬用字元，\ 跳脫
+    const re = new RegExp('^' + value.replace(/\\(.)|%|[.*+?^${}()|[\]\\]/g, (m, esc) => (esc !== undefined ? esc.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : m === '%' ? '.*' : '\\' + m)) + '$', 'i')
+    return v != null && re.test(v)
+  }
   return true
 })
 

@@ -18,6 +18,7 @@ import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
 import { setLeagueFinalized } from '@/lib/client/api/standings'
 import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
 import { responseOf } from '@/lib/client/apiFetch'
+import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function LeagueSettingsPage() {
@@ -50,6 +51,9 @@ export default function LeagueSettingsPage() {
   const [transferError, setTransferError] = useState('');
   const [validatingTransfer, setValidatingTransfer] = useState(false);
   const [submittingTransfer, setSubmittingTransfer] = useState(false);
+  const [transferRequests, setTransferRequests] = useState([]); // 還在等對方回覆的接手請求
+  const [transferSent, setTransferSent] = useState(null); // 剛送出的請求（顯示連結）
+  const [cancellingTransferId, setCancellingTransferId] = useState('');
   const [members, setMembers] = useState([]);
   const [updatingPermissions, setUpdatingPermissions] = useState(false);
   const [showSuccessNotification, setShowSuccessNotification] = useState(false);
@@ -421,8 +425,19 @@ export default function LeagueSettingsPage() {
     setTransferConfirmText('');
     setTransferPreview(null);
     setTransferError('');
+    setTransferSent(null);
     setValidatingTransfer(false);
     setSubmittingTransfer(false);
+  };
+
+  // 還在等對方回覆的接手請求（#175）
+  const loadTransferRequests = async () => {
+    try {
+      const result = await listTransferRequests(leagueId);
+      setTransferRequests(result.requests || []);
+    } catch (err) {
+      console.error('Transfer requests load error:', err);
+    }
   };
 
   const handleOpenTransferModal = () => {
@@ -433,11 +448,13 @@ export default function LeagueSettingsPage() {
     setTransferConfirmText('');
     setTransferPreview(null);
     setTransferError('');
+    setTransferSent(null);
     setShowTransferModal(true);
+    loadTransferRequests();
   };
 
   const handleTransferStepOneConfirm = async () => {
-    const nextManagerId = transferNewManagerId.trim();
+    const nextIdentifier = transferNewManagerId.trim();
     setTransferError('');
 
     if (!transferOldManagerId) {
@@ -445,8 +462,8 @@ export default function LeagueSettingsPage() {
       return;
     }
 
-    if (!nextManagerId) {
-      setTransferError('請輸入新成員的使用者 ID。');
+    if (!nextIdentifier) {
+      setTransferError('請輸入對方的註冊信箱或使用者 ID。');
       return;
     }
 
@@ -457,30 +474,18 @@ export default function LeagueSettingsPage() {
 
     setValidatingTransfer(true);
     try {
-      const query = new URLSearchParams({
-        old_manager_id: transferOldManagerId,
-        new_manager_id: nextManagerId,
-      });
-
-      const response = await fetch(`/api/admin/leagues/${leagueId}/transfer-manager?${query.toString()}`);
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        setTransferError(result.error || '驗證移轉請求失敗。');
-        return;
-      }
-
-      setTransferPreview(result);
+      setTransferPreview(await previewTransfer(leagueId, transferOldManagerId, nextIdentifier));
       setTransferStep(2);
     } catch (err) {
       console.error('Transfer preview error:', err);
-      setTransferError('無法驗證移轉請求，請再試一次。');
+      setTransferError(err?.message || '無法驗證移轉請求，請再試一次。');
     } finally {
       setValidatingTransfer(false);
     }
   };
 
-  const handleConfirmTransferTeams = async () => {
+  // mode：'request' 送出接手請求（對方接受後才移轉）；'direct' 網站管理員直接移轉
+  const handleConfirmTransferTeams = async (mode = 'request') => {
     if (!transferPreview) {
       setTransferError('缺少移轉預覽資料。');
       return;
@@ -490,22 +495,16 @@ export default function LeagueSettingsPage() {
     setSubmittingTransfer(true);
 
     try {
-      const response = await fetch(`/api/admin/leagues/${leagueId}/transfer-manager`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          old_manager_id: transferPreview.old_manager_id,
-          new_manager_id: transferPreview.new_manager_id,
-        }),
+      const result = await submitTransfer(leagueId, {
+        oldManagerId: transferPreview.old_manager_id,
+        newManagerId: transferPreview.new_manager_id,
+        mode,
       });
 
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        const stageHint = result.failed_stage ? `（失敗階段：${result.failed_stage}）` : '';
-        setTransferError((result.error || '移轉失敗') + stageHint);
+      if (mode === 'request') {
+        setTransferSent({ ...result, new_manager_name: transferPreview.new_manager_name, old_manager_name: transferPreview.old_manager_name });
+        setTransferStep(3);
+        loadTransferRequests();
         return;
       }
 
@@ -530,9 +529,22 @@ export default function LeagueSettingsPage() {
       }, 1200);
     } catch (err) {
       console.error('Transfer execute error:', err);
-      setTransferError('無法執行移轉，請再試一次。');
+      setTransferError(err?.message || '無法執行移轉，請再試一次。');
     } finally {
       setSubmittingTransfer(false);
+    }
+  };
+
+  const handleCancelTransferRequest = async (requestId) => {
+    setCancellingTransferId(requestId);
+    setTransferError('');
+    try {
+      await cancelTransferRequest(leagueId, requestId);
+    } catch (err) {
+      setTransferError(err?.message || '取消失敗，請再試一次。');
+    } finally {
+      setCancellingTransferId('');
+      loadTransferRequests();
     }
   };
 
@@ -868,6 +880,11 @@ export default function LeagueSettingsPage() {
 
       {/* 操作列 */}
       <div className="flex flex-wrap gap-2 sm:gap-3">
+        {currentUserRole === 'site-admin' && (
+          <button onClick={handleOpenTransferModal} className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400`}>
+            移轉隊伍（網站管理員協助）
+          </button>
+        )}
         {isAdminRole && (
           <>
             <button onClick={handleManagePermissions} className={`${actionBtn} bg-cyan-600 text-white hover:bg-cyan-500 dark:bg-white/10 dark:hover:bg-white/20`}>
@@ -1213,6 +1230,7 @@ export default function LeagueSettingsPage() {
             {showTransferInfo && (
               <p data-testid="transfer-info" className="mt-2 rounded-lg bg-orange-500/10 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
                 把某位成員的隊伍（名單、戰績、交易紀錄等）完整移交給另一位玩家，原本的成員會失去這支隊伍。
+                送出後對方會收到通知，要登入並按「接受」才會真的移轉（季中也可以）；7 天內沒回覆就失效，送出後也可以取消。
               </p>
             )}
           </div>
@@ -1289,15 +1307,31 @@ export default function LeagueSettingsPage() {
       {showTransferModal && (
         <ModalShell
           title="移轉隊伍擁有權"
-          subtitle={`步驟 ${transferStep} / 2`}
+          subtitle={transferStep === 3 ? '已送出' : `步驟 ${transferStep} / 2`}
           tone="orange"
           zIndex="z-[70]"
           onClose={resetTransferModalState}
           disabled={validatingTransfer || submittingTransfer}
         >
-          {transferStep === 1 ? (
+          {transferStep === 1 && (
             <>
               <div className="mb-6 space-y-5">
+                {transferRequests.length > 0 && (
+                  <div data-testid="transfer-pending-list" className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm dark:border-amber-500/30 dark:bg-amber-500/10">
+                    <p className="mb-2 font-bold text-amber-900 dark:text-amber-100">等待對方回覆</p>
+                    <ul className="space-y-2">
+                      {transferRequests.map((r) => (
+                        <li key={r.id} className="flex items-center justify-between gap-3 text-amber-900 dark:text-amber-100">
+                          <span className="min-w-0 break-words">「{r.team_name}」→ {r.new_manager_name}（{new Date(r.expires_at).toLocaleDateString('zh-TW', { timeZone: 'Asia/Taipei' })} 前有效）</span>
+                          <button onClick={() => handleCancelTransferRequest(r.id)} disabled={cancellingTransferId === r.id} className={`${GHOST_BTN} shrink-0 !px-3 !py-1 text-xs`}>
+                            {cancellingTransferId === r.id ? '取消中…' : '取消'}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+
                 <div>
                   <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">原本的成員（要移轉的隊伍）</label>
                   <Dropdown value={transferOldManagerId} onChange={(e) => setTransferOldManagerId(e.target.value)} className={INPUT}>
@@ -1313,8 +1347,11 @@ export default function LeagueSettingsPage() {
                 </div>
 
                 <div>
-                  <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">新成員的使用者 ID</label>
-                  <input type="text" value={transferNewManagerId} onChange={(e) => setTransferNewManagerId(e.target.value)} placeholder="貼上對方的使用者 ID" className={INPUT} />
+                  <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">要接手的玩家</label>
+                  <input type="text" value={transferNewManagerId} onChange={(e) => setTransferNewManagerId(e.target.value)} placeholder="對方的註冊信箱或使用者 ID" className={INPUT} />
+                  <p data-testid="transfer-consent-hint" className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    送出後對方會收到通知，要登入並按「接受」才會真的移轉；在那之前隊伍不會有任何變動。
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-red-300 bg-red-50 p-4 dark:border-red-500/30 dark:bg-red-500/10">
@@ -1332,11 +1369,13 @@ export default function LeagueSettingsPage() {
               <div className="flex gap-3">
                 <button onClick={resetTransferModalState} disabled={validatingTransfer} className={`${GHOST_BTN} flex-1`}>取消</button>
                 <button onClick={handleTransferStepOneConfirm} disabled={validatingTransfer} className={`${PRIMARY_BTN} flex-1`}>
-                  {validatingTransfer ? '驗證中…' : '確認'}
+                  {validatingTransfer ? '驗證中…' : '下一步'}
                 </button>
               </div>
             </>
-          ) : (
+          )}
+
+          {transferStep === 2 && (
             <>
               <div className="mb-6 space-y-5">
                 <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 dark:border-white/10 dark:bg-white/5">
@@ -1347,19 +1386,47 @@ export default function LeagueSettingsPage() {
                       <span className="font-bold text-slate-900 dark:text-white">{transferPreview?.old_manager_name} ({transferPreview?.old_manager_id})</span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
-                      <span className="text-slate-500 dark:text-slate-400">新的成員</span>
+                      <span className="text-slate-500 dark:text-slate-400">要接手的玩家</span>
                       <span className="font-bold text-slate-900 dark:text-white">{transferPreview?.new_manager_name} ({transferPreview?.new_manager_id})</span>
                     </div>
                   </div>
                 </div>
+                <Notice tone="info">按下「送出接手請求」後，{transferPreview?.new_manager_name} 會收到通知，登入後按「接受」才會移轉；7 天內沒回覆就失效。</Notice>
+                {transferPreview?.pending_request && (
+                  <Notice tone="warn">這支隊伍已經有一筆等 {transferPreview.pending_request.new_manager_name} 回覆的請求，送出新的會取消舊的那一筆。</Notice>
+                )}
+                {transferPreview?.can_direct && (
+                  <Notice tone="warn">你是網站管理員，也可以不經對方同意直接移轉；請先確認對方知情。</Notice>
+                )}
                 {transferError && <Notice tone="error">{transferError}</Notice>}
               </div>
 
-              <div className="flex gap-3">
+              <div className="flex flex-wrap gap-3">
                 <button onClick={() => { setTransferStep(1); setTransferError(''); }} disabled={submittingTransfer} className={`${GHOST_BTN} flex-1`}>上一步</button>
-                <button onClick={handleConfirmTransferTeams} disabled={submittingTransfer} className={`${DANGER_BTN} flex-1`}>
-                  {submittingTransfer ? '移轉中…' : '確認移轉'}
+                {transferPreview?.can_direct && (
+                  <button data-testid="transfer-direct" onClick={() => handleConfirmTransferTeams('direct')} disabled={submittingTransfer} className={`${DANGER_BTN} flex-1`}>
+                    {submittingTransfer ? '處理中…' : '直接移轉'}
+                  </button>
+                )}
+                <button data-testid="transfer-request" onClick={() => handleConfirmTransferTeams('request')} disabled={submittingTransfer} className={`${PRIMARY_BTN} flex-1`}>
+                  {submittingTransfer ? '送出中…' : '送出接手請求'}
                 </button>
+              </div>
+            </>
+          )}
+
+          {transferStep === 3 && transferSent && (
+            <>
+              <div data-testid="transfer-sent" className="mb-6 space-y-4 text-sm text-slate-700 dark:text-slate-200">
+                <p>已經請 <strong>{transferSent.new_manager_name}</strong> 接手「{transferSent.old_manager_name}」的隊伍。對方接受後才會移轉，你會收到通知。</p>
+                {!transferSent.notified && <Notice tone="warn">站內通知沒有送出，請把下面的連結傳給對方。</Notice>}
+                <div>
+                  <p className="mb-1 text-xs text-slate-500 dark:text-slate-400">也可以把這個連結傳給對方（只有對方本人打得開）：</p>
+                  <input readOnly value={`${typeof window !== 'undefined' ? window.location.origin : ''}${transferSent.link}`} onFocus={(e) => e.target.select()} className={`${INPUT} font-mono text-xs`} />
+                </div>
+              </div>
+              <div className="flex gap-3">
+                <button onClick={resetTransferModalState} className={`${PRIMARY_BTN} flex-1`}>完成</button>
               </div>
             </>
           )}

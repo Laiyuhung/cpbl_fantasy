@@ -77,3 +77,13 @@ export const listFinalStandingsOf = (managerId, ids) => supabase.from('league_fi
 export const listScheduleStarts = (ids) => supabase.from('league_schedule').select('league_id, week_start').in('league_id', ids).order('week_start', { ascending: true }).limit(5000)
 // 首頁「我的聯盟」：聯盟、戰績、本週對戰一起算好（lib/server/getManagerLeagues.js）
 export const loadManagerLeagues = (managerId) => getManagerLeagues(supabase, managerId)
+// ── 接手隊伍請求（league_transfer_requests，#175）──
+const TRANSFER_REQUEST_COLUMNS = 'id, league_id, old_manager_id, new_manager_id, requested_by, status, failure_reason, created_at, expires_at, responded_at'
+export const findTransferRequest = (id) => supabase.from('league_transfer_requests').select(TRANSFER_REQUEST_COLUMNS).eq('id', id).maybeSingle()
+export const listPendingTransferRequests = (leagueId) => supabase.from('league_transfer_requests').select(TRANSFER_REQUEST_COLUMNS).eq('league_id', leagueId).eq('status', 'pending').order('created_at', { ascending: true })
+export const insertTransferRequest = (row) => supabase.from('league_transfer_requests').insert(row)
+// 只改還在等待中的那幾筆；回傳被改到的 id
+export const closePendingTransferRequestsOfTeam = (leagueId, oldManagerId, status) => supabase.from('league_transfer_requests').update({ status, responded_at: now() }).eq('league_id', leagueId).eq('old_manager_id', oldManagerId).eq('status', 'pending').select('id')
+export const closeTransferRequest = (id, status, extra = {}) => supabase.from('league_transfer_requests').update({ status, responded_at: now(), ...extra }).eq('id', id).eq('status', 'pending').select('id')
+export const acceptTransferRequestRpc = (id, managerId) => supabase.rpc('accept_league_transfer_request', { p_request_id: id, p_manager_id: managerId })
+export const deleteUnreadNotificationByDedupe = (managerId, dedupe) => supabase.from('notifications').delete().eq('manager_id', managerId).eq('dedupe_key', dedupe).is('read_at', null)
