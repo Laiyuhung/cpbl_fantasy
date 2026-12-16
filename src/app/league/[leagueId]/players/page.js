@@ -3,6 +3,7 @@ import { isYes } from '@/lib/shared/leagueSettings';
 import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import { listTrades, proposeTrade } from '@/lib/client/api/trade';
 import { getRoster, getRosters, getOwnerships, getAcquisitions, listWatched, setWatched } from '@/lib/client/api/roster';
+import { getPlayerRankings } from '@/lib/client/api/standings';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
@@ -535,18 +536,13 @@ export default function PlayersPage() {
     const fetchRankings = async () => {
       setFetchingRankings(true);
       try {
-        const res = await fetch(`/api/league/${leagueId}/rankings?time_window=${encodeURIComponent(timeWindow)}`, { cache: 'no-store' });
-        const data = await res.json();
+        const data = await getPlayerRankings(leagueId, timeWindow, { cache: 'no-store' });
         if (reqId !== rankingsReqRef.current) return;
-        if (data.success) {
-          const rankMap = {};
-          data.rankings.forEach(p => {
-            rankMap[p.player_id] = p.rank;
-          });
-          setPlayerRankings(rankMap);
-        } else {
-          setPlayerRankings({});
-        }
+        const rankMap = {};
+        data.rankings.forEach(p => {
+          rankMap[p.player_id] = p.rank;
+        });
+        setPlayerRankings(rankMap);
       } catch (e) {
         console.error('Failed to fetch rankings', e);
         if (reqId === rankingsReqRef.current) setPlayerRankings({});

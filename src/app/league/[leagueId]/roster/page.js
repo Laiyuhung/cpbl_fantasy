@@ -5,6 +5,7 @@ import { listTrades, countTrades } from '@/lib/client/api/trade';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
 import { getRoster, moveRosterPlayer, dropPlayer, listWatched, setWatched, getWeeklyIp } from '@/lib/client/api/roster';
+import { getMyMatchup, getTodayBox } from '@/lib/client/api/matchup';
 import { ApiClientError } from '@/lib/client/apiFetch';
 import StatSkeleton from '@/components/StatSkeleton';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
@@ -576,9 +577,8 @@ export default function RosterPage() {
     useEffect(() => {
         if (!leagueId || !selectedDate || !bootstrapReady) return;
         let cancelled = false;
-        fetch(`/api/league/${leagueId}/matchups/mine?date=${selectedDate}`, { cache: 'no-store' })
-            .then((r) => r.json())
-            .then((json) => { if (!cancelled) setWeekMatchup(json?.success && json.matchup ? { matchup: json.matchup, settings: json.settings, week: json.week } : null); })
+        getMyMatchup(leagueId, selectedDate)
+            .then((json) => { if (!cancelled) setWeekMatchup(json.matchup ? { matchup: json.matchup, settings: json.settings, week: json.week } : null); })
             .catch(() => { if (!cancelled) setWeekMatchup(null); });
         return () => { cancelled = true; };
     }, [leagueId, selectedDate, bootstrapReady, boxTick]);
@@ -587,9 +587,8 @@ export default function RosterPage() {
     useEffect(() => {
         if (!useBoxscore || !leagueId || !bootstrapReady || selectedDate !== getTodayTW()) { setWeekTodayBox(null); return; }
         let cancelled = false;
-        fetch(`/api/league/${leagueId}/matchups/today-box`, { cache: 'no-store' })
-            .then((r) => r.json())
-            .then((json) => { if (!cancelled) setWeekTodayBox(json?.success ? json : null); })
+        getTodayBox(leagueId)
+            .then((json) => { if (!cancelled) setWeekTodayBox(json); })
             .catch(() => { if (!cancelled) setWeekTodayBox(null); });
         return () => { cancelled = true; };
     }, [useBoxscore, leagueId, selectedDate, bootstrapReady, boxTick]);

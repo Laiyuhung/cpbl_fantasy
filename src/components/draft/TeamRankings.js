@@ -4,6 +4,7 @@ import Dropdown from '@/components/Dropdown'
 import DragScroll from '@/components/DragScroll'
 import { useEffect, useState } from 'react';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
+import { getTeamRankings } from '@/lib/client/api/standings';
 
 // 玩家排名：每位玩家已選球員的各項 Z 分數加總，和其他玩家比較（算法與球員排名相同，見 src/lib/server/playerRanks.js）。
 // 每一格：上面是這一項的總和，下面小字是這一項在所有玩家中的名次；最左邊是依總分的總排名。
@@ -35,13 +36,13 @@ export default function TeamRankings({ leagueId, myManagerId, picksCount, defaul
     useEffect(() => {
         let alive = true;
         setLoading(true);
-        fetch(`/api/league/${leagueId}/team-rankings?time_window=${encodeURIComponent(win)}`)
-            .then((r) => r.json())
+        getTeamRankings(leagueId, win)
             .then((d) => {
                 if (!alive) return;
-                if (d.success) { setData(d); setError(''); } else setError(d.error || '讀取失敗');
+                setData(d); setError('');
             })
-            .catch(() => { if (alive) setError('讀取失敗，請稍後再試'); })
+            // 伺服器回的錯誤照原樣顯示；連不上（沒有回應內容）維持原本的提示
+            .catch((err) => { if (alive) setError(err?.data ? err.message : '讀取失敗，請稍後再試'); })
             .finally(() => { if (alive) setLoading(false); });
         return () => { alive = false; };
     }, [leagueId, win, picksCount]);

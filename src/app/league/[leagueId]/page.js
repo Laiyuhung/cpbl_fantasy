@@ -4,6 +4,8 @@ import { proposeTrade } from '@/lib/client/api/trade';
 import { getRosters, getOwnerships, getBulkAcquisitions, getTransactions, listWatched, setWatched } from '@/lib/client/api/roster';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import { getDraftResetState, resetDraftTime } from '@/lib/client/api/draft';
+import { getMatchups } from '@/lib/client/api/matchup';
+import { getStandings, getFinalStandings, getPlayoffMatchups, getPlayoffPlan } from '@/lib/client/api/standings';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
@@ -624,10 +626,7 @@ export default function LeaguePage() {
       let data = null;
       let error = null;
       try {
-        const res = await fetch(`/api/league/${leagueId}/playoff-matchups?ids=${encodeURIComponent(matchupIds.join(','))}`);
-        const json = await res.json();
-        if (res.ok && json.success) data = json.matchups;
-        else error = json.error || 'failed';
+        data = (await getPlayoffMatchups(leagueId, matchupIds)).matchups;
       } catch (e) {
         error = e;
       }
@@ -655,9 +654,8 @@ export default function LeaguePage() {
   useEffect(() => {
     if (!leagueId || !hasPlayoffs) { setPlayoffPlan(null); return; }
     let cancelled = false;
-    fetch(`/api/league/${leagueId}/playoff-plan`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((json) => { if (!cancelled) setPlayoffPlan(json?.success ? json.plan : null); })
+    getPlayoffPlan(leagueId)
+      .then((json) => { if (!cancelled) setPlayoffPlan(json.plan); })
       .catch(() => { if (!cancelled) setPlayoffPlan(null); });
     return () => { cancelled = true; };
   }, [leagueId, hasPlayoffs, leagueStatus, currentWeek]);
@@ -693,11 +691,8 @@ export default function LeaguePage() {
   const fetchMatchups = async (week) => {
     setMatchupsLoading(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/matchups?week=${week}`);
-      const data = await res.json();
-      if (data.success) {
-        setMatchups(data.matchups);
-      }
+      const data = await getMatchups(leagueId, week);
+      setMatchups(data.matchups);
     } catch (e) {
       console.error("Error fetching matchups", e);
     } finally {
@@ -708,11 +703,8 @@ export default function LeaguePage() {
   const fetchFinalStandings = async () => {
     setFinalStandingsLoading(true);
     try {
-      const res = await fetch(`/api/league/${leagueId}/final-standings`);
-      const data = await res.json();
-      if (data.success) {
-        setFinalStandings(data.finalStandings || []);
-      }
+      const data = await getFinalStandings(leagueId);
+      setFinalStandings(data.finalStandings || []);
     } catch (e) {
       console.error("Error fetching final standings", e);
     } finally {
@@ -731,15 +723,8 @@ export default function LeaguePage() {
         setStandingsLoading(true);
       }
       try {
-        const response = await fetch(`/api/league/${leagueId}/standings`);
-        const result = await response.json();
-
-        if (response.ok && result.success) {
-          setStandings(result.standings || []);
-        } else {
-          console.error('Failed to fetch standings:', result.error);
-          setStandings([]);
-        }
+        const result = await getStandings(leagueId);
+        setStandings(result.standings || []);
       } catch (error) {
         console.error('Error fetching standings:', error);
         setStandings([]);

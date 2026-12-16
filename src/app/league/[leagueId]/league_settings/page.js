@@ -15,6 +15,7 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
 import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
+import { setLeagueFinalized } from '@/lib/client/api/standings'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
 export default function LeagueSettingsPage() {
@@ -563,42 +564,34 @@ export default function LeagueSettingsPage() {
 
     setUpdatingFinalized(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/finalized`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ is_finalized: newFinalizedStatus }),
+      await setLeagueFinalized(leagueId, newFinalizedStatus);
+      clearLeagueSettingsBootstrapCache(leagueId);
+      setIsFinalized(newFinalizedStatus);
+      setShowFinalizedModal(false);
+
+      setSuccessMessage({
+        title: newFinalizedStatus ? '隊伍已鎖定！' : '隊伍已解除鎖定！',
+        description: newFinalizedStatus
+          ? '隊伍已鎖定並準備好選秀，刪除與退出按鈕已隱藏。'
+          : '隊伍已解除鎖定，可以再調整隊伍。',
+        updatedMember: null
       });
+      setShowSuccessNotification(true);
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        clearLeagueSettingsBootstrapCache(leagueId);
-        setIsFinalized(newFinalizedStatus);
-        setShowFinalizedModal(false);
-
-        setSuccessMessage({
-          title: newFinalizedStatus ? '隊伍已鎖定！' : '隊伍已解除鎖定！',
-          description: newFinalizedStatus
-            ? '隊伍已鎖定並準備好選秀，刪除與退出按鈕已隱藏。'
-            : '隊伍已解除鎖定，可以再調整隊伍。',
-          updatedMember: null
-        });
-        setShowSuccessNotification(true);
-
-        hideNoticeLater(4000);
-      } else {
+      hideNoticeLater(4000);
+    } catch (err) {
+      if (err?.data) {
+        // 伺服器有回應但拒絕（權限、狀態不允許…）：顯示伺服器的訊息
         setSuccessMessage({
           title: '狀態更新失敗',
-          description: result.error || '發生錯誤，請再試一次。',
+          description: err.message,
           updatedMember: null,
           isError: true
         });
         setShowSuccessNotification(true);
         hideNoticeLater(4000);
+        return;
       }
-    } catch (err) {
       console.error('Update finalized error:', err);
       setSuccessMessage({
         title: '連線失敗',

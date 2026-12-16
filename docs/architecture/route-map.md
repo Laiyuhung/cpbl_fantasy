@@ -148,7 +148,7 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 |  | 25 |
+| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 |  | 22 |
 | `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 |  | 1 |
 | `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 |  | 1 |
@@ -167,11 +167,11 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 4 |
+| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 | ✓ | 2 |
-| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 1 |
 
 ## membership（11）
 
@@ -244,8 +244,8 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/history` | GET | 登入 |  | 5 |
-| `/api/history/[leagueId]` | GET | 公開 |  | 5 |
+| `/api/history` | GET | 登入 |  | 6 |
+| `/api/history/[leagueId]` | GET | 公開 |  | 6 |
 | `/api/history/[leagueId]/available` | GET | 公開 |  | 1 |
 | `/api/history/[leagueId]/draft` | GET | 公開 |  | 1 |
 | `/api/history/[leagueId]/matchups` | GET | 公開 |  | 1 |
@@ -254,10 +254,10 @@
 | `/api/league/[leagueId]/final-standings` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/finalized` | PATCH | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/playoff-matchups` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/playoff-plan` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/playoff-plan` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/rankings` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/record-book` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/standings` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/standings` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/standings/live` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/team-rankings` | GET | 聯盟成員 | ✓ | 1 |
 

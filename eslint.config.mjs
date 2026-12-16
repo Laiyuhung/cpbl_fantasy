@@ -59,6 +59,9 @@ const CLIENT_API_DOMAINS = {
     /^\/api\/league\/[^/?]+\/(?:draft|draft-order|draft-picks|draft-reset)(?:[/?]|$)/,
     /^\/api\/draft-timeline(?:[/?]|$)/,
   ],
+  matchup: [/^\/api\/league\/[^/?]+\/matchups(?:[/?]|$)/],
+  // 歷史賽季 /api/history/* 還沒遷移，不在這裡
+  standings: [/^\/api\/league\/[^/?]+\/(?:standings|rankings|team-rankings|final-standings|record-book|playoff-matchups|playoff-plan|finalized)(?:[/?]|$)/],
 };
 
 const clientFetchDomains = {
@@ -120,10 +123,11 @@ const eslintConfig = [
       ],
     },
   },
-  // 4. 已遷移的領域（CLIENT_API_DOMAINS）升為 error：任何頁面、元件、hook 都不能再直接 fetch 這些網址
+  // 4. 已遷移的領域（CLIENT_API_DOMAINS）升為 error：頁面、元件、hook 都不能再直接 fetch 這些網址
+  //    後台（src/app/admin、components/admin）另外遷移，暫時只受上面的警告規則
   {
     files: ["src/app/**/*.js", "src/components/**/*.js", "src/hooks/**/*.js"],
-    ignores: ["src/app/api/**"],
+    ignores: ["src/app/api/**", "src/app/admin/**", "src/components/admin/**"],
     plugins: { "client-api": { rules: { "domain-fetch": clientFetchDomains } } },
     rules: { "client-api/domain-fetch": "error" },
   },
