@@ -29,6 +29,17 @@ test('trade／roster 的網址直接 fetch 是 error', async () => {
   }
 })
 
+test('draft 的網址直接 fetch 是 error', async () => {
+  for (const code of [
+    'fetch(`/api/league/${id}/draft/state`)',
+    'fetch(`/api/league/${id}/draft-picks`)',
+    'fetch(`/api/league/${id}/draft-reset`, { method: "POST" })',
+    'fetch(`/api/draft-timeline?${params}`)',
+  ]) {
+    assert.deepEqual((await severities(code)).domain, [2], code)
+  }
+})
+
 test('還沒遷移的網址只警告；名稱相近的不誤判', async () => {
   for (const code of [
     'fetch(`/api/league/${id}/roster-bootstrap`)',

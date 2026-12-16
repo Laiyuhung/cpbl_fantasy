@@ -1,4 +1,4 @@
-// 選秀室的前端 API 入口（打哪支、帶什麼）。傳輸與錯誤處理在 apiFetch。
+// 選秀的前端 API 入口（選秀室、選秀順序與重置、選秀時程；打哪支、帶什麼）。傳輸與錯誤處理在 apiFetch。
 // 一次載入多支的函式（loadDraftResources、loadDraftStats）允許其中幾支失敗：失敗的那一份回 null，不影響其他份。
 import { apiFetch } from '@/lib/client/apiFetch'
 
@@ -63,4 +63,24 @@ export async function loadDraftStats(leagueId, timeWindow) {
     orNull(apiFetch(`/api/league/${leagueId}/rankings`, { query, fallbackError: '讀取排名失敗' })),
   ])
   return { batting, pitching, rankings }
+}
+
+/** 選秀時間是否被重置、需要重新設定 → { needsReset, resetRecord, ... } */
+export function getDraftResetState(leagueId) {
+  return apiFetch(`/api/league/${leagueId}/draft-reset`, { fallbackError: '讀取選秀重置狀態失敗' })
+}
+
+/** 重新設定被重置的選秀時間（主委／副主委） */
+export function resetDraftTime(leagueId, newDraftTime) {
+  return apiFetch(`/api/league/${leagueId}/draft-reset`, { body: { newDraftTime }, fallbackError: '更新選秀時間失敗' })
+}
+
+/** 產生選秀順序並初始化選秀（主委／副主委） */
+export function initDraft(leagueId, managerId) {
+  return apiFetch(`/api/league/${leagueId}/draft/init`, { body: { managerId }, fallbackError: '產生選秀順序失敗' })
+}
+
+/** 全站選秀時程（建立／編輯聯盟時看）：時間線、提議時間的衝突、可用時段 → { timeline, conflicts, invalidSlot, availableSlots, ... } */
+export function getDraftTimeline({ proposedTime, excludeLeagueId } = {}) {
+  return apiFetch('/api/draft-timeline', { query: { proposedTime, excludeLeagueId }, fallbackError: '無法載入時間線' })
 }
