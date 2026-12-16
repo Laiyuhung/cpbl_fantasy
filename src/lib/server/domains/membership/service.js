@@ -483,6 +483,112 @@ export async function getCreateLeagueQuota(userId, withHistory) {
   return { quota: Math.max(balance, 0), history }
 }
 
+// ───────────── 玩家參與的聯盟 ─────────────
+// 首頁／側欄「我的聯盟」（含戰績與本週對戰）
+export async function listMyLeagues(userId) {
+  try {
+    return { leagues: await repo.loadManagerLeagues(userId) }
+  } catch (error) {
+    console.error('Server error:', error)
+    throw new ApiError(500, '伺服器發生錯誤')
+  }
+}
+
+const EMPTY_HISTORY_SUMMARY = { leagues: 0, active: 0, finished: 0, wins: 0, losses: 0, ties: 0, champion: 0, top3: 0 }
+
+// 某位玩家參與的聯盟與成績（聯盟首頁、後台點玩家名字時用）。
+//   · 一般玩家只能查「跟自己同在一個聯盟」的玩家，或是自己管理的聯盟裡邀請中／申請中的人（網站管理員不受限），避免被拿來逐一探查帳號。
+//   · 全部聯盟都會列出並計入總成績；但只有「目前所在的聯盟」（currentLeague）會顯示名稱、隊名、身分，其他聯盟一律遮成 ＊（masked: true），其餘欄位照常。
+//   · reveal：後台要看全部（只有網站管理員有效）。
+//   · 勝負和來自 v_league_standings（例行賽累計）；已結束聯盟的名次優先用 league_final_standings（最終名次），沒有就用戰績排名。
+// 呼叫端（route）已確認登入與 managerId 格式，並查好 isSiteAdmin。
+export async function getManagerLeagueHistory(managerId, { userId, isSiteAdmin: siteAdmin, currentLeague = '', reveal: wantReveal = false }) {
+  const { data: mgr } = await repo.findManagerBasic(managerId)
+  if (!mgr) throw new ApiError(404, '找不到這位玩家')
+
+  const { data: memberships, error: mErr } = await repo.listMembershipsOf(managerId)
+  if (mErr) throw new ApiError(500, '讀取參與的聯盟失敗')
+  const { data: mine } = siteAdmin ? { data: null } : await repo.listMyLeagueIds(userId)
+  const myLeagues = new Set((mine || []).map((r) => r.league_id))
+  if (!siteAdmin && !(memberships || []).some((m) => myLeagues.has(m.league_id))) {
+    // 例外：對方是我管理的聯盟裡「邀請中」或「申請加入中」的人（管理員要判斷要不要收他）
+    const { data: myAdmin } = await repo.listMyAdminLeagueIds(userId)
+    const adminIds = (myAdmin || []).map((r) => r.league_id)
+    let related = false
+    if (adminIds.length) {
+      const [inv, req] = await Promise.all([repo.findPendingInviteIn(managerId, adminIds), repo.findPendingJoinRequestIn(managerId, adminIds)])
+      related = Boolean(inv.data?.length || req.data?.length)
+    }
+    if (!related) throw new ApiError(403, '只能查看和你同一個聯盟的玩家')
+  }
+  const visible = memberships || []
+  const ids = visible.map((m) => m.league_id)
+  const reveal = siteAdmin && wantReveal
+  const isMasked = (leagueId) => !reveal && leagueId !== currentLeague
+  if (ids.length === 0) {
+    return { manager: mgr, leagues: [], by_scoring: [], summary: { ...EMPTY_HISTORY_SUMMARY } }
+  }
+
+  const [settingsRes, statusRes, standRes, finalRes, schedRes] = await Promise.all([
+    repo.listLeagueSettingsBrief(ids),
+    repo.listLeagueStatuses(ids),
+    repo.listStandingsOf(managerId, ids),
+    repo.listFinalStandingsOf(managerId, ids),
+    repo.listScheduleStarts(ids),
+  ])
+  const by = (rows, key = 'league_id') => Object.fromEntries((rows || []).map((r) => [r[key], r]))
+  const settings = by(settingsRes.data), status = by(statusRes.data), stand = by(standRes.data), final = by(finalRes.data)
+  const firstStart = {}
+  for (const s of schedRes.data || []) if (!firstStart[s.league_id] && s.week_start) firstStart[s.league_id] = String(s.week_start).slice(0, 4)
+
+  const leagues = visible.map((m) => {
+    const st = status[m.league_id]?.status || 'unknown'
+    // 還沒開打（選秀前／選秀中）的聯盟沒有戰績，不顯示 0-0-0 與假的第 1 名
+    const started = !['pre-draft', 'drafting now', 'unknown'].includes(st)
+    const sd = started ? stand[m.league_id] : undefined
+    const fin = final[m.league_id]
+    const finished = st === 'finished'
+    const finalRank = fin?.rank != null ? Number(fin.rank) : (finished && sd?.rank != null ? Number(sd.rank) : null)
+    const masked = isMasked(m.league_id)
+    return {
+      league_id: masked ? null : m.league_id,
+      masked,
+      league_name: masked ? '＊＊＊＊' : (settings[m.league_id]?.league_name || '（已刪除的聯盟）'),
+      season: firstStart[m.league_id] || null,
+      status: st,
+      scoring_type: settings[m.league_id]?.scoring_type || null,
+      max_teams: settings[m.league_id]?.max_teams ?? null,
+      team_name: masked ? '＊＊＊' : (m.nickname || null),
+      joined_at: m.joined_at,
+      wins: sd ? Number(sd.wins) || 0 : null,
+      losses: sd ? Number(sd.losses) || 0 : null,
+      ties: sd ? Number(sd.ties) || 0 : null,
+      rank: sd?.rank != null ? Number(sd.rank) : null,
+      final_rank: finalRank,
+    }
+  }).sort((a, b) => String(b.season || '').localeCompare(String(a.season || '')) || String(b.joined_at || '').localeCompare(String(a.joined_at || '')))
+
+  const sum = (k) => leagues.reduce((n, l) => n + (l[k] || 0), 0)
+  const summary = {
+    leagues: leagues.length,
+    active: leagues.filter((l) => l.status !== 'finished').length,
+    finished: leagues.filter((l) => l.status === 'finished').length,
+    wins: sum('wins'), losses: sum('losses'), ties: sum('ties'),
+    champion: leagues.filter((l) => l.final_rank === 1).length,
+    top3: leagues.filter((l) => l.final_rank && l.final_rank <= 3).length,
+  }
+  // 不同計分方式的勝負意義不同（週勝負／單項類別勝負／積分），不能直接相加，所以依計分方式分開統計
+  const byType = {}
+  for (const l of leagues) {
+    const k = l.scoring_type || 'unknown'
+    const t = (byType[k] ||= { scoring_type: k, leagues: 0, played: 0, wins: 0, losses: 0, ties: 0, champion: 0 })
+    t.leagues += 1
+    if (l.wins != null) { t.played += 1; t.wins += l.wins; t.losses += l.losses; t.ties += l.ties }
+    if (l.final_rank === 1) t.champion += 1
+  }
+  return { manager: mgr, leagues, summary, by_scoring: Object.values(byType).sort((a, b) => b.leagues - a.leagues) }
+}
+
 // ───────────── 移轉隊伍（換經理人）─────────────
 // 把原經理人在這個聯盟的隊伍整個交給新經理人。所有檢查（原玩家是成員且不是管理員、新玩家存在且還不是成員、新玩家在各表沒有資料）
 // 與所有寫入都在資料庫函式 transfer_league_manager 的同一個交易內；誰能做（角色規則）由呼叫端先檢查。

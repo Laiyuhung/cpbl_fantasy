@@ -14,6 +14,10 @@ import { getRoleLabel } from '@/lib/shared/roles';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
+import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
+import { setLeagueFinalized } from '@/lib/client/api/standings'
+import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
+import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
@@ -99,15 +103,14 @@ export default function LeagueSettingsPage() {
 
     try {
       // 1. 選秀順位（含球員與可守位置）改由後端提供
-      const picksRes = await fetch(`/api/league/${leagueId}/draft-picks`);
-      const picksJson = await picksRes.json().catch(() => ({}));
-      const error = picksRes.ok && picksJson.success ? null : (picksJson.error || 'failed');
+      let picksJson = {};
+      try {
+        picksJson = await getDraftPicks(leagueId);
+      } catch (e) {
+        console.error("Error fetching draft picks:", e.message);
+      }
       const picks = picksJson.picks || null;
       const positionMap = picksJson.positions || {};
-
-      if (error) {
-        console.error("Error fetching draft picks:", error);
-      }
 
       if (picks && picks.length > 0) {
         setHasDraftOrder(true);
@@ -191,24 +194,14 @@ export default function LeagueSettingsPage() {
       setShowSuccessNotification(true);
 
       const managerId = getMyManagerId() || undefined;
-      const res = await fetch(`/api/league/${leagueId}/draft/init`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ managerId })
-      });
-      const data = await res.json();
-      if (data.success) {
-        setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
-        setShowSuccessNotification(true);
-        hideNoticeLater(3000);
+      await initDraft(leagueId, managerId);
+      setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
+      setShowSuccessNotification(true);
+      hideNoticeLater(3000);
 
-        // Fetch new order immediately without reload
-        await fetchDraftOrder();
-        setIsDraftOrderOpen(true);
-      } else {
-        setSuccessMessage({ title: '發生錯誤', description: data.error, isError: true });
-        setShowSuccessNotification(true);
-      }
+      // Fetch new order immediately without reload
+      await fetchDraftOrder();
+      setIsDraftOrderOpen(true);
     } catch (e) {
       setSuccessMessage({ title: '發生錯誤', description: errMsg(e), isError: true });
       setShowSuccessNotification(true);
@@ -365,20 +358,10 @@ export default function LeagueSettingsPage() {
     try {
       const managerId = getMyManagerId() || undefined;
 
-      const response = await fetch(`/api/league/${leagueId}/member`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          manager_id: managerId,
-          nickname: newNickname.trim()
-        }),
-      });
+      // 伺服器有回應（成功或拒絕）都拿到內容；連不上才進 catch
+      const result = await responseOf(updateNickname(leagueId, managerId, newNickname.trim()));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         const oldNickname = currentNickname;
         setCurrentNickname(newNickname.trim());
         setShowNicknameModal(false);
@@ -585,42 +568,34 @@ export default function LeagueSettingsPage() {
 
     setUpdatingFinalized(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/finalized`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ is_finalized: newFinalizedStatus }),
+      await setLeagueFinalized(leagueId, newFinalizedStatus);
+      clearLeagueSettingsBootstrapCache(leagueId);
+      setIsFinalized(newFinalizedStatus);
+      setShowFinalizedModal(false);
+
+      setSuccessMessage({
+        title: newFinalizedStatus ? '隊伍已鎖定！' : '隊伍已解除鎖定！',
+        description: newFinalizedStatus
+          ? '隊伍已鎖定並準備好選秀，刪除與退出按鈕已隱藏。'
+          : '隊伍已解除鎖定，可以再調整隊伍。',
+        updatedMember: null
       });
+      setShowSuccessNotification(true);
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
-        clearLeagueSettingsBootstrapCache(leagueId);
-        setIsFinalized(newFinalizedStatus);
-        setShowFinalizedModal(false);
-
-        setSuccessMessage({
-          title: newFinalizedStatus ? '隊伍已鎖定！' : '隊伍已解除鎖定！',
-          description: newFinalizedStatus
-            ? '隊伍已鎖定並準備好選秀，刪除與退出按鈕已隱藏。'
-            : '隊伍已解除鎖定，可以再調整隊伍。',
-          updatedMember: null
-        });
-        setShowSuccessNotification(true);
-
-        hideNoticeLater(4000);
-      } else {
+      hideNoticeLater(4000);
+    } catch (err) {
+      if (err?.data) {
+        // 伺服器有回應但拒絕（權限、狀態不允許…）：顯示伺服器的訊息
         setSuccessMessage({
           title: '狀態更新失敗',
-          description: result.error || '發生錯誤，請再試一次。',
+          description: err.message,
           updatedMember: null,
           isError: true
         });
         setShowSuccessNotification(true);
         hideNoticeLater(4000);
+        return;
       }
-    } catch (err) {
       console.error('Update finalized error:', err);
       setSuccessMessage({
         title: '連線失敗',
@@ -638,20 +613,9 @@ export default function LeagueSettingsPage() {
   const handleUpdateMemberRole = async (managerId, newRole) => {
     setUpdatingPermissions(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/member/role`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          manager_id: managerId,
-          role: newRole
-        }),
-      });
+      const result = await responseOf(changeMemberRole(leagueId, managerId, newRole));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         // Update local member list
         const updatedMember = members.find(m => m.manager_id === managerId);
         setMembers(prevMembers =>
@@ -705,17 +669,9 @@ export default function LeagueSettingsPage() {
 
     setDeletingMember(true);
     try {
-      const response = await fetch(`/api/league/${leagueId}/member`, {
-        method: 'DELETE',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ manager_id: memberToDelete.manager_id }),
-      });
+      const result = await responseOf(removeMember(leagueId, memberToDelete.manager_id));
 
-      const result = await response.json();
-
-      if (response.ok && result.success) {
+      if (result.success) {
         // Remove member from local list
         setMembers(prevMembers =>
           prevMembers.filter(m => m.manager_id !== memberToDelete.manager_id)
@@ -818,17 +774,9 @@ export default function LeagueSettingsPage() {
         // Delete team/member
         const managerId = getMyManagerId() || undefined;
 
-        const response = await fetch(`/api/league/${leagueId}/member`, {
-          method: 'DELETE',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({ manager_id: managerId }),
-        });
+        const result = await responseOf(removeMember(leagueId, managerId));
 
-        const result = await response.json();
-
-        if (response.ok && result.success) {
+        if (result.success) {
           setShowDeleteModal(false);
           setDeleting(false);
 

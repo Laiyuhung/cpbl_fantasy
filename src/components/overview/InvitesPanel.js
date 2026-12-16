@@ -2,6 +2,8 @@
 // 聯盟邀請管理（聯盟管理員／共同管理員）：用註冊信箱或使用者 ID 邀請玩家、看已邀請未回覆的人、再提醒、取消邀請；續開的聯盟還能一鍵邀請上一季的其他成員。邀請會先占一個席位。
 import { useCallback, useEffect, useState } from 'react'
 import PlayerLink from '@/components/PlayerLink'
+import { listInvites, manageInvites } from '@/lib/client/api/membership'
+import { responseOf } from '@/lib/client/apiFetch'
 
 export default function InvitesPanel({ leagueId }) {
   const [data, setData] = useState(null)
@@ -13,9 +15,8 @@ export default function InvitesPanel({ leagueId }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/invites`)
-      const j = await res.json()
-      if (res.ok && j.success && !j.unavailable) setData(j)
+      const j = await listInvites(leagueId)
+      if (!j.unavailable) setData(j)
     } catch { /* 忽略：下次再試 */ }
   }, [leagueId])
   useEffect(() => { load() }, [load])
@@ -23,9 +24,8 @@ export default function InvitesPanel({ leagueId }) {
   const post = async (body, key) => {
     setBusy(key); setError(''); setInfo('')
     try {
-      const res = await fetch(`/api/league/${leagueId}/invites`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-      const j = await res.json()
-      if (!res.ok || !j.success) setError(j.error || '處理失敗')
+      const j = await responseOf(manageInvites(leagueId, body))
+      if (!j.success) setError(j.error || '處理失敗')
       else {
         if (body.action === 'invite') setPicked([])
         if (body.action === 'invite_by') { setWho(''); setInfo(`已邀請 ${j.name || '對方'}，對方會收到通知`) }

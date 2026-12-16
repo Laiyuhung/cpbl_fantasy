@@ -34,7 +34,7 @@ src/lib/server/domains/<領域>/
   schema.js    （需要時）請求內容的驗證規則（用 lib/server/validate.js 的規格）
 src/lib/client/api/<領域>.js   前端對應的 API 模組（打哪支網址、帶什麼參數，底層用 apiFetch）
 ```
-`client/api/` 底下的模組都建在 `src/lib/client/apiFetch.js` 上（JSON 序列化、逾時、安全解析、中文錯誤 `ApiClientError`、401 集中導去登入頁）。已搬入：`trade.js`、`roster.js`；`src/lib/client/draftClient.js` 是前身，遷移時搬進來。
+`client/api/` 底下的模組都建在 `src/lib/client/apiFetch.js` 上（JSON 序列化、逾時、安全解析、中文錯誤 `ApiClientError`、401 集中導去登入頁）。已搬入：`trade.js`、`roster.js`、`draft.js`、`matchup.js`、`standings.js`、`membership.js`（原 `leaguesClient.js`）。
 
 ## 依賴方向
 ```

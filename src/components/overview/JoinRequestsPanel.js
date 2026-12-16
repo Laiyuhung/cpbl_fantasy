@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useState } from 'react'
 import PlayerLink from '@/components/PlayerLink'
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
+import { listJoinRequests, decideJoinRequest } from '@/lib/client/api/membership'
+import { responseOf } from '@/lib/client/apiFetch'
 
 // 加入審核面板（聯盟管理員／共同管理員看得到；一律顯示：不需審核／目前沒有申請／待審清單）
 export default function JoinRequestsPanel({ leagueId, onMembersChanged }) {
@@ -14,9 +16,8 @@ export default function JoinRequestsPanel({ leagueId, onMembersChanged }) {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/join-requests`)
-      const data = await res.json()
-      if (res.ok && data.success) { setRequests(data.requests || []); setRequiresApproval(Boolean(data.requires_approval)) }
+      const data = await listJoinRequests(leagueId)
+      setRequests(data.requests || []); setRequiresApproval(Boolean(data.requires_approval))
     } catch { /* 忽略：下次重新載入再試 */ }
   }, [leagueId])
 
@@ -26,13 +27,8 @@ export default function JoinRequestsPanel({ leagueId, onMembersChanged }) {
     const who = requests.find((r) => r.id === id)?.name || '這位玩家'
     setBusyId(id); setError(''); setDone(null)
     try {
-      const res = await fetch(`/api/league/${leagueId}/join-requests`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ request_id: id, action }),
-      })
-      const data = await res.json()
-      if (!res.ok || !data.success) setError(data.error || '處理失敗')
+      const data = await responseOf(decideJoinRequest(leagueId, id, action))
+      if (!data.success) setError(data.error || '處理失敗')
       else if (action === 'approve') {
         setDone({ ok: true, title: '已核准加入', text: `已核准「${who}」，他現在是聯盟成員，成員名單已更新。` })
         window.dispatchEvent(new Event('leagues-changed'))

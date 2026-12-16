@@ -29,6 +29,57 @@ test('trade／roster 的網址直接 fetch 是 error', async () => {
   }
 })
 
+test('draft 的網址直接 fetch 是 error', async () => {
+  for (const code of [
+    'fetch(`/api/league/${id}/draft/state`)',
+    'fetch(`/api/league/${id}/draft-picks`)',
+    'fetch(`/api/league/${id}/draft-reset`, { method: "POST" })',
+    'fetch(`/api/draft-timeline?${params}`)',
+  ]) {
+    assert.deepEqual((await severities(code)).domain, [2], code)
+  }
+})
+
+test('matchup／standings 的網址直接 fetch 是 error；歷史賽季還沒遷移', async () => {
+  for (const code of [
+    'fetch(`/api/league/${id}/matchups?week=${w}`)',
+    'fetch(`/api/league/${id}/matchups/today-box`, { cache: "no-store" })',
+    'fetch(`/api/league/${id}/standings/live`)',
+    'fetch(`/api/league/${id}/rankings?time_window=${t}`)',
+    'fetch(`/api/league/${id}/team-rankings`)',
+    'fetch(`/api/league/${id}/playoff-plan`)',
+    'fetch(`/api/league/${id}/finalized`, { method: "PATCH" })',
+  ]) {
+    assert.deepEqual((await severities(code)).domain, [2], code)
+  }
+  assert.deepEqual((await severities('fetch(`/api/history/${id}/matchups`)')).domain, [])
+})
+
+test('membership 的網址直接 fetch 是 error', async () => {
+  for (const code of [
+    'fetch(`/api/league/${id}/member`, { method: "DELETE" })',
+    'fetch(`/api/league/${id}/member/role`)',
+    'fetch(`/api/league/${id}/join?manager_id=${m}`)',
+    'fetch(`/api/league/${id}/join-requests`)',
+    'fetch(`/api/league/${id}/invites`)',
+    'fetch(`/api/league/${id}/renew-info?full=1`)',
+    'fetch(`/api/invites/${inviteId}`)',
+    'fetch(`/api/managers/${id}/leagues`)',
+    "fetch('/api/managers/leagues', { method: 'POST' })",
+    'fetch(`/api/create_league_quota?user_id=${u}`)',
+  ]) {
+    assert.deepEqual((await severities(code)).domain, [2], code)
+  }
+  // 聯盟本身（leagueRead）還沒遷移
+  assert.deepEqual((await severities('fetch(`/api/league/${id}`)')).domain, [])
+})
+
+test('後台頁面另外遷移：暫時不升 error', async () => {
+  for (const file of ['src/app/admin/league-monitor/[leagueId]/matchups/page.js', 'src/components/admin/LeagueMonitorPanel.js']) {
+    assert.deepEqual((await severities('fetch(`/api/league/${id}/matchups/stats`)', file)).domain, [], file)
+  }
+})
+
 test('還沒遷移的網址只警告；名稱相近的不誤判', async () => {
   for (const code of [
     'fetch(`/api/league/${id}/roster-bootstrap`)',

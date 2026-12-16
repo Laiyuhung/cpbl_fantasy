@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import CreateLeagueForm from '@/components/leagueForm/CreateLeagueForm';
 import PageLoader from '@/components/PageLoader';
 import { errMsg } from '@/lib/client/clientError'
+import { getRenewInfo } from '@/lib/client/api/membership';
 import Link from 'next/link';
 
 // 開始計分日、季後賽開始日的可選日期都取自 /api/league-settings/start-dates（schedule_week）：
@@ -19,7 +20,8 @@ export default function CreateLeaguePage() {
     const renewId = new URLSearchParams(window.location.search).get('renew');
     const startDates = fetch('/api/league-settings/start-dates').then((r) => r.json());
     const renewInfo = renewId
-      ? fetch(`/api/league/${encodeURIComponent(renewId)}/renew-info?full=1`).then(async (r) => ({ ok: r.ok, body: await r.json().catch(() => ({})) }))
+      // 伺服器回錯誤（不能續開）時要顯示原因：轉成 { ok: false, body }；連不上才往外丟
+      ? getRenewInfo(renewId, { full: true }).then((body) => ({ ok: true, body }), (e) => { if (e?.status) return { ok: false, body: e.data || {} }; throw e; })
       : Promise.resolve(null);
     Promise.all([startDates, renewInfo])
       .then(([j, rn]) => {

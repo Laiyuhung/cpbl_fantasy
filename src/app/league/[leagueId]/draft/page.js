@@ -3,7 +3,7 @@
 import DragScroll from '@/components/DragScroll';
 import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
 import { getMyManagerId } from '@/lib/client/currentUser';
-import { getLeagueStatus, getDraftState, getDraftPicks, getDraftRoster, pickPlayer, getQueue, addToQueue, removeFromQueue, reorderQueue, loadDraftResources, loadDraftStats } from '@/lib/client/draftClient';
+import { getLeagueStatus, getDraftState, getDraftPicks, getDraftRoster, pickPlayer, getQueue, addToQueue, removeFromQueue, reorderQueue, loadDraftResources, loadDraftStats } from '@/lib/client/api/draft';
 import { ApiClientError } from '@/lib/client/apiFetch';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';

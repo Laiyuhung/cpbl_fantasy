@@ -1,6 +1,7 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
 import { isLowerIsBetter } from '@/lib/shared/statCategories';
+import { getRecordBook, getLiveStandings } from '@/lib/client/api/standings';
 
 import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
@@ -561,16 +562,12 @@ export default function RecordBookPage() {
       setError('');
 
       try {
-        const [response, liveRes] = await Promise.all([
-          fetch(`/api/league/${leagueId}/record-book`),
-          fetch(`/api/league/${leagueId}/standings/live`).catch(() => null),
+        // 即時戰績讀不到不影響紀錄簿（顯示空的即時戰績）
+        const [result, live] = await Promise.all([
+          getRecordBook(leagueId),
+          getLiveStandings(leagueId).catch(() => null),
         ]);
-        const result = await response.json();
-        try { const live = liveRes && liveRes.ok ? await liveRes.json() : null; setLiveStandings(live?.success ? live.standings || [] : []); } catch { setLiveStandings([]); }
-
-        if (!response.ok || !result.success) {
-          throw new Error(result.error || '載入紀錄失敗');
-        }
+        setLiveStandings(live ? live.standings || [] : []);
 
         setSchedule(result.schedule || []);
         setAvailableWeeks(result.availableWeeks || []);

@@ -1,6 +1,8 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
 import { getMyManagerId } from '@/lib/client/currentUser';
+import { getJoinStatus, joinLeague } from '@/lib/client/api/membership';
+import { responseOf } from '@/lib/client/apiFetch';
 
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
@@ -49,10 +51,9 @@ export default function JoinLeaguePage() {
         // 是否被管理員直接邀請（續開聯盟的邀請）
         if (managerId) {
           try {
-            const jr = await fetch(`/api/league/${leagueId}/join?manager_id=${managerId}${getInviteCode() ? `&code=${encodeURIComponent(getInviteCode())}` : ''}`);
-            const jd = await jr.json();
-            if (jr.ok && jd?.invited) { setInvited(true); if (jd.invite_id) setInviteId(jd.invite_id); }
-            if (jr.ok) { reservedOthers = Number(jd?.reserved_others) || 0; setNeedsApproval(Boolean(jd?.needs_approval)) }
+            const jd = await getJoinStatus(leagueId, { managerId, code: getInviteCode() });
+            if (jd?.invited) { setInvited(true); if (jd.invite_id) setInviteId(jd.invite_id); }
+            reservedOthers = Number(jd?.reserved_others) || 0; setNeedsApproval(Boolean(jd?.needs_approval))
           } catch { /* 忽略：沒有邀請提示而已 */ }
         }
 
@@ -124,13 +125,8 @@ export default function JoinLeaguePage() {
     setDeclining(true);
     try {
       const managerId = getMyManagerId() || undefined;
-      const res = await fetch(`/api/league/${leagueId}/join`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ manager_id: managerId, action: 'decline' }),
-      });
-      const data = await res.json();
-      if (res.ok && data.success) router.push('/home');
+      const data = await responseOf(joinLeague(leagueId, { manager_id: managerId, action: 'decline' }));
+      if (data.success) router.push('/home');
       else { setJoinStatus('error'); setJoinMessage(data.error || '婉拒失敗'); }
     } catch {
       setJoinStatus('error'); setJoinMessage('婉拒失敗，請稍後再試');
@@ -151,20 +147,13 @@ export default function JoinLeaguePage() {
       setApprovalChanged(false);
       const managerId = getMyManagerId() || undefined;
 
-      const response = await fetch(`/api/league/${leagueId}/join`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ manager_id: managerId, code: inviteCode, expect_approval: needsApproval }),
-      });
+      // 伺服器有回應（成功或拒絕）都拿到內容；連不上才進 catch
+      const result = await responseOf(joinLeague(leagueId, { manager_id: managerId, code: inviteCode, expect_approval: needsApproval }));
 
-      const result = await response.json();
-
-      if (response.ok && result.success && result.pending) {
+      if (result.success && result.pending) {
         setJoinStatus('pending');
         setJoinMessage(result.message || '申請已送出，等管理員審核');
-      } else if (response.ok && result.success) {
+      } else if (result.success) {
         setJoinStatus('success');
         setJoinMessage('成功加入聯盟！');
 

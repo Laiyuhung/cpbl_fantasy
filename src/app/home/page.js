@@ -8,7 +8,7 @@ import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
 import { getHomeBootstrap } from '@/lib/client/api/leagueRead';
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
-import { fetchManagerLeagues } from '@/lib/client/leaguesClient';
+import { fetchManagerLeagues } from '@/lib/client/api/membership';
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';
 import { notify } from '@/lib/client/notice';
 

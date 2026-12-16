@@ -4,7 +4,7 @@ import { computeDraftLayout } from '@/lib/server/draftAutoLayout'
 import { defaultPositionList } from '@/lib/server/playerPositions'
 import { getActiveRosterLimit } from '@/lib/shared/rosterSlots'
 import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
-import { draftSlotDbError } from '@/lib/shared/draftSlots'
+import { draftSlotDbError, SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, leaguesInSlot, isDraftSlotMs } from '@/lib/shared/draftSlots'
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
 import { isUuid } from '@/lib/shared/queryInput'
@@ -16,6 +16,73 @@ import * as repo from './repo'
 const MAX_QUEUE_ITEMS = 500
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const dbFail = (error) => new ApiError(500, friendlyError(error))
+
+// ───────────── 選秀時程（建立／編輯聯盟時看的時間線）─────────────
+// 選秀時段規則見 src/lib/shared/draftSlots.js：只能整點／半點，同一時段最多 2 個聯盟，沒有間隔限制。
+const TIMELINE_DAYS = 7
+
+export async function getDraftTimeline({ proposedTime, excludeLeagueId, now = Date.now() } = {}) {
+  let schedule
+  try {
+    schedule = await repo.loadSchedule()
+  } catch {
+    throw new ApiError(500, '讀取選秀時程失敗')
+  }
+  return buildDraftTimeline(schedule, { proposedTime, excludeLeagueId, now })
+}
+
+// 純計算（方便測試）：schedule 是 loadDraftSchedule 的結果（依時間排序）
+export function buildDraftTimeline(schedule, { proposedTime, excludeLeagueId, now = Date.now() } = {}) {
+  // 這個時段已經有 2 個（其他）聯盟 → 衝突；時間不是整點／半點也算不合規
+  let conflicts = []
+  let invalidSlot = false
+  if (proposedTime) {
+    const proposedMs = new Date(proposedTime).getTime()
+    if (Number.isFinite(proposedMs)) {
+      if (!isDraftSlotMs(proposedMs)) invalidSlot = true
+      const taken = leaguesInSlot(schedule, proposedMs, excludeLeagueId)
+      if (taken.length >= MAX_LEAGUES_PER_SLOT) {
+        conflicts = taken.map((l) => ({ league_id: l.league_id, league_name: l.league_name }))
+      }
+    }
+  }
+
+  // 接下來還有空位（不到 2 個聯盟）的整點／半點；最早是 48 小時後（見 draftSlots.js 的 MIN_LEAD_HOURS）
+  const slotMs = SLOT_MINUTES * 60 * 1000
+  const availableSlots = []
+  for (let t = Math.ceil((now + MIN_LEAD_HOURS * 3600 * 1000) / slotMs) * slotMs, i = 0; i <= 96; t += slotMs, i++) {
+    if (leaguesInSlot(schedule, t, excludeLeagueId).length < MAX_LEAGUES_PER_SLOT) {
+      const d = new Date(t)
+      availableSlots.push({ time: d.toISOString(), displayTime: d.toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }), hourOffset: MIN_LEAD_HOURS + i / 2 })
+    }
+  }
+
+  // 時間線：同一個時段的第 1 個放 A 線、第 2 個放 B 線。
+  // 只回傳「現在起未來 7 天內」的選秀（已過去或太遠的不需要畫在時間線上；衝突檢查上面仍用完整排程）
+  const lineA = []
+  const lineB = []
+  const seen = new Map()
+  const windowEnd = now + TIMELINE_DAYS * 24 * 3600 * 1000
+  const upcoming = schedule.filter((l) => l.draft_ms >= now && l.draft_ms <= windowEnd)
+  for (const l of upcoming) {
+    const entry = { league_id: l.league_id, league_name: l.league_name, draft_time: l.draft_time, draft_start_ms: l.draft_ms, queue_number: l.queue_number }
+    const n = seen.get(l.draft_ms) || 0
+    seen.set(l.draft_ms, n + 1)
+    ;(n === 0 ? lineA : lineB).push(entry)
+  }
+
+  return {
+    slotMinutes: SLOT_MINUTES,
+    maxLeaguesPerSlot: MAX_LEAGUES_PER_SLOT,
+    timeline: { lineA, lineB },
+    conflicts,
+    invalidSlot,
+    availableSlots: availableSlots.slice(0, 15),
+    timelineDays: TIMELINE_DAYS,
+    allLeaguesCount: upcoming.length,
+    scheduledLeaguesCount: upcoming.length,
+  }
+}
 
 // ───────────── 編輯聯盟設定頁用 ─────────────
 // 選秀是否已開始、第 1 輪的選秀順序（含暱稱）

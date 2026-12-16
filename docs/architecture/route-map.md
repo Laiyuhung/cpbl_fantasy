@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：117 / 153**
+**withApi 已套用：120 / 153**
 
 ## 各領域支數
 
@@ -17,12 +17,12 @@
 | adminLeague | 10 | 10 |
 | adminSystem | 8 | 8 |
 | cron | 3 | 0 |
-| draft | 9 | 8 |
+| draft | 9 | 9 |
 | home | 5 | 3 |
 | leagueRead | 6 | 6 |
 | leagueSettings | 3 | 0 |
 | matchup | 5 | 5 |
-| membership | 11 | 9 |
+| membership | 11 | 11 |
 | notifications | 4 | 0 |
 | player | 13 | 13 |
 | roster | 11 | 11 |
@@ -131,9 +131,9 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/draft-timeline` | GET | 登入 |  | 2 |
+| `/api/draft-timeline` | GET | 登入 | ✓ | 1 |
 | `/api/league/[leagueId]/draft-order` | GET | 聯盟成員 | ✓ | 0 |
-| `/api/league/[leagueId]/draft-picks` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/draft-picks` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft-reset` | GET, POST | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/init` | POST | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/pick` | POST | 登入 | ✓ | 1 |
@@ -155,7 +155,7 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 | ✓ | 22 |
+| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 | ✓ | 16 |
 | `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
@@ -174,11 +174,11 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 4 |
+| `/api/league/[leagueId]/matchups` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/matchups/mine` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/matchups/player-stats` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 | ✓ | 2 |
-| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 1 |
 
 ## membership（11）
 
@@ -192,9 +192,9 @@
 | `/api/league/[leagueId]/join-requests` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/member` | PATCH, DELETE | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/member/role` | PATCH | 聯盟管理員 | ✓ | 1 |
-| `/api/league/[leagueId]/renew-info` | GET | 站台管理員 | ✓ | 2 |
-| `/api/managers/[managerId]/leagues` | GET | 登入 |  | 0 |
-| `/api/managers/leagues` | POST | 登入 |  | 1 |
+| `/api/league/[leagueId]/renew-info` | GET | 站台管理員 | ✓ | 1 |
+| `/api/managers/[managerId]/leagues` | GET | 登入 | ✓ | 1 |
+| `/api/managers/leagues` | POST | 登入 | ✓ | 1 |
 
 ## notifications（4）
 
@@ -251,8 +251,8 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/history` | GET | 登入 |  | 5 |
-| `/api/history/[leagueId]` | GET | 公開 |  | 5 |
+| `/api/history` | GET | 登入 |  | 6 |
+| `/api/history/[leagueId]` | GET | 公開 |  | 6 |
 | `/api/history/[leagueId]/available` | GET | 公開 |  | 1 |
 | `/api/history/[leagueId]/draft` | GET | 公開 |  | 1 |
 | `/api/history/[leagueId]/matchups` | GET | 公開 |  | 1 |
@@ -261,10 +261,10 @@
 | `/api/league/[leagueId]/final-standings` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/finalized` | PATCH | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/playoff-matchups` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/playoff-plan` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/playoff-plan` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/rankings` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/record-book` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/standings` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/standings` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/standings/live` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/team-rankings` | GET | 聯盟成員 | ✓ | 1 |
 
