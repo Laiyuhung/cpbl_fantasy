@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { translateWeekLabel, formatWeekRange, getWeekTypeMeta } from '@/components/overview/shared'
 import { Empty, Loading, Panel, LOSE_CLASS, WIN_CLASS, categoryAbbr, formatCategoryValue, managerLabel } from './ui'
 import { errMsg } from '@/lib/client/clientError'
+import { getHistoryMatchups } from '@/lib/client/api/standings'
 
 // 每週對戰：每場的比分，點開看各類別兩隊的數值與誰贏（已封存的固定資料，不再即時計算）。
 export default function MatchupsTab({ leagueId, data }) {
@@ -19,9 +20,8 @@ export default function MatchupsTab({ leagueId, data }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch(`/api/history/${leagueId}/matchups`).then((r) => r.json()).then((j) => {
+    getHistoryMatchups(leagueId).then((j) => {
       if (cancelled) return
-      if (!j.success) return setError(j.error || '讀取對戰失敗')
       setAll(j.matchups)
       const weeks = [...new Set(j.matchups.map((m) => m.week_number))].sort((a, b) => a - b)
       // 預設看我最後一場有對戰的那週；不是成員就看最後一週
@@ -35,9 +35,8 @@ export default function MatchupsTab({ leagueId, data }) {
     if (week === null) return
     let cancelled = false
     setWeekData(null)
-    fetch(`/api/history/${leagueId}/matchups?week=${week}`).then((r) => r.json()).then((j) => {
+    getHistoryMatchups(leagueId, week).then((j) => {
       if (cancelled) return
-      if (!j.success) return setError(j.error || '讀取對戰失敗')
       setWeekData(j)
       // 預設展開我的對戰（沒有就展開第一場）
       const mineId = j.matchups.find((m) => m.manager_id_a === data.me.manager_id || m.manager_id_b === data.me.manager_id)?.id || j.matchups[0]?.id

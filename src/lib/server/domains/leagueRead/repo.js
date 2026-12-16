@@ -6,7 +6,7 @@ import { loadPreviewWeeks } from '@/lib/shared/startScoringOptions'
 import { getLeagueOverviewData } from '@/lib/server/getLeagueOverviewData'
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { getRosterPercentageMap } from '@/lib/server/rosterPercentage'
-import { getClinchedManagerIds } from '@/lib/server/clinchedPlayoffs'
+import { getClinchedManagerIds } from '@/lib/server/domains/standings'
 import { getPositionMap, getAllPositionMap } from '@/lib/server/playerPositions'
 import { getAcquisitionWindow, countAcquisitions } from '@/lib/server/acquisitions'
 
@@ -187,7 +187,7 @@ export function findLockEliminated(leagueId) {
   return supabase.from('league_settings').select('lock_eliminated_teams').eq('league_id', leagueId).single()
 }
 
-export const clinchedManagerIds = (leagueId, opts) => getClinchedManagerIds(supabase, leagueId, opts)
+export const clinchedManagerIds = (leagueId, opts) => getClinchedManagerIds(leagueId, opts)
 
 export function listPlayerBasics(playerIds) {
   return supabase.from('player_list').select('player_id, name, batter_or_pitcher, team').in('player_id', playerIds)

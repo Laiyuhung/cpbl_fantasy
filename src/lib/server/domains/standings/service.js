@@ -1,10 +1,11 @@
 import 'server-only'
 import { ApiError } from '@/lib/shared/apiError'
-import { loadRankings } from '@/lib/server/loaders/rankings'
-import { getTeamRankings } from '@/lib/server/playerRanks'
+import { getRankedList, getTeamRankings } from './playerRanks'
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig'
 import { RANK_TIME_WINDOWS } from '@/lib/shared/season'
 import { friendlyError } from '@/lib/shared/apiError'
+import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
+import { computeClinched, matchupUnit, playoffSpots } from '@/lib/shared/clinchPlayoffs'
 import * as repo from './repo'
 
 // 聯盟排名、即時排名、最終排名、季後賽、球員排行、對戰紀錄、隊伍鎖定。
@@ -22,7 +23,7 @@ export async function getStandings(leagueId) {
   const { data: waiverPriorities, error: waiverError } = await repo.listWaiverPriority(leagueId)
   if (waiverError) console.error('Error fetching waiver priority:', waiverError) // 不讓整個請求失敗，只記錄
 
-  const clinchedIds = await repo.clinchedManagerIds(leagueId, standings)
+  const clinchedIds = await getClinchedManagerIds(leagueId, { standings }) // 已確定晉級季後賽的人（傳入已讀到的排名，避免重複查）
   return {
     standings: standings.map((team) => {
       const waiver = waiverPriorities?.find((w) => w.manager_id === team.manager_id)
@@ -77,9 +78,18 @@ export async function getPlayoffPlan(leagueId) {
   return { plan: data }
 }
 
-// 聯盟球員排行榜：loadRankings 回傳整包 { success, ... }（含快取），原樣交出
-export function getPlayerRankings(leagueId, timeWindow) {
-  return loadRankings(leagueId, timeWindow)
+// 聯盟球員排行榜（原 lib/server/loaders/rankings.js）。呼叫端要先確認讀取權限（requireLeagueReadable）。
+// 回傳整包 { success, rankings }（含快取），route 原樣交出；失敗丟 ApiError（/rankings 與 players-bootstrap 共用）。
+export async function getPlayerRankings(leagueId, timeWindow) {
+  if (!RANK_TIME_WINDOWS.includes(timeWindow)) throw new ApiError(400, 'time_window 不在支援的範圍內')
+  if (!leagueId) throw new ApiError(400, '缺少聯盟編號')
+  try {
+    return { success: true, rankings: await getRankedList(leagueId, timeWindow) }
+  } catch (error) {
+    if (error?.status === 404) throw new ApiError(404, '找不到設定')
+    console.error('Server error:', error)
+    throw new ApiError(500, friendlyError(error))
+  }
 }
 
 const ALLOWED_WINDOWS = new Set(RANK_TIME_WINDOWS.filter((w) => w.includes('Season') || w.includes('Spring Training')))
@@ -158,4 +168,84 @@ export async function setTeamsFinalized(leagueId, userId, isFinalized) {
     throw new ApiError(500, '解除鎖定失敗，請稍後再試')
   }
   return { message: '隊伍已解除鎖定' }
+}
+
+// ── 確定晉級季後賽（原 lib/server/clinchedPlayoffs.js）──
+// 只有例行賽進行中（in season）與季後賽期間（playoffs）才標示；選秀前、已結束的聯盟不標。
+const SHOWN_STATUSES = new Set(['in season', 'playoffs'])
+
+/**
+ * 回傳已確定晉級季後賽的 manager_id 集合（只看結算戰績）。
+ * standings：v_league_standings 的列。league／status 已經查過的話傳進來省下查詢。
+ */
+export async function getClinchedManagerIds(leagueId, { standings, league = null, status = null } = {}) {
+  try {
+    if (!standings || standings.length === 0) return new Set()
+
+    const [settings, st] = await Promise.all([
+      league ? { data: league } : repo.findClinchSettings(leagueId),
+      status ? { data: { status } } : repo.findLeagueStatusMaybe(leagueId),
+    ])
+    const s = settings.data
+    if (!s || !SHOWN_STATUSES.has(st.data?.status)) return new Set()
+
+    const spots = playoffSpots(s.playoffs)
+    if (!spots || spots >= standings.length) return new Set()
+
+    const { data: matchups, error } = await repo.listRegularSeasonMatchups(leagueId)
+    if (error || !matchups) return new Set()
+
+    // 設定裡沒有類別清單時，用任一場對戰的類別總數（比分＋和局類別）當單位
+    const fallbackCategories = matchups.reduce((m, r) => Math.max(m, (Number(r.score_a) || 0) + (Number(r.score_b) || 0) + (Number(r.tie_categories_count) || 0)), 0)
+    const unit = matchupUnit({ scoringType: s.scoring_type, batterCategories: s.batter_stat_categories, pitcherCategories: s.pitcher_stat_categories, fallbackCategories })
+    return computeClinched({ standings, matchups, spots, unit })
+  } catch (e) {
+    console.error('[clinchedPlayoffs]', e)
+    return new Set() // 算不出來就不標示，不影響戰績表
+  }
+}
+
+// ── 淘汰鎖定（原 lib/server/checkEliminated.js）──
+/**
+ * 檢查玩家是否被淘汰並且聯盟鎖定淘汰球隊
+ * @param {string} leagueId - 聯盟 ID
+ * @param {string} managerId - 玩家 ID
+ * @returns {Promise<{isEliminated: boolean, reason: string|null}>}
+ */
+export async function checkEliminatedStatus(leagueId, managerId) {
+  try {
+    // 1. 檢查聯盟設定 lock_eliminated_teams
+    const { data: settings, error: settingsError } = await repo.findLockEliminatedSetting(leagueId)
+
+    if (settingsError) {
+      console.error('Error fetching league settings:', settingsError)
+      return { isEliminated: false, reason: null }
+    }
+
+    const lockEliminated = normalizeLeagueSettings(settings).lockEliminatedTeams
+
+    if (!lockEliminated) {
+      return { isEliminated: false, reason: null }
+    }
+
+    // 2. 檢查玩家是否在 eliminated 表中
+    const { data: eliminatedRecord, error: eliminatedError } = await repo.findEliminatedRecord(leagueId, managerId)
+
+    if (eliminatedError) {
+      console.error('Error checking eliminated status:', eliminatedError)
+      return { isEliminated: false, reason: null }
+    }
+
+    if (eliminatedRecord) {
+      return {
+        isEliminated: true,
+        reason: '這支隊伍已被淘汰，不能進行異動',
+      }
+    }
+
+    return { isEliminated: false, reason: null }
+  } catch (error) {
+    console.error('Error in checkEliminatedStatus:', error)
+    return { isEliminated: false, reason: null }
+  }
 }

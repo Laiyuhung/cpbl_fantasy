@@ -40,7 +40,7 @@ test('draft 的網址直接 fetch 是 error', async () => {
   }
 })
 
-test('matchup／standings 的網址直接 fetch 是 error；歷史賽季還沒遷移', async () => {
+test('matchup／standings（含歷史賽季）的網址直接 fetch 是 error', async () => {
   for (const code of [
     'fetch(`/api/league/${id}/matchups?week=${w}`)',
     'fetch(`/api/league/${id}/matchups/today-box`, { cache: "no-store" })',
@@ -49,10 +49,13 @@ test('matchup／standings 的網址直接 fetch 是 error；歷史賽季還沒�
     'fetch(`/api/league/${id}/team-rankings`)',
     'fetch(`/api/league/${id}/playoff-plan`)',
     'fetch(`/api/league/${id}/finalized`, { method: "PATCH" })',
+    'fetch(`/api/history/${id}/matchups`)',
+    'fetch(`/api/history/${id}`)',
+    'fetch(`/api/history${q}`)',
+    "fetch('/api/history')",
   ]) {
     assert.deepEqual((await severities(code)).domain, [2], code)
   }
-  assert.deepEqual((await severities('fetch(`/api/history/${id}/matchups`)')).domain, [])
 })
 
 test('membership 的網址直接 fetch 是 error', async () => {
@@ -84,7 +87,7 @@ test('還沒遷移的網址只警告；名稱相近的不誤判', async () => {
   for (const code of [
     'fetch(`/api/league/${id}/roster-bootstrap`)',
     "fetch('/api/playerslist')",
-    'fetch(`/api/history/${id}`)',
+    'fetch(`/api/historyx`)',
   ]) {
     const s = await severities(code)
     assert.deepEqual(s.domain, [], code)

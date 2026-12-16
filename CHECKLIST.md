@@ -11,7 +11,7 @@
 ### 歷史賽季頁（/history）
 - [x] 側邊欄「歷史賽季」→ `/history`：跨賽季「我的歷年成績」（參加聯盟、冠軍數、最佳名次、累計戰績）、賽季分頁、各聯盟卡片（冠軍、我的名次與戰績）；管理員可勾選「顯示測試聯盟」
 - [x] `/history/[leagueId]` 六個分頁：戰績（含最終名次）、每週對戰（點開看各類別兩隊數值與勝負；積分制顯示各項得分）、季後賽對戰圖、異動紀錄（依類型／玩家／球員名稱篩選，交易合併成一則）、選秀結果（依順位／依玩家）、當年設定
-- [x] 誰能看：該聯盟的成員、網站管理員（和現有聯盟頁一致）；一般玩家只看得到自己參加過的聯盟。API：`/api/history`、`/api/history/[leagueId]`（`/matchups`、`/transactions`、`/draft`），共用 `src/lib/server/history.js`
+- [x] 誰能看：該聯盟的成員、網站管理員（和現有聯盟頁一致）；一般玩家只看得到自己參加過的聯盟。API：`/api/history`、`/api/history/[leagueId]`（`/matchups`、`/transactions`、`/draft`），共用 `src/lib/server/domains/standings/history.js`
 - [x] 資料全是已封存的固定資料，不依賴每日陣容；`20261201` 執行前用「已結束的聯盟」代替，只是「各類別比分」要等封存後才有（頁面會顯示「還沒封存」）
 - [x] 異動紀錄把「玩家」（聯盟裡的人）與「球員」（棒球選手）分成各自標示的欄位：桌面版有欄位標題，手機版每列標「玩家」「球員」；交易分成雙方各一格「玩家 ○○／得到球員」
 - [x] 從聯盟頁進歷史：已結束並封存的聯盟，總覽頁最上面有「查看我的歷史 →」按鈕（`/api/history/[leagueId]/available` 判斷），側邊欄該聯盟的子選單也有「歷史賽季 →」
@@ -108,9 +108,9 @@
 - [x] /roster 頁重新設計（頁首、工具列、當天合計、打者／投手卡片列、各視窗中文化，深淺色皆可）；頭像改用 PlayerAvatar（遵守後台照片開關，不顯示時用姓氏＋球隊色）
 - [x] /roster 載入優化：roster-bootstrap 加 `?slim=1`（292KB → 約 34KB）、`?date=` 可指定日期；位置／狀態表只查陣容內球員；週 IP 查詢改平行；layout 預先載入 bootstrap（不再等權限檢查）；每日數據請求共用（切日 4 次 → 2 次）
 - [x] /roster 修 bug：交易鎖定（進行中交易的球員不能 Drop）原本永遠是空的，改直接讀 pending_trade；移除怪寫法 `get headers()` 與頁面自己的照片請求；球員詳細視窗不會因為呼叫端每次傳新物件而重設分頁
-- [x] 球員詳細視窗重新設計並加速：新 API `/api/league/[leagueId]/player-detail` 一次回傳設定＋數據＋名次＋近期比賽（原本 4 支 API，其中名次要抓 8 次完整排行榜），名次在伺服器快取 2 分鐘（`src/lib/server/playerRanks.js`，同分並列、斷線自動重試），視窗端快取 45 秒、載入時顯示骨架畫面
+- [x] 球員詳細視窗重新設計並加速：新 API `/api/league/[leagueId]/player-detail` 一次回傳設定＋數據＋名次＋近期比賽（原本 4 支 API，其中名次要抓 8 次完整排行榜），名次在伺服器快取 2 分鐘（`src/lib/server/domains/standings/playerRanks.js`，同分並列、斷線自動重試），視窗端快取 45 秒、載入時顯示骨架畫面
 - [x] /players 球員頁重新設計：貼頂篩選列、桌面表格（動作＋球員兩欄固定）、手機卡片＋排序選單、一次只畫 50 位（「顯示更多」）、頭像改用 `PlayerAvatar`（遵守後台照片開關，不顯示時用姓氏＋球隊色，且只解析畫面上的球員）、加入／放棄／已達上限／交易／守位資格視窗全部中文＋新風格、滑鼠移到球員名稱就預取詳細視窗資料；送出的資料與邏輯不變
-- [x] /players 加速：`/rankings` 改用 `src/lib/server/playerRanks.js`（伺服器快取 2 分鐘＋分頁＋斷線重試，同分名次並列）、打者／投手統計彙總 API 快取 60 秒（`src/lib/server/statsSummary.js`）、`/api/playerslist` 查詢改平行並快取 15 秒（新增球員會清快取）、`players-bootstrap` 三批請求合成一批，並修正 `startingStatus` 一直是 null（欄位取錯位置，前端因此多打一次）
+- [x] /players 加速：`/rankings` 改用 `src/lib/server/domains/standings/playerRanks.js`（伺服器快取 2 分鐘＋分頁＋斷線重試，同分名次並列）、打者／投手統計彙總 API 快取 60 秒（`src/lib/server/statsSummary.js`）、`/api/playerslist` 查詢改平行並快取 15 秒（新增球員會清快取）、`players-bootstrap` 三批請求合成一批，並修正 `startingStatus` 一直是 null（欄位取錯位置，前端因此多打一次）
 - [x] 圖例（Legend）、Waiver 申請、交易、移動球員視窗重新設計並中文化（共用 `src/components/ModalShell.js`：portal、Esc 關閉、手機從下方升起）；圖例內容對照系統現況重寫，並列出統一的計算型數據格式與各數據的中文名稱
 - [x] 其餘頁面改版（新風格＋繁體中文，行為不變）：加入聯盟、公開聯盟、個人資料、公告、維護頁、根頁面載入畫面；日期選擇器改青色／中文／跟隨主題
 - [x] 選秀時間線（DraftTimeline／DraftTimelineInline）拿掉寫死的「~ 4/20」截止，改顯示今天起所有已排選秀時間

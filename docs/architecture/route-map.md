@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：120 / 153**
+**withApi 已套用：127 / 153**
 
 ## 各領域支數
 
@@ -27,7 +27,7 @@
 | player | 13 | 13 |
 | roster | 11 | 11 |
 | schedule | 3 | 0 |
-| standings | 16 | 9 |
+| standings | 16 | 16 |
 | trade | 5 | 5 |
 
 ## (未分類)（1）
@@ -251,13 +251,13 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/history` | GET | 登入 |  | 6 |
-| `/api/history/[leagueId]` | GET | 公開 |  | 6 |
-| `/api/history/[leagueId]/available` | GET | 公開 |  | 1 |
-| `/api/history/[leagueId]/draft` | GET | 公開 |  | 1 |
-| `/api/history/[leagueId]/matchups` | GET | 公開 |  | 1 |
-| `/api/history/[leagueId]/series` | GET | 公開 |  | 1 |
-| `/api/history/[leagueId]/transactions` | GET | 公開 |  | 1 |
+| `/api/history` | GET | 登入 | ✓ | 1 |
+| `/api/history/[leagueId]` | GET | 登入 | ✓ | 1 |
+| `/api/history/[leagueId]/available` | GET | 公開 | ✓ | 1 |
+| `/api/history/[leagueId]/draft` | GET | 登入 | ✓ | 1 |
+| `/api/history/[leagueId]/matchups` | GET | 登入 | ✓ | 1 |
+| `/api/history/[leagueId]/series` | GET | 登入 | ✓ | 1 |
+| `/api/history/[leagueId]/transactions` | GET | 登入 | ✓ | 1 |
 | `/api/league/[leagueId]/final-standings` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/finalized` | PATCH | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/playoff-matchups` | GET | 聯盟成員 | ✓ | 1 |

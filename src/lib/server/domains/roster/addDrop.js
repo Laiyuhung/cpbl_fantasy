@@ -6,7 +6,7 @@ import 'server-only'
 // 回傳 NextResponse（成功：{ success: true, slot }；失敗：{ success: false, error } 加上狀態碼）。
 import { NextResponse } from 'next/server';
 import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
+import { checkEliminatedStatus } from '@/lib/server/domains/standings';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'

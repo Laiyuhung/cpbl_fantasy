@@ -51,3 +51,11 @@ test('adminLeague 的 route（#322）也套用領域依賴規則：不能直接�
   // 還沒遷移的其他後台 route 不受影響
   await check('src/app/api/admin/cron-health/route.js', "import db from '@/lib/server/supabaseAdmin'", 0)
 })
+
+test('standings 的 route（#318，含歷史賽季）也套用領域依賴規則', async () => {
+  for (const file of ['src/app/api/history/route.js', 'src/app/api/history/[leagueId]/matchups/route.js', 'src/app/api/league/[leagueId]/standings/route.js', 'src/app/api/league/[leagueId]/standings/live/route.js']) {
+    await check(file, "import db from '@/lib/server/supabaseAdmin'", 2)
+    await check(file, "import '@/lib/server/domains/standings/repo'", 2)
+    await check(file, "import '@/lib/server/domains/standings'", 0)
+  }
+})

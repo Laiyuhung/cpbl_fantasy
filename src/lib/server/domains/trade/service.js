@@ -1,6 +1,6 @@
 import 'server-only'
 import { assertLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated'
+import { checkEliminatedStatus } from '@/lib/server/domains/standings'
 import { defaultPositionList } from '@/lib/server/playerPositions'
 import { ApiError } from '@/lib/shared/apiError'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
