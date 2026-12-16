@@ -1,10 +1,10 @@
 'use client';
 
 import { isYes } from '@/lib/shared/leagueSettings';
-import { listTrades, countTrades } from '@/lib/client/tradeClient';
+import { listTrades, countTrades } from '@/lib/client/api/trade';
 import Dropdown from '@/components/Dropdown'
 import { getMyManagerId } from '@/lib/client/currentUser';
-import { getRoster, moveRosterPlayer, dropPlayer, listWatched, setWatched } from '@/lib/client/rosterClient';
+import { getRoster, moveRosterPlayer, dropPlayer, listWatched, setWatched, getWeeklyIp } from '@/lib/client/api/roster';
 import { ApiClientError } from '@/lib/client/apiFetch';
 import StatSkeleton from '@/components/StatSkeleton';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
@@ -560,15 +560,12 @@ export default function RosterPage() {
 
         const fetchWeeklyIP = async () => {
             try {
-                const res = await fetch(`/api/league/${leagueId}/weekly-ip?manager_id=${myManagerId}&date=${getTodayTW()}${useBoxscore ? '&source=boxscore' : ''}`);
-                const data = await res.json();
-                if (data.success) {
-                    setWeeklyIP(data.ip);
-                    setWeeklyWeek(data.weekNumber ? { number: data.weekNumber, start: data.weekStart, end: data.weekEnd } : null);
-                    setWeeklyAddCount(data.addCount || 0);
-                    if (data.weeklyAddLimit !== undefined) {
-                        setMaxAcquisitions(data.weeklyAddLimit ?? null);
-                    }
+                const data = await getWeeklyIp(leagueId, { managerId: myManagerId, date: getTodayTW(), source: useBoxscore ? 'boxscore' : undefined });
+                setWeeklyIP(data.ip);
+                setWeeklyWeek(data.weekNumber ? { number: data.weekNumber, start: data.weekStart, end: data.weekEnd } : null);
+                setWeeklyAddCount(data.addCount || 0);
+                if (data.weeklyAddLimit !== undefined) {
+                    setMaxAcquisitions(data.weeklyAddLimit ?? null);
                 }
             } catch (e) { console.error('Failed to fetch weekly IP:', e); }
         };

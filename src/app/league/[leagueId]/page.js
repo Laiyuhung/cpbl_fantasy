@@ -1,6 +1,7 @@
 'use client';
 import { isYes } from '@/lib/shared/leagueSettings';
-import { proposeTrade } from '@/lib/client/tradeClient';
+import { proposeTrade } from '@/lib/client/api/trade';
+import { getRosters, getOwnerships, getBulkAcquisitions, getTransactions, listWatched, setWatched } from '@/lib/client/api/roster';
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
@@ -360,9 +361,8 @@ export default function LeaguePage() {
     if (!bootstrapReady || !leagueId || !myManagerId || bootstrapHasWatched) return;
     const fetchWatched = async () => {
       try {
-        const res = await fetch(`/api/watched?league_id=${leagueId}&manager_id=${myManagerId}`);
-        const data = await res.json();
-        if (data.success && data.watchedIds) {
+        const data = await listWatched(leagueId, myManagerId);
+        if (data.watchedIds) {
           setWatchedPlayerIds(new Set(data.watchedIds));
         }
       } catch (e) {
@@ -388,24 +388,7 @@ export default function LeaguePage() {
     }
 
     try {
-      const res = await fetch('/api/watched', {
-        method: isCurrentlyWatched ? 'DELETE' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ league_id: leagueId, manager_id: myManagerId, player_id: player.player_id })
-      });
-      const data = await res.json();
-      if (!data.success) {
-        // Rollback on failure
-        if (isCurrentlyWatched) {
-          setWatchedPlayerIds(prev => new Set(prev).add(player.player_id));
-        } else {
-          setWatchedPlayerIds(prev => {
-            const next = new Set(prev);
-            next.delete(player.player_id);
-            return next;
-          });
-        }
-      }
+      await setWatched(leagueId, myManagerId, player.player_id, !isCurrentlyWatched);
     } catch (e) {
       console.error('Failed to toggle watch:', e);
       // Rollback on error
@@ -690,14 +673,9 @@ export default function LeaguePage() {
           return;
         }
 
-        const res = await fetch(`/api/league/${leagueId}/acquisitions/bulk`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ manager_ids: managerIds }),
-        });
-        const data = await res.json();
+        const data = await getBulkAcquisitions(leagueId, managerIds);
 
-        if (data?.success && data.acquisitionsByManager) {
+        if (data.acquisitionsByManager) {
           setWeeklyAddMap(data.acquisitionsByManager);
           return;
         }
@@ -781,12 +759,9 @@ export default function LeaguePage() {
         setTransLoading(true);
       }
       try {
-        const response = await fetch(`/api/league/${leagueId}/transactions`);
-        const result = await response.json();
-        if (result.success) {
-          setTransactions(result.transactions || []);
-          setWaiverResults(result.waivers || []);
-        }
+        const result = await getTransactions(leagueId);
+        setTransactions(result.transactions || []);
+        setWaiverResults(result.waivers || []);
       } catch (error) {
         console.error('Error fetching transactions:', error);
       } finally {
@@ -868,11 +843,8 @@ export default function LeaguePage() {
 
   const refreshOwnerships = async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/ownership`);
-      const data = await res.json();
-      if (data.success) {
-        setDailyRosterOwnerships(data.ownerships || []);
-      }
+      const data = await getOwnerships(leagueId);
+      setDailyRosterOwnerships(data.ownerships || []);
     } catch (error) {
       console.error('Failed to refresh ownerships:', error);
     }
@@ -982,14 +954,9 @@ export default function LeaguePage() {
     const fetchTradeRosters = async () => {
       setIsFetchingTradeData(true);
       try {
-        const [myRes, theirRes] = await Promise.all([
-          fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`),
-          fetch(`/api/league/${leagueId}/roster?manager_id=${tradeTargetManagerId}`),
-        ]);
-        const myData = await myRes.json();
-        const theirData = await theirRes.json();
-        if (myData.success) setTradeMyRoster(myData.roster || []);
-        if (theirData.success) setTradeTheirRoster(theirData.roster || []);
+        const [myRoster, theirRoster] = await getRosters(leagueId, [myManagerId, tradeTargetManagerId]);
+        if (myRoster) setTradeMyRoster(myRoster);
+        if (theirRoster) setTradeTheirRoster(theirRoster);
       } catch (error) {
         console.error('Failed to fetch trade rosters:', error);
       } finally {
