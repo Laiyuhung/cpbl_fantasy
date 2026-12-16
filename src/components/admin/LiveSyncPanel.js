@@ -10,6 +10,7 @@ import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
 import useVisiblePolling from '@/hooks/useVisiblePolling'
+import { SCRAPE_DO_SOURCES as SOURCE_LABEL } from '@/lib/shared/scrapeDoSources'
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900'
 const INPUT = 'w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
@@ -177,13 +178,18 @@ export default function LiveSyncPanel() {
         </div>
         <div className="grid gap-3 sm:grid-cols-4">
           <Stat label="Scrape.do 帳戶剩餘" value={sd?.configured === false ? '未設定' : sd?.remaining != null ? `${num(sd.remaining)} / ${num(sd.max)}` : sd?.error ? '查詢失敗' : '…'} sub={u.lastRemaining !== null ? `抓取時回報 ${num(u.lastRemaining)}（${ago(u.lastRemainingAt, tick)}）` : '還沒有抓取紀錄'} warn={sd?.remaining != null && sd.remaining < c.min_remaining_credits} testid="stat-remaining" />
-          <Stat label="本月已用（同步）" value={num(u.monthCredits)} sub={cap > 0 ? `上限 ${num(cap)}（${pct}%）` : '不限制'} testid="stat-month" />
+          <Stat label={u.source === 'legacy' ? '本月已用（同步）' : '本月已用（全部來源）'} value={num(u.monthCredits)} sub={cap > 0 ? `上限 ${num(cap)}（${pct}%）` : '不限制'} testid="stat-month" />
           <Stat label="今天已用" value={num(u.todayCredits)} sub={u.perActiveDay ? `有比賽的日子平均 ${num(u.perActiveDay)}` : '尚無平均'} testid="stat-today" />
           <Stat label="預估整月" value={u.projectedMonth !== null ? num(u.projectedMonth) : '–'} sub={u.projectedMonth !== null && cap > 0 && u.projectedMonth > cap ? '會超過上限，請調降頻率' : '以目前日均推算'} warn={u.projectedMonth !== null && cap > 0 && u.projectedMonth > cap} testid="stat-proj" />
         </div>
         {cap > 0 && <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-700"><div data-testid="bar" className={`h-full ${pct >= 90 ? 'bg-rose-500' : pct >= 70 ? 'bg-amber-500' : 'bg-emerald-500'}`} style={{ width: `${pct}%` }} /></div>}
+        {u.bySource && Object.keys(u.bySource).length > 0 && (
+          <div data-testid="by-source" className="mt-3 flex flex-wrap gap-2 text-xs text-slate-600 dark:text-slate-300">
+            {Object.entries(u.bySource).sort((x, y) => y[1] - x[1]).map(([k, v]) => <span key={k} className="rounded-full bg-slate-100 px-2.5 py-1 dark:bg-white/5">{SOURCE_LABEL[k] || k}：{num(v)}</span>)}
+          </div>
+        )}
         {sd?.error && <div className="mt-2 text-xs text-rose-600 dark:text-rose-400">Scrape.do 帳戶查詢失敗：{sd.error}</div>}
-        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">每輪約扣「10＋每場 10」credits（同一輪的比賽共用一個 token）。達到本月上限或帳戶剩餘低於下限時會自動停止，並在執行紀錄留下原因。</p>
+        <p className="mt-3 text-xs text-slate-500 dark:text-slate-400">每輪約扣「10＋每場 10」credits（同一輪的比賽共用一個 token）。本月用量包含即時同步、升降登錄、排程補抓、後台手動抓取與數據登錄帶入。達到本月上限或帳戶剩餘低於下限時會自動停止，並在執行紀錄留下原因。</p>
       </section>
 
       <section className={CARD}>

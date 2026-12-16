@@ -18,7 +18,8 @@ test('升降登錄：時間預算用完就不再開始下一個月份，已抓�
     } })
     return b
   }
-  const res = await runTransTick({ from }, { now, force: true, trigger: 'manual', budgetMs: 1, apply: false, fetchHtml: async (y, m) => { fetched.push(`${y}-${m}`); await new Promise((r) => setTimeout(r, 15)); return '<table></table>' } })
+  const rpc = async () => ({ data: {}, error: null }) // #117：本月用量改由資料庫函式加總
+  const res = await runTransTick({ from, rpc }, { now, force: true, trigger: 'manual', budgetMs: 1, apply: false, fetchHtml: async (y, m) => { fetched.push(`${y}-${m}`); await new Promise((r) => setTimeout(r, 15)); return '<table></table>' } })
   assert.deepEqual(fetched, ['2026-11'])
   assert.match(res.message, /時間預算用完/)
 })
