@@ -69,7 +69,12 @@ const eslintConfig = [
   // 1–2. 已遷移的 route 與各領域共用同一份依賴規則，保留全域 createClient 限制。
   {
     files: [
-      "src/app/api/trade/**/*.js", "src/lib/server/domains/**/*.js",
+      "src/app/api/trade/**/*.js",
+      // adminLeague（#322）：後台聯盟與經理管理的 10 支 route
+      "src/app/api/admin/leagues/**/*.js",
+      "src/app/api/admin/managers/**/*.js",
+      "src/app/api/admin/quota/**/*.js",
+      "src/lib/server/domains/**/*.js",
       // adminCpbl（#321）：已遷移的 route 與呼叫它的排程入口
       "src/app/api/admin/cpbl-box-games/**/*.js", "src/app/api/admin/cpbl-live/**/*.js",
       "src/app/api/cpbl/**/*.js", "src/app/api/cron/cpbl-ingest/**/*.js",
