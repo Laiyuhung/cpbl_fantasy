@@ -15,12 +15,11 @@ import 'server-only'
 // 同時只允許一輪在跑（鎖）。
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 測試腳本都能直接用。
-import { taiwanDayStart } from '../shared/taiwanDate.js'
 import { ingestGames, getBlockedUntil, keyOf, twDate, isMissingColumn } from './cpblIngest.js'
 import { syncGameLineups } from './lineupSync.js'
 import { notifyHighlights } from './highlightNotify.js'
 import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../shared/cpblScheduleTables.js'
-import { getScrapeDoUsage } from './cpblLive.js'
+import { loadScrapeDoUsage, trackScrapeDo } from './scrapeDoUsage.js'
 import { createLease } from './scrapeLease.js'
 import { friendlyError } from '../shared/apiError.js'
 
@@ -168,38 +167,8 @@ export async function planNow(supabase, cfg, now = new Date()) {
 }
 
 // ── 用量 ──────────────────────────────────────────────────────────────
-const monthStartIso = (now) => taiwanDayStart(`${twDate(now.getTime()).slice(0, 7)}-01`).toISOString()
-
-export async function loadUsage(supabase, now = new Date()) {
-  const month = monthStartIso(now)
-  const dayStart = taiwanDayStart(twDate(now.getTime())).toISOString()
-  let monthCredits = 0, todayCredits = 0, runs = 0, from = 0
-  const perDay = new Map()
-  for (;;) {
-    const { data, error } = await supabase.from('cpbl_live_runs').select('ran_at, credits').gte('ran_at', month).range(from, from + 999)
-    if (error) throw error
-    for (const r of data || []) {
-      monthCredits += r.credits || 0; runs++
-      if (r.ran_at >= dayStart) todayCredits += r.credits || 0
-      if (r.credits) perDay.set(twDate(Date.parse(r.ran_at)), (perDay.get(twDate(Date.parse(r.ran_at))) || 0) + r.credits)
-    }
-    if (!data || data.length < 1000) break
-    from += 1000
-  }
-  const { data: last, error: e2 } = await supabase.from('cpbl_live_runs').select('remaining, ran_at').not('remaining', 'is', null).order('ran_at', { ascending: false }).limit(1)
-  if (e2) throw e2
-  const days = Math.max(1, Number(twDate(now.getTime()).slice(8, 10)))
-  const daysInMonth = new Date(Number(twDate(now.getTime()).slice(0, 4)), Number(twDate(now.getTime()).slice(5, 7)), 0).getDate()
-  const activeDays = perDay.size
-  return {
-    monthCredits, todayCredits, runs,
-    lastRemaining: last?.[0]?.remaining ?? null, lastRemainingAt: last?.[0]?.ran_at ?? null,
-    // 預估整月：目前每天平均（有開賽的日子）× 整月有比賽的天數，沒有資料就 null
-    perActiveDay: activeDays ? Math.round(monthCredits / activeDays) : null,
-    projectedMonth: activeDays ? Math.round((monthCredits / Math.max(1, days)) * daysInMonth) : null,
-    activeDays,
-  }
-}
+// 本月用量由資料庫加總所有來源（scrape_do_usage，見 scrapeDoUsage.js）；即時同步、升降登錄、後台抓取共用同一份上限（#117）
+export const loadUsage = loadScrapeDoUsage
 
 // ── 一輪 ──────────────────────────────────────────────────────────────
 export const claimLock = (supabase, now) => lease.claim(supabase, now)
@@ -255,12 +224,15 @@ export async function runLiveTick(supabase, opts = {}) {
   if (opts.dryRun) return out('dry', `會抓 ${todo.length} 場`, { due: due.length, games: todo.map((p) => ({ key: p.key, phase: p.phase })), estimate })
 
   if (!(await claimLock(supabase, now))) return out('locked', '上一輪還在執行')
-  const u0 = getScrapeDoUsage()
   try {
-    const r = await ingestGames(supabase, todo.map((p) => p.game), { now, maxGames: cfg.max_games_per_run, delayMs: opts.delayMs ?? 3000, concurrency: opts.concurrency ?? 3, ...(opts.fetchBox ? { fetchBox: opts.fetchBox } : {}) })
-    const u1 = getScrapeDoUsage()
-    const credits = Math.max(0, u1.credits - u0.credits)
-    const remaining = u1.calls > u0.calls ? u1.remaining : null
+    // 這一輪自己的用量計數器：結束（成功或失敗）都寫一筆 scrape_do_usage（來源 live）
+    let meter = null
+    const r = await trackScrapeDo(supabase, 'live', (m) => {
+      meter = m
+      return ingestGames(supabase, todo.map((p) => p.game), { now, maxGames: cfg.max_games_per_run, delayMs: opts.delayMs ?? 3000, concurrency: opts.concurrency ?? 3, meter: m, ...(opts.fetchBox ? { fetchBox: opts.fetchBox } : {}) })
+    }, { now, detail: { trigger, games: todo.length } })
+    const credits = meter.credits
+    const remaining = meter.calls ? meter.remaining : null
     const base = { due: due.length, processed: r.processed.length, finished: r.finished.length, errors: r.errors.length, credits, remaining }
     const detail = { games: todo.map((p) => ({ key: p.key, phase: p.phase })), processed: r.processed, finished: r.finished, errors: r.errors, skipped: r.skipped }
     if (cfg.sync_lineup) detail.lineup = await syncLineupsFor(supabase, todo.filter((p) => r.processed.includes(p.key)), plans, now)
