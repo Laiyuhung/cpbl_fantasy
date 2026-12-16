@@ -495,3 +495,28 @@ export async function transferLeagueManager(leagueId, oldManagerId, newManagerId
   }
   return { updatedTables: result.updated_tables }
 }
+
+// 移轉隊伍的「被加入的人同意」（#175）：新經理人在這個聯盟有待處理的邀請（league_invites）或加入申請（league_join_requests）。
+// 回傳兩者的 id（沒有就是 null）。資料表還沒建（SQL 未執行）時當作沒有；其他讀取錯誤原樣丟出。
+export async function findTransferConsent(leagueId, managerId) {
+  const [inviteRes, requestRes] = await Promise.all([
+    repo.findPendingInviteByTarget(leagueId, managerId),
+    repo.findMyPendingJoinRequest(leagueId, managerId),
+  ])
+  for (const { error } of [inviteRes, requestRes]) {
+    if (error && !isMissingSchema(error)) throw error
+  }
+  return { inviteId: inviteRes.data?.id || null, joinRequestId: requestRes.data?.id || null }
+}
+
+// 移轉完成後，把用到的邀請標成「已接受」、加入申請標成「已核准」（decided_by = 執行移轉的人）。
+// 只改還是 pending 的那一筆；移轉已經完成，這裡失敗只記 log，不讓整個請求失敗
+// （之後 listInvites／settleStaleJoinRequests 也會把「已是成員」的邀請、申請補標）。
+export async function settleTransferConsent({ inviteId, joinRequestId } = {}, decidedBy) {
+  const [inviteRes, requestRes] = await Promise.all([
+    inviteId ? repo.acceptInviteById(inviteId) : null,
+    joinRequestId ? repo.claimJoinRequest(joinRequestId, 'approved', decidedBy) : null,
+  ])
+  if (inviteRes?.error) console.error('[transfer] 標記邀請為已接受失敗:', inviteRes.error)
+  if (requestRes?.error) console.error('[transfer] 標記加入申請為已核准失敗:', requestRes.error)
+}

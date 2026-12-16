@@ -1265,6 +1265,7 @@ export default function LeagueSettingsPage() {
             {showTransferInfo && (
               <p data-testid="transfer-info" className="mt-2 rounded-lg bg-orange-500/10 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
                 把某位成員的隊伍（名單、戰績、交易紀錄等）完整移交給另一位玩家，原本的成員會失去這支隊伍。
+                新的成員必須先在這個聯盟有「還沒回覆的邀請」或「待審核的加入申請」，才能把隊伍移轉給他；沒有的話只有網站管理員能執行。
               </p>
             )}
           </div>
@@ -1367,6 +1368,9 @@ export default function LeagueSettingsPage() {
                 <div>
                   <label className="mb-2 block text-sm font-bold text-slate-800 dark:text-slate-100">新成員的使用者 ID</label>
                   <input type="text" value={transferNewManagerId} onChange={(e) => setTransferNewManagerId(e.target.value)} placeholder="貼上對方的使用者 ID" className={INPUT} />
+                  <p data-testid="transfer-consent-hint" className="mt-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
+                    對方要先同意加入：請先到聯盟首頁的「邀請玩家」送出邀請給對方（或請對方送出加入申請），對方還沒回覆前就可以移轉。
+                  </p>
                 </div>
 
                 <div className="rounded-xl border border-red-300 bg-red-50 p-4 dark:border-red-500/30 dark:bg-red-500/10">
@@ -1404,6 +1408,9 @@ export default function LeagueSettingsPage() {
                     </div>
                   </div>
                 </div>
+                {transferPreview?.consent === 'none' && (
+                  <Notice tone="warn">對方在這個聯盟沒有待處理的邀請或加入申請；因為你是網站管理員，仍然可以移轉，請確認對方知情。</Notice>
+                )}
                 {transferError && <Notice tone="error">{transferError}</Notice>}
               </div>
 

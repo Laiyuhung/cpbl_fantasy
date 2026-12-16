@@ -22,6 +22,8 @@ const CO = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
 const CO2 = 'cccccccc-cccc-4ccc-8ccc-cccccccccccc'
 const MEM = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const NEW = 'eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee'
+const INV = '99999999-9999-4999-8999-999999999999'
+const REQ = '88888888-8888-4888-8888-888888888888'
 
 const realAuth = { ..._auth }
 const asLeagueRole = (role, userId = COMM) => { _auth.requireLeagueRole = async () => ({ userId, role }) }
@@ -45,6 +47,10 @@ function seed() {
     ],
     managers: [{ manager_id: NEW, name: 'Newbie' }, { manager_id: COMM, name: 'Boss Name' }, { manager_id: CO, name: 'Co Name' }],
     league_settings: [{ league_id: L, league_name: 'L1', created_at: '2026-01-01' }],
+    // #175：新玩家預設有一筆待處理的邀請（同意紀錄），各情境再自行改
+    league_invites: [{ id: INV, league_id: L, manager_id: NEW, invited_by: COMM, status: 'pending' }],
+    league_join_requests: [],
+    admin: [],
   }
   db.calls = []
   db.rpc.transfer_league_manager = () => ({ ok: true, updated_tables: [{ table: 'league_members', affectedRows: 1 }] })
@@ -75,7 +81,7 @@ test('站台管理員類 route：沒通過 requireSiteAdmin 時回它的 403', a
 test('transfer-manager GET：預覽回兩邊的名稱（和遷移前相同的欄位）', async () => {
   asLeagueRole('Commissioner')
   const r = await call(transferRoute.GET, req(`/api/admin/leagues/${L}/transfer-manager?old_manager_id=${MEM}&new_manager_id=${NEW}`))
-  assert.deepEqual(r, { status: 200, body: { success: true, league_id: L, old_manager_id: MEM, new_manager_id: NEW, old_manager_name: 'Mem Name', old_member_role: 'member', new_manager_name: 'Newbie' } })
+  assert.deepEqual(r, { status: 200, body: { success: true, league_id: L, old_manager_id: MEM, new_manager_id: NEW, old_manager_name: 'Mem Name', old_member_role: 'member', new_manager_name: 'Newbie', consent: 'invite' } })
 })
 
 test('transfer-manager GET：缺參數 400、同一人 400、原玩家不是成員 404、管理員不能被移轉 403、新玩家不存在 404、已是成員 409', async () => {
@@ -85,6 +91,7 @@ test('transfer-manager GET：缺參數 400、同一人 400、原玩家不是成�
   assert.deepEqual(await g(`old_manager_id=${MEM}&new_manager_id=${MEM}`), { status: 400, body: { success: false, error: '原玩家與新玩家不能是同一人' } })
   assert.deepEqual(await g(`old_manager_id=${NEW}&new_manager_id=${MEM}`), { status: 404, body: { success: false, error: '原玩家不是這個聯盟的成員' } })
   assert.deepEqual(await g(`old_manager_id=${COMM}&new_manager_id=${NEW}`), { status: 403, body: { success: false, error: '管理員不能被移轉' } })
+  db.tables.league_invites.push({ id: 'i2', league_id: L, manager_id: 'ffffffff-ffff-4fff-8fff-ffffffffffff', status: 'pending' })
   assert.deepEqual(await g(`old_manager_id=${MEM}&new_manager_id=ffffffff-ffff-4fff-8fff-ffffffffffff`), { status: 404, body: { success: false, error: '找不到新玩家' } })
   assert.deepEqual(await g(`old_manager_id=${MEM}&new_manager_id=${CO}`), { status: 409, body: { success: false, error: '新玩家已經是這個聯盟的成員' } })
 })
@@ -102,10 +109,11 @@ test('副管理員不能把另一位副管理員的隊伍轉走（預覽與正�
 test('transfer-manager POST：寫入交給 membership 領域的 transfer_league_manager（單一交易），回應欄位不變', async () => {
   asLeagueRole('Commissioner')
   const r = await call(transferRoute.POST, post(`/api/admin/leagues/${L}/transfer-manager`, { old_player_id: MEM, new_player_id: NEW })) // 舊別名照樣接受
-  assert.deepEqual(r, { status: 200, body: { success: true, message: '玩家移轉完成', league_id: L, old_manager_id: MEM, new_manager_id: NEW, updated_tables: [{ table: 'league_members', affectedRows: 1 }] } })
+  assert.deepEqual(r, { status: 200, body: { success: true, message: '玩家移轉完成', league_id: L, old_manager_id: MEM, new_manager_id: NEW, updated_tables: [{ table: 'league_members', affectedRows: 1 }], consent: 'invite' } })
   const rpc = db.calls.find((c) => c.rpc)
   assert.deepEqual(rpc.body, { p_league_id: L, p_old_manager_id: MEM, p_new_manager_id: NEW })
-  assert.ok(!db.calls.some((c) => c.table && c.method !== 'GET'), 'adminLeague 自己不寫任何表')
+  // 寫入只有：資料庫函式（成員與各表）＋把用到的邀請標成已接受（都在 membership 領域）
+  assert.deepEqual(db.calls.filter((c) => c.table && c.method !== 'GET').map((c) => c.table), ['league_invites'])
 })
 
 test('transfer-manager POST：資料庫函式回 ok:false → 用它的 status、error、conflictedTables 回應；格式錯誤 400', async () => {
@@ -214,4 +222,98 @@ test('managers：遮蔽信箱、驗證信摘要', async () => {
   assert.deepEqual(r.body.managers.map((m) => [m.name, m.email_masked]), [['A', 'ab***@x.com'], ['-', 'a***@x.com']])
   db.fail.managers = { message: 'x' }
   assert.deepEqual(await call(managersRoute.GET, req('/api/admin/managers')), { status: 500, body: { success: false, error: '讀取玩家列表失敗' } })
+})
+
+// ───────────── #175：被加入的人要同意 ─────────────
+const preview = (newId = NEW) => call(transferRoute.GET, req(`/api/admin/leagues/${L}/transfer-manager?old_manager_id=${MEM}&new_manager_id=${newId}`))
+const doTransfer = (newId = NEW) => call(transferRoute.POST, post(`/api/admin/leagues/${L}/transfer-manager`, { old_manager_id: MEM, new_manager_id: newId }))
+const NEEDS = '對方在這個聯盟沒有待處理的邀請或加入申請，不能直接把隊伍移轉給他。請先到聯盟首頁的「邀請玩家」送出邀請（或請對方送出加入申請），再回來移轉；聯盟已經選秀、鎖定名單或名額已滿而無法邀請時，請聯絡網站管理員協助移轉。'
+
+test('#175 沒有待處理的邀請或申請：聯盟管理員預覽 404（不帶名稱）、移轉 403，不呼叫資料庫函式', async () => {
+  asLeagueRole('Commissioner')
+  db.tables.league_invites = []
+  const p = await preview()
+  assert.deepEqual(p, { status: 404, body: { success: false, error: NEEDS, code: 'TRANSFER_NEEDS_INVITE' } })
+  assert.ok(!JSON.stringify(p.body).includes('Newbie'), '預覽不能洩漏名稱')
+  // 不存在的帳號回一模一樣的內容：沒辦法用預覽分辨帳號存不存在
+  assert.deepEqual(await preview('ffffffff-ffff-4fff-8fff-ffffffffffff'), p)
+  assert.deepEqual(await doTransfer(), { status: 403, body: { success: false, error: NEEDS, code: 'TRANSFER_NEEDS_INVITE' } })
+  assert.ok(!db.calls.some((c) => c.rpc))
+})
+
+test('#175 已經處理過的邀請（已接受／婉拒／取消）或已核准、已拒絕的申請不算同意', async () => {
+  asLeagueRole('Commissioner')
+  db.tables.league_invites = ['accepted', 'declined', 'cancelled'].map((status, i) => ({ id: `x${i}`, league_id: L, manager_id: NEW, status }))
+  db.tables.league_join_requests = ['approved', 'rejected'].map((status, i) => ({ id: `y${i}`, league_id: L, manager_id: NEW, status }))
+  assert.equal((await doTransfer()).status, 403)
+  // 別的聯盟的邀請也不算
+  db.tables.league_invites.push({ id: 'z', league_id: '22222222-2222-4222-8222-222222222222', manager_id: NEW, status: 'pending' })
+  assert.equal((await doTransfer()).status, 403)
+  assert.ok(!db.calls.some((c) => c.rpc))
+})
+
+test('#175 有待處理的邀請：可以移轉，完成後邀請標成已接受', async () => {
+  asLeagueRole('Co-Commissioner', CO)
+  assert.equal((await preview()).body.new_manager_name, 'Newbie')
+  const r = await doTransfer()
+  assert.equal(r.status, 200)
+  assert.equal(r.body.consent, 'invite')
+  const inv = db.tables.league_invites.find((i) => i.id === INV)
+  assert.equal(inv.status, 'accepted')
+  assert.ok(inv.decided_at)
+})
+
+test('#175 有待審核的加入申請：可以移轉，完成後申請標成已核准（decided_by = 執行移轉的人）', async () => {
+  asLeagueRole('Co-Commissioner', CO)
+  db.tables.league_invites = []
+  db.tables.league_join_requests = [{ id: REQ, league_id: L, manager_id: NEW, status: 'pending' }]
+  const p = await preview()
+  assert.equal(p.status, 200)
+  assert.equal(p.body.new_manager_name, 'Newbie')
+  assert.equal(p.body.consent, 'join_request')
+  const r = await doTransfer()
+  assert.equal(r.status, 200)
+  assert.equal(r.body.consent, 'join_request')
+  assert.equal(db.tables.league_join_requests[0].status, 'approved')
+  assert.equal(db.tables.league_join_requests[0].decided_by, CO)
+})
+
+test('#175 網站管理員（同時是聯盟管理員）沒有邀請也能移轉；預覽不帶對方名稱', async () => {
+  asLeagueRole('Commissioner')
+  db.tables.league_invites = []
+  db.tables.admin = [{ manager_id: COMM }]
+  const p = await preview()
+  assert.equal(p.status, 200)
+  assert.equal(p.body.new_manager_name, NEW)
+  assert.equal(p.body.consent, 'none')
+  assert.ok(!JSON.stringify(p.body).includes('Newbie'))
+  assert.deepEqual(await preview('ffffffff-ffff-4fff-8fff-ffffffffffff'), { status: 404, body: { success: false, error: '找不到新玩家' } })
+  const r = await doTransfer()
+  assert.equal(r.status, 200)
+  assert.equal(r.body.consent, 'none')
+  assert.ok(db.calls.some((c) => c.rpc === 'transfer_league_manager'))
+})
+
+test('#175 資料庫函式拒絕移轉時，邀請維持待處理（沒有被用掉）', async () => {
+  asLeagueRole('Commissioner')
+  db.rpc.transfer_league_manager = () => ({ ok: false, status: 409, error: '新玩家已經是這個聯盟的成員' })
+  assert.equal((await doTransfer()).status, 409)
+  assert.equal(db.tables.league_invites[0].status, 'pending')
+})
+
+test('#175 邀請／申請資料表還沒建（SQL 未執行）時當作沒有同意紀錄；其他讀取錯誤回 500', async () => {
+  asLeagueRole('Commissioner')
+  db.fail.league_invites = { code: '42P01', message: 'relation "public.league_invites" does not exist' }
+  assert.equal((await doTransfer()).status, 403)
+  db.fail.league_join_requests = { code: '57014', message: 'canceling statement due to statement timeout' }
+  const r = await quiet(() => doTransfer())
+  assert.equal(r.status, 500)
+  assert.ok(!db.calls.some((c) => c.rpc))
+})
+
+test('#175 標記邀請失敗不影響已完成的移轉（只記 log）', async () => {
+  asLeagueRole('Commissioner')
+  db.rpc.transfer_league_manager = () => { db.fail.league_invites = { message: 'boom' }; return { ok: true, updated_tables: [] } }
+  const r = await quiet(() => doTransfer())
+  assert.equal(r.status, 200)
 })

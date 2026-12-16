@@ -5,4 +5,5 @@ export {
   listJoinRequests, decideJoinRequest, listInvites, manageInvites,
   removeMember, updateNickname, assertRoleChangeInput, changeMemberRole,
   getRenewInfo, getCreateLeagueQuota, transferLeagueManager,
+  findTransferConsent, settleTransferConsent,
 } from './service'
