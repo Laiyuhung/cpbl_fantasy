@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
 import { FormHero, Chip, StateScreen } from '@/components/leagueForm/ui';
-import { estimateStandings } from '@/lib/shared/estimatedStandings';
+import { estimateStandings, countedWeeksByManager } from '@/lib/shared/estimatedStandings';
 import DragScroll from '@/components/DragScroll';
 
 const BATTER_SUM_FIELDS = ['b_gp', 'b_pa', 'b_ab', 'b_r', 'b_h', 'b_1b', 'b_2b', 'b_3b', 'b_hr', 'b_xbh', 'b_tb', 'b_rbi', 'b_bb', 'b_ibb', 'b_hbp', 'b_k', 'b_sb', 'b_cs', 'b_sh', 'b_sf', 'b_gidp', 'b_e', 'b_cyc'];
@@ -293,7 +293,26 @@ function StatTable({ title, description, categories: scoringCategories, managers
   );
 }
 
-function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isCategoryLeague }) {
+// [1,2,3,5] → 「第 1–3、5 週」
+function formatWeekRange(weeks) {
+  const list = [...(weeks || [])].sort((a, b) => a - b);
+  if (list.length === 0) return '';
+  const parts = [];
+  let start = list[0], prev = list[0];
+  for (const w of [...list.slice(1), null]) {
+    if (w !== null && w === prev + 1) { prev = w; continue; }
+    parts.push(start === prev ? `${start}` : `${start}–${prev}`);
+    if (w !== null) { start = w; prev = w; }
+  }
+  return `第 ${parts.join('、')} 週`;
+}
+
+// 估計與即時的 W+L+T 不同時，在即時戰績旁標 *（滑鼠移上去看兩邊的場數）
+function GamesMismatchMark({ r }) {
+  return <span className="ml-0.5 font-bold text-amber-600 dark:text-amber-400" title={`估計 ${r.est.games}、即時 ${r.live.games}：可能是輪空、賽季中改過計分項目，或即時戰績還沒更新`} data-testid="games-mismatch">*</span>;
+}
+
+function EstimatedStandingsPanel({ estimate, managerById, isCategoryLeague, isOneWin }) {
   if (!isCategoryLeague) {
     return (
       <Panel title="數據估計排名">
@@ -313,7 +332,7 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
     : diff < 0 ? <span className="font-black text-rose-600 dark:text-rose-400" title="即時名次比數據估計差">▼ {-diff}</span>
     : <span className="text-slate-400">—</span>;
   return (
-    <Panel title="數據估計排名" description={`第 ${week} 週（例行賽）的數據${waitingWeek ? `（第 ${waitingWeek} 週還沒有數據）` : ''}，每位玩家逐項目對上其他所有玩家，和聯盟首頁的即時戰績比較`}>
+    <Panel title="數據估計排名" description={`例行賽${formatWeekRange(estimate.weeks)}逐週估計後加總：每一週各自用該週的數據，每位玩家逐項目對上其他所有玩家，取一場對戰的平均並四捨五入成該週的戰績（${isOneWin ? '單勝制每週 1 場' : '每週總和＝計分項目數'}），沒有數據的週次以 0 計（平手）。計入的週次照即時戰績的規則。${estimate.gamesMismatch ? '標 * 的玩家估計與即時的場數不同（可能是輪空、賽季中改過計分項目，或即時戰績還沒更新）。' : ''}`}>
       {/* 手機：第一排 名次＋名字＋差距，第二排估計／即時數據 */}
       <ul className="divide-y divide-slate-100 dark:divide-white/5 sm:hidden">
         {estimate.rows.map((r) => {
@@ -328,7 +347,7 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
               <DragScroll className="mt-1.5 -mx-3 flex gap-1 overflow-x-auto px-3 pb-1 text-center">
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計</div><div className="font-mono text-xs font-bold text-slate-900 dark:text-white">{r.est.w}-{r.est.l}-{r.est.t}</div></div>
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">估計勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.est.pct.toFixed(3)}</div></div>
-                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時{r.live ? ` #${r.live.rank}` : ''}</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.record : '—'}</div></div>
+                <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時{r.live ? ` #${r.live.rank}` : ''}</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.record : '—'}{r.gamesMatch === false ? <GamesMismatchMark r={r} /> : null}</div></div>
                 <div className="w-16 shrink-0"><div className="text-[10px] font-bold text-slate-400 dark:text-slate-500">即時勝率</div><div className="font-mono text-xs text-slate-600 dark:text-slate-300">{r.live ? r.live.pct.toFixed(3) : '—'}</div></div>
               </DragScroll>
             </li>
@@ -341,7 +360,7 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
             <tr>
               <th className={`${TH} w-14`}>估計</th>
               <th className={STICKY_TH}>玩家</th>
-              <th className={TH} title="用這一週的數據，對上其他玩家時，一場對戰平均的項目 W-L-T（四捨五入成整數）">估計戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
+              <th className={TH} title="每一週用該週的數據對上其他玩家、取一場對戰的平均 W-L-T，再把各週加總（四捨五入成整數）">估計戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
               <th className={TH}>估計勝率</th>
               <th className={TH} title="聯盟首頁「即時」戰績排行：含進行中對戰的比分">即時戰績<span className="block text-[10px] font-semibold opacity-70">(W-L-T)</span></th>
               <th className={TH}>即時勝率</th>
@@ -360,7 +379,7 @@ function EstimatedStandingsPanel({ estimate, week, waitingWeek, managerById, isC
                   <td className={STICKY_TD}><span className="block max-w-[5.5rem] truncate sm:max-w-[14rem]" title={m ? getManagerLabel(m) : ''}>{m ? getManagerLabel(m) : '未知'}</span></td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs font-bold text-slate-900 dark:text-white sm:text-sm">{r.est.w}-{r.est.l}-{r.est.t}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.est.pct.toFixed(3)}</td>
-                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}</td>
+                  <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.record : '—'}{r.gamesMatch === false ? <GamesMismatchMark r={r} /> : null}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center font-mono text-xs text-slate-600 dark:text-slate-300 sm:text-sm">{r.live ? r.live.pct.toFixed(3) : '—'}</td>
                   <td className="px-2 py-2.5 text-center text-xs font-bold text-slate-500 dark:text-slate-400">{r.live ? `#${r.live.rank}` : '—'}</td>
                   <td className="whitespace-nowrap px-2 py-2.5 text-center text-xs sm:text-sm"><Diff diff={r.diff} /></td>
@@ -785,34 +804,18 @@ export default function RecordBookPage() {
 
   const isCategoryLeague = settings.scoring_type !== 'Head-to-Head Fantasy Points';
   const managerById = useMemo(() => new Map(managerList.map((m) => [String(m.manager_id), m])), [managerList]);
-  // 數據估計只看「目前這一週」（例行賽）：今天落在哪一週就用哪一週；賽季還沒開始用第一週；賽季已過用最後一週。
-  // 如果那一週還沒有任何數據（例如第 2 週比賽還沒開打），就沿用最近一個有數據的週次，不然所有項目都會變成平手。
-  const { estimateWeek, estimateWaiting } = useMemo(() => {
-    const weeks = [...(schedule || [])].sort((x, y) => x.week_number - y.week_number);
-    if (weeks.length === 0) return { estimateWeek: null, estimateWaiting: null };
-    const d = new Date();
-    const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const current = weeks.find((w) => String(w.week_start).slice(0, 10) <= today && today <= String(w.week_end).slice(0, 10));
-    let target = current ? current.week_number : null;
-    if (target === null) {
-      const past = weeks.filter((w) => String(w.week_end).slice(0, 10) < today);
-      target = past.length ? past[past.length - 1].week_number : weeks[0].week_number;
-    }
-    const hasData = (wn) => (weeklyStats || []).some((r) => Number(r.week_number) === Number(wn) && (toNumber(r.b_pa) > 0 || toNumber(r.b_ab) > 0 || toNumber(r.p_tbf) > 0 || parseBaseballIpToOuts(r.p_ip ?? r.p_outs ?? r.p_out) > 0));
-    if (hasData(target)) return { estimateWeek: target, estimateWaiting: null };
-    const earlier = weeks.filter((w) => w.week_number < target && hasData(w.week_number));
-    return earlier.length ? { estimateWeek: earlier[earlier.length - 1].week_number, estimateWaiting: target } : { estimateWeek: target, estimateWaiting: null };
-  }, [schedule, weeklyStats]);
-
+  // 數據估計（#357）：每個已計入即時戰績的對戰週（和聯盟首頁即時戰績同一套規則，含全部 0 的週次）各自估計，再加總成賽季估計戰績。
+  const countedWeeks = useMemo(() => countedWeeksByManager(matchups), [matchups]);
   const estimate = useMemo(() => estimateStandings({
     managerIds: managerList.map((m) => m.manager_id),
-    weeklyStats: (weeklyStats || []).filter((r) => estimateWeek !== null && Number(r.week_number) === Number(estimateWeek)),
+    weeklyStats: weeklyStats || [],
+    countedWeeks,
     batterCategories: settings.batter_categories || [],
     pitcherCategories: settings.pitcher_categories || [],
     liveStandings,
     recordUnit: settings.scoring_type === 'Head-to-Head One Win' ? 'matchup' : 'category', // 單勝制一週只記 1 勝／1 敗／1 和
     fns: { resolveCategoryValue, isLowerBetter, makeEmptyAggregate, addRowToAggregate, normalizeStatRow },
-  }), [managerList, weeklyStats, settings, liveStandings, estimateWeek]);
+  }), [managerList, weeklyStats, countedWeeks, settings, liveStandings]);
 
   const totalMatchups = matchups.length;
   const weekCount = availableWeeks.length;
@@ -836,7 +839,7 @@ export default function RecordBookPage() {
         <Chip>{totalMatchups} 場對戰</Chip>
       </FormHero>
 
-      <EstimatedStandingsPanel estimate={estimate} week={estimateWeek} waitingWeek={estimateWaiting} managerById={managerById} isCategoryLeague={isCategoryLeague} />
+      <EstimatedStandingsPanel estimate={estimate} managerById={managerById} isCategoryLeague={isCategoryLeague} isOneWin={settings.scoring_type === 'Head-to-Head One Win'} />
 
       <StatTable
         title="球季累計・打擊"
