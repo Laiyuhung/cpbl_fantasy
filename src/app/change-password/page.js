@@ -3,8 +3,8 @@
 import { useState, useEffect } from 'react'
 import { isLoggedIn } from '@/lib/client/currentUser';
 import { useRouter } from 'next/navigation'
-import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
-import { clearNavbarBootstrapCache } from '@/lib/client/navbarBootstrapClient'
+import { clearHomeBootstrapCache } from '@/lib/client/api/leagueRead'
+import { clearNavbarBootstrapCache } from '@/lib/client/api/leagueRead'
 import { clearUsernameCache } from '@/lib/client/usernameClient'
 import AuthToast from '@/components/AuthToast'
 import AuthShell, {
