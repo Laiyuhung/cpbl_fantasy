@@ -1,5 +1,6 @@
 import StatSkeleton from '@/components/StatSkeleton';
-import { proposeTrade } from '@/lib/client/tradeClient';
+import { proposeTrade } from '@/lib/client/api/trade';
+import { getRoster, getRosters, getOwnerships, listWatched, setWatched } from '@/lib/client/api/roster';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
@@ -217,9 +218,8 @@ export default function LeagueDailyRoster({
         if (!leagueId || !myManagerId || Array.isArray(initialWatchedIds)) return;
         const fetchWatched = async () => {
             try {
-                const res = await fetch(`/api/watched?league_id=${leagueId}&manager_id=${myManagerId}`);
-                const data = await res.json();
-                if (data.success && data.watchedIds) {
+                const data = await listWatched(leagueId, myManagerId);
+                if (data.watchedIds) {
                     setWatchedPlayerIds(new Set(data.watchedIds));
                 }
             } catch (e) {
@@ -245,24 +245,7 @@ export default function LeagueDailyRoster({
         }
 
         try {
-            const res = await fetch('/api/watched', {
-                method: isCurrentlyWatched ? 'DELETE' : 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ league_id: leagueId, manager_id: myManagerId, player_id: player.player_id })
-            });
-            const data = await res.json();
-            if (!data.success) {
-                // Rollback on failure
-                if (isCurrentlyWatched) {
-                    setWatchedPlayerIds(prev => new Set(prev).add(player.player_id));
-                } else {
-                    setWatchedPlayerIds(prev => {
-                        const next = new Set(prev);
-                        next.delete(player.player_id);
-                        return next;
-                    });
-                }
-            }
+            await setWatched(leagueId, myManagerId, player.player_id, !isCurrentlyWatched);
         } catch (e) {
             console.error('Failed to toggle watch:', e);
             // Rollback on error
@@ -284,14 +267,9 @@ export default function LeagueDailyRoster({
             const fetchTradeRosters = async () => {
                 setIsFetchingTradeData(true);
                 try {
-                    const [myRes, theirRes] = await Promise.all([
-                        fetch(`/api/league/${leagueId}/roster?manager_id=${myManagerId}`),
-                        fetch(`/api/league/${leagueId}/roster?manager_id=${tradeTargetManagerId}`)
-                    ]);
-                    const myData = await myRes.json();
-                    const theirData = await theirRes.json();
-                    if (myData.success) setTradeMyRoster(myData.roster || []);
-                    if (theirData.success) setTradeTheirRoster(theirData.roster || []);
+                    const [myRoster, theirRoster] = await getRosters(leagueId, [myManagerId, tradeTargetManagerId]);
+                    if (myRoster) setTradeMyRoster(myRoster);
+                    if (theirRoster) setTradeTheirRoster(theirRoster);
                 } catch (e) {
                     console.error("Failed to fetch trade rosters", e);
                 } finally {
@@ -366,11 +344,8 @@ export default function LeagueDailyRoster({
             if (!Array.isArray(initialOwnerships)) {
                 // Fetch ownerships for trade
                 try {
-                    const ownRes = await fetch(`/api/league/${leagueId}/ownership`);
-                    const ownData = await ownRes.json();
-                    if (ownData.success) {
-                        setOwnerships(ownData.ownerships || []);
-                    }
+                    const ownData = await getOwnerships(leagueId);
+                    setOwnerships(ownData.ownerships || []);
                 } catch (e) { console.error('Failed to fetch ownerships:', e); }
             }
         };
@@ -388,30 +363,27 @@ export default function LeagueDailyRoster({
 
             setLoading(true);
             try {
-                const response = await fetch(`/api/league/${leagueId}/roster?manager_id=${selectedManagerId}&game_date=${selectedDate}`);
-                const data = await response.json();
+                const data = await getRoster(leagueId, selectedManagerId, selectedDate);
 
-                if (data.success) {
-                    const sortedRoster = data.roster || [];
-                    // Save actual date returned (may differ if clamped)
-                    setActualDate(data.date || selectedDate);
+                const sortedRoster = data.roster || [];
+                // Save actual date returned (may differ if clamped)
+                setActualDate(data.date || selectedDate);
 
-                    const batterPos = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util'];
-                    const pitcherPos = ['SP', 'RP', 'P'];
-                    const pRoster = [];
-                    const bRoster = [];
+                const batterPos = ['C', '1B', '2B', '3B', 'SS', 'CI', 'MI', 'LF', 'CF', 'RF', 'OF', 'Util'];
+                const pitcherPos = ['SP', 'RP', 'P'];
+                const pRoster = [];
+                const bRoster = [];
 
-                    sortedRoster.forEach(item => {
-                        const isPitcherPos = pitcherPos.includes(item.position);
-                        const isBatterPos = batterPos.includes(item.position);
-                        if (isPitcherPos) pRoster.push(item);
-                        else if (isBatterPos) bRoster.push(item);
-                        else if (item.batter_or_pitcher === 'pitcher') pRoster.push(item);
-                        else bRoster.push(item);
-                    });
+                sortedRoster.forEach(item => {
+                    const isPitcherPos = pitcherPos.includes(item.position);
+                    const isBatterPos = batterPos.includes(item.position);
+                    if (isPitcherPos) pRoster.push(item);
+                    else if (isBatterPos) bRoster.push(item);
+                    else if (item.batter_or_pitcher === 'pitcher') pRoster.push(item);
+                    else bRoster.push(item);
+                });
 
-                    setRosterData({ batters: bRoster, pitchers: pRoster });
-                }
+                setRosterData({ batters: bRoster, pitchers: pRoster });
             } catch (error) {
                 console.error('Error fetching daily roster:', error);
             } finally {

@@ -47,6 +47,39 @@ const domainImports = {
   },
 };
 
+// 前端已改用 client/api/<領域>.js 的領域：頁面與元件裡再直接 fetch 這些網址就是 error（規範第 5 條）。
+// 網址裡的變數（${leagueId} 等）會先換成 :x 再比對；遷移一個領域就在這裡加一行。
+const CLIENT_API_DOMAINS = {
+  trade: [/^\/api\/trade(?:[/?]|$)/],
+  roster: [
+    /^\/api\/league\/[^/?]+\/(?:acquisitions|ownership|roster|transaction|transactions|weekly-ip)(?:[/?]|$)/,
+    /^\/api\/(?:waiver_claims|watched)(?:[/?]|$)/,
+  ],
+};
+
+const clientFetchDomains = {
+  meta: { type: "problem", schema: [] },
+  create(context) {
+    const urlOf = (node) => {
+      if (node?.type === "Literal" && typeof node.value === "string") return node.value;
+      if (node?.type === "TemplateLiteral") return node.quasis.map((q) => q.value.cooked ?? q.value.raw).join(":x");
+      return null;
+    };
+    return {
+      "CallExpression[callee.name='fetch']"(node) {
+        const url = urlOf(node.arguments[0]);
+        if (!url || !url.startsWith("/api/")) return;
+        for (const [domain, patterns] of Object.entries(CLIENT_API_DOMAINS)) {
+          if (patterns.some((re) => re.test(url))) {
+            context.report({ node, message: `${domain} 領域的 API 請改用 src/lib/client/api/${domain}.js，不要在頁面裡直接 fetch。` });
+            return;
+          }
+        }
+      },
+    };
+  },
+};
+
 const eslintConfig = [
   ...compat.extends("next/core-web-vitals"),
   {
@@ -100,6 +133,13 @@ const eslintConfig = [
         { selector: "CallExpression[callee.name='fetch'][arguments.0.type='TemplateLiteral'][arguments.0.quasis.0.value.raw=/^\\x2fapi\\x2f/]", message: "請改用 src/lib/client 的 API 模組（apiFetch／領域 client），不要在頁面裡直接寫 fetch('/api/...')。" },
       ],
     },
+  },
+  // 4. 已遷移的領域（CLIENT_API_DOMAINS）升為 error：任何頁面、元件、hook 都不能再直接 fetch 這些網址
+  {
+    files: ["src/app/**/*.js", "src/components/**/*.js", "src/hooks/**/*.js"],
+    ignores: ["src/app/api/**"],
+    plugins: { "client-api": { rules: { "domain-fetch": clientFetchDomains } } },
+    rules: { "client-api/domain-fetch": "error" },
   },
 ];
 

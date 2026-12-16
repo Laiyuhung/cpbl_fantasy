@@ -7,6 +7,8 @@ import Navbar from '@/components/Navbar'
 import { getLeagueOverview } from '@/lib/client/api/leagueRead'
 import { getCurrentUsername } from '@/lib/client/usernameClient'
 import { useTheme } from '@/lib/client/theme'
+import { setUnauthorizedHandler } from '@/lib/client/apiFetch'
+import { createUnauthorizedHandler, isPublicPath } from '@/lib/client/authRedirect'
 
 export default function GuardLayout({ children }) {
   const pathname = usePathname()
@@ -22,6 +24,12 @@ export default function GuardLayout({ children }) {
 
   // 每一頁都套用使用者選的深／淺色主題（不只登入頁）
   useTheme()
+
+  // API 回 401（session 失效，例如在別台裝置改了密碼）時集中導去登入頁，登入後回到原頁（規則見 authRedirect.js）
+  useEffect(() => {
+    setUnauthorizedHandler(createUnauthorizedHandler({ navigate: (url) => router.replace(url) }))
+    return () => setUnauthorizedHandler(null)
+  }, [router])
 
   // 登入／登出當下立刻同步「有沒有登入」，側欄才不用等到下一次換頁才出現或消失
   useEffect(() => {
@@ -39,22 +47,10 @@ export default function GuardLayout({ children }) {
     setIsLoggedIn(loggedIn)
     setIsReady(true)
 
-    // Pages that don't require login (whitelist)
-    const publicPages = [
-      '/home',
-      '/login',
-      '/register',
-      '/forgot-password',
-      '/verify-email',
-      '/reset-password',
-      '/unlock-login',
-      '/maintenance',
-      '/notifications/guide',
-    ]
-
     const pathIsProfile = pathname === '/profile'
     const isChangePasswordPage = pathname === '/change-password'
-    const isPublicPage = publicPages.includes(pathname) || pathname.match(/^\/league\/[^\/]+\/join$/)
+    // 不用登入的頁面（清單在 authRedirect.js）
+    const isPublicPage = isPublicPath(pathname)
 
     if (!loggedIn && !isPublicPage) {
       redirectingRef.current = pathname

@@ -1,5 +1,6 @@
 import Dropdown from '@/components/Dropdown'
-import { listPendingTrades, respondTrade, vetoTrade } from '@/lib/client/tradeClient';
+import { listPendingTrades, respondTrade, vetoTrade } from '@/lib/client/api/trade';
+import { getRosters } from '@/lib/client/api/roster';
 import { useState, useEffect } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
@@ -51,19 +52,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
     const validateAcceptRoster = async (trade) => {
         // Fetch current rosters for both parties
         try {
-            const [initRes, recRes] = await Promise.all([
-                fetch(`/api/league/${leagueId}/roster?manager_id=${trade.initiator_manager_id}`),
-                fetch(`/api/league/${leagueId}/roster?manager_id=${trade.recipient_manager_id}`)
-            ]);
-            const initData = await initRes.json();
-            const recData = await recRes.json();
+            const [initRoster, recRoster] = await getRosters(leagueId, [trade.initiator_manager_id, trade.recipient_manager_id]);
 
-            if (!initData.success || !recData.success) {
+            if (!initRoster || !recRoster) {
                 return '無法取得陣容資料，無法驗證這筆交易。';
             }
-
-            const initRoster = initData.roster || [];
-            const recRoster = recData.roster || [];
 
             // Helper to calculate limits
             const checkRosterLimits = (currentRoster, incomingPlayers, outgoingPlayers, sideName) => {

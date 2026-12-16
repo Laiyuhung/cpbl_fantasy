@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { listTrades, countTrades, listPendingTrades, proposeTrade, respondTrade, vetoTrade } from '../src/lib/client/tradeClient.js'
+import { listTrades, countTrades, listPendingTrades, proposeTrade, respondTrade, vetoTrade } from '../src/lib/client/api/trade.js'
 
 function mock(body = { success: true }) {
   const calls = []

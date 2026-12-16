@@ -155,7 +155,7 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 | ✓ | 24 |
+| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 | ✓ | 22 |
 | `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
@@ -227,17 +227,17 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/acquisitions` | GET | 聯盟成員 | ✓ | 3 |
+| `/api/league/[leagueId]/acquisitions` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/acquisitions/bulk` | POST | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/ownership` | GET, POST, DELETE | 聯盟成員 | ✓ | 4 |
-| `/api/league/[leagueId]/roster` | GET | 聯盟成員 | ✓ | 5 |
+| `/api/league/[leagueId]/ownership` | GET, POST, DELETE | 聯盟成員 | ✓ | 1 |
+| `/api/league/[leagueId]/roster` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster/move` | POST | 登入 | ✓ | 1 |
 | `/api/league/[leagueId]/transaction/add-drop` | POST | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/transactions` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/weekly-ip` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/waiver_claims` | POST | 聯盟成員 | ✓ | 2 |
+| `/api/waiver_claims` | POST | 聯盟成員 | ✓ | 1 |
 | `/api/waiver_claims/manage` | GET, PUT, DELETE | 登入 | ✓ | 1 |
-| `/api/watched` | GET, POST, DELETE | 聯盟成員 | ✓ | 4 |
+| `/api/watched` | GET, POST, DELETE | 聯盟成員 | ✓ | 1 |
 
 ## schedule（3）
 
