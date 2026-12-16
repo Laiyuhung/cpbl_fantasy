@@ -126,6 +126,10 @@ const eslintConfig = [
       // adminCpbl（#321）：已遷移的 route 與呼叫它的排程入口
       "src/app/api/admin/cpbl-box-games/**/*.js", "src/app/api/admin/cpbl-live/**/*.js",
       "src/app/api/cpbl/**/*.js", "src/app/api/cron/cpbl-ingest/**/*.js",
+      "src/app/api/admin/cpbl-schedule/**/*.js", "src/app/api/admin/cpbl-transactions/**/*.js",
+      "src/app/api/admin/players/**/*.js", "src/app/api/admin/starting-lineup/**/*.js", "src/app/api/admin/starting-pitcher/**/*.js",
+      "src/app/api/admin/stats-entry/**/*.js", "src/app/api/admin/stats-entry-log/**/*.js", "src/app/api/admin/update-matchup-scores/**/*.js",
+      "src/app/api/batting-insert/**/*.js", "src/app/api/pitching-insert/**/*.js",
     ],
     plugins: { architecture: { rules: { "domain-imports": domainImports } } },
     rules: { "architecture/domain-imports": "error" },

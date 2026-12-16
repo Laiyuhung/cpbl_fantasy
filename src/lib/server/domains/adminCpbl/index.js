@@ -9,12 +9,17 @@ export {
   getLiveSyncStatus, saveLiveSyncConfig, liveSyncAction,
   // 玩家端讀官網數據
   getStoredLiveBox, getGameStats, getBoxCadence,
+  // 中職賽程（後台）
+  querySchedule, createScheduleGames, updateScheduleGame, deleteScheduleGame, bulkSchedule, updateScheduleScore,
+  // 升降登錄（後台）
+  listRealTransactions, importRealTransactions, getTransAutoStatus, transAutoAction,
+  // 球員管理與轉隊（後台）
+  listAdminPlayers, createAdminPlayer, updateAdminPlayer, previewPlayerDelete, deleteAdminPlayer,
+  getPlayerTransfers, transferPlayer, setInitialTeam, cancelPlayerTransfer,
+  // 先發打序／先發投手（後台）
+  getStartingLineup, saveStartingLineup, deleteStartingLineup, getStartingPitchers, saveStartingPitchers, deleteStartingPitcher,
+  // 數據登錄（後台）
+  getStatsEntryLog, insertBattingStats, insertPitchingStats, importCpblBox, getGameRegistered, getScrapeCredits, refreshMatchupScores,
   // 排程
   cronLiveTick, cronTransTick, cronIngestToday, cronIngestBackfill,
 } from './service.js'
-
-// 過渡：還沒遷移的 route（數據登錄的 cpbl-import、升降登錄的 cpbl-transactions／auto）暫時直接用引擎的函式，
-// 遷移那幾支 route 時改成上面的 service 函式並移除這幾行。
-export { usingScrapeDo } from './cpblLive.js'
-export { buildTeamText } from './cpblBoxText.js'
-export { normalizeTeam, mapAction, parseDate, buildTransStatus, setTransAutoEnabled, runTransTick } from './cpblTransSync.js'

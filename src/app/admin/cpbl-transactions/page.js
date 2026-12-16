@@ -6,6 +6,7 @@ import TransAutoPanel from '@/components/admin/TransAutoPanel'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import { listRealTransactions, importRealTransactions, serverBody } from '@/lib/client/api/adminCpbl'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 const TEAM_VARIANTS = {
@@ -85,17 +86,12 @@ export default function CpblTransactionsPage() {
         setLoadingDailyTransactions(true)
         setDailyTransactionsError('')
         try {
-            const res = await fetch(`/api/admin/cpbl-transactions?date=${fallbackDate}`)
-            const data = await res.json()
-            if (!res.ok || !data.success) {
-                setDailyTransactions([])
-                setDailyTransactionsError(data.error || '讀取當日異動失敗')
-                return
-            }
+            const data = await listRealTransactions(fallbackDate)
             setDailyTransactions(data.records || [])
         } catch (err) {
             setDailyTransactions([])
-            setDailyTransactionsError(errMsg(err, '讀取當日異動失敗'))
+            const data = serverBody(err)
+            setDailyTransactionsError(data ? (data.error || '讀取當日異動失敗') : errMsg(err, '讀取當日異動失敗'))
         } finally {
             setLoadingDailyTransactions(false)
         }
@@ -186,15 +182,15 @@ export default function CpblTransactionsPage() {
         setMessage({ type: '', text: '' })
 
         try {
-            const res = await fetch('/api/admin/cpbl-transactions', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ text, date: fallbackDate, batchMode }),
-            })
+            let result
+            try {
+                result = await importRealTransactions({ text, date: fallbackDate, batchMode })
+            } catch (err) {
+                result = serverBody(err) // 伺服器回的失敗（沒有有效資料時附 warnings）照下面顯示；連線失敗等交給外層
+                if (!result) throw err
+            }
 
-            const result = await res.json()
-
-            if (res.ok) {
+            if (result.success) {
                 const warningText = result.warnings?.length > 0
                     ? `\n⚠️ 警告：\n${result.warnings.join('\n')}`
                     : ''

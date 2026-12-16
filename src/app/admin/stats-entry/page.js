@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation'
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import * as api from '@/lib/client/api/adminCpbl'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 import { createTrailingRunner } from '@/lib/shared/trailingRunner'
 
@@ -37,8 +38,7 @@ export default function StatsEntryPage() {
       const okText = matchupRefreshText.current
       const isCurrent = (m) => m.type === 'success' && m.text.startsWith(okText)
       setMessage((m) => (isCurrent(m) ? { type: 'success', text: `${okText}（對戰與排名更新中…）` } : m))
-      return fetch('/api/admin/update-matchup-scores', { method: 'POST', keepalive: true })
-        .then((r) => r.json().catch(() => ({})))
+      return api.settle(api.refreshMatchupScores({ keepalive: true }))
         .then((d) => setMessage((m) => (isCurrent(m)
           ? { type: 'success', text: d.success ? `${okText}（對戰與排名已更新）` : `${okText}（⚠️ 對戰與排名更新失敗：${d.error || '未知錯誤'}，每小時會自動補上）` }
           : m)))
@@ -167,8 +167,7 @@ export default function StatsEntryPage() {
       if (!date) return
       setFetchingGames(true)
       try {
-        const res = await fetch(`/api/admin/cpbl-schedule?date=${date}`)
-        const data = await res.json()
+        const data = await api.settle(api.listSchedule({ from: date, to: date }))
         if (data.success) {
           // Keep ALL games (major + minor)
           setGamesForDate(data.data)
@@ -177,8 +176,7 @@ export default function StatsEntryPage() {
           setHomeScore('')
 
           // Fetch entry log for this date
-          const logRes = await fetch(`/api/admin/stats-entry-log?date=${date}`)
-          const logData = await logRes.json()
+          const logData = await api.settle(api.getStatsEntryLog(date))
           if (logData.success) {
             setEntryLog(logData.data || [])
           }
@@ -218,16 +216,15 @@ export default function StatsEntryPage() {
       setLoadingExistingGameStats(true)
       setExistingStatsError('')
       try {
-        const query = new URLSearchParams({
+        const query = {
           date,
           away: game.away,
           home: game.home,
           is_major: String(game.major_game !== false),
-        })
-        const res = await fetch(`/api/admin/stats-entry/game-registered?${query.toString()}`)
-        const data = await res.json()
+        }
+        const data = await api.settle(api.getGameRegistered(query))
 
-        if (!res.ok || !data.success) {
+        if (!data.success) {
           setExistingStatsError(data.error || '讀取該場已登錄數據失敗')
           setExistingGameStats({ battingByTeam: {}, pitchingByTeam: {} })
           return
@@ -475,8 +472,7 @@ export default function StatsEntryPage() {
 
   const loadScrapeCredits = async () => {
     try {
-      const res = await fetch('/api/admin/stats-entry/scrape-credits', { cache: 'no-store' })
-      const j = await res.json()
+      const j = await api.settle(api.getScrapeCredits())
       setScrapeCredits(j.success ? j : { error: j.error || '查詢失敗' })
     } catch (err) {
       setScrapeCredits({ error: errMsg(err) })
@@ -494,12 +490,7 @@ export default function StatsEntryPage() {
     setCpblImporting(true)
     setMessage({ type: '', text: '' })
     try {
-      const res = await fetch('/api/admin/stats-entry/cpbl-import', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ game_uuid: selectedGameUuid, refresh: true }),
-      })
-      const data = await res.json()
+      const data = await api.settle(api.importCpblBox({ game_uuid: selectedGameUuid, refresh: true }))
       if (!data.success) {
         setMessage({ type: 'error', text: `❌ 帶入官網數據失敗：${data.error || '未知錯誤'}` })
         return
@@ -567,40 +558,35 @@ export default function StatsEntryPage() {
     try {
       // Insert batting data first
       if (battingPreview.length > 0) {
-        const battingRes = await fetch('/api/admin/stats-entry/batting', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            records: battingPreview.map(p => ({
-              name: p.name,
-              position: p.position,
-              at_bats: p.at_bats,
-              runs: p.runs,
-              hits: p.hits,
-              rbis: p.rbis,
-              doubles: p.doubles,
-              triples: p.triples,
-              home_runs: p.home_runs,
-              double_plays: p.double_plays,
-              walks: p.walks,
-              ibb: p.ibb,
-              hbp: p.hbp,
-              strikeouts: p.strikeouts,
-              sacrifice_bunts: p.sacrifice_bunts,
-              sacrifice_flies: p.sacrifice_flies,
-              stolen_bases: p.stolen_bases,
-              caught_stealing: p.caught_stealing,
-              errors: p.errors,
-              avg: p.avg,
-              game_date: date,
-              is_major: isMajor,
-              player_id: p.player_id,
-              ...gameTag
-            })),
-            table: 'batting_stats'
-          })
-        })
-        const battingData = await battingRes.json()
+        const battingData = await api.settle(api.insertBattingStats({
+          records: battingPreview.map(p => ({
+            name: p.name,
+            position: p.position,
+            at_bats: p.at_bats,
+            runs: p.runs,
+            hits: p.hits,
+            rbis: p.rbis,
+            doubles: p.doubles,
+            triples: p.triples,
+            home_runs: p.home_runs,
+            double_plays: p.double_plays,
+            walks: p.walks,
+            ibb: p.ibb,
+            hbp: p.hbp,
+            strikeouts: p.strikeouts,
+            sacrifice_bunts: p.sacrifice_bunts,
+            sacrifice_flies: p.sacrifice_flies,
+            stolen_bases: p.stolen_bases,
+            caught_stealing: p.caught_stealing,
+            errors: p.errors,
+            avg: p.avg,
+            game_date: date,
+            is_major: isMajor,
+            player_id: p.player_id,
+            ...gameTag
+          })),
+          table: 'batting_stats'
+        }))
         if (battingData.success) {
           results.push(`打擊 ${battingPreview.length} 筆`)
         } else {
@@ -613,41 +599,36 @@ export default function StatsEntryPage() {
         // complete_game = 1 if only one pitcher, else 0
         const isCompleteGame = pitchingPreview.length === 1 ? 1 : 0
 
-        const pitchingRes = await fetch('/api/admin/stats-entry/pitching', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            records: pitchingPreview.map(p => ({
-              name: p.name,
-              position: p.position,
-              innings_pitched: p.innings_pitched,
-              batters_faced: p.batters_faced,
-              pitches_thrown: p.pitches_thrown,
-              strikes_thrown: p.strikes_thrown,
-              hits_allowed: p.hits_allowed,
-              home_runs_allowed: p.home_runs_allowed,
-              walks: p.walks,
-              ibb: p.ibb,
-              hbp: p.hbp,
-              strikeouts: p.strikeouts,
-              wild_pitches: p.wild_pitches,
-              balks: p.balks,
-              runs_allowed: p.runs_allowed,
-              earned_runs: p.earned_runs,
-              errors: p.errors,
-              era: p.era,
-              whip: p.whip,
-              game_date: date,
-              is_major: isMajor,
-              record: p.record,
-              complete_game: isCompleteGame,
-              player_id: p.player_id,
-              ...gameTag
-            })),
-            table: 'pitching_stats'
-          })
-        })
-        const pitchingData = await pitchingRes.json()
+        const pitchingData = await api.settle(api.insertPitchingStats({
+          records: pitchingPreview.map(p => ({
+            name: p.name,
+            position: p.position,
+            innings_pitched: p.innings_pitched,
+            batters_faced: p.batters_faced,
+            pitches_thrown: p.pitches_thrown,
+            strikes_thrown: p.strikes_thrown,
+            hits_allowed: p.hits_allowed,
+            home_runs_allowed: p.home_runs_allowed,
+            walks: p.walks,
+            ibb: p.ibb,
+            hbp: p.hbp,
+            strikeouts: p.strikeouts,
+            wild_pitches: p.wild_pitches,
+            balks: p.balks,
+            runs_allowed: p.runs_allowed,
+            earned_runs: p.earned_runs,
+            errors: p.errors,
+            era: p.era,
+            whip: p.whip,
+            game_date: date,
+            is_major: isMajor,
+            record: p.record,
+            complete_game: isCompleteGame,
+            player_id: p.player_id,
+            ...gameTag
+          })),
+          table: 'pitching_stats'
+        }))
         if (pitchingData.success) {
           results.push(`投手 ${pitchingPreview.length} 筆`)
         } else if (!firstError) {
@@ -657,16 +638,11 @@ export default function StatsEntryPage() {
 
       // Update score if entered
       if (awayScore !== '' || homeScore !== '') {
-        const scoreRes = await fetch('/api/admin/cpbl-schedule/score', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            uuid: selectedGameUuid,
-            away_team_score: awayScore !== '' ? parseInt(awayScore) : null,
-            home_team_score: homeScore !== '' ? parseInt(homeScore) : null
-          })
-        })
-        const scoreData = await scoreRes.json()
+        const scoreData = await api.settle(api.updateScheduleScore({
+          uuid: selectedGameUuid,
+          away_team_score: awayScore !== '' ? parseInt(awayScore) : null,
+          home_team_score: homeScore !== '' ? parseInt(homeScore) : null
+        }))
         if (scoreData.success) {
           results.push('比分已更新')
         }
@@ -686,14 +662,12 @@ export default function StatsEntryPage() {
         setDetectedMinor(false)
 
         // Refresh games and entry log
-        const gamesRes = await fetch(`/api/admin/cpbl-schedule?date=${date}`)
-        const gamesData = await gamesRes.json()
+        const gamesData = await api.settle(api.listSchedule({ from: date, to: date }))
         if (gamesData.success) {
           setGamesForDate(gamesData.data)
         }
 
-        const logRes = await fetch(`/api/admin/stats-entry-log?date=${date}`)
-        const logData = await logRes.json()
+        const logData = await api.settle(api.getStatsEntryLog(date))
         if (logData.success) {
           setEntryLog(logData.data || [])
         }
@@ -721,22 +695,16 @@ export default function StatsEntryPage() {
 
     setScoreUpdating(true)
     try {
-      const scoreRes = await fetch('/api/admin/cpbl-schedule/score', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          uuid: selectedGameUuid,
-          away_team_score: awayScore !== '' ? parseInt(awayScore) : null,
-          home_team_score: homeScore !== '' ? parseInt(homeScore) : null
-        })
-      })
-      const scoreData = await scoreRes.json()
+      const scoreData = await api.settle(api.updateScheduleScore({
+        uuid: selectedGameUuid,
+        away_team_score: awayScore !== '' ? parseInt(awayScore) : null,
+        home_team_score: homeScore !== '' ? parseInt(homeScore) : null
+      }))
       if (scoreData.success) {
         setMessage({ type: 'success', text: '✅ 比分已更新' })
 
         // Refresh games
-        const gamesRes = await fetch(`/api/admin/cpbl-schedule?date=${date}`)
-        const gamesData = await gamesRes.json()
+        const gamesData = await api.settle(api.listSchedule({ from: date, to: date }))
         if (gamesData.success) {
           setGamesForDate(gamesData.data)
         }
@@ -758,12 +726,9 @@ export default function StatsEntryPage() {
     setSettlingScores(true)
     matchupRefresh.current?.cancel() // 手動結算會一併處理，取消排程中的那次
     try {
-      const res = await fetch('/api/admin/update-matchup-scores', {
-        method: 'POST',
-      })
-      const data = await res.json()
+      const data = await api.settle(api.refreshMatchupScores())
 
-      if (!res.ok || !data.success) {
+      if (!data.success) {
         setMessage({ type: 'error', text: `❌ 手動結算失敗: ${data.error || '未知錯誤'}` })
         return
       }

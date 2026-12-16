@@ -10,6 +10,8 @@ import useDialogs from './useDialogs'
 import TransferModal from './TransferModal'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import { ApiClientError } from '@/lib/client/apiFetch'
+import { listAdminPlayers, createAdminPlayer, updateAdminPlayer, previewPlayerDelete, deleteAdminPlayer, getPlayerTransfers, setInitialTeam } from '@/lib/client/api/adminCpbl'
 
 const TEAM_OPTIONS = ['', '統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹'].map((t) => ({ value: t, label: t || '（無球隊）' }))
 const TYPE_OPTIONS = [{ value: 'batter', label: '打者' }, { value: 'pitcher', label: '投手' }]
@@ -123,8 +125,7 @@ export default function PlayerManagePage() {
     try {
       setLoading(true)
       // 不帶任何篩選參數，載入所有球員
-      const res = await fetch('/api/admin/players')
-      const data = await res.json()
+      const data = await listAdminPlayers()
 
       if (data.players) {
         setAllPlayers(data.players)
@@ -138,13 +139,13 @@ export default function PlayerManagePage() {
 
   const saveInline = async (player, field, value) => {
     try {
-      const res = await fetch('/api/admin/players', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_id: player.player_id, [field]: value })
-      })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) return { error: data.error || '更新失敗' }
+      let data
+      try {
+        data = await updateAdminPlayer({ player_id: player.player_id, [field]: value })
+      } catch (e) {
+        if (e instanceof ApiClientError && e.status > 0) return { error: e.data?.error || '更新失敗' } // 伺服器有回應（被擋、找不到…）
+        throw e
+      }
       setAllPlayers((prev) => prev.map((p) => (p.player_id === player.player_id ? { ...p, ...data.player } : p)))
       if (field === 'english_last_name') invalidatePlayerEnglishNames()
       return {}
@@ -300,33 +301,12 @@ export default function PlayerManagePage() {
     try {
       if (editingPlayer) {
         // 更新球员
-        const res = await fetch('/api/admin/players', {
-          method: 'PUT',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            player_id: editingPlayer.player_id,
-            ...formData
-          })
-        })
-
-        if (!res.ok) {
-          const data = await res.json()
-          throw new Error(data.error || '更新失敗')
-        }
+        await updateAdminPlayer({ player_id: editingPlayer.player_id, ...formData }, { fallbackError: '更新失敗' })
 
         showToast('更新成功')
       } else {
         // Add new player
-        const res = await fetch('/api/admin/players', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(formData)
-        })
-
-        if (!res.ok) {
-          const data = await res.json()
-          throw new Error(data.error || '新增失敗')
-        }
+        await createAdminPlayer(formData, { fallbackError: '新增失敗' })
 
         showToast('新增成功')
       }
@@ -342,9 +322,7 @@ export default function PlayerManagePage() {
   const handleDelete = async (playerId, playerName) => {
     try {
       // 先查這個球員在其他地方還有哪些資料，讓人確認「會一起刪掉什麼」
-      const pre = await fetch(`/api/admin/players?player_id=${playerId}&preview=1`, { method: 'DELETE' })
-      const preData = await pre.json().catch(() => ({}))
-      if (!pre.ok) throw new Error(preData.error || '無法確認刪除的影響')
+      const preData = await previewPlayerDelete(playerId, { fallbackError: '無法確認刪除的影響' })
       const impact = preData.impact || []
       const items = impact.map((i) => ({ label: DELETE_IMPACT_LABEL[i.table_name] || i.table_name, count: i.row_count }))
       const ok = await askConfirm({
@@ -357,14 +335,7 @@ export default function PlayerManagePage() {
       })
       if (!ok) return
 
-      const res = await fetch(`/api/admin/players?player_id=${playerId}`, {
-        method: 'DELETE'
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error || '刪除失敗')
-      }
+      await deleteAdminPlayer(playerId, { fallbackError: '刪除失敗' })
 
       showToast('刪除成功')
       fetchAllPlayers()
@@ -390,9 +361,7 @@ export default function PlayerManagePage() {
   // 更正「初始球隊」（一開始登錄錯的球隊；不是轉隊）
   const editInitialTeam = async (player) => {
     try {
-      const res = await fetch(`/api/admin/players/transfer?player_id=${player.player_id}`)
-      const info = await res.json()
-      if (!res.ok || !info.success) throw new Error(info.error || '讀取轉隊紀錄失敗')
+      const info = await getPlayerTransfers(player.player_id, { fallbackError: '讀取轉隊紀錄失敗' })
       const initial = info.history[0]?.team || player.team || ''
       const moved = info.history.length > 1
       const team = await askSelect({
@@ -406,9 +375,7 @@ export default function PlayerManagePage() {
         warning: '這是更正登錄錯誤，不是轉隊。如果球員是真的換了球隊，請改選「轉隊」。',
       })
       if (!team) return
-      const put = await fetch('/api/admin/players/transfer', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ player_id: player.player_id, initial_team: team }) })
-      const data = await put.json()
-      if (!put.ok || !data.success) throw new Error(data.error || '更改失敗')
+      await setInitialTeam({ player_id: player.player_id, initial_team: team }, { fallbackError: '更改失敗' })
       showToast('已更改初始球隊')
       fetchAllPlayers()
     } catch (err) {
@@ -420,19 +387,7 @@ export default function PlayerManagePage() {
 
   const toggleAvailable = async (player) => {
     try {
-      const res = await fetch('/api/admin/players', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          player_id: player.player_id,
-          available: !player.available
-        })
-      })
-
-      if (!res.ok) {
-        const data = await res.json()
-        throw new Error(data.error || '更新失敗')
-      }
+      await updateAdminPlayer({ player_id: player.player_id, available: !player.available }, { fallbackError: '更新失敗' })
 
       fetchAllPlayers()
     } catch (err) {

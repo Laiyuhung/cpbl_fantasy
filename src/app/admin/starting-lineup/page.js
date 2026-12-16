@@ -5,6 +5,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from 'next/navigation'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
+import { settle, listSchedule, getStartingLineup, saveStartingLineup, getStartingPitchers, saveStartingPitchers } from '@/lib/client/api/adminCpbl'
 import { taiwanToday, addDays } from '@/lib/shared/taiwanDate'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
@@ -171,8 +172,7 @@ export default function StartingLineupPage() {
     const fetchPitchers = async () => {
         setLoadingPitchers(true)
         try {
-            const pitcherRes = await fetch(`/api/admin/starting-pitcher?date=${selectedPitcherDate}`)
-            const pitcherData = await pitcherRes.json()
+            const pitcherData = await settle(getStartingPitchers(selectedPitcherDate))
 
             // Reset pitchers
             const newPitchers = {}
@@ -197,8 +197,7 @@ export default function StartingLineupPage() {
         setLoadingLineups(true)
         const myReq = ++lineupReq.current
         try {
-            const lineupRes = await fetch(`/api/admin/starting-lineup?date=${selectedLineupDate}${selectedGame ? `&game_no=${selectedGame}` : ''}`)
-            const lineupData = await lineupRes.json()
+            const lineupData = await settle(getStartingLineup(selectedLineupDate, selectedGame || undefined))
             if (myReq !== lineupReq.current) return
             if (lineupData.success && Array.isArray(lineupData.games)) {
                 setLineupGames(lineupData.games)
@@ -232,18 +231,11 @@ export default function StartingLineupPage() {
     const fetchPendingTeams = async () => {
         setCheckingPending(true)
         try {
-            const [todayScheduleRes, tomorrowScheduleRes, todayLineupRes, tomorrowPitcherRes] = await Promise.all([
-                fetch(`/api/admin/cpbl-schedule?date=${todayTW}`),
-                fetch(`/api/admin/cpbl-schedule?date=${tomorrowTW}`),
-                fetch(`/api/admin/starting-lineup?date=${todayTW}`),
-                fetch(`/api/admin/starting-pitcher?date=${tomorrowTW}`)
-            ])
-
             const [todayScheduleData, tomorrowScheduleData, todayLineupData, tomorrowPitcherData] = await Promise.all([
-                todayScheduleRes.json(),
-                tomorrowScheduleRes.json(),
-                todayLineupRes.json(),
-                tomorrowPitcherRes.json()
+                settle(listSchedule({ from: todayTW, to: todayTW })),
+                settle(listSchedule({ from: tomorrowTW, to: tomorrowTW })),
+                settle(getStartingLineup(todayTW)),
+                settle(getStartingPitchers(tomorrowTW)),
             ])
 
             const todayMajorGames = (todayScheduleData.data || []).filter(g => g.major_game !== false)
@@ -287,12 +279,7 @@ export default function StartingLineupPage() {
                 return
             }
 
-            const res = await fetch('/api/admin/starting-pitcher', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ date: selectedPitcherDate, pitchers: pitcherList })
-            })
-            const data = await res.json()
+            const data = await settle(saveStartingPitchers({ date: selectedPitcherDate, pitchers: pitcherList }))
             if (data.success) {
                 setMessage({ type: 'success', text: `✅ 先發投手已儲存 (${data.inserted} 筆)` })
                 fetchPendingTeams()
@@ -326,17 +313,7 @@ export default function StartingLineupPage() {
                 return
             }
 
-            const res = await fetch('/api/admin/starting-lineup', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    date: selectedLineupDate,
-                    game_no: selectedGame,
-                    team,
-                    lineup: resolvedLineup
-                })
-            })
-            const data = await res.json()
+            const data = await settle(saveStartingLineup({ date: selectedLineupDate, game_no: selectedGame, team, lineup: resolvedLineup }))
             if (data.success) {
                 setMessage({ type: 'success', text: `✅ ${team} 先發打序已儲存 (${data.inserted} 人)` })
                 fetchPendingTeams()
@@ -375,17 +352,7 @@ export default function StartingLineupPage() {
                     return
                 }
 
-                const res = await fetch('/api/admin/starting-lineup', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        date: selectedLineupDate,
-                        game_no: selectedGame,
-                        team,
-                        lineup: resolvedLineup
-                    })
-                })
-                const data = await res.json()
+                const data = await settle(saveStartingLineup({ date: selectedLineupDate, game_no: selectedGame, team, lineup: resolvedLineup }))
                 if (data.success) totalInserted += data.inserted
             }
             setMessage({ type: 'success', text: `✅ 全部先發打序已儲存 (${totalInserted} 人)` })

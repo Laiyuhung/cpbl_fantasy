@@ -58,13 +58,15 @@ function makeSignal(timeoutMs, outer) {
  *                                   回應沒有 success 欄位的舊 API 傳 false，只看 HTTP 狀態
  * @param {object} [opts.headers]    額外的標頭
  * @param {string} [opts.fallbackError] 伺服器沒給錯誤訊息時顯示的中文
- * @param {string} [opts.cache]   傳給 fetch 的 cache（例如 'no-store'，略過瀏覽器快取）
+ * @param {RequestCache} [opts.cache] 傳給 fetch 的快取模式（例如 'no-store'），不給就用瀏覽器預設
+ * @param {boolean} [opts.keepalive] 傳給 fetch：關分頁／換頁時請求仍會送出（例如離開頁面前補跑的結算）
  */
 export async function apiFetch(path, opts = {}) {
-  const { body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal, strict = true, headers, cache, fallbackError = '請求失敗，請稍後再試' } = opts
+  const { body, query, timeoutMs = DEFAULT_TIMEOUT_MS, signal, strict = true, headers, fallbackError = '請求失敗，請稍後再試', cache, keepalive } = opts
   const method = opts.method || (body !== undefined ? 'POST' : 'GET')
   const init = { method, headers: { ...(headers || {}) }, signal: makeSignal(timeoutMs, signal) }
   if (cache) init.cache = cache
+  if (keepalive) init.keepalive = true
   if (body !== undefined) {
     init.headers['Content-Type'] = 'application/json'
     init.body = JSON.stringify(body)

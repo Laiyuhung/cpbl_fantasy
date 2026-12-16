@@ -6,6 +6,7 @@ import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN, MODAL_PRIMARY_BTN } from '@/components/ModalShell'
 import { errMsg } from '@/lib/client/clientError'
+import { getPlayerTransfers, transferPlayer, cancelPlayerTransfer } from '@/lib/client/api/adminCpbl'
 
 const TEAMS = ['統一獅', '富邦悍將', '樂天桃猿', '中信兄弟', '味全龍', '台鋼雄鷹']
 const INPUT = 'w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-transparent focus:ring-2 focus:ring-cyan-500/60 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800/60 dark:text-white'
@@ -32,9 +33,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
   const load = useCallback(async () => {
     setLoadError('')
     try {
-      const res = await fetch(`/api/admin/players/transfer?player_id=${player.player_id}`)
-      const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || '讀取轉隊紀錄失敗')
+      const data = await getPlayerTransfers(player.player_id, { fallbackError: '讀取轉隊紀錄失敗' })
       setInfo(data)
       // 預設生效日：今天；但有預約中的轉隊時，不能早於那一段的起始日，就預設為最早可選的那天
       const lastRow = (data.history || [])[(data.history || []).length - 1]
@@ -73,12 +72,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
     if (!ok) return
     setBusy(true)
     try {
-      const res = await fetch('/api/admin/players/transfer', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_id: player.player_id, new_team: team, effective_date: date, note }),
-      })
-      const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || '轉隊失敗')
+      const data = await transferPlayer({ player_id: player.player_id, new_team: team, effective_date: date, note }, { fallbackError: '轉隊失敗' })
       showToast(data.immediate ? '已轉隊' : `已預約，${fmt(date)} 生效`)
       onChanged()
       onClose()
@@ -99,12 +93,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
     if (!ok) return
     setBusy(true)
     try {
-      const res = await fetch('/api/admin/players/transfer', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ player_id: player.player_id, release: true, note }),
-      })
-      const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || '設定失敗')
+      await transferPlayer({ player_id: player.player_id, release: true, note }, { fallbackError: '設定失敗' })
       showToast('已設為自由球員')
       onChanged()
       onClose()
@@ -125,9 +114,7 @@ export default function TransferModal({ player, onClose, onChanged, onEditInitia
     if (!ok) return
     setBusy(true)
     try {
-      const res = await fetch(`/api/admin/players/transfer?player_id=${player.player_id}`, { method: 'DELETE' })
-      const data = await res.json()
-      if (!res.ok || !data.success) throw new Error(data.error || '撤銷失敗')
+      await cancelPlayerTransfer(player.player_id, { fallbackError: '撤銷失敗' })
       showToast('已撤銷')
       onChanged()
       await load()

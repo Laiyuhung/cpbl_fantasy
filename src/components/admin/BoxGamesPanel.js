@@ -13,6 +13,7 @@ import ModalShell, { MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import useVisiblePolling from '@/hooks/useVisiblePolling'
+import { listBoxGames, getIngestSummary, manualIngest, settle } from '@/lib/client/api/adminCpbl'
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹']
 const KINDS = [{ key: '', label: '全部' }, { key: 'A', label: '一軍' }, { key: 'D', label: '二軍' }, { key: 'G', label: '春訓' }]
@@ -63,9 +64,8 @@ export default function BoxGamesPanel() {
   const reqId = useRef(0)
   const loadList = useCallback((resetPage) => {
     const id = ++reqId.current
-    const q = new URLSearchParams()
-    for (const [k, v] of Object.entries(paramsRef.current)) if (v) q.set(k, v)
-    return fetch(`/api/admin/cpbl-box-games?${q}`).then((r) => r.json()).then((j) => {
+    const q = Object.fromEntries(Object.entries(paramsRef.current).filter(([, v]) => v))
+    return settle(listBoxGames(q)).then((j) => {
       if (id !== reqId.current) return // 已經有更新的請求
       if (!j.success) setError(j.error || '讀取失敗')
       else { setError(''); setData(j); if (resetPage) setPage(1) }
@@ -81,7 +81,7 @@ export default function BoxGamesPanel() {
   const loadIngest = useCallback(async () => {
     setIngestBusy(true)
     try {
-      const j = await fetch('/api/admin/cpbl-box-games/ingest').then((r) => r.json())
+      const j = await settle(getIngestSummary())
       if (j.success) {
         setIngest(j); setIngestAt(new Date())
         const sig = `${j.lastWriteAt}|${j.finished}|${j.inProgress}|${j.errorCount}|${j.blocked?.until || ''}`
@@ -96,8 +96,7 @@ export default function BoxGamesPanel() {
     setManual({ busy: true, result: null })
     let j
     try {
-      const res = await fetch('/api/admin/cpbl-box-games/ingest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
-      j = await res.json()
+      j = await settle(manualIngest(body))
     } catch { j = { success: false, outcome: 'error', message: '連線失敗，請稍後再試' } }
     if (j.outcome === 'paused' && !body.force) {
       if (window.confirm(`${j.message}\n\n仍要強制嘗試嗎？`)) return runManual({ ...body, force: true })
