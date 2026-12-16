@@ -8,13 +8,12 @@ import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSectio
 import { STATUS_LABELS, translateError } from '@/components/leagueForm/labels';
 import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
 import { playoffsOrderError, checkPlayoffsFit } from '@/lib/shared/startScoringOptions';
-import { TRADE_DEADLINE_OPTIONS } from '@/lib/shared/tradeDeadline';
-import { defaultSettings, SETTING_OPTIONS, rowToForm } from '@/lib/shared/leagueSettingsSchema';
+import { defaultSettings, SETTING_OPTIONS, buildSettingOptions, rowToForm, isAverageBasedCategory, sortByOptions } from '@/lib/shared/leagueSettingsSchema';
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap } from '@/lib/client/leagueSettingsBootstrapClient';
+import { getLeagueSettingsBootstrap } from '@/lib/client/api/leagueRead';
 import { errMsg } from '@/lib/client/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
@@ -22,30 +21,8 @@ const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster',
 
 const cloneSettings = (settings) => JSON.parse(JSON.stringify(settings));
 
-// 預設值與下拉選項在 leagueSettingsSchema.js（建立與編輯共用）；日期型的選項由這頁依賽季表載入
-const baseSettings = defaultSettings({ leagueName: 'My League' });
-const settingOptions = SETTING_OPTIONS;
-
-
-// Helper function to check if a category is average-based (incompatible with Fantasy Points)
-const isAverageBasedCategory = (category) => {
-  const averageCategories = [
-    'Batting Average (AVG)',
-    'On-base Percentage (OBP)',
-    'Slugging Percentage (SLG)',
-    'On-base + Slugging Percentage (OPS)',
-    'Earned Run Average (ERA)',
-    '(Walks + Hits)/ Innings Pitched (WHIP)',
-    'Winning Percentage (WIN%)',
-    'Strikeouts per Nine Innings (K/9)',
-    'Walks Per Nine Innings (BB/9)',
-    'Strikeout to Walk Ratio (K/BB)',
-    'Hits Per Nine Innings (H/9)',
-    'On-base Percentage Against (OBPA)',
-  ];
-  return averageCategories.includes(category);
-};
-
+// 預設值、下拉選項、比率型數據清單都在 leagueSettingsSchema.js（建立與編輯共用）；日期型的選項由這頁依賽季表載入
+const baseSettings = defaultSettings();
 
 // SchedulePreview 元件：根據設定值實時推算schedule_date表中的週次
 function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleChange, initialScheduleData = [] }) {
@@ -282,20 +259,8 @@ function SchedulePreview({ leagueId, settings, onValidationChange, onScheduleCha
   return <SchedulePreviewCard state="ok" rows={filteredSchedule} validationError={scheduleValidationError} />;
 }
 
-const isoToLocalInput = (iso) => {
-  if (!iso) return '';
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return '';
-  const pad = (n) => `${n}`.padStart(2, '0');
-  const y = d.getFullYear();
-  const m = pad(d.getMonth() + 1);
-  const day = pad(d.getDate());
-  const hh = pad(d.getHours());
-  const mm = pad(d.getMinutes());
-  return `${y}-${m}-${day}T${hh}:${mm}`;
-};
-
-const mapDbToSettings = (data) => rowToForm(data, baseSettings, { keepDates: true, liveDraftTime: isoToLocalInput(data.live_draft_time) });
+// 選秀時間轉成台灣時間的表單字串（和建立聯盟、送出時的解讀一致，不受瀏覽器時區影響）
+const mapDbToSettings = (data) => rowToForm(data, baseSettings, { keepDates: true });
 
 const EditLeagueSettingsPage = () => {
   const { leagueId } = useParams(); // Next 15：params prop 變成 Promise，用 useParams 取值
@@ -597,15 +562,8 @@ const EditLeagueSettingsPage = () => {
         ? Array.from(new Set([...current, option]))
         : current.filter((o) => o !== option);
 
-      // 按照 settingOptions 中的顺序排序
-      const optionsList = settingOptions[key] || [];
-      if (optionsList.length > 0) {
-        next = next.sort((a, b) => {
-          const indexA = optionsList.indexOf(a);
-          const indexB = optionsList.indexOf(b);
-          return indexA - indexB;
-        });
-      }
+      // 按照選項清單的順序排序
+      next = sortByOptions(next, SETTING_OPTIONS[key]);
 
       return {
         ...prev,
@@ -1046,17 +1004,8 @@ const EditLeagueSettingsPage = () => {
     (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
       ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
 
-  // 開始計分日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期）不在清單裡時也要列出，下拉選單才不會顯示成空白
-  const currentStartScoringOn = settings?.scoring?.['Start Scoring On'];
-  const startOptionsList = startScoringOptions || [];
-  const currentPlayoffsStart = settings?.playoffs?.['Playoffs start'];
-  const withCurrent = (current, list) => (current && !list.includes(current) ? [current, ...list] : list);
-  const effectiveSettingOptions = {
-    ...settingOptions,
-    'Start Scoring On': withCurrent(currentStartScoringOn, startOptionsList),
-    'Playoffs start': withCurrent(currentPlayoffsStart, playoffsStartOptions),
-    'Trade Deadline': withCurrent(settings?.acquisitions?.['Trade Deadline'], TRADE_DEADLINE_OPTIONS), // 舊聯盟的 2026 截止日不在新清單內也要列出，下拉才不會是空白
-  };
+  // 開始計分日、季後賽開始日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期、舊的 2026 交易截止日）不在清單裡時也要列出，下拉選單才不會顯示成空白
+  const effectiveSettingOptions = buildSettingOptions({ startScoring: startScoringOptions || [], playoffsStart: playoffsStartOptions, current: settings });
   const weightErrors = hasWeightErrors();
   const saveBlocked = isSaving || scheduleError || weightErrors;
   const isSuccessMessage = saveMessage.includes('✅');

@@ -1,14 +1,11 @@
 import { NextResponse } from 'next/server'
 import supabase from '@/lib/server/supabaseAdmin'
-import bcrypt from 'bcryptjs'
+import { verifyPassword } from '@/lib/server/passwordHash'
 import { issueSession, passwordVersion, rememberSessionVersion, sessionCookieOptions, USER_COOKIE, SESSION_COOKIE } from '@/lib/shared/session'
 import { sessionEpochOf } from '@/lib/server/sessionEpoch'
 import { clientIp, loginLockedUntil, recordLoginFailure, clearLoginFailures, issueUnlockToken, LOGIN_LOCKED_MESSAGE } from '@/lib/server/loginRateLimit'
 import { findManagerByEmail } from '@/lib/server/managerByEmail'
 import { sendLoginUnlockEmail } from '@/lib/server/email'
-
-// 固定的 bcrypt 雜湊（cost 10），只用來讓「帳號不存在」也花一樣的時間
-const DUMMY_HASH = '$2b$10$KIRy5qf5CHz9Ilonl0wS0uaTMcoews5e28K4z4dA5YmgKG/b4nZaC'
 
 export async function POST(request) {
   let body
@@ -32,14 +29,15 @@ export async function POST(request) {
   const { data, error } = await findManagerByEmail(supabase, email, cols)
 
   if (error || !data) {
-    // 帳號不存在也做一次密碼比對，回應時間才不會比「密碼錯誤」短，無法從時間差判斷信箱有沒有註冊
-    await bcrypt.compare(String(password ?? ''), DUMMY_HASH).catch(() => {})
+    // 帳號不存在也做一次密碼比對（資料庫對固定的假雜湊算一次），回應時間才不會比「密碼錯誤」短，無法從時間差判斷信箱有沒有註冊
+    await verifyPassword(password, null)
     await recordLoginFailure(email, ip)
     return NextResponse.json({ success: false, error: '帳號或密碼錯誤' }, { status: 401 })
   }
 
   // 先驗證密碼：密碼不對一律回「帳號或密碼錯誤」，避免有人不用密碼就能探測某個信箱有沒有註冊
-  const passwordMatch = await bcrypt.compare(password, data.password)
+  // bcrypt 比對在資料庫算（#353），不吃 Worker 的 CPU
+  const passwordMatch = await verifyPassword(password, data.password)
   if (!passwordMatch) {
     const { emailLockedNow } = await recordLoginFailure(email, ip)
     // 這次輸錯剛好把信箱鎖住 → 寄解鎖信給帳號本人（每個帳號每小時最多一封；寄信失敗不影響回應）

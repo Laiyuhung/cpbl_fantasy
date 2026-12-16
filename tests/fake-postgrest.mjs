@@ -17,9 +17,10 @@
 //   · 寫入（POST／PATCH／DELETE）：只記錄呼叫（含 body）並回空陣列，資料表不變
 //   · rpc：db.rpc = { 函式名: (參數) => 回傳值 }；沒設定的 rpc 回空陣列
 //   · select 只看最外層欄位；巢狀關聯（player:player_list(...)）請直接放在測試資料列裡
-// 另外會註冊 relative-resolver：領域程式用不帶副檔名的相對路徑（'./service'），node --test 直接 import 需要它。
-import { register } from 'node:module'
-register('./relative-resolver.mjs', import.meta.url)
+
+import { AsyncLocalStorage } from 'node:async_hooks'
+// Next 的請求範圍（cookies()）需要全域的 AsyncLocalStorage；要在任何 import next/headers 的模組載入前設好
+globalThis.AsyncLocalStorage ??= AsyncLocalStorage
 
 const json = (body, status = 200, headers = {}) => new Response(body === null ? null : JSON.stringify(body), { status, headers: { 'content-type': 'application/json', ...headers } })
 
@@ -127,16 +128,23 @@ export function installFakeDb() {
   return db
 }
 
-// 在「沒有登入的請求」裡執行 fn：next/headers 的 cookies() 需要 Next 的請求範圍，測試裡用空 cookie 模擬。
-// 用在會順手判斷「檢視者是不是網站管理員」的程式（testDataFilters 等）：沒有 cookie → 一般訪客。
-export async function anonymousRequestScope(fn) {
-  const { AsyncLocalStorage } = await import('node:async_hooks')
-  globalThis.AsyncLocalStorage ??= AsyncLocalStorage
+// 在 Next 的請求範圍裡執行 fn：next/headers 的 cookies() 需要它，測試裡用給定的 cookie 模擬。
+//   requestScope(fn)                                  沒有登入的訪客
+//   requestScope(fn, await sessionCookies('u1', 'pw'))  已登入 u1（假資料庫的 managers 要有 { manager_id: 'u1', password: 'pw' }）
+export async function requestScope(fn, cookies = {}) {
   const { workAsyncStorage } = await import('next/dist/server/app-render/work-async-storage.external.js')
   const { workUnitAsyncStorage } = await import('next/dist/server/app-render/work-unit-async-storage.external.js')
   const { RequestCookies } = await import('next/dist/server/web/spec-extension/cookies.js')
+  const cookie = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ')
+  const headers = new Headers(cookie ? { cookie } : {})
   return workAsyncStorage.run({ route: '/test' }, () =>
-    workUnitAsyncStorage.run({ type: 'request', phase: 'render', cookies: new RequestCookies(new Headers()) }, fn))
+    workUnitAsyncStorage.run({ type: 'request', phase: 'render', cookies: new RequestCookies(headers) }, fn))
+}
+
+// 已登入的 cookie（真的簽章，伺服器端照正常流程驗證；密碼版本與世代從假資料庫的 managers 讀）
+export async function sessionCookies(userId, password, epoch = 0) {
+  const { USER_COOKIE, SESSION_COOKIE, issueSession, passwordVersion } = await import('../src/lib/shared/session.js')
+  return { [USER_COOKIE]: userId, [SESSION_COOKIE]: await issueSession(userId, await passwordVersion(password), epoch) }
 }
 
 // 測試裡暫時關掉 console.error（預期中的錯誤 log 不要洗版）

@@ -1,25 +1,23 @@
 import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
-import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
+import { getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season'
+import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule'
 import { isSiteAdmin } from '@/lib/server/auth'
-import { viewerSeesTestData } from '@/lib/server/testData'
+import { viewerSeesTestData, testDataFilters } from '@/lib/server/testData'
 import { getFlag } from '@/lib/server/systemFlags'
-import { getStatsSummary } from '@/lib/server/statsSummary'
-import { loadPlayersList } from '@/lib/server/loaders/playersList'
-import { loadOwnerships } from '@/lib/server/loaders/ownership'
 import { loadLeagueOverview } from '@/lib/server/loaders/leagueOverview'
-import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
-import { loadStartingStatus } from '@/lib/server/loaders/startingStatus'
-import { loadRoster } from '@/lib/server/loaders/roster'
-import { loadAcquisitionSummary } from '@/lib/server/loaders/acquisitions'
-import { listActiveTrades as loadTradeList } from '@/lib/server/domains/trade'
-import { loadWatched } from '@/lib/server/loaders/watched'
-import { loadRankings } from '@/lib/server/loaders/rankings'
+import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings' // 聯盟設定還不是一個領域（route-map 的 leagueSettings 分組），先直接用 loader
+import { getPlayersList, getStartingStatus, getStatsSummary } from '@/lib/server/domains/player'
+import { getOwnerships, getRoster, getAcquisitionSummary, getWatched } from '@/lib/server/domains/roster'
+import { getPlayerRankings } from '@/lib/server/domains/standings'
+import { listActiveTrades } from '@/lib/server/domains/trade'
 import * as repo from './repo'
 
-// 聯盟讀取聚合：首頁、導覽列、設定頁、球員頁的 bootstrap（一次回傳頁面需要的資料）。
+// 聯盟讀取聚合：首頁、導覽列、設定頁、球員頁、聯盟首頁的 bootstrap（一次回傳頁面需要的資料），
+// 聯盟總覽、公開聯盟列表、刪除聯盟。陣容頁的 bootstrap 在 rosterBootstrap.js。
+// 其他領域的資料一律透過對方的 index.js（不直接 import 別人的 loader／repo）。
 // 資料庫查詢錯誤原樣轉成中文訊息（和原本 route 的回應相同）。
 
 // 把資料庫錯誤轉成 500 的 ApiError（訊息先經 friendlyError，不含原始錯誤）
@@ -173,18 +171,18 @@ export async function getPlayersBootstrap(leagueId, userId) {
     playersRes, ownershipsRes, leagueRes, settingsRes, eliminatedData, todayRes,
     rosterRes, acquisitionsRes, tradesRes, watchedRes, battingStatsRes, rankingsRes,
   ] = await Promise.all([
-    viaLoader(async () => ({ success: true, players: await loadPlayersList({ availableOnly: true, hideTest: true }) })), // hideTest：管理員也拿到和一般玩家一樣、不含模擬賽程的版本
-    viaLoader(() => loadOwnerships(leagueId)),
+    viaLoader(async () => ({ success: true, players: await getPlayersList({ availableOnly: true, hideTest: true }) })), // hideTest：管理員也拿到和一般玩家一樣、不含模擬賽程的版本
+    viaLoader(() => getOwnerships(leagueId)),
     viaLoader(() => loadLeagueOverview(leagueId)),
     viaLoader(() => loadLeagueSettings(leagueId)),
     repo.listEliminated(leagueId),
-    viaLoader(async () => ({ success: true, date: todayDate, ...(await loadStartingStatus(todayDate)) })),
-    viaLoader(() => loadRoster(leagueId, userId, todayDate)),
-    viaLoader(() => loadAcquisitionSummary(leagueId, userId)),
-    viaLoader(async () => ({ success: true, ...(await loadTradeList(leagueId, userId)) })),
-    viaLoader(() => loadWatched(leagueId, userId)),
+    viaLoader(async () => ({ success: true, date: todayDate, ...(await getStartingStatus(todayDate)) })),
+    viaLoader(() => getRoster(leagueId, userId, todayDate)),
+    viaLoader(() => getAcquisitionSummary(leagueId, userId)),
+    viaLoader(async () => ({ success: true, ...(await listActiveTrades(leagueId, userId)) })),
+    viaLoader(() => getWatched(leagueId, userId)),
     getStatsSummary({ type: 'batting', timeWindow: defaultTimeWindow, leagueId }).then((stats) => ({ ok: true, json: async () => ({ success: true, stats }) }), () => ({ ok: false, json: async () => null })),
-    viaLoader(() => loadRankings(leagueId, defaultTimeWindow)),
+    viaLoader(() => getPlayerRankings(leagueId, defaultTimeWindow)),
   ])
 
   const [
@@ -252,5 +250,240 @@ export async function getPlayersBootstrap(leagueId, userId) {
     playerRankings,
     timeWindow: defaultTimeWindow,
     eliminated: eliminatedData?.data || [],
+  }
+}
+
+// ───────────── 聯盟總覽（/api/league/[id]）─────────────
+// 呼叫端（route）已確認讀取權限（成員、管理員、公開聯盟或被邀請的人）。回傳整包（含 success: true）。
+export function getLeagueOverview(leagueId) {
+  return loadLeagueOverview(leagueId)
+}
+
+// ───────────── 刪除聯盟（只有主委）─────────────
+// 呼叫端已確認是主委。已鎖定隊伍的聯盟不能刪。
+export async function deleteLeague(leagueId) {
+  const { data: finalizedStatus, error: finalizedError } = await repo.findFinalizedSingle(leagueId)
+  if (!finalizedError && finalizedStatus) throw new ApiError(403, '聯盟已鎖定隊伍名單，無法刪除，請先解除鎖定')
+
+  // 先拿掉 test_league 的關聯，避免外鍵衝突
+  const { error: testLeagueDeleteError } = await repo.deleteTestLeagueLink(leagueId)
+  if (testLeagueDeleteError) {
+    console.error('Error deleting test_league row:', testLeagueDeleteError)
+    throw new ApiError(500, '刪除測試聯盟關聯失敗')
+  }
+
+  // 刪 league_settings 會連帶刪除聯盟的所有資料
+  const { error: deleteError } = await repo.deleteLeagueSettings(leagueId)
+  if (deleteError) {
+    console.error('Error deleting league:', deleteError)
+    throw new ApiError(500, '刪除聯盟失敗')
+  }
+  return { message: '聯盟已刪除' }
+}
+
+// ───────────── 公開聯盟列表 ─────────────
+// 可以公開加入的聯盟：還沒選秀、設為公開、不是測試聯盟、還沒鎖定、沒額滿（邀請中的人先占席位）、選秀時間還沒過。依選秀時間排序。
+export async function listPublicLeagues() {
+  // 先縮小集合——可加入的聯盟一定是「還沒選秀」的，後面的查詢都只帶這一小串 id（#238）
+  const { data: preDraftRows, error: statusError } = await repo.listPreDraftStatuses()
+  if (statusError) {
+    console.error('Error fetching statuses:', statusError)
+    throw new ApiError(500, '讀取狀態失敗')
+  }
+  const preDraftIds = (preDraftRows || []).map((s) => s.league_id)
+  if (preDraftIds.length === 0) return { leagues: [] }
+
+  const { data: publicLeagues, error: leaguesError } = await repo.listPublicLeagueSettings(preDraftIds)
+  if (leaguesError) {
+    console.error('Error fetching public leagues:', leaguesError)
+    throw new ApiError(500, '讀取聯盟列表失敗')
+  }
+
+  // 測試聯盟不出現在公開聯盟列表
+  const testIds = await repo.testLeagueIds()
+  const visibleLeagues = (publicLeagues || []).filter((l) => !testIds.has(l.league_id))
+  if (visibleLeagues.length === 0) return { leagues: [] }
+
+  const leagueIds = visibleLeagues.map((l) => l.league_id)
+  const [finalizedRes, membersRes, invitesRes] = await Promise.all([
+    repo.listFinalizedIn(leagueIds),
+    repo.listMembersIn(leagueIds), // 算人數與「邀請中的人是不是已經在聯盟裡」都用它
+    repo.listPendingInvitesIn(leagueIds),
+  ])
+
+  const preDraftLeagueIds = new Set(preDraftIds)
+  if (finalizedRes.error) console.error('Error fetching finalized:', finalizedRes.error) // 讀不到就不排除任何聯盟
+  const finalizedLeagueIds = new Set((finalizedRes.data || []).map((f) => f.league_id))
+
+  if (membersRes.error) {
+    console.error('Error fetching members:', membersRes.error)
+    throw new ApiError(500, '讀取成員失敗')
+  }
+  const allMembers = membersRes.data || []
+  const memberCountMap = {}
+  allMembers.forEach((m) => { memberCountMap[m.league_id] = (memberCountMap[m.league_id] || 0) + 1 })
+
+  // 邀請中的人先占席位（有人被邀請但還沒回覆時，這些席位不開放給公開加入）；邀請表讀不到就不占
+  const reservedMap = {}
+  if (!invitesRes.error) {
+    const inLeague = new Set(allMembers.map((m) => `${m.league_id}:${m.manager_id}`))
+    ;(invitesRes.data || []).forEach((r) => {
+      if (!inLeague.has(`${r.league_id}:${r.manager_id}`)) reservedMap[r.league_id] = (reservedMap[r.league_id] || 0) + 1
+    })
+  }
+
+  const now = new Date()
+  const eligibleLeagues = visibleLeagues.filter((league) => {
+    if (!preDraftLeagueIds.has(league.league_id)) return false
+    if (finalizedLeagueIds.has(league.league_id)) return false
+    const currentMembers = memberCountMap[league.league_id] || 0
+    if (currentMembers + (reservedMap[league.league_id] || 0) >= league.max_teams) return false
+    if (league.live_draft_time && new Date(league.live_draft_time) < now) return false
+    return true
+  }).map((league) => ({ ...league, current_members: memberCountMap[league.league_id] || 0 }))
+
+  // 選秀時間近的在前，沒設選秀時間的排最後
+  eligibleLeagues.sort((a, b) => {
+    if (!a.live_draft_time && !b.live_draft_time) return 0
+    if (!a.live_draft_time) return 1
+    if (!b.live_draft_time) return -1
+    return new Date(a.live_draft_time) - new Date(b.live_draft_time)
+  })
+  return { leagues: eligibleLeagues }
+}
+
+// 聯盟設定、賽程等總覽資料；找不到聯盟回 404（其他錯誤原樣丟出，由 withApi 轉成中文 500）
+export async function overviewDataOr404(leagueId) {
+  try {
+    return await repo.leagueOverviewData(leagueId)
+  } catch (error) {
+    if (error?.statusCode === 404) throw new ApiError(404, '找不到這個聯盟')
+    throw error
+  }
+}
+
+// 今日先發：打序（player_id → 棒次）、有公布名單的球隊、先發投手
+function toStartingStatus(lineupRows, pitcherRows) {
+  const lineupByPlayerId = {}
+  const lineupTeams = new Set()
+  ;(lineupRows || []).forEach((row) => {
+    if (row.team) lineupTeams.add(row.team)
+    if (row.player_id && row.batting_no != null) lineupByPlayerId[String(row.player_id)] = Number(row.batting_no)
+  })
+  return {
+    lineup_by_player_id: lineupByPlayerId,
+    lineup_teams: Array.from(lineupTeams),
+    pitcher_player_ids: (pitcherRows || []).map((row) => String(row.player_id)).filter(Boolean),
+  }
+}
+
+// ───────────── 聯盟首頁（overview-bootstrap）─────────────
+// 呼叫端已確認是成員（或網站管理員）。資料庫錯誤轉成中文 500（和原本 route 的回應相同）。
+export async function getOverviewBootstrap(leagueId, userId) {
+  const payload = await overviewDataOr404(leagueId)
+  const currentWeek = getCurrentWeekFromSchedule(payload.schedule)
+  const todayDate = getTaiwanDateString()
+  const tdf = await testDataFilters(leagueId)
+
+  const [managerRes, siteAdmin, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
+    repo.findManagerNameMaybe(userId),
+    isSiteAdmin(userId),
+    repo.listWeekMatchups(leagueId, currentWeek),
+    repo.listPlayoffBracket(leagueId),
+    repo.listStandings(leagueId),
+    repo.listLiveStandings(leagueId),
+    repo.listWaiverPriority(leagueId),
+    repo.listTransactions(leagueId),
+    repo.listProcessedWaivers(leagueId, taiwanToday()),
+    repo.listWatchedIds(leagueId, userId),
+    repo.listMajorGamesOn(todayDate, tdf),
+    repo.listStartingLineup(todayDate),
+    repo.listStartingPitchers(todayDate),
+    repo.listLeagueOwnerships(leagueId),
+    repo.rosterPercentageMap().catch(() => ({})),
+    repo.listPlayoffSeeds(leagueId),
+    repo.listEliminated(leagueId),
+    repo.findLockEliminated(leagueId),
+  ])
+
+  for (const res of [managerRes, matchupsRes, bracketsRes, standingsRes]) if (res.error) throw dbFail(res.error)
+  if (liveStandingsRes.error) console.warn('Warning: Failed to fetch live standings:', liveStandingsRes.error.message) // 即時戰績可有可無
+  for (const res of [transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes]) if (res.error) throw dbFail(res.error)
+
+  const ownershipRows = (ownershipRes.data || []).filter((row) => {
+    const status = String(row.status || '').trim().toLowerCase()
+    return status === 'on team' || status === 'waiver'
+  })
+
+  // 已確定晉級季後賽（只看結算戰績；即時戰績不標示）
+  const clinchedIds = await repo.clinchedManagerIds(leagueId, { standings: standingsRes.data, league: payload.league, status: payload.status })
+  const standingsWithWaiver = (standingsRes.data || []).map((team) => {
+    const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id)
+    return { ...team, waiver_rank: waiver ? waiver.rank : '-', clinched_playoffs: clinchedIds.has(team.manager_id) }
+  })
+  const liveStandingsWithWaiver = (liveStandingsRes.data || []).map((team) => {
+    const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id)
+    return { ...team, waiver_rank: waiver ? waiver.rank : '-' }
+  })
+
+  const playerIds = new Set()
+  ;(transRes.data || []).forEach((t) => { if (t.player_id) playerIds.add(t.player_id) })
+  ;(waiverRes.data || []).forEach((w) => {
+    if (w.player_id) playerIds.add(w.player_id)
+    if (w.drop_player_id) playerIds.add(w.drop_player_id)
+  })
+
+  const memberMap = {}
+  ;(payload.members || []).forEach((m) => { memberMap[m.manager_id] = m.nickname })
+
+  const playerMap = {}
+  if (playerIds.size > 0) {
+    const ids = Array.from(playerIds)
+    const [playersRes, posMap] = await Promise.all([repo.listPlayerBasics(ids), repo.positionMap(ids)])
+    if (!playersRes.error && playersRes.data) {
+      playersRes.data.forEach((p) => {
+        playerMap[p.player_id] = { ...p, position_list: posMap[p.player_id], roster_percentage: rosterPercentageMap[p.player_id] ?? 0 }
+      })
+    }
+  }
+
+  const transactions = (transRes.data || []).map((t) => ({
+    ...t,
+    player: playerMap[t.player_id] || { name: 'Unknown' },
+    manager: { nickname: memberMap[t.manager_id] || 'Unknown' },
+  }))
+  const waivers = (waiverRes.data || []).map((w) => ({
+    ...w,
+    player: playerMap[w.player_id] || { name: 'Unknown' },
+    drop_player: w.drop_player_id ? (playerMap[w.drop_player_id] || { name: 'Unknown' }) : null,
+    manager: { nickname: memberMap[w.manager_id] || 'Unknown' },
+  }))
+
+  return {
+    ...payload,
+    apiIntegrationBeta: true,
+    user: {
+      manager_id: userId,
+      name: managerRes.data?.name || '',
+      email_verified: Boolean(managerRes.data?.email_verified),
+      is_admin: siteAdmin,
+      isAdmin: siteAdmin,
+    },
+    todayDate,
+    todayScheduleGames: todayGamesRes.data || [],
+    currentWeek,
+    matchups: matchupsRes.data || [],
+    brackets: bracketsRes.data || [],
+    standings: standingsWithWaiver,
+    transactions,
+    waivers,
+    watchedIds: (watchedRes.data || []).map((w) => w.player_id),
+    ownerships: ownershipRows,
+    startingStatus: toStartingStatus(startingLineupRes.data, startingPitcherRes.data),
+    liveStandings: liveStandingsWithWaiver,
+    rosterPercentageMap,
+    playoffSeeds: playoffSeedsRes.data || [],
+    eliminated: eliminatedRes.data || [],
+    lockEliminatedTeams: settingsRes.data?.lock_eliminated_teams || 'No',
   }
 }
