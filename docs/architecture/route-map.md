@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：66 / 152**
+**withApi 已套用：69 / 152**
 
 ## 各領域支數
 
@@ -14,7 +14,7 @@
 | adminContent | 3 | 2 |
 | adminCpbl | 24 | 0 |
 | adminLeague | 10 | 0 |
-| adminSystem | 8 | 5 |
+| adminSystem | 8 | 8 |
 | cron | 3 | 0 |
 | draft | 9 | 9 |
 | home | 5 | 3 |
@@ -103,12 +103,12 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/admin/cron-health` | GET | 站台管理員 |  | 1 |
+| `/api/admin/cron-health` | GET | 站台管理員 | ✓ | 1 |
 | `/api/admin/maintenance` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/notifications-switch` | GET, POST | 站台管理員 | ✓ | 1 |
 | `/api/admin/renew-switch` | GET, POST | 站台管理員 | ✓ | 1 |
-| `/api/admin/schedule-delay` | POST | 站台管理員 |  | 1 |
-| `/api/admin/schedule-weeks` | GET, POST, PUT | 站台管理員 |  | 1 |
+| `/api/admin/schedule-delay` | POST | 站台管理員 | ✓ | 1 |
+| `/api/admin/schedule-weeks` | GET, POST, PUT | 站台管理員 | ✓ | 1 |
 | `/api/admin/season-major` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 | `/api/admin/season-registration` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 
