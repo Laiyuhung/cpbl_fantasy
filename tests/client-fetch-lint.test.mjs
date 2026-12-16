@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { ESLint } from 'eslint'
+
+// 規範第 5 條：已遷移到 client/api/<領域>.js 的領域，頁面再直接 fetch 就是 error；其他網址維持警告。
+const eslint = new ESLint()
+const page = 'src/app/league/[leagueId]/somepage/page.js'
+
+async function severities(code, filePath = page) {
+  const [result] = await eslint.lintText(code, { filePath })
+  assert.equal(result.fatalErrorCount, 0, code)
+  return {
+    domain: result.messages.filter((m) => m.ruleId === 'client-api/domain-fetch').map((m) => m.severity),
+    generic: result.messages.filter((m) => m.ruleId === 'no-restricted-syntax').map((m) => m.severity),
+  }
+}
+
+test('trade／roster 的網址直接 fetch 是 error', async () => {
+  for (const code of [
+    "fetch('/api/trade/list?league_id=1')",
+    'fetch(`/api/league/${id}/roster?manager_id=${m}`)',
+    'fetch(`/api/league/${id}/ownership`, { method: "POST" })',
+    'fetch(`/api/league/${id}/acquisitions/bulk`)',
+    'fetch(`/api/league/${id}/weekly-ip?x=1`)',
+    "fetch('/api/watched')",
+    'fetch(`/api/waiver_claims/manage?league_id=${id}`)',
+  ]) {
+    assert.deepEqual((await severities(code)).domain, [2], code)
+  }
+})
+
+test('還沒遷移的網址只警告；名稱相近的不誤判', async () => {
+  for (const code of [
+    'fetch(`/api/league/${id}/roster-bootstrap`)',
+    "fetch('/api/playerslist')",
+    'fetch(`/api/history/${id}`)',
+  ]) {
+    const s = await severities(code)
+    assert.deepEqual(s.domain, [], code)
+    assert.deepEqual(s.generic, [1], code)
+  }
+})
+
+test('route 本身（src/app/api）不受限制', async () => {
+  const s = await severities("fetch('/api/watched')", 'src/app/api/foo/route.js')
+  assert.deepEqual(s.domain, [])
+})

@@ -7,14 +7,14 @@
 // 用法：const { handleAddPlayer, handleDropPlayer, modals } = usePlayerTransactions({ leagueId, myManagerId, getOwnership, onChanged })
 //   handleAddPlayer(player, isWaiver)／handleDropPlayer(player)；modals 放進畫面任何位置；onChanged：成功後要重新載入資料。
 import { isYes } from '@/lib/shared/leagueSettings';
-import { getRoster, addPlayer, dropPlayer, addDropPlayers, claimWaiver } from '@/lib/client/rosterClient'
+import { getRoster, addPlayer, dropPlayer, addDropPlayers, claimWaiver, getAcquisitions } from '@/lib/client/api/roster'
 import { ApiClientError } from '@/lib/client/apiFetch'
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
 import { getNaLimit } from '@/lib/shared/rosterSlots'
 import { notify } from '@/lib/client/notice'
-import { listTrades } from '@/lib/client/tradeClient'
+import { listTrades } from '@/lib/client/api/trade'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
@@ -168,7 +168,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       setBusyCheck(true)
 
       // 0. 本週 Add 上限
-      const acq = await getJson(`/api/league/${leagueId}/acquisitions?manager_id=${myManagerId}`)
+      // 讀不到上限（伺服器回失敗）就略過這一步，和以前一樣；網路錯誤照樣往外丟
+      const acq = await getAcquisitions(leagueId, myManagerId).catch((err) => { if (err?.data) return {}; throw err })
       if (acq.success && acq.limit !== 'No Maximum') {
         const limit = parseInt(acq.limit)
         const usage = parseInt(acq.usage)

@@ -5,6 +5,7 @@ import { waiverStatusText } from '@/lib/shared/waiver';
 import { notify } from '@/lib/client/notice';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { errMsg } from '@/lib/client/clientError'
+import { listWaiverClaims, cancelWaiverClaim, reorderWaiverClaims } from '@/lib/client/api/roster'
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
@@ -24,13 +25,8 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         if (!silent) setLoading(true);
         setError('');
         try {
-            const res = await fetch(`/api/waiver_claims/manage?league_id=${leagueId}&manager_id=${managerId}`);
-            const data = await res.json();
-            if (data.success) {
-                setClaims(data.claims || []);
-            } else {
-                setError(data.error || '載入失敗');
-            }
+            const data = await listWaiverClaims(leagueId, managerId);
+            setClaims(data.claims || []);
         } catch (err) {
             setError(errMsg(err));
         } finally {
@@ -43,23 +39,14 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
 
         setProcessing(true);
         try {
-            const res = await fetch(`/api/waiver_claims/manage`, {
-                method: 'DELETE',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ claim_id: claimId, manager_id: managerId })
-            });
-            const data = await res.json();
-            if (data.success) {
-                fetchClaims(true); // 背景重新載入（不關閉視窗、不顯示載入中）
-                notify({
-                    type: 'drop',
-                    title: '已取消 Waiver 申請',
-                    message: claim.player?.name ? `Add ${claim.player.name}` : undefined,
-                    subtitle: claim.drop_player?.name ? `原本要 Drop：${claim.drop_player.name}` : undefined,
-                }, 4500);
-            } else {
-                notify({ type: 'error', title: '取消失敗', message: data.error });
-            }
+            await cancelWaiverClaim(claimId, managerId);
+            fetchClaims(true); // 背景重新載入（不關閉視窗、不顯示載入中）
+            notify({
+                type: 'drop',
+                title: '已取消 Waiver 申請',
+                message: claim.player?.name ? `Add ${claim.player.name}` : undefined,
+                subtitle: claim.drop_player?.name ? `原本要 Drop：${claim.drop_player.name}` : undefined,
+            }, 4500);
         } catch (err) {
             notify({ type: 'error', title: '取消失敗', message: errMsg(err) });
         } finally {
@@ -100,26 +87,13 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
 
         setProcessing(true);
         try {
-            const res = await fetch(`/api/waiver_claims/manage`, {
-                method: 'PUT',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    manager_id: managerId,
-                    claims_order: newOrder
-                })
-            });
-            const data = await res.json();
-            if (data.success) {
-                fetchClaims(true); // 背景同步一次，確認與伺服器一致
-            } else {
-                console.error(data.error);
-                setClaims(prevClaims); // 失敗就還原畫面
-                notify({ type: 'error', title: '調整順序失敗', message: '已還原成原本的順序' });
-            }
+            await reorderWaiverClaims(managerId, newOrder);
+            fetchClaims(true); // 背景同步一次，確認與伺服器一致
         } catch (err) {
             console.error(err);
-            setClaims(prevClaims);
-            notify({ type: 'error', title: '調整順序失敗', message: '請稍後再試，已還原成原本的順序' });
+            setClaims(prevClaims); // 失敗就還原畫面
+            // 伺服器回失敗（有回應內容）和網路錯誤的提示和以前一樣分開
+            notify({ type: 'error', title: '調整順序失敗', message: err?.data ? '已還原成原本的順序' : '請稍後再試，已還原成原本的順序' });
         } finally {
             setProcessing(false);
         }
