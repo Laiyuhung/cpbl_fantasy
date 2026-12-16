@@ -12,9 +12,12 @@ import { errMsg } from '@/lib/client/clientError'
 import {
     WEEK_KIND_LABEL, ADD_RESET_DAYS,
     validateWeeks, suggestMatchupWeeks, suggestAddWeeks, addDays, daysBetween, isRealDate, delayFromWeek, defaultConsumeWeekId,
+    scheduleWeekSeasons,
 } from '@/lib/shared/scheduleWeeks';
+import { CURRENT_SEASON } from '@/lib/shared/season';
 
-const SEASONS = [2027, 2028, 2029, 2030];
+// 可選賽季與預設賽季都跟著 season.js 的 CURRENT_SEASON（換季不用改這頁）
+const SEASONS = scheduleWeekSeasons();
 const CELL = 'w-full rounded-lg border bg-white px-2 py-1.5 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:bg-slate-800/60 dark:text-white';
 const border = (bad) => (bad ? 'border-red-400 dark:border-red-500' : 'border-slate-200 dark:border-slate-700');
 
@@ -27,7 +30,7 @@ const wd = (d) => (isRealDate(d) ? WD[new Date(`${d}T00:00:00Z`).getUTCDay()] : 
 const byStart = (a, b) => (a.week_start || '').localeCompare(b.week_start || '');
 
 export default function ScheduleWeeksAdmin() {
-    const [season, setSeason] = useState(SEASONS[0]);
+    const [season, setSeason] = useState(SEASONS.includes(CURRENT_SEASON) ? CURRENT_SEASON : SEASONS[0]);
     const [saved, setSaved] = useState({ matchup: [], add: [] });
     const [range, setRange] = useState(null);
     const [version, setVersion] = useState(0); // 每次重新讀取就加一，讓下面兩區重設草稿

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { isLowerIsBetterColumn, statDecimals } from '@/lib/shared/statCategories';
 
 export default function AdminMatchupsPage() {
     const params = useParams();
@@ -191,7 +192,7 @@ export default function AdminMatchupsPage() {
         }
         const val = key === 'out' ? (stat.outs ?? stat.out) : stat[key];
         // 計算型數據走全站統一格式（src/lib/shared/statDisplayFormat.js）
-        if (['avg', 'obp', 'slg', 'ops', 'era', 'whip', 'k/9', 'bb/9', 'h/9', 'obpa', 'win%'].includes(key)) {
+        if (statDecimals(key) >= 2 && key !== 'k/bb') { // 比率型（小數位數取自 statCategories.js）；K/BB 在下面另外處理 INF
             return formatStatDisplayValue(val ?? 0, abbr);
         }
         if (key === 'ip') {
@@ -229,38 +230,8 @@ export default function AdminMatchupsPage() {
         ...(scroingSettings?.pitcher_categories?.map(cat => getAbbr(cat)) || []),
     ];
 
-    // Helper to determine if higher is better for a stat
-    const isHigherBetter = (dbCol) => {
-        const col = dbCol.toLowerCase();
-        
-        // Pitcher stats where LOWER is better
-        const pitcherLowerIsBetter = {
-            'p_l': true,        // Losses
-            'p_rl': true,       // Relief Losses
-            'p_h': true,        // Hits
-            'p_hr': true,       // Home Runs
-            'p_bb': true,       // Walks
-            'p_ibb': true,      // Intentional Walks
-            'p_hbp': true,      // Hit Batters
-            'p_ra': true,       // Runs Allowed
-            'p_er': true,       // Earned Runs
-            'p_era': true,      // ERA
-            'p_whip': true,     // WHIP
-            'p_bb/9': true,     // Walks Per 9 Innings
-            'p_h/9': true,      // Hits Per 9 Innings
-            'p_obpa': true      // On-base Percentage Against
-        };
-        
-        // Batter stats where LOWER is better
-        const batterLowerIsBetter = {
-            'b_k': true,        // Strikeouts
-            'b_so': true,       // Strikeouts (alternate)
-            'b_cs': true,       // Caught Stealing
-            'b_gidp': true      // Ground Into Double Play
-        };
-        
-        return !(pitcherLowerIsBetter[col] || batterLowerIsBetter[col]);
-    };
+    // 越高越好？越低越好的欄位（p_era、b_k…）取自 statCategories.js 的 metadata
+    const isHigherBetter = (dbCol) => !isLowerIsBetterColumn(dbCol);
 
     // Helper to determine category winner (handles INF values)
     const getWinningValue = (val1, val2, dbCol) => {
