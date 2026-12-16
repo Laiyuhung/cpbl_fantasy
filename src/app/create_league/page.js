@@ -68,7 +68,7 @@ export default function CreateLeaguePage() {
         defaultPlayoffsStart={info.playoffsStartDefault}
         weekStarts={info.weekStarts}
         renew={state.renew}
-        // 建立截止日已暫時取消（原本是 2026-04-16）；要恢復就傳 closedAfter="2026-04-16"
+        // 建立截止日已暫時取消；要恢復就傳 closedAfter="YYYY-MM-DD"（該賽季的截止日）
       />
     </>
   );

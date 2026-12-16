@@ -2,12 +2,24 @@ import 'server-only'
 import { ApiError } from '@/lib/shared/apiError'
 import { dateRangeError } from '@/lib/shared/queryInput'
 import { cleanPlayerName, formatIpFromOuts, era, whip } from '@/lib/shared/derivedStats'
-import { viewerSeesTestData } from '@/lib/server/testData'
-import { clearPlayersListCache } from '@/lib/server/loaders/playersList'
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
+import { viewerSeesTestData, testDataFilters } from '@/lib/server/testData'
+import { clearPlayersListCache, loadPlayersList } from '@/lib/server/loaders/playersList'
+import { loadStartingStatus } from '@/lib/server/loaders/startingStatus'
+import { loadPlayerStats } from '@/lib/server/loaders/playerStats'
+import { loadRecentGames } from '@/lib/server/loaders/recentGames'
+import { getStatsSummary as loadStatsSummary } from '@/lib/server/statsSummary'
+import { getGameDayStatus as loadGameDayStatus, taiwanDate } from '@/lib/server/gameDayStatus'
+import { getPlayerRanks } from '@/lib/server/playerRanks'
+import { RANK_TIME_WINDOWS } from '@/lib/shared/season'
+import { getOwnershipPeriods } from '@/lib/server/ownershipPeriods'
+import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 import { playerInsertRow } from '@/lib/shared/playerInput'
 import * as repo from './repo'
 
-// 球員資料：頭像英文姓、新增球員、區間成績彙總。
+// 球員資料：頭像英文姓、新增球員、區間成績彙總、統計彙總、單一球員的基本資料／詳細視窗／數據／近期比賽、
+// 先發名單、比賽日狀態。單日成績（daily-batting／daily-pitching）在 dailyStats.js。
+// 快取與計算比較重的部分（球員列表、統計彙總、名次、近期比賽…）仍在 lib/server 的共用模組，這裡只是入口。
 
 export async function getEnglishLastNames() {
   const { data, error } = await repo.listEnglishLastNames()
@@ -136,4 +148,122 @@ export async function summarizeStats({ type, from, to } = {}) {
     }
   }
   return result
+}
+
+// ───────────── 給其他領域（leagueRead 的 bootstrap）用的讀取 ─────────────
+// 球員列表（伺服器快取 15 秒）。回傳球員陣列；失敗丟 ApiError(500)。
+export const getPlayersList = (opts) => loadPlayersList(opts)
+// 某一天的先發名單：{ lineup_by_player_id, lineup_teams, pitcher_player_ids }；資料庫錯誤原樣丟出
+export const getStartingStatus = (date) => loadStartingStatus(date)
+// 打者／投手統計彙總（v_batting_summary／v_pitching_summary，伺服器快取 60 秒）；回傳 stats 陣列
+export const getStatsSummary = (opts) => loadStatsSummary(opts)
+
+// ───────────── 統計彙總（/api/playerStats/batting-summary、pitching-summary）─────────────
+// 不需要登入：time_window 只接受已知的區間、league_id 必須是 uuid，不然每換一個字串就會打一次資料庫、撐大快取（#222）
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export async function getSummaryStats(type, { timeWindow, leagueId } = {}) {
+  if (timeWindow !== undefined && !RANK_TIME_WINDOWS.includes(timeWindow)) throw new ApiError(400, '不支援的時間區間')
+  if (leagueId && !UUID_RE.test(leagueId)) throw new ApiError(400, '聯盟編號格式不正確')
+  return { stats: await loadStatsSummary({ type, timeWindow, leagueId }) }
+}
+
+// ───────────── 單一球員 ─────────────
+// 各時間區間的數據（/api/playerStats/player/[id]）：回傳整包 { success, ... }；失敗丟 ApiError
+export const getPlayerStats = (playerId, opts) => loadPlayerStats(playerId, opts)
+// 近期比賽（/api/playerStats/recent-games）：回傳整包 { success, type, games, ... }；失敗丟 ApiError
+export const getRecentGames = (opts) => loadRecentGames(opts)
+// 某一天「未上場」與「二軍」名單：{ date, registered_teams, dnp_player_ids, minor_player_ids }（日期省略為台灣今天）
+export const getGameDayStatus = (date) => loadGameDayStatus(date || taiwanDate())
+
+// 單一球員加入／Waiver／Drop 前檢查要用的基本資料（/api/league/[id]/player-basic）：
+// 身分（洋將）、真實狀態、守位、球隊，以及球員視窗標頭要顯示的今日賽事（game_info）和持有率。
+// 呼叫端已確認是聯盟成員。
+export async function getPlayerBasic(leagueId, playerId) {
+  if (!playerId) throw new ApiError(400, '缺少球員')
+
+  // 守位用共用的 getPositionMap（二刀流以投手為準）。查詢出錯要回 500（不回傳缺守位的資料給加人檢查用），
+  // 但「找不到球員」（含格式不對的 id）仍先回 404，所以錯誤先接住、確認球員存在後再丟
+  const [playerRes, statusRes, positions] = await Promise.all([
+    repo.findPlayerBasic(playerId),
+    repo.findRealLifeStatus(playerId),
+    repo.positionMap([playerId]).then((map) => ({ map }), (error) => ({ error })),
+  ])
+  if (playerRes.error || !playerRes.data) throw new ApiError(404, '找不到這位球員')
+  if (positions.error) throw positions.error
+
+  // 今日（台灣日期）一軍賽事：和球員頁、陣容頁同樣的格式；有轉隊的球員用「今天」所屬的球隊對賽程
+  const today = getTaiwanDateString()
+  const f = await testDataFilters(leagueId)
+  const [{ data: games }, history, pctMap] = await Promise.all([
+    repo.listMajorGamesOn(today, f),
+    getTeamHistory().catch(() => null),
+    repo.rosterPercentageMap().catch(() => ({})),
+  ])
+  const team = history ? teamOn(history, playerRes.data.player_id, today, playerRes.data.team) : playerRes.data.team
+  let gameInfo = null
+  for (const g of games || []) {
+    if (g.home !== team && g.away !== team) continue
+    const isHome = g.home === team
+    gameInfo = {
+      opponent: isHome ? g.away : g.home,
+      is_home: isHome,
+      time: g.time || null,
+      away_team_score: g.away_team_score,
+      home_team_score: g.home_team_score,
+      is_postponed: g.is_postponed,
+    }
+    break
+  }
+
+  return {
+    player: {
+      ...playerRes.data,
+      team,
+      game_info: gameInfo,
+      roster_percentage: pctMap?.[playerRes.data.player_id] ?? 0,
+      real_life_status: statusRes.data?.status || 'Active',
+      position_list: positions.map[playerRes.data.player_id] || null,
+    },
+  }
+}
+
+// 球員詳細視窗要的資料，一次回傳（原本要打 4 支 API，其中名次要抓 8 次完整排行榜）：
+//   設定的數據項目、各時間區間的數據、各區間的聯盟名次、近期比賽、持有區間。
+// 各部分同時進行，任一部分失敗只是那一塊空著（不讓整個視窗失敗）；回應的 success 跟著「數據」那一塊。
+// 呼叫端已確認讀取權限。type：'batter'｜'pitcher'（可省略）。
+export async function getPlayerDetail(leagueId, { playerId, type, team }) {
+  // 失敗時和原本呼叫 route 一樣，回 { success: false, error }
+  const asResult = (e) => ({ success: false, error: e?.message })
+  const settled = await Promise.allSettled([
+    repo.findLeagueScoringSettings(leagueId),
+    loadPlayerStats(playerId, { type, leagueId }).catch(asResult),
+    loadRecentGames({ playerId, rawTeam: team || null, type: type === 'pitcher' ? 'pitcher' : 'batter', leagueId }).catch(asResult),
+    getPlayerRanks(leagueId, playerId),
+    getOwnershipPeriods(leagueId, playerId, type === 'pitcher'),
+  ])
+  const [settingsRes, statsRes, gamesRes, ranksRes, ownershipRes] = settled
+  const settings = settingsRes.status === 'fulfilled' ? settingsRes.value.data : null
+  const stats = statsRes.status === 'fulfilled' ? statsRes.value : null
+  const games = gamesRes.status === 'fulfilled' ? gamesRes.value : null
+
+  return {
+    success: Boolean(stats?.success),
+    error: stats?.success ? undefined : (stats?.error || '讀取數據失敗'),
+    settings: settings
+      ? {
+          scoring_type: settings.scoring_type || '',
+          batter_stat_categories: settings.batter_stat_categories || [],
+          pitcher_stat_categories: settings.pitcher_stat_categories || [],
+          roster_positions: settings.roster_positions || null, // 標頭的守位只列出這個聯盟有的位置
+        }
+      : null,
+    batting: stats?.batting || {},
+    pitching: stats?.pitching || {},
+    isPitcher: Boolean(stats?.isPitcher),
+    dnp: stats?.dnp || {},
+    minor: stats?.minor || {}, // 二軍期間（球隊已登錄、球員沒有數據）→ 分段數據顯示「二軍」
+    ranks: ranksRes.status === 'fulfilled' ? ranksRes.value : {},
+    recentGames: games?.success ? (games.games || []) : [],
+    ownershipPeriods: ownershipRes.status === 'fulfilled' ? ownershipRes.value : null, // 持有區間分頁；SQL 還沒跑時為 null
+  }
 }

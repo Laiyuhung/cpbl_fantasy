@@ -2,12 +2,14 @@
 //   表單（建立／編輯聯盟）用英文標籤當 key：settings[section][label]；資料庫是 league_settings 的欄位。
 //   formToRow(settings)        表單 → 要寫進 league_settings 的欄位（建立與編輯共用）
 //   rowToForm(row, base, opts) 資料庫列 → 表單設定物件（續開預填、編輯頁載入用；欄位是空的就用 base 的預設值）
-//   defaultSettings(...)       建立聯盟表單的預設值；SETTING_OPTIONS 每個設定的下拉選項（建立與編輯兩份表單共用）
+//   defaultSettings(...)       建立與編輯聯盟表單的預設值；SETTING_OPTIONS 每個設定的下拉選項（建立與編輯兩份表單共用）
+//   buildSettingOptions(...)   SETTING_OPTIONS 加上依賽季表算出的日期選項（開始計分日、季後賽開始日）
+//   isAverageBasedCategory(c)  比率型數據（Fantasy Points 計分不能選）
 // 新增一個設定只要在 FIELDS 加一筆。
 import { normalizeRosterPositions, ROSTER_POSITION_ORDER } from '@/lib/shared/rosterSlots'
 import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline'
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES } from '@/lib/shared/statCategories'
-import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
+import { taiwanDateTimeToUtc, shiftToTaiwan } from '@/lib/shared/taiwanDate'
 
 /** 把 datetime-local 字串視為台灣時間（+08:00），存成 ISO（UTC）；格式不對回 null */
 export function toTaiwanIso(dt) {
@@ -21,6 +23,14 @@ export function toTaiwanIso(dt) {
 /** 前端送來的設定物件裡，這個選項的鍵（對應資料庫欄位 allow_injured_to_injury_slot） */
 export const ALLOW_DIRECT_TO_NA_KEY = 'Allow non-major players from waivers or free agents to be added directly to the NA slot'
 
+/** toTaiwanIso 的反向：ISO（UTC）→ 台灣時間的 datetime-local 字串 'YYYY-MM-DDTHH:mm'；空值或格式不對回 ''。
+ *  不用瀏覽器的時區：表單上的選秀時間一律是台灣時間（送出時 toTaiwanIso 也當台灣時間解讀）。 */
+export function fromTaiwanIso(iso) {
+  if (!iso) return ''
+  const tw = shiftToTaiwan(iso)
+  return Number.isNaN(tw.getTime()) ? '' : tw.toISOString().slice(0, 16)
+}
+
 const pick = (v, fallback) => (v === null || v === undefined ? fallback : v)
 const str = (v, fallback) => (v === null || v === undefined ? fallback : String(v))
 const noLimit = (v, fallback) => (v === null ? 'No limit' : str(v, fallback))
@@ -33,7 +43,7 @@ const FIELDS = [
   { section: 'general', label: 'League Name', column: 'league_name', toDb: get('general', 'League Name') },
   { section: 'general', label: 'Draft Type', column: 'draft_type', toDb: get('general', 'Draft Type') },
   { section: 'general', label: 'Live Draft Pick Time', column: 'live_draft_pick_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? s.general['Live Draft Pick Time'] : null) },
-  { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (_v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? _base) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：呼叫端把資料庫時間轉成表單格式傳進來
+  { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? fromTaiwanIso(v)) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：資料庫時間轉成台灣時間的表單格式
   { section: 'general', label: 'Max Teams', column: 'max_teams', toDb: (s) => parseInt(s.general['Max Teams']), fromDb: str },
   { section: 'general', label: 'Scoring Type', column: 'scoring_type', toDb: get('general', 'Scoring Type') },
 
@@ -79,7 +89,7 @@ export function formToRow(settings) {
 
 /**
  * league_settings 的一列 → 表單設定物件。base＝表單預設值，資料庫那欄是空的就用預設。
- * opts.keepDates：true（編輯頁）沿用資料庫的開始計分日／季後賽開始日／選秀時間（選秀時間用 opts.liveDraftTime）；
+ * opts.keepDates：true（編輯頁）沿用資料庫的開始計分日／季後賽開始日／選秀時間（選秀時間轉成台灣時間；opts.liveDraftTime 可覆寫）；
  *   false（續開）這三個一律用預設／留空，由表單依新賽季決定。
  */
 export function rowToForm(row, base, opts = {}) {
@@ -92,7 +102,9 @@ export function rowToForm(row, base, opts = {}) {
 }
 
 /**
- * 建立聯盟表單的預設設定。日期不寫死：開始計分日、季後賽開始日由呼叫端依賽季表傳入（沒有就空字串，表單會要求選）。
+ * 建立與編輯聯盟表單的預設設定（編輯頁：資料庫某欄是空的時候用）。
+ * 日期不寫死：開始計分日、季後賽開始日由呼叫端依賽季表傳入（沒有就空字串，表單會要求選）。
+ * 聯盟名稱預設空白，兩份表單都會要求填。
  */
 export function defaultSettings({ startScoring = '', playoffsStart = '', leagueName = '' } = {}) {
   return {
@@ -139,4 +151,44 @@ export const SETTING_OPTIONS = {
   'Make League Publicly Viewable': ['Yes', 'No'],
   'Public Join Approval': ['Yes', 'No'],
   'Invite Permissions': ['Commissioner Only', 'Managers can invite'],
+}
+
+/**
+ * 表單實際用的下拉選項：SETTING_OPTIONS ＋ 依賽季表算出的日期選項。
+ *   startScoring／playoffsStart：/api/league-settings/start-dates 的 options／playoffsStartOptions（沒有就空陣列）
+ *   current：編輯頁傳入目前的表單設定；聯盟目前的值（例如舊賽季的日期、舊的交易截止日）不在清單內時排在最前面，
+ *            下拉選單才不會是空白。建立聯盟不傳（只能選清單內的值）。
+ */
+export function buildSettingOptions({ startScoring = [], playoffsStart = [], current = null } = {}) {
+  const withCurrent = (value, list) => (current && value && !list.includes(value) ? [value, ...list] : list)
+  return {
+    ...SETTING_OPTIONS,
+    'Start Scoring On': withCurrent(current?.scoring?.['Start Scoring On'], startScoring || []),
+    'Playoffs start': withCurrent(current?.playoffs?.['Playoffs start'], playoffsStart || []),
+    'Trade Deadline': withCurrent(current?.acquisitions?.['Trade Deadline'], SETTING_OPTIONS['Trade Deadline']),
+  }
+}
+
+/** 比率型數據：計分方式是 Head-to-Head Fantasy Points 時不能選（切換成 Fantasy Points 時會自動移除） */
+export const AVERAGE_BASED_CATEGORIES = [
+  'Batting Average (AVG)',
+  'On-base Percentage (OBP)',
+  'Slugging Percentage (SLG)',
+  'On-base + Slugging Percentage (OPS)',
+  'Earned Run Average (ERA)',
+  '(Walks + Hits)/ Innings Pitched (WHIP)',
+  'Winning Percentage (WIN%)',
+  'Strikeouts per Nine Innings (K/9)',
+  'Walks Per Nine Innings (BB/9)',
+  'Strikeout to Walk Ratio (K/BB)',
+  'Hits Per Nine Innings (H/9)',
+  'On-base Percentage Against (OBPA)',
+]
+
+export const isAverageBasedCategory = (category) => AVERAGE_BASED_CATEGORIES.includes(category)
+
+/** 多選（數據類別）勾選後依選項清單的順序排列，存進資料庫的順序與畫面一致 */
+export function sortByOptions(values, options) {
+  if (!Array.isArray(options) || options.length === 0) return values
+  return [...values].sort((a, b) => options.indexOf(a) - options.indexOf(b))
 }
