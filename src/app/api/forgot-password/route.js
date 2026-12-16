@@ -4,7 +4,7 @@ import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
 import { NextResponse, after } from 'next/server'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 import { sendPasswordResetLinkEmail } from '@/lib/server/email'
-import { checkDailyEmailQuota } from '@/lib/server/emailRateLimit'
+import { checkDailyEmailQuota, claimDailyEmailQuota } from '@/lib/server/emailRateLimit'
 
 // 忘記密碼：寄一封「重設連結」，由本人點開後自己設定新密碼。
 //   * 不會改動現有密碼（舊版會立刻把密碼改成臨時密碼，任何人知道你的 email 就能把你鎖在外面）；
@@ -39,6 +39,9 @@ export async function POST(request) {
     // 別人無法從回應時間判斷哪些信箱有註冊（#178）。
     after(async () => {
       try {
+        // 先原子地扣今日額度：同時送來的請求只有額度內的會寄（先讀再寫會被同時的請求一起穿過）
+        if (!(await claimDailyEmailQuota(supabaseAdmin, data.manager_id, quota.nextCount))) return
+
         const token = newToken()
         const expires = new Date(Date.now() + RESET_TTL_MINUTES * 60 * 1000)
 
@@ -47,8 +50,6 @@ export async function POST(request) {
           .update({
             verification_token: RESET_TOKEN_PREFIX + hashToken(token),
             verification_token_expires: expires.toISOString(),
-            verification_email_sent_count: quota.nextCount,
-            last_verification_email_sent_at: new Date().toISOString(),
           })
           .eq('manager_id', data.manager_id)
 
