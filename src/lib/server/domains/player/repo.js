@@ -2,8 +2,11 @@ import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
 import { pagedQuery } from '@/lib/server/pagedQuery'
 import { withoutSimStats } from '@/lib/server/testData'
+import { getPositionMap } from '@/lib/server/playerPositions'
+import { getRosterPercentageMap } from '@/lib/server/rosterPercentage'
+import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 
-// 球員資料（player_list）與每日成績（batting_stats／pitching_stats）的查詢。
+// 球員資料（player_list）、守位、真實狀態與每日成績（batting_stats／pitching_stats）的查詢。
 
 // 球員頭像用的英文姓：只列有填的
 export function listEnglishLastNames() {
@@ -50,3 +53,38 @@ export async function listMajorStats(tableName, from, to, hideSim) {
     if (data.length < pageSize) return all
   }
 }
+
+// ── 球員基本資料（player-basic）──
+export function findPlayerBasic(playerId) {
+  return supabase.from('player_list').select('player_id, name, team, identity, batter_or_pitcher').eq('player_id', playerId).maybeSingle()
+}
+
+export function findRealLifeStatus(playerId) {
+  return supabase.from('real_life_player_status').select('status').eq('player_id', playerId).maybeSingle()
+}
+
+export const positionMap = (playerIds) => getPositionMap(supabase, playerIds)
+
+// filters：testDataFilters(leagueId) 的結果（看不到測試資料的人排除模擬賽程）
+export function listMajorGamesOn(date, filters) {
+  return filters.sched(supabase.from('cpbl_schedule').select('*').eq('date', date).eq('major_game', true))
+}
+
+export const rosterPercentageMap = () => getRosterPercentageMap(supabase)
+
+// ── 球員詳細視窗（player-detail）──
+export function findLeagueScoringSettings(leagueId) {
+  return supabase.from('league_settings')
+    .select('scoring_type, batter_stat_categories, pitcher_stat_categories, roster_positions')
+    .eq('league_id', leagueId)
+    .single()
+}
+
+// ── 單日成績（daily-batting／daily-pitching）──
+// hideSim：不含模擬賽季的假成績（只有測試聯盟與管理員看得到）
+export function listMajorStatsOn(table, date, hideSim) {
+  const q = supabase.from(table).select('*').eq('is_major', true).eq('game_date', date)
+  return hideSim ? withoutSimStats(q) : q
+}
+
+export const leagueScoring = (leagueId) => loadLeagueScoring(supabase, leagueId)

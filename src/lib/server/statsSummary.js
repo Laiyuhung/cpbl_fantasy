@@ -1,11 +1,8 @@
 import 'server-only'
 // 球員統計彙總（v_batting_summary / v_pitching_summary）與聯盟計分設定的伺服器端快取。
 // 同一個時間區間的整張表被很多人、很多次讀取，快取一小段時間就能省掉絕大多數的資料庫往返。
-import { NextResponse } from 'next/server';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { FANTASY_POINTS_SCORING_TYPE, buildCategoryWeights, calculateFantasyPoints } from '@/lib/shared/fantasyPoints';
-import { friendlyError } from '@/lib/shared/apiError';
-import { RANK_TIME_WINDOWS } from '@/lib/server/playerRanks';
 import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season';
 
 const ROWS_TTL_MS = 60 * 1000;
@@ -22,7 +19,6 @@ function setBounded(map, key, value, max) {
     map.set(key, value);
     while (map.size > max) map.delete(map.keys().next().value);
 }
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function loadRows(view, timeWindow) {
     const rows = [];
@@ -113,25 +109,4 @@ export async function getStatsSummary({ type, timeWindow, leagueId }) {
         }
     }
     return stats;
-}
-
-/** 給 route 用：解析網址參數 → getStatsSummary → JSON 回應（格式與原本兩支 API 相同）。 */
-export async function statsSummaryResponse(request, type) {
-    try {
-        const { searchParams } = new URL(request.url);
-        // 這兩支 API 不需要登入：time_window 只接受已知的區間、league_id 必須是 uuid，不然每換一個字串就會打一次資料庫、撐大快取（#222）
-        const timeWindow = searchParams.get('time_window') || undefined;
-        const leagueId = searchParams.get('league_id');
-        if (timeWindow !== undefined && !RANK_TIME_WINDOWS.includes(timeWindow)) {
-            return NextResponse.json({ success: false, error: '不支援的時間區間' }, { status: 400 });
-        }
-        if (leagueId && !UUID_RE.test(leagueId)) {
-            return NextResponse.json({ success: false, error: '聯盟編號格式不正確' }, { status: 400 });
-        }
-        const stats = await getStatsSummary({ type, timeWindow, leagueId });
-        return NextResponse.json({ success: true, stats });
-    } catch (err) {
-        console.error('Unexpected error:', err);
-        return NextResponse.json({ success: false, error: friendlyError(err, '發生未預期的錯誤') }, { status: 500 });
-    }
 }

@@ -75,6 +75,10 @@ const eslintConfig = [
       "src/app/api/admin/managers/**/*.js",
       "src/app/api/admin/quota/**/*.js",
       "src/lib/server/domains/**/*.js",
+      // leagueRead／player（#320）
+      "src/app/api/league/*/route.js", "src/app/api/league/*/{overview,settings,roster,players}-bootstrap/**/*.js",
+      "src/app/api/league/*/player-{basic,detail}/**/*.js", "src/app/api/public-leagues/**/*.js",
+      "src/app/api/playerStats/**/*.js", "src/app/api/playerslist/**/*.js", "src/app/api/player-names/**/*.js", "src/app/api/starting-status/**/*.js",
       // adminCpbl（#321）：已遷移的 route 與呼叫它的排程入口
       "src/app/api/admin/cpbl-box-games/**/*.js", "src/app/api/admin/cpbl-live/**/*.js",
       "src/app/api/cpbl/**/*.js", "src/app/api/cron/cpbl-ingest/**/*.js",

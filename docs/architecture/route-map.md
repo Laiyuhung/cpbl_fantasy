@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：102 / 152**
+**withApi 已套用：116 / 152**
 
 ## 各領域支數
 
@@ -18,12 +18,12 @@
 | cron | 3 | 0 |
 | draft | 9 | 8 |
 | home | 5 | 3 |
-| leagueRead | 6 | 2 |
+| leagueRead | 6 | 6 |
 | leagueSettings | 3 | 0 |
 | matchup | 5 | 5 |
 | membership | 11 | 9 |
 | notifications | 4 | 0 |
-| player | 13 | 3 |
+| player | 13 | 13 |
 | roster | 11 | 11 |
 | schedule | 3 | 0 |
 | standings | 16 | 9 |
@@ -148,12 +148,12 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 |  | 27 |
-| `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 |  | 1 |
+| `/api/league/[leagueId]` | GET, DELETE | 聯盟管理員 | ✓ | 24 |
+| `/api/league/[leagueId]/overview-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 |  | 1 |
+| `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/settings-bootstrap` | GET | 登入 | ✓ | 1 |
-| `/api/public-leagues` | GET | 公開 |  | 1 |
+| `/api/public-leagues` | GET | 公開 | ✓ | 1 |
 
 ## leagueSettings（3）
 
@@ -202,19 +202,19 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league/[leagueId]/player-basic` | GET | 聯盟成員 |  | 2 |
-| `/api/league/[leagueId]/player-detail` | GET | 聯盟成員 |  | 1 |
+| `/api/league/[leagueId]/player-basic` | GET | 聯盟成員 | ✓ | 2 |
+| `/api/league/[leagueId]/player-detail` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/player-names` | GET | 登入 | ✓ | 1 |
 | `/api/playerslist` | GET, POST | 站台管理員 | ✓ | 3 |
 | `/api/playerStats` | POST | 公開 | ✓ | 6 |
-| `/api/playerStats/batting-summary` | GET | 公開 |  | 4 |
-| `/api/playerStats/daily-batting` | POST | 公開 |  | 3 |
-| `/api/playerStats/daily-pitching` | POST | 公開 |  | 3 |
-| `/api/playerStats/game-day-status` | GET | 公開 |  | 3 |
-| `/api/playerStats/pitching-summary` | GET | 公開 |  | 4 |
-| `/api/playerStats/player/[playerId]` | GET | 公開 |  | 0 |
-| `/api/playerStats/recent-games` | GET | 公開 |  | 0 |
-| `/api/starting-status` | GET | 公開 |  | 4 |
+| `/api/playerStats/batting-summary` | GET | 公開 | ✓ | 4 |
+| `/api/playerStats/daily-batting` | POST | 公開 | ✓ | 3 |
+| `/api/playerStats/daily-pitching` | POST | 公開 | ✓ | 3 |
+| `/api/playerStats/game-day-status` | GET | 公開 | ✓ | 3 |
+| `/api/playerStats/pitching-summary` | GET | 公開 | ✓ | 4 |
+| `/api/playerStats/player/[playerId]` | GET | 公開 | ✓ | 0 |
+| `/api/playerStats/recent-games` | GET | 公開 | ✓ | 0 |
+| `/api/starting-status` | GET | 公開 | ✓ | 4 |
 
 ## roster（11）
 
