@@ -1,6 +1,7 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
 import { getManagerLeagues } from '@/lib/server/getManagerLeagues'
+import { leagueRepo } from '@/lib/server/repos/leagueRepo'
 
 // 成員、邀請、加入申請的資料表操作。回傳 { data, error }（有些是 count），由 service 決定怎麼處理錯誤。
 const now = () => new Date().toISOString()
@@ -87,3 +88,45 @@ export const closePendingTransferRequestsOfTeam = (leagueId, oldManagerId, statu
 export const closeTransferRequest = (id, status, extra = {}) => supabase.from('league_transfer_requests').update({ status, responded_at: now(), ...extra }).eq('id', id).eq('status', 'pending').select('id')
 export const acceptTransferRequestRpc = (id, managerId) => supabase.rpc('accept_league_transfer_request', { p_request_id: id, p_manager_id: managerId })
 export const deleteUnreadNotificationByDedupe = (managerId, dedupe) => supabase.from('notifications').delete().eq('manager_id', managerId).eq('dedupe_key', dedupe).is('read_at', null)
+
+// ── 加入聯盟（原 lib/server/leagueJoin.js）──
+export const findLeagueStatus = (leagueId) => leagueRepo.getStatus(leagueId)
+export const findLeagueSettings = (leagueId) => leagueRepo.getSettings(leagueId)
+export const findFinalizedIfAny = (leagueId) => supabase.from('league_finalized_status').select('league_id').eq('league_id', leagueId).maybeSingle()
+export const listPendingInviteManagerIds = (leagueId) => supabase.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('status', 'pending')
+// 名額檢查＋新增成員在資料庫函式的同一個交易內（#112）
+export const joinLeagueRpc = (leagueId, managerId) => supabase.rpc('join_league', { p_league_id: leagueId, p_manager_id: managerId })
+export function listPendingJoinRequestIds(leagueId, managerId = null) {
+  let q = supabase.from('league_join_requests').select('id, manager_id').eq('league_id', leagueId).eq('status', 'pending')
+  if (managerId) q = q.eq('manager_id', managerId)
+  return q
+}
+export const settleJoinRequests = (ids, status, decidedAt) => supabase.from('league_join_requests').update({ status, decided_at: decidedAt }).in('id', ids).eq('status', 'pending')
+
+// ── 續開聯盟（原 lib/server/leagueRenew.js）──
+export const findMemberRole = (leagueId, managerId) => supabase.from('league_members').select('role').eq('league_id', leagueId).eq('manager_id', managerId).maybeSingle()
+export const findLeagueRenewedFrom = (oldLeagueId) => supabase.from('league_settings').select('league_id, league_name').eq('renewed_from', oldLeagueId).maybeSingle()
+export const findLeagueStatusRow = (leagueId) => supabase.from('league_statuses').select('status').eq('league_id', leagueId).maybeSingle()
+export const findAllLeagueSettings = (leagueId) => supabase.from('league_settings').select('*').eq('league_id', leagueId).single()
+export const listMembersWithRole = (leagueId) => supabase.from('league_members').select('manager_id, nickname, role').eq('league_id', leagueId)
+export const listCategoryWeights = (leagueId) => supabase.from('league_stat_category_weights').select('category_type, category_name, weight').eq('league_id', leagueId)
+
+// ── 建立聯盟額度帳本（原 lib/server/leagueQuota.js；只開放 service role）──
+export const syncQuotaRpc = (managerId) => supabase.rpc('sync_league_quota', { p_manager_id: managerId })
+export const findQuotaBalance = (managerId) => supabase.from('league_quota_balance').select('balance').eq('manager_id', managerId).maybeSingle()
+// withCreatedBy = false：created_by 欄位還沒建（尚未執行 20261230 SQL）時用
+export const listQuotaLedger = (managerId, limit, withCreatedBy = true) => supabase
+  .from('league_quota_ledger')
+  .select(withCreatedBy ? 'id, delta, reason, league_id, note, created_at, created_by' : 'id, delta, reason, league_id, note, created_at')
+  .eq('manager_id', managerId)
+  .order('created_at', { ascending: false })
+  .limit(limit)
+export const consumeQuotaRpc = (managerId) => supabase.rpc('consume_league_quota', { p_manager_id: managerId })
+export const attachQuotaLedgerToLeague = (ledgerId, leagueId) => supabase.from('league_quota_ledger').update({ league_id: leagueId }).eq('id', ledgerId)
+export const refundQuotaRpc = (ledgerId, note) => supabase.rpc('refund_league_quota', { p_ledger_id: ledgerId, p_note: note })
+export const findManagerIdOnly = (managerId) => supabase.from('managers').select('manager_id').eq('manager_id', managerId).maybeSingle()
+export const insertQuotaLedger = (row) => supabase.from('league_quota_ledger').insert(row)
+export const searchManagersByNameOrEmail = (like, limit) => supabase.from('managers').select('manager_id, name, email_address').or(`name.ilike.${like},email_address.ilike.${like}`).order('name', { ascending: true }).limit(limit)
+export const listQuotaLedgerManagerIdsPage = (from) => supabase.from('league_quota_ledger').select('manager_id').order('created_at', { ascending: true }).range(from, from + 999)
+export const listManagersWithEmail = (ids) => supabase.from('managers').select('manager_id, name, email_address').in('manager_id', ids)
+export const listQuotaLedgerDeltasPage = (ids, from) => supabase.from('league_quota_ledger').select('manager_id, delta, reason').in('manager_id', ids).order('created_at', { ascending: true }).range(from, from + 999)

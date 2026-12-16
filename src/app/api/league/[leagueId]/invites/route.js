@@ -1,5 +1,4 @@
 import { withApi } from '@/lib/server/handler'
-import { requireLeagueAdminOrSite } from '@/lib/server/auth'
 import { listInvites, manageInvites } from '@/lib/server/domains/membership'
 
 // 聯盟邀請的管理（管理員／共同管理員／網站管理員）。
@@ -9,14 +8,10 @@ import { listInvites, manageInvites } from '@/lib/server/domains/membership'
 // 邀請會先占一個席位（成員 + 邀請中 ≤ 隊伍數上限）。規則在 domains/membership。
 export const GET = withApi(async (_request, { params }) => {
   const { leagueId } = await params
-  const auth = await requireLeagueAdminOrSite(leagueId)
-  if (auth.errorResponse) return auth.errorResponse
   return listInvites(leagueId)
-}, { label: 'invites GET', fallback: '讀取邀請失敗' })
+}, { access: 'leagueAdminOrSiteAdmin', label: 'invites GET', fallback: '讀取邀請失敗' })
 
-export const POST = withApi(async (request, { params }) => {
+export const POST = withApi(async (request, { params }, { userId }) => {
   const { leagueId } = await params
-  const auth = await requireLeagueAdminOrSite(leagueId)
-  if (auth.errorResponse) return auth.errorResponse
-  return manageInvites(leagueId, auth.userId, await request.json().catch(() => ({})))
-}, { label: 'invites POST', fallback: '邀請失敗' })
+  return manageInvites(leagueId, userId, await request.json().catch(() => ({})))
+}, { access: 'leagueAdminOrSiteAdmin', label: 'invites POST', fallback: '邀請失敗' })

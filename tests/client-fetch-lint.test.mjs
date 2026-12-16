@@ -70,6 +70,7 @@ test('membership 的網址直接 fetch 是 error', async () => {
     'fetch(`/api/managers/${id}/leagues`)',
     "fetch('/api/managers/leagues', { method: 'POST' })",
     'fetch(`/api/create_league_quota?user_id=${u}`)',
+    'fetch(`/api/transfer-requests/${requestId}`, { method: "POST" })',
   ]) {
     assert.deepEqual((await severities(code)).domain, [2], code)
   }

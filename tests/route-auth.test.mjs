@@ -13,7 +13,7 @@ const METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE']
 
 // 這些寫法算「有權限檢查」：require*()（auth.js、cronAuth 等）、getSessionUserId、isSiteAdmin、secretMatches。
 // 整個方法轉接到別的 route（export { POST } from '@/app/api/...'）時，權限由那邊把關。
-const AUTH_CALL = /\brequire\w+\(|\bgetSessionUserId\b|\bsecretMatches\(|\bisSiteAdmin\(|\baccess:\s*'(?:session|leagueMember|leagueAdmin|siteAdmin|cron)'/ // withApi 的 access 選項也算（public 不算）
+const AUTH_CALL = /\brequire\w+\(|\bgetSessionUserId\b|\bsecretMatches\(|\bisSiteAdmin\(|\baccess:\s*'(?:session|leagueMember|leagueAdmin|leagueAdminOrSiteAdmin|siteAdmin|cron)'/ // withApi 的 access 選項也算（public 不算）
 
 const PUBLIC_HANDLERS = {
   // 登入前／帳號流程：本來就不能要求登入
@@ -135,6 +135,9 @@ test('掃描器本身：找得到各種匯出寫法，並逐方法判斷', () =>
   `
   const byMethod = Object.fromEntries(handlersOf(src).map((h) => [h.method, AUTH_CALL.test(h.text)]))
   assert.deepEqual(byMethod, { GET: false, POST: true, PUT: true, DELETE: false })
+  // withApi 的 access：public 不算，其他等級（含 leagueAdminOrSiteAdmin）都算
+  assert.equal(AUTH_CALL.test("withApi(h, { access: 'public' })"), false)
+  assert.equal(AUTH_CALL.test("withApi(h, { access: 'leagueAdminOrSiteAdmin' })"), true)
   assert.deepEqual(handlersOf("export { POST } from '@/app/api/admin/x/route'").map((h) => [h.method, h.delegated]), [['POST', true]])
 })
 

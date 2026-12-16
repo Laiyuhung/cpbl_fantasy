@@ -10,7 +10,6 @@
 
 | 領域 | 支數 | 已用 withApi |
 |---|---|---|
-| (未分類) | 1 | 1 |
 | account | 13 | 3 |
 | adminContent | 3 | 2 |
 | adminCpbl | 24 | 24 |
@@ -22,19 +21,13 @@
 | leagueRead | 6 | 6 |
 | leagueSettings | 3 | 0 |
 | matchup | 5 | 5 |
-| membership | 11 | 11 |
+| membership | 12 | 12 |
 | notifications | 4 | 0 |
 | player | 13 | 13 |
 | roster | 11 | 11 |
 | schedule | 3 | 0 |
 | standings | 16 | 16 |
 | trade | 5 | 5 |
-
-## (未分類)（1）
-
-| 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
-|---|---|---|---|---|
-| `/api/transfer-requests/[requestId]` | GET, POST | 登入 | ✓ | 1 |
 
 ## account（13）
 
@@ -180,21 +173,22 @@
 | `/api/league/[leagueId]/matchups/stats` | GET | 聯盟成員 | ✓ | 2 |
 | `/api/league/[leagueId]/matchups/today-box` | GET | 聯盟成員 | ✓ | 1 |
 
-## membership（11）
+## membership（12）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
 | `/api/create_league_quota` | GET | 登入 | ✓ | 1 |
 | `/api/invites/[inviteId]` | GET, POST | 登入 | ✓ | 1 |
 | `/api/league/[leagueId]/invite` | GET | 聯盟成員 | ✓ | 1 |
-| `/api/league/[leagueId]/invites` | GET, POST | 站台管理員 | ✓ | 2 |
+| `/api/league/[leagueId]/invites` | GET, POST | 聯盟管理員或站台管理員 | ✓ | 2 |
 | `/api/league/[leagueId]/join` | GET, POST | 登入 | ✓ | 1 |
-| `/api/league/[leagueId]/join-requests` | GET, POST | 站台管理員 | ✓ | 1 |
-| `/api/league/[leagueId]/member` | PATCH, DELETE | 聯盟管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/join-requests` | GET, POST | 聯盟管理員或站台管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/member` | PATCH, DELETE | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/member/role` | PATCH | 聯盟管理員 | ✓ | 1 |
-| `/api/league/[leagueId]/renew-info` | GET | 站台管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/renew-info` | GET | 聯盟管理員或站台管理員 | ✓ | 1 |
 | `/api/managers/[managerId]/leagues` | GET | 登入 | ✓ | 1 |
 | `/api/managers/leagues` | POST | 登入 | ✓ | 1 |
+| `/api/transfer-requests/[requestId]` | GET, POST | 登入 | ✓ | 1 |
 
 ## notifications（4）
 

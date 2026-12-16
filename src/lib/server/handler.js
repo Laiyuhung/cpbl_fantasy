@@ -2,7 +2,7 @@ import 'server-only'
 import { NextResponse } from 'next/server'
 import { friendlyError, ApiError } from '@/lib/shared/apiError'
 import { runWithStats, getStats, shouldReportTiming, serverTimingValue } from '@/lib/server/requestStats'
-import { getSessionUserId, isSiteAdmin, requireLeagueMember, requireLeagueRole, requireSiteAdmin } from '@/lib/server/auth'
+import { getSessionUserId, isSiteAdmin, isSiteAdminFresh, requireLeagueMember, requireLeagueRole, requireSiteAdmin } from '@/lib/server/auth'
 import { requireCronSecret } from '@/lib/server/cronAuth'
 
 // API route 共用的包裝：統一回應格式與錯誤處理，route 裡只需要寫商業邏輯。
@@ -111,15 +111,18 @@ function logLabel(request, label) {
 //     session       要登入                           → handler 第三個參數 { userId }
 //     leagueMember  聯盟成員或網站管理員             → { userId, role, isSiteAdmin }
 //     leagueAdmin   聯盟的管理員／共同管理員         → { userId, role, isSiteAdmin: false }
+//     leagueAdminOrSiteAdmin
+//                   聯盟的管理員／共同管理員，或網站管理員（代為操作）
+//                     聯盟管理員 → { userId, role, isSiteAdmin: false }；網站管理員 → { userId, role: null, isSiteAdmin: true }
 //     siteAdmin     網站管理員                       → { userId, role: null, isSiteAdmin: true }
 //     cron          排程密鑰（Authorization: Bearer）→ {}
-//   leagueId：leagueMember／leagueAdmin 取聯盟編號的函式，預設讀 context.params.leagueId
+//   leagueId：leagueMember／leagueAdmin／leagueAdminOrSiteAdmin 取聯盟編號的函式，預設讀 context.params.leagueId
 //             聯盟編號在 query／body 時用 validate.js 的 leagueIdFromQuery()／leagueIdFromBody()（會先驗證格式）
 // 不通過時回 401／403（和各 require*() 的回應相同），handler 不會被呼叫。
-export const ACCESS_LEVELS = ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron']
+export const ACCESS_LEVELS = ['public', 'session', 'leagueMember', 'leagueAdmin', 'leagueAdminOrSiteAdmin', 'siteAdmin', 'cron']
 
 // 測試用：可以換掉驗證函式
-export const _auth = { getSessionUserId, requireLeagueMember, requireLeagueRole, requireSiteAdmin, requireCronSecret }
+export const _auth = { getSessionUserId, isSiteAdminFresh, requireLeagueMember, requireLeagueRole, requireSiteAdmin, requireCronSecret }
 
 async function resolveLeagueId(getLeagueId, request, context) {
     if (typeof getLeagueId === 'function') return getLeagueId(request, context)
@@ -149,6 +152,16 @@ async function checkAccess(access, { request, context, leagueId: getLeagueId }) 
             const r = access === 'leagueMember' ? await _auth.requireLeagueMember(leagueId) : await _auth.requireLeagueRole(leagueId)
             if (r.errorResponse) return { response: r.errorResponse }
             return { auth: { userId: r.userId, role: r.role ?? null, isSiteAdmin: Boolean(r.isSiteAdmin) } }
+        }
+        case 'leagueAdminOrSiteAdmin': {
+            const leagueId = await resolveLeagueId(getLeagueId, request, context)
+            if (!leagueId) return { response: fail(400, '缺少聯盟編號') }
+            const r = await _auth.requireLeagueRole(leagueId)
+            if (!r.errorResponse) return { auth: { userId: r.userId, role: r.role ?? null, isSiteAdmin: false } }
+            // 不是聯盟管理員（或角色查詢失敗）：網站管理員也放行；網站管理員查詢失敗當成「不是」，回聯盟角色檢查原本的錯誤（401／403／500）
+            const userId = await _auth.getSessionUserId()
+            if (userId && await _auth.isSiteAdminFresh(userId)) return { auth: { userId, role: null, isSiteAdmin: true } }
+            return { response: r.errorResponse }
         }
         default:
             throw new Error(`未知的 access：${access}（可用：${ACCESS_LEVELS.join('、')}）`)

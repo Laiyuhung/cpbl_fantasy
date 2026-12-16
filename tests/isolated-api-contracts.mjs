@@ -14,6 +14,7 @@ mock.module(new URL('../src/lib/server/auth.js', import.meta.url), {
   namedExports: {
     getSessionUserId: async () => null,
     isSiteAdmin: async () => true,
+    isSiteAdminFresh: async () => true,
     requireLeagueMember: async () => ({ userId: 'fixture-manager' }),
     requireLeagueRole: async () => ({ userId: 'fixture-manager', role: 'Commissioner' }),
     requireSiteAdmin: async () => ({ userId: 'fixture-admin' }),

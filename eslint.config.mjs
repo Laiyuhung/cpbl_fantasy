@@ -66,7 +66,7 @@ const CLIENT_API_DOMAINS = {
   ],
   membership: [
     /^\/api\/league\/[^/?]+\/(?:member|invite|invites|join|join-requests|renew-info)(?:[/?]|$)/,
-    /^\/api\/(?:managers|invites|create_league_quota)(?:[/?]|$)/,
+    /^\/api\/(?:managers|invites|create_league_quota|transfer-requests)(?:[/?]|$)/,
   ],
 };
 
@@ -121,6 +121,9 @@ const eslintConfig = [
       "src/app/api/admin/managers/**/*.js",
       "src/app/api/admin/quota/**/*.js",
       "src/lib/server/domains/**/*.js",
+      // membership（#319）：成員、邀請、加入申請、續開、建立聯盟額度、接手隊伍請求
+      "src/app/api/league/*/{member,invite,invites,join,join-requests,renew-info}/**/*.js",
+      "src/app/api/invites/**/*.js", "src/app/api/managers/**/*.js", "src/app/api/create_league_quota/**/*.js", "src/app/api/transfer-requests/**/*.js",
       // leagueRead／player（#320）
       "src/app/api/league/*/route.js", "src/app/api/league/*/{overview,settings,roster,players}-bootstrap/**/*.js",
       "src/app/api/league/*/player-{basic,detail}/**/*.js", "src/app/api/public-leagues/**/*.js",

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   getManagerLeagueHistory, getCreateLeagueQuota, getRenewInfo, getInviteLink, listInvites, manageInvites, getMyInvite, respondToInvite,
   getJoinStatus, joinLeague, listJoinRequests, decideJoinRequest, updateNickname, removeMember, changeMemberRole, fetchManagerLeagues,
+  getTransferRequest, respondTransferRequest,
 } from '../src/lib/client/api/membership.js'
 
 function mock(status = 200, body = { success: true }) {
@@ -79,4 +80,12 @@ test('fetchManagerLeagues：伺服器回錯誤當作沒有聯盟；同時只發�
   mock(401, { success: false, error: '請先登入' })
   assert.deepEqual(await fetchManagerLeagues('U'), [])
   assert.deepEqual(await fetchManagerLeagues(''), [])
+})
+
+test('接手隊伍請求：被請求的人讀取與回覆', async () => {
+  const calls = mock()
+  await getTransferRequest('R 1')
+  await respondTransferRequest('R 1', 'decline')
+  assert.equal(calls[0].url, '/api/transfer-requests/R%201')
+  assert.deepEqual(sent(calls[1]), ['POST', '/api/transfer-requests/R%201', { action: 'decline' }])
 })

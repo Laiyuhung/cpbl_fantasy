@@ -1,4 +1,4 @@
-// 成員、邀請、加入申請、續開、建立聯盟額度、玩家參與的聯盟：前端 API 入口（打哪支、帶什麼）。
+// 成員、邀請、加入申請、續開、建立聯盟額度、玩家參與的聯盟、接手隊伍請求：前端 API 入口（打哪支、帶什麼）。
 // 傳輸與錯誤處理在 apiFetch；失敗一律丟 ApiClientError（中文 message，伺服器的回應內容在 error.data）。
 import { apiFetch } from '@/lib/client/apiFetch'
 
@@ -106,3 +106,13 @@ export function removeMember(leagueId, managerId) {
 export function changeMemberRole(leagueId, managerId, role) {
   return apiFetch(`/api/league/${leagueId}/member/role`, { method: 'PATCH', body: { manager_id: managerId, role }, fallbackError: '發生錯誤，請再試一次。' })
 }
+
+// ── 接手隊伍請求（#175）：被請求的人在 /transfer/<請求編號> 頁看、接受或婉拒 ──
+const transferRequestPath = (requestId) => `/api/transfer-requests/${encodeURIComponent(requestId)}`
+
+/** 被請求的人：讀取請求 */
+export const getTransferRequest = (requestId) => apiFetch(transferRequestPath(requestId), { fallbackError: '讀取移轉請求失敗' })
+
+/** 被請求的人：accept 或 decline */
+export const respondTransferRequest = (requestId, action) =>
+  apiFetch(transferRequestPath(requestId), { body: { action }, timeoutMs: 30000, fallbackError: '處理失敗，請稍後再試' })

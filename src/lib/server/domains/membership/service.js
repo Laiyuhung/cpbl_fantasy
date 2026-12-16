@@ -2,9 +2,9 @@ import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
 import { LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import { inviteCodeFor, inviteCodeExpiresAt, isValidInviteCode } from '@/lib/server/inviteCode'
-import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from '@/lib/server/leagueJoin'
-import { isMissingSchema, RENEW_SQL_HINT, checkRenewable, loadRenewSource } from '@/lib/server/leagueRenew'
-import { getQuotaBalance, getQuotaHistory } from '@/lib/server/leagueQuota'
+import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from './join'
+import { isMissingSchema, RENEW_SQL_HINT, checkRenewable, loadRenewSource } from './renew'
+import { getQuotaBalance, getQuotaHistory } from './quota'
 import { isTestLeague } from '@/lib/server/testData'
 import { notify } from '@/lib/server/notify'
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
@@ -388,8 +388,12 @@ export async function manageInvites(leagueId, actorId, body = {}) {
 }
 
 // ───────────── 成員：退出／移除、暱稱、角色 ─────────────
-// 自己退出，或由管理員／共同管理員移除（actorRole 是移除別人時的角色；自己退出時為 null）
-export async function removeMember(leagueId, managerId, actorRole) {
+// 自己退出，或由管理員／共同管理員移除。actorId：呼叫者（route 已確認是聯盟成員或網站管理員）；actorRole：呼叫者在聯盟裡的角色
+// 移除別人要是管理員／共同管理員（訊息與 requireLeagueRole 相同）；自己退出不看角色
+export async function removeMember(leagueId, managerId, { actorId, actorRole: callerRole }) {
+  const removingOther = String(managerId) !== actorId
+  if (removingOther && !LEAGUE_ADMIN_ROLES.includes(callerRole)) throw new ApiError(403, '只有聯盟的管理員或共同管理員可以執行這個操作')
+  const actorRole = removingOther ? callerRole : null
   const { data: finalizedStatus, error: finalizedError } = await repo.findFinalized(leagueId)
   if (!finalizedError && finalizedStatus) throw new ApiError(403, '聯盟已鎖定隊伍名單，無法退出，請先請管理員解除鎖定')
 
@@ -432,7 +436,7 @@ export async function updateNickname(leagueId, managerId, nickname) {
 
 const ROLES = ['member', 'Co-Commissioner', 'Commissioner']
 
-// 角色檢查之前的輸入驗證（順序與原本相同：先驗證輸入，再查呼叫者的角色）
+// 輸入驗證（route 的 access: 'leagueAdmin' 已確認呼叫者是管理員／共同管理員）
 export function assertRoleChangeInput(leagueId, managerId, role) {
   if (!leagueId || !managerId) throw new ApiError(400, '缺少聯盟編號或玩家編號')
   if (!role || !ROLES.includes(role)) throw new ApiError(400, '無效的角色，必須是 member、Co-Commissioner 或 Commissioner')

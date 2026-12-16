@@ -1,26 +1,24 @@
 import 'server-only'
-// 加入聯盟的共用檢查與寫入（直接加入、管理員核准公開加入申請都用這裡）。
-import supabaseAdmin from '@/lib/server/supabaseAdmin'
-import { leagueRepo } from '@/lib/server/repos/leagueRepo'
-import { ApiError } from '@/lib/server/handler'
+// 加入聯盟的共用檢查與寫入（直接加入、管理員核准公開加入申請都用這裡）。資料存取在 repo.js。
+import { ApiError } from '@/lib/shared/apiError'
+import * as repo from './repo'
 
 /**
  * 這個聯盟現在能加入嗎？
  * 不能加入時丟 ApiError（狀態碼＋中文訊息）；可以時回傳 { settings, memberIds, reservedIds }（settings 是整列 league_settings）。
  */
 export async function checkLeagueJoinable(leagueId) {
-  const { data: status, error: statusError } = await leagueRepo.getStatus(leagueId)
+  const { data: status, error: statusError } = await repo.findLeagueStatus(leagueId)
   if (statusError || !status) throw new ApiError(404, '找不到這個聯盟')
   if (status !== 'pre-draft') throw new ApiError(400, '這個聯盟已經選秀完成，球季已開始')
 
-  const { data: finalized } = await supabaseAdmin
-    .from('league_finalized_status').select('league_id').eq('league_id', leagueId).maybeSingle()
+  const { data: finalized } = await repo.findFinalizedIfAny(leagueId)
   if (finalized) throw new ApiError(403, '這個聯盟已鎖定隊伍名單，請聯絡管理員解除鎖定')
 
-  const { data: settings, error: settingsError } = await leagueRepo.getSettings(leagueId)
+  const { data: settings, error: settingsError } = await repo.findLeagueSettings(leagueId)
   if (settingsError || !settings) throw new ApiError(500, '讀取聯盟設定失敗')
 
-  const { data: members, error: membersError } = await leagueRepo.listMembers(leagueId, 'manager_id')
+  const { data: members, error: membersError } = await repo.listMemberIds(leagueId)
   if (membersError) throw new ApiError(500, '讀取聯盟成員失敗')
 
   const memberIds = (members || []).map((m) => m.manager_id)
@@ -33,11 +31,11 @@ export async function checkLeagueJoinable(leagueId) {
  * 邀請資料表還沒建（SQL 未執行）或讀取失敗時當作沒有預留。
  */
 export async function loadReservedIds(leagueId, memberIds = null) {
-  const { data, error } = await supabaseAdmin.from('league_invites').select('manager_id').eq('league_id', leagueId).eq('status', 'pending')
+  const { data, error } = await repo.listPendingInviteManagerIds(leagueId)
   if (error || !data) return []
   let inLeague = memberIds
   if (!inLeague) {
-    const { data: members } = await leagueRepo.listMembers(leagueId, 'manager_id')
+    const { data: members } = await repo.listMemberIds(leagueId)
     inLeague = (members || []).map((m) => m.manager_id)
   }
   const have = new Set(inLeague)
@@ -72,7 +70,7 @@ export function mapJoinRpcResult(data, error) {
  * 同時加入的人不會把人數擠過上限（#112）。
  */
 export async function insertLeagueMember(leagueId, managerId) {
-  const { data, error } = await supabaseAdmin.rpc('join_league', { p_league_id: leagueId, p_manager_id: managerId })
+  const { data, error } = await repo.joinLeagueRpc(leagueId, managerId)
   const result = mapJoinRpcResult(data, error)
   if (result.error) throw new ApiError(result.status, result.error)
 }
@@ -85,9 +83,7 @@ export async function insertLeagueMember(leagueId, managerId) {
  * 資料表還沒建時不報錯。
  */
 export async function settleStaleJoinRequests(leagueId, managerId = null) {
-  let q = supabaseAdmin.from('league_join_requests').select('id, manager_id').eq('league_id', leagueId).eq('status', 'pending')
-  if (managerId) q = q.eq('manager_id', managerId)
-  const { data: pending, error } = await q
+  const { data: pending, error } = await repo.listPendingJoinRequestIds(leagueId, managerId)
   if (error || !pending || pending.length === 0) return
   const now = new Date().toISOString()
   let joinable
@@ -96,13 +92,11 @@ export async function settleStaleJoinRequests(leagueId, managerId = null) {
   } catch (e) {
     if (!(e instanceof ApiError)) throw e
     if (e.status === 404 || e.status === 500) return // 查不到就不動它
-    await supabaseAdmin.from('league_join_requests').update({ status: 'rejected', decided_at: now })
-      .in('id', pending.map((r) => r.id)).eq('status', 'pending')
+    await repo.settleJoinRequests(pending.map((r) => r.id), 'rejected', now)
     return
   }
   const already = pending.filter((r) => joinable.memberIds.includes(r.manager_id)).map((r) => r.id)
   if (already.length) {
-    await supabaseAdmin.from('league_join_requests').update({ status: 'approved', decided_at: now })
-      .in('id', already).eq('status', 'pending')
+    await repo.settleJoinRequests(already, 'approved', now)
   }
 }
