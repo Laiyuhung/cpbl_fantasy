@@ -6,6 +6,7 @@ import { getAcquisitionUsage } from '@/lib/server/acquisitions'
 import { getLeagueWeek } from '@/lib/server/leagueSchedule'
 import { syncRosterForward } from '@/lib/server/rosterSync'
 import { testDataFilters } from '@/lib/server/testData'
+import { createLeagueRepo } from '@/lib/server/repos/leagueRepo'
 
 // 名單、加人丟人、異動紀錄、Waiver、關注名單的資料表／函式操作。回傳 { data, error }，由 service 決定怎麼處理錯誤。
 
@@ -24,6 +25,25 @@ export async function findTeamGame(leagueId, team, date, { anonymous = false } =
 }
 // #104：改當天（交換的兩位球員一起）並把當天整份陣容覆蓋到之後每一天，在資料庫同一個交易內完成
 export const rosterMoveRpc = (leagueId, managerId, date, updates) => supabase.rpc('roster_move', { p_league_id: leagueId, p_manager_id: managerId, p_date: date, p_updates: updates })
+
+// ── 加人（可附帶丟人，addDrop.js）──
+// 名單上限、外籍上限、NA 格位、Waiver 天數、每週加人上限的判斷要用到的設定
+export const findAddDropSettings = (leagueId) => createLeagueRepo(supabase).getSettings(
+  leagueId,
+  'roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot'
+)
+// #271：查不到球員時 data 為 null（不用 .single()，避免變成 500）
+export const findPlayerTeamName = (playerId) => supabase.from('player_list').select('team, name').eq('player_id', playerId).maybeSingle()
+export const findPlayerRow = (playerId) => supabase.from('player_list').select('*').eq('player_id', playerId).maybeSingle()
+export const findOwnershipOf = (leagueId, managerId, playerId) => supabase.from('league_player_ownership').select('*').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).single()
+export const listRosterIdentities = (leagueId, managerId, date) => supabase.from('league_roster_positions').select('position, player_id, player:player_list(identity)')
+  .eq('league_id', leagueId).eq('manager_id', managerId).eq('game_date', date)
+// 今天還沒有名單（例如開季前）時，找最近的未來日期
+export const findNextRosterDate = (leagueId, managerId, fromDate) => supabase.from('league_roster_positions').select('game_date')
+  .eq('league_id', leagueId).eq('manager_id', managerId).gte('game_date', fromDate).order('game_date', { ascending: true }).limit(1)
+export const listScheduleWeeks = (leagueId) => supabase.from('league_schedule').select('week_number, week_start, week_end').eq('league_id', leagueId).order('week_number', { ascending: true })
+// #96：持有、名單、丟人、往後同步、異動紀錄在資料庫同一個交易完成
+export const addDropPlayerRpc = (args) => supabase.rpc('add_drop_player', args)
 
 // ── 釋出球員（ownership DELETE）──
 export const findOwnership = (leagueId, playerId) => supabase.from('league_player_ownership').select('id, status, manager_id, acquired_at').eq('league_id', leagueId).eq('player_id', playerId).maybeSingle()
