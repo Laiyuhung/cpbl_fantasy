@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { STATUS_LABELS, optionLabel } from '@/components/leagueForm/labels'
+import { getManagerLeagueHistory } from '@/lib/client/api/membership'
 
 const shortType = (t) => (optionLabel('Scoring Type', t) || '—').split('（')[0]
 const rankText = (n) => (n == null ? '—' : n === 1 ? '🏆 冠軍' : `第 ${n} 名`)
@@ -16,8 +17,8 @@ export default function PlayerLeaguesModal({ manager, onClose, leagueId = '', re
     if (!id) return
     let alive = true
     setData(null); setError('')
-    fetch(`/api/managers/${id}/leagues${reveal ? '?reveal=1' : leagueId ? `?league_id=${leagueId}` : ''}`, { cache: 'no-store' })
-      .then(async (r) => { const j = await r.json(); if (!r.ok || !j.success) throw new Error(j.error || '讀取失敗'); if (alive) setData(j) })
+    getManagerLeagueHistory(id, { leagueId, reveal })
+      .then((j) => { if (alive) setData(j) })
       .catch((e) => { if (alive) setError(e.message || '讀取失敗') })
     return () => { alive = false }
   }, [id, leagueId, reveal])

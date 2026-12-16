@@ -11,6 +11,7 @@ import { playoffsOrderError, checkPlayoffsFit } from '@/lib/shared/startScoringO
 import { TRADE_DEADLINE_OPTIONS } from '@/lib/shared/tradeDeadline';
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { notify } from '@/lib/client/notice';
+import { getCreateLeagueQuota } from '@/lib/client/api/membership';
 import RenewInvitePicker from '@/components/leagueForm/RenewInvitePicker';
 import { mapRowToFormSettings, applyNewSeasonDates } from '@/lib/shared/leagueFormMap';
 import { defaultSettings, SETTING_OPTIONS } from '@/lib/shared/leagueSettingsSchema';
@@ -313,26 +314,20 @@ export default function CreateLeagueForm({
           return;
         }
 
-        const response = await fetch(`/api/create_league_quota?user_id=${encodeURIComponent(userId)}`);
-        const data = await response.json();
-
-        if (response.ok && data.success) {
-          if (data.quota <= 0 && !renew) { // 續開聯盟不扣額度
-            // Do NOT set setCreateLeagueDisabled(true) so users can stay on page
-            setQuotaDisabled(true);
-            setSaveMessage(
-              <div className="flex flex-col gap-1">
-                <span className="font-bold">❌ 您的額度不足，無法創建聯盟。</span>
-                <span>請至 <a href="https://portaly.cc/cpblfantasy" target="_blank" rel="noopener noreferrer" className="text-cyan-700 dark:text-cyan-300 underline font-bold">Portaly 購買額度</a> 即可創建。</span>
-              </div>
-            );
-          } else {
-            setQuotaDisabled(false);
-            setSaveMessage('');
-          }
+        // 讀不到額度（伺服器拒絕或連不上）都由下面的 catch 停用建立按鈕
+        const data = await getCreateLeagueQuota(userId);
+        if (data.quota <= 0 && !renew) { // 續開聯盟不扣額度
+          // Do NOT set setCreateLeagueDisabled(true) so users can stay on page
+          setQuotaDisabled(true);
+          setSaveMessage(
+            <div className="flex flex-col gap-1">
+              <span className="font-bold">❌ 您的額度不足，無法創建聯盟。</span>
+              <span>請至 <a href="https://portaly.cc/cpblfantasy" target="_blank" rel="noopener noreferrer" className="text-cyan-700 dark:text-cyan-300 underline font-bold">Portaly 購買額度</a> 即可創建。</span>
+            </div>
+          );
         } else {
-          setCreateLeagueDisabled(true);
-          console.error('Failed to fetch user quota:', data.error);
+          setQuotaDisabled(false);
+          setSaveMessage('');
         }
       } catch (error) {
         setCreateLeagueDisabled(true);

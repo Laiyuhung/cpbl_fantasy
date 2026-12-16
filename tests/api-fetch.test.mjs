@@ -120,3 +120,15 @@ test('401 但回應不是 JSON 也會呼叫 onUnauthorized；其他狀態不會'
   await assert.rejects(apiFetch('/api/l'), (e) => e.status === 403)
   assert.equal(n, 1)
 })
+
+test('responseOf：伺服器有回應（成功或失敗）都回傳內容，連不上才丟出', async () => {
+  const { responseOf } = await import('../src/lib/client/apiFetch.js')
+  mockFetch(() => json(200, { success: true, a: 1 }))
+  assert.deepEqual(await responseOf(apiFetch('/api/m')), { success: true, a: 1 })
+  mockFetch(() => json(403, { success: false, error: '無權限' }))
+  assert.deepEqual(await responseOf(apiFetch('/api/m')), { success: false, error: '無權限' })
+  mockFetch(() => { throw new TypeError('Failed to fetch') })
+  await assert.rejects(responseOf(apiFetch('/api/m')), ApiClientError)
+  mockFetch(() => ({ ok: false, status: 502, json: async () => { throw new SyntaxError('x') } }))
+  await assert.rejects(responseOf(apiFetch('/api/m')), (e) => e.status === 502)
+})

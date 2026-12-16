@@ -5,7 +5,7 @@
 import Link from 'next/link'
 import { useRouter, usePathname } from 'next/navigation'
 import { useEffect, useState, useCallback } from 'react'
-import { fetchManagerLeagues } from '@/lib/client/leaguesClient'
+import { fetchManagerLeagues } from '@/lib/client/api/membership'
 import { clearHomeBootstrapCache } from '@/lib/client/homeBootstrapClient'
 import { clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/navbarBootstrapClient'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'

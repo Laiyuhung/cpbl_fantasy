@@ -5,6 +5,7 @@ import { getRosters, getOwnerships, getBulkAcquisitions, getTransactions, listWa
 import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import { getDraftResetState, resetDraftTime } from '@/lib/client/api/draft';
 import { getMatchups } from '@/lib/client/api/matchup';
+import { getInviteLink } from '@/lib/client/api/membership';
 import { getStandings, getFinalStandings, getPlayoffMatchups, getPlayoffPlan } from '@/lib/client/api/standings';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
@@ -1179,14 +1180,14 @@ export default function LeaguePage() {
 
   const copyInviteLink = async () => {
     try {
-      const res = await fetch(`/api/league/${leagueId}/invite`);
-      const data = await res.json();
-      if (!res.ok || !data.path) { alert(data.error || '取得邀請連結失敗'); return; }
+      const data = await getInviteLink(leagueId);
+      if (!data.path) { alert('取得邀請連結失敗'); return; }
       await navigator.clipboard.writeText(`${window.location.origin}${data.path}`);
       setShowCopied(true);
       setTimeout(() => setShowCopied(false), 2000);
-    } catch {
-      alert('取得邀請連結失敗，請稍後再試');
+    } catch (e) {
+      // 伺服器回的錯誤照原樣顯示；連不上或複製失敗維持原本的提示
+      alert(e?.data ? e.message : '取得邀請連結失敗，請稍後再試');
     }
   };
 

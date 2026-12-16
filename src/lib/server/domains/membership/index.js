@@ -4,5 +4,5 @@ export {
   getInviteLink, joinLeague, getJoinStatus, getMyInvite, respondToMyInvite,
   listJoinRequests, decideJoinRequest, listInvites, manageInvites,
   removeMember, updateNickname, assertRoleChangeInput, changeMemberRole,
-  getRenewInfo, getCreateLeagueQuota,
+  getRenewInfo, getCreateLeagueQuota, listMyLeagues, getManagerLeagueHistory,
 } from './service'

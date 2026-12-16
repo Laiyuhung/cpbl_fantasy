@@ -1,5 +1,6 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
+import { getManagerLeagues } from '@/lib/server/getManagerLeagues'
 
 // 成員、邀請、加入申請的資料表操作。回傳 { data, error }（有些是 count），由 service 決定怎麼處理錯誤。
 const now = () => new Date().toISOString()
@@ -59,3 +60,18 @@ export const listPendingJoinRequests = (leagueId) => supabase.from('league_join_
 export const findJoinRequest = (leagueId, requestId) => supabase.from('league_join_requests').select('id, manager_id, status').eq('id', requestId).eq('league_id', leagueId).maybeSingle()
 export const claimJoinRequest = (requestId, status, decidedBy) => supabase.from('league_join_requests').update({ status, decided_at: now(), decided_by: decidedBy }).eq('id', requestId).eq('status', 'pending').select('id')
 export const restoreJoinRequest = (requestId) => supabase.from('league_join_requests').update({ status: 'pending', decided_at: null, decided_by: null }).eq('id', requestId)
+
+// ── 玩家參與的聯盟（點玩家名字時看的聯盟紀錄、首頁「我的聯盟」）──
+export const findManagerBasic = (managerId) => supabase.from('managers').select('manager_id, name').eq('manager_id', managerId).maybeSingle()
+export const listMembershipsOf = (managerId) => supabase.from('league_members').select('league_id, nickname, role, joined_at').eq('manager_id', managerId)
+export const listMyLeagueIds = (managerId) => supabase.from('league_members').select('league_id').eq('manager_id', managerId)
+export const listMyAdminLeagueIds = (managerId) => supabase.from('league_members').select('league_id').eq('manager_id', managerId).in('role', ['Commissioner', 'Co-Commissioner'])
+export const findPendingInviteIn = (managerId, leagueIds) => supabase.from('league_invites').select('id').eq('manager_id', managerId).eq('status', 'pending').in('league_id', leagueIds).limit(1)
+export const findPendingJoinRequestIn = (managerId, leagueIds) => supabase.from('league_join_requests').select('id').eq('manager_id', managerId).eq('status', 'pending').in('league_id', leagueIds).limit(1)
+export const listLeagueSettingsBrief = (ids) => supabase.from('league_settings').select('league_id, league_name, scoring_type, max_teams').in('league_id', ids)
+export const listLeagueStatuses = (ids) => supabase.from('league_statuses').select('league_id, status').in('league_id', ids)
+export const listStandingsOf = (managerId, ids) => supabase.from('v_league_standings').select('league_id, wins, losses, ties, rank').eq('manager_id', managerId).in('league_id', ids)
+export const listFinalStandingsOf = (managerId, ids) => supabase.from('league_final_standings').select('league_id, rank').eq('manager_id', managerId).in('league_id', ids)
+export const listScheduleStarts = (ids) => supabase.from('league_schedule').select('league_id, week_start').in('league_id', ids).order('week_start', { ascending: true }).limit(5000)
+// 首頁「我的聯盟」：聯盟、戰績、本週對戰一起算好（lib/server/getManagerLeagues.js）
+export const loadManagerLeagues = (managerId) => getManagerLeagues(supabase, managerId)

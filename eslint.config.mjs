@@ -62,6 +62,10 @@ const CLIENT_API_DOMAINS = {
   matchup: [/^\/api\/league\/[^/?]+\/matchups(?:[/?]|$)/],
   // 歷史賽季 /api/history/* 還沒遷移，不在這裡
   standings: [/^\/api\/league\/[^/?]+\/(?:standings|rankings|team-rankings|final-standings|record-book|playoff-matchups|playoff-plan|finalized)(?:[/?]|$)/],
+  membership: [
+    /^\/api\/league\/[^/?]+\/(?:member|invite|invites|join|join-requests|renew-info)(?:[/?]|$)/,
+    /^\/api\/(?:managers|invites|create_league_quota)(?:[/?]|$)/,
+  ],
 };
 
 const clientFetchDomains = {

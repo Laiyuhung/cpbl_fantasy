@@ -7,6 +7,8 @@ import PageLoader from '@/components/PageLoader'
 import { FormHero, Chip, Notice, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui'
 import { optionLabel } from '@/components/leagueForm/labels'
 import LeagueRulesSections from '@/components/league/LeagueRulesSections'
+import { getMyInvite, respondToInvite } from '@/lib/client/api/membership'
+import { responseOf } from '@/lib/client/apiFetch'
 
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—')
 
@@ -20,13 +22,12 @@ export default function InvitePage() {
 
   const load = useCallback(async () => {
     try {
-      const res = await fetch(`/api/invites/${inviteId}`, { cache: 'no-store' })
-      if (res.status === 401) { router.replace(`/login?redirect=${encodeURIComponent(`/invite/${inviteId}`)}`); return }
-      const j = await res.json()
-      if (!res.ok || !j.success) setState({ loading: false, data: null, error: j.error || '無法讀取這個邀請' })
-      else setState({ loading: false, data: j, error: '' })
-    } catch {
-      setState({ loading: false, data: null, error: '讀取失敗，請稍後再試' })
+      const j = await getMyInvite(inviteId)
+      setState({ loading: false, data: j, error: '' })
+    } catch (e) {
+      if (e?.status === 401) { router.replace(`/login?redirect=${encodeURIComponent(`/invite/${inviteId}`)}`); return }
+      // 伺服器回的錯誤照原樣顯示；連不上（沒有回應內容）維持原本的提示
+      setState({ loading: false, data: null, error: e?.data ? e.message : '讀取失敗，請稍後再試' })
     }
   }, [inviteId, router])
   useEffect(() => { load() }, [load])
@@ -56,9 +57,8 @@ export default function InvitePage() {
     if (action === 'decline' && !window.confirm('確定要婉拒這個邀請嗎？管理員會收到通知。')) return
     setBusy(action); setMessage('')
     try {
-      const res = await fetch(`/api/invites/${inviteId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action }) })
-      const j = await res.json()
-      if (!res.ok || !j.success) { setMessage(j.error || '處理失敗'); await load(); return }
+      const j = await responseOf(respondToInvite(inviteId, action))
+      if (!j.success) { setMessage(j.error || '處理失敗'); await load(); return }
       if (action === 'accept') {
         window.dispatchEvent(new Event('leagues-changed'))
         router.push(`/league/${j.league_id}`)
