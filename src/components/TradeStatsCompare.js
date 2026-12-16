@@ -2,7 +2,7 @@
 // 交易提案的「數據比較」步驟：把雙方要交換的球員，依選到的數據區間（今天、近 7 天、球季…）並排列出，
 // 每一邊有合計，最後一列是「收到 − 給出」的差異（對你有利的綠色、不利的紅色）。只讀、不會寫入任何資料。
 import Dropdown from '@/components/Dropdown'
-import { lowerIsBetterAbbrs } from '@/lib/shared/statCategories';
+import { lowerIsBetterAbbrs, statDecimals } from '@/lib/shared/statCategories';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { extractStatAbbr, formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -182,8 +182,8 @@ export default function TradeStatsCompare({ leagueId, myNick, theirNick, myPlaye
     if (typeof a !== 'number' || typeof b !== 'number' || !Number.isFinite(a) || !Number.isFinite(b)) return { text: '-', tone: '' }
     const d = a - b
     const abbr = extractStatAbbr(cat)
-    const rate = ['AVG', 'OBP', 'SLG', 'OPS', 'OBPA', 'WIN%'].includes(abbr)
-    const dec = rate ? 3 : ['ERA', 'WHIP', 'K/9', 'BB/9', 'H/9', 'K/BB', 'FP'].includes(abbr) ? 2 : (abbr === 'IP' ? 1 : 0)
+    const dec = statDecimals(abbr) // 小數位數取自 statCategories.js（FP 2 位）
+    const rate = dec === 3 // 打擊率類：省略開頭的 0
     if (Math.abs(d) < Math.pow(10, -(dec + 1))) return { text: '0', tone: 'text-slate-400' }
     const lower = (isBatter ? BATTER_LOWER : PITCHER_LOWER).has(abbr)
     const good = lower ? d < 0 : d > 0

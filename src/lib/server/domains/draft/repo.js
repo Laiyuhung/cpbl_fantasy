@@ -13,7 +13,7 @@ export const listNicknames = (leagueId, managerIds) => supabase.from('league_mem
 export const listPicksWithPlayers = (leagueId) => supabase.from('draft_picks')
   .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
   .eq('league_id', leagueId).order('pick_number', { ascending: true })
-export const positionMap = (playerIds) => getPositionMap(supabase, playerIds)
+export const positionMap = (playerIds, opts) => getPositionMap(supabase, playerIds, opts)
 
 // ── 選秀時程（建立聯盟時看的時間線）：全站 Live Draft 聯盟的選秀時間（含重排後的時段），失敗丟出原始錯誤 ──
 export const loadSchedule = () => loadDraftSchedule(supabase)
@@ -66,5 +66,3 @@ export const listUpcomingPicks = (leagueId) => supabase.from('draft_picks').sele
   .eq('league_id', leagueId).is('player_id', null).order('pick_number', { ascending: true })
 export const findCurrentPick = (leagueId) => supabase.from('draft_picks').select('*').eq('league_id', leagueId).is('player_id', null).order('pick_number', { ascending: true }).limit(1)
 export const setPickDeadline = (pickId, iso) => supabase.from('draft_picks').update({ deadline: iso }).eq('pick_id', pickId).is('player_id', null)
-export const batterPositions = (playerIds) => supabase.from('v_batter_positions').select('player_id, position_list').in('player_id', playerIds)
-export const pitcherPositions = (playerIds) => supabase.from('v_pitcher_positions').select('player_id, position_list').in('player_id', playerIds)
