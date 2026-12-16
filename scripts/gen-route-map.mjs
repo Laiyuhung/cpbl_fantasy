@@ -47,13 +47,14 @@ function domainOf(segs) {
 }
 
 // ── 存取等級 ──
-const RANK = ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron']
+// leagueAdminOrSiteAdmin 比 leagueAdmin 寬（多了網站管理員），所以排在它前面
+const RANK = ['public', 'session', 'leagueMember', 'leagueAdminOrSiteAdmin', 'leagueAdmin', 'siteAdmin', 'cron']
 function accessOf(src, url) {
   const found = new Set()
   // 回應與否決在 trade service 內檢查成員資格，單看 route 只看得到 requireSelf。
   if (url === '/api/trade/respond' || url === '/api/trade/veto') found.add('leagueMember')
   for (const m of src.matchAll(/access:\s*'(\w+)'/g)) found.add(m[1])
-  if (/requireSiteAdmin|isSiteAdminFresh|requireLeagueAdminOrSite/.test(src)) found.add('siteAdmin')
+  if (/requireSiteAdmin|isSiteAdminFresh/.test(src)) found.add('siteAdmin')
   if (/requireCronSecret|CRON_SECRET/.test(src)) found.add('cron')
   if (/requireLeagueRole|checkLeagueRole/.test(src)) found.add('leagueAdmin')
   if (/requireLeagueMember|requireSelfInLeague|requireLeagueReadable|requireLeagueAccess|checkLeagueMember/.test(src)) found.add('leagueMember')
@@ -103,7 +104,7 @@ rows.sort((a, b) => a.domain.localeCompare(b.domain) || a.url.localeCompare(b.ur
 
 const byDomain = new Map()
 for (const r of rows) { if (!byDomain.has(r.domain)) byDomain.set(r.domain, []); byDomain.get(r.domain).push(r) }
-const ACCESS_ZH = { public: '公開', session: '登入', leagueMember: '聯盟成員', leagueAdmin: '聯盟管理員', siteAdmin: '站台管理員', cron: '排程' }
+const ACCESS_ZH = { public: '公開', session: '登入', leagueMember: '聯盟成員', leagueAdmin: '聯盟管理員', leagueAdminOrSiteAdmin: '聯盟管理員或站台管理員', siteAdmin: '站台管理員', cron: '排程' }
 
 let md = `# API route 對領域的對照表\n\n> 由 \`node scripts/gen-route-map.mjs\` 自動產生（共 ${rows.length} 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。\n`
 md += `> 存取等級是從原始碼推斷（withApi 的 \`access\` 優先，其次是用到的 \`require*\` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 \`tests/route-auth.test.mjs\`。\n`

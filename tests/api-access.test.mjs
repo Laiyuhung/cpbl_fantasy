@@ -23,7 +23,7 @@ test('預設 public：不檢查，handler 照常執行（第三個參數是空�
 
 test('未知的 access：建立時就丟錯', () => {
   assert.throws(() => withApi(async () => ({}), { access: 'everyone' }), /未知的 access/)
-  assert.deepEqual(ACCESS_LEVELS, ['public', 'session', 'leagueMember', 'leagueAdmin', 'siteAdmin', 'cron'])
+  assert.deepEqual(ACCESS_LEVELS, ['public', 'session', 'leagueMember', 'leagueAdmin', 'leagueAdminOrSiteAdmin', 'siteAdmin', 'cron'])
 })
 
 test('session：沒登入 401、handler 不執行；登入後帶 userId', async () => {
@@ -77,6 +77,68 @@ test('leagueAdmin：不是管理員 403、handler 不執行；沒有聯盟編號
   })
   const noId = await run(async () => { called++; return {} }, { access: 'leagueMember' }, {})
   assert.deepEqual([noId.status, noId.body.error, called], [400, '缺少聯盟編號', 0])
+})
+
+// leagueAdminOrSiteAdmin：模擬 requireLeagueRole／getSessionUserId／isSiteAdminFresh（和 auth.js 的回應相同）
+const NOT_ADMIN = '只有聯盟的管理員或共同管理員可以執行這個操作'
+function adminOrSite({ userId, leagueRole, siteAdmin = false }) {
+  const roleCalls = []
+  return {
+    roleCalls,
+    auth: {
+      getSessionUserId: async () => userId,
+      requireLeagueRole: async (id) => {
+        roleCalls.push(id)
+        if (!userId) return deny(401, '請先登入')
+        if (leagueRole === 'db-error') return deny(500, '權限檢查失敗，請稍後再試')
+        return ['Commissioner', 'Co-Commissioner'].includes(leagueRole) ? { userId, role: leagueRole } : deny(403, NOT_ADMIN)
+      },
+      isSiteAdminFresh: async (id) => { assert.equal(id, userId); return siteAdmin }, // 真正的 isSiteAdminFresh 查詢失敗會回 false
+    },
+  }
+}
+
+test('leagueAdminOrSiteAdmin：管理員、共同管理員、網站管理員放行，handler 收到 { userId, role, isSiteAdmin }', async () => {
+  const cases = [
+    [{ userId: 'c', leagueRole: 'Commissioner' }, { userId: 'c', role: 'Commissioner', isSiteAdmin: false }],
+    [{ userId: 'cc', leagueRole: 'Co-Commissioner' }, { userId: 'cc', role: 'Co-Commissioner', isSiteAdmin: false }],
+    // 網站管理員（不是成員、或只是一般成員）
+    [{ userId: 's', leagueRole: null, siteAdmin: true }, { userId: 's', role: null, isSiteAdmin: true }],
+    [{ userId: 's2', leagueRole: 'member', siteAdmin: true }, { userId: 's2', role: null, isSiteAdmin: true }],
+    // 同時是聯盟管理員與網站管理員：當成聯盟管理員（isSiteAdmin: false，和以前 role 不是 'site-admin' 相同）
+    [{ userId: 'cs', leagueRole: 'Commissioner', siteAdmin: true }, { userId: 'cs', role: 'Commissioner', isSiteAdmin: false }],
+    // 角色查詢失敗，但是網站管理員：放行（和以前的 requireLeagueAdminOrSite 相同）
+    [{ userId: 's3', leagueRole: 'db-error', siteAdmin: true }, { userId: 's3', role: null, isSiteAdmin: true }],
+  ]
+  for (const [who, expected] of cases) {
+    const m = adminOrSite(who)
+    await withAuth(m.auth, async () => {
+      let seen
+      const r = await run(async (_a, _b, auth) => { seen = auth; return {} }, { access: 'leagueAdminOrSiteAdmin' })
+      assert.equal(r.status, 200, JSON.stringify(who))
+      assert.deepEqual(seen, expected)
+      assert.deepEqual(m.roleCalls, ['L1'])
+    })
+  }
+})
+
+test('leagueAdminOrSiteAdmin：一般成員、非成員 403，沒登入 401，角色查詢失敗 500；handler 都不執行', async () => {
+  const cases = [
+    [{ userId: 'm', leagueRole: 'member' }, 403, NOT_ADMIN],
+    [{ userId: 'x', leagueRole: null }, 403, NOT_ADMIN],
+    [{ userId: null }, 401, '請先登入'],
+    [{ userId: 'd', leagueRole: 'db-error' }, 500, '權限檢查失敗，請稍後再試'],
+  ]
+  for (const [who, status, error] of cases) {
+    let called = 0
+    await withAuth(adminOrSite(who).auth, async () => {
+      const r = await run(async () => { called++; return {} }, { access: 'leagueAdminOrSiteAdmin' })
+      assert.deepEqual([r.status, r.body.error, called], [status, error, 0], JSON.stringify(who))
+    })
+  }
+  // 沒有聯盟編號：400（和 leagueMember／leagueAdmin 相同）
+  const noId = await run(async () => ({}), { access: 'leagueAdminOrSiteAdmin' }, {})
+  assert.deepEqual([noId.status, noId.body.error], [400, '缺少聯盟編號'])
 })
 
 test('驗證函式本身出錯（資料庫失敗）：500，不洩漏原始訊息，handler 不執行', async () => {

@@ -266,18 +266,6 @@ export async function isSiteAdminFresh(userId) {
   try { return await isSiteAdmin(userId, { fresh: true }) } catch (e) { console.error('Admin check error:', e); return false }
 }
 
-/**
- * 「聯盟管理」類 API 也開放給網站管理員代為操作：該聯盟的管理員／共同管理員，或網站管理員。
- * 回傳 { userId, role }（網站管理員的 role 是 'site-admin'）或 { errorResponse }。
- */
-export async function requireLeagueAdminOrSite(leagueId) {
-  const auth = await requireLeagueRole(leagueId, LEAGUE_ADMIN_ROLES)
-  if (!auth.errorResponse) return auth
-  const userId = await getSessionUserId()
-  if (userId && await isSiteAdminFresh(userId)) return { userId, role: 'site-admin' }
-  return auth
-}
-
 /** 伺服器端呼叫站內其他 API 時，把登入 cookie 一併轉送過去 */
 export async function forwardAuthHeaders() {
   const cookieStore = await cookies()
