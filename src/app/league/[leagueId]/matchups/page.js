@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getMyManagerId } from '@/lib/client/currentUser';
+import { getMatchupStats, getMatchupPlayerStats, getTodayBox } from '@/lib/client/api/matchup';
+import { getPlayoffPlan } from '@/lib/client/api/standings';
 import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
@@ -68,9 +70,8 @@ export default function MatchupsPage() {
     useEffect(() => {
         if (!leagueId || !selectedIsPlayoffWeek) return;
         let cancelled = false;
-        fetch(`/api/league/${leagueId}/playoff-plan`)
-            .then((res) => (res.ok ? res.json() : null))
-            .then((json) => { if (!cancelled) setPlayoffPlan(json?.success ? json.plan : null); })
+        getPlayoffPlan(leagueId)
+            .then((json) => { if (!cancelled) setPlayoffPlan(json.plan); })
             .catch(() => { if (!cancelled) setPlayoffPlan(null); });
         return () => { cancelled = true; };
     }, [leagueId, selectedIsPlayoffWeek, selectedWeek]);
@@ -85,9 +86,8 @@ export default function MatchupsPage() {
         if (!useBox || !weekIncludesToday || archived || !leagueId) return;
         let cancelled = false;
         setTodayBoxLoading(true);
-        fetch(`/api/league/${leagueId}/matchups/today-box`, { cache: 'no-store' })
-            .then((res) => res.json())
-            .then((json) => { if (!cancelled) setTodayBox(json?.success ? json : null); })
+        getTodayBox(leagueId)
+            .then((json) => { if (!cancelled) setTodayBox(json); })
             .catch(() => { if (!cancelled) setTodayBox(null); })
             .finally(() => { if (!cancelled) setTodayBoxLoading(false); });
         return () => { cancelled = true; };
@@ -112,29 +112,26 @@ export default function MatchupsPage() {
                 const qs = new URLSearchParams(window.location.search);
                 const wantWeek = parseInt(qs.get('week'), 10);
                 targetRef.current = { week: Number.isFinite(wantWeek) ? wantWeek : null, manager: qs.get('m') };
-                const response = await fetch(`/api/league/${leagueId}/matchups/stats`);
-                const result = await response.json();
+                const result = await getMatchupStats(leagueId);
 
-                if (result.success) {
-                    setArchived(!!result.archived);
-                    setScheduleData(result.schedule || []);
+                setArchived(!!result.archived);
+                setScheduleData(result.schedule || []);
 
-                    const weeks = Array.isArray(result.availableWeeks)
-                        ? result.availableWeeks
-                        : (result.schedule || []).map(w => w.week_number);
-                    setAvailableWeeks(weeks);
+                const weeks = Array.isArray(result.availableWeeks)
+                    ? result.availableWeeks
+                    : (result.schedule || []).map(w => w.week_number);
+                setAvailableWeeks(weeks);
 
-                    if (result.selectedWeek) {
-                        const initialWeek = String(result.selectedWeek);
-                        setMatchups(result.matchups || []);
-                        setScoringSettings(result.settings);
-                        // 指定了別的週：先放預設那週的資料，selectedWeek 改成指定週，下面「換週」的效果會去載入它
-                        const wantWeek = targetRef.current.week;
-                        const useTarget = wantWeek && wantWeek !== Number(initialWeek) && weeks.includes(wantWeek);
-                        if (wantWeek && !useTarget && wantWeek !== Number(initialWeek)) targetRef.current.week = null; // 指定的週不存在：當作沒指定
-                        setSelectedWeek(useTarget ? String(wantWeek) : initialWeek);
-                        setLoadedWeek(initialWeek);
-                    }
+                if (result.selectedWeek) {
+                    const initialWeek = String(result.selectedWeek);
+                    setMatchups(result.matchups || []);
+                    setScoringSettings(result.settings);
+                    // 指定了別的週：先放預設那週的資料，selectedWeek 改成指定週，下面「換週」的效果會去載入它
+                    const wantWeek = targetRef.current.week;
+                    const useTarget = wantWeek && wantWeek !== Number(initialWeek) && weeks.includes(wantWeek);
+                    if (wantWeek && !useTarget && wantWeek !== Number(initialWeek)) targetRef.current.week = null; // 指定的週不存在：當作沒指定
+                    setSelectedWeek(useTarget ? String(wantWeek) : initialWeek);
+                    setLoadedWeek(initialWeek);
                 }
             } catch (error) {
                 console.error("Error loading matchup bootstrap:", error);
@@ -154,17 +151,11 @@ export default function MatchupsPage() {
         const fetchData = async () => {
             setLoading(true);
             try {
-                const res = await fetch(`/api/league/${leagueId}/matchups/stats?week=${selectedWeek}`);
-                const data = await res.json();
-
-                if (data.success) {
-                    setArchived(!!data.archived);
-                    setMatchups(data.matchups);
-                    setScoringSettings(data.settings);
-                    setLoadedWeek(String(selectedWeek));
-                } else {
-                    console.error("Failed to fetch matchups:", data.error);
-                }
+                const data = await getMatchupStats(leagueId, selectedWeek);
+                setArchived(!!data.archived);
+                setMatchups(data.matchups);
+                setScoringSettings(data.settings);
+                setLoadedWeek(String(selectedWeek));
             } catch (error) {
                 console.error("Error loading matchups:", error);
             } finally {
@@ -183,11 +174,8 @@ export default function MatchupsPage() {
         const fetchPlayerStats = async () => {
             setPlayerStatsLoading(true);
             try {
-                const res = await fetch(`/api/league/${leagueId}/matchups/player-stats?week=${selectedWeek}`);
-                const data = await res.json();
-                if (data.success) {
-                    setPlayerStats({ batting: data.batting || [], pitching: data.pitching || [] });
-                }
+                const data = await getMatchupPlayerStats(leagueId, selectedWeek);
+                setPlayerStats({ batting: data.batting || [], pitching: data.pitching || [] });
             } catch (error) {
                 console.error('Error fetching player stats:', error);
             } finally {
