@@ -18,7 +18,7 @@ import NoticeToast from '@/components/NoticeToast';
 import MyTradesModal from '../../../../components/MyTradesModal';
 import WaiverModal from '../../../../components/WaiverModal';
 import PlayerDetailModal from '../../../../components/PlayerDetailModal';
-import { getRosterBootstrap } from '@/lib/client/rosterBootstrapClient';
+import { getRosterBootstrap } from '@/lib/client/api/leagueRead';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import { statDecimals } from '@/lib/shared/statCategories';
 import PageLoader from '@/components/PageLoader';

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server'
 import { newToken, hashToken, isTokenFormat } from '@/lib/server/emailToken'
-import bcrypt from 'bcryptjs'
+import { hashPassword } from '@/lib/server/passwordHash'
 import supabaseAdmin from '@/lib/server/supabaseAdmin'
 
 // 用重設連結裡的 token 設定新密碼。token 1 小時內有效、只能用一次；成功後舊密碼立刻失效。
@@ -26,7 +26,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: '重設連結無效或已過期，請重新申請' }, { status: 400 })
     }
 
-    const hashed = await bcrypt.hash(password, 10)
+    const hashed = await hashPassword(password)
     // 條件式更新：同一個 token 同時被用兩次，只有一次會成功
     const { data: updated, error } = await supabaseAdmin
       .from('managers')

@@ -15,7 +15,7 @@ import PlayerDetailModal, { hoverPrefetch } from '../../../../components/PlayerD
 import PlayerAvatar from '@/components/PlayerAvatar';
 import TradeStatsCompare from '@/components/TradeStatsCompare';
 import { SectionHeading } from '@/components/overview/shared';
-import { getPlayersBootstrap } from '@/lib/client/playersBootstrapClient';
+import { getPlayersBootstrap } from '@/lib/client/api/leagueRead';
 import { formatStatDisplayValue, extractStatAbbr, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
