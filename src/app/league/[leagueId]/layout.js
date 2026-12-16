@@ -7,7 +7,7 @@ import { useEffect, useState } from 'react';
 import { useParams, usePathname, useRouter } from 'next/navigation';
 import { getCurrentUsername } from '@/lib/client/usernameClient';
 import { checkLeagueAccess } from '@/lib/shared/leagueAccess';
-import { getRosterBootstrap } from '@/lib/client/rosterBootstrapClient';
+import { getRosterBootstrap } from '@/lib/client/api/leagueRead';
 
 export default function LeagueLayout({ children }) {
   const params = useParams();
@@ -24,7 +24,7 @@ export default function LeagueLayout({ children }) {
   useEffect(() => {
     if (!leagueId) return;
 
-    // /roster 頁的資料不依賴下面的權限檢查：先平行開始載入（結果存在 rosterBootstrapClient 的快取，頁面掛載時直接拿）
+    // /roster 頁的資料不依賴下面的權限檢查：先平行開始載入（結果存在 client/api/leagueRead 的快取，頁面掛載時直接拿）
     if ((pathname || '').endsWith('/roster')) {
       getRosterBootstrap(leagueId).catch(() => {}); // prefetch
     }

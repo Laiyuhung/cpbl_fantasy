@@ -1,28 +1,9 @@
-import { NextResponse } from 'next/server';
-import { loadStartingStatus } from '@/lib/server/loaders/startingStatus';
-import { getTaiwanDateString } from '@/lib/shared/taiwanDate';
-import { friendlyError } from '@/lib/shared/apiError'
-import { withTiming } from '@/lib/server/handler'
+import { withApi } from '@/lib/server/handler'
+import { getStartingStatus } from '@/lib/server/domains/player'
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
 
-async function handleGet(request) {
-  try {
-    const { searchParams } = new URL(request.url);
-    const date = searchParams.get('date') || getTaiwanDateString();
-
-    const status = await loadStartingStatus(date);
-
-    return NextResponse.json({
-      success: true,
-      date,
-      ...status,
-    });
-  } catch (err) {
-    console.error('Starting status GET error:', err);
-    return NextResponse.json(
-      { success: false, error: friendlyError(err, '讀取先發狀態失敗') },
-      { status: 500 }
-    );
-  }
-}
-
-export const GET = withTiming(handleGet)
+// 某一天（?date=，預設台灣今天）的先發名單：打序、有公布名單的球隊、先發投手。公開的比賽資訊，不需要登入。
+export const GET = withApi(async (request) => {
+  const date = new URL(request.url).searchParams.get('date') || getTaiwanDateString()
+  return { date, ...(await getStartingStatus(date)) }
+}, { label: 'starting-status', fallback: '讀取先發狀態失敗' })

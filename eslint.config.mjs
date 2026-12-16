@@ -112,6 +112,10 @@ const eslintConfig = [
       "src/app/api/admin/managers/**/*.js",
       "src/app/api/admin/quota/**/*.js",
       "src/lib/server/domains/**/*.js",
+      // leagueRead／player（#320）
+      "src/app/api/league/*/route.js", "src/app/api/league/*/{overview,settings,roster,players}-bootstrap/**/*.js",
+      "src/app/api/league/*/player-{basic,detail}/**/*.js", "src/app/api/public-leagues/**/*.js",
+      "src/app/api/playerStats/**/*.js", "src/app/api/playerslist/**/*.js", "src/app/api/player-names/**/*.js", "src/app/api/starting-status/**/*.js",
     ],
     plugins: { architecture: { rules: { "domain-imports": domainImports } } },
     rules: { "architecture/domain-imports": "error" },

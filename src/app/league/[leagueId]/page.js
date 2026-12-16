@@ -32,7 +32,7 @@ import RenewBanner from '@/components/overview/RenewBanner';
 import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
-import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
+import { getLeagueOverview } from '@/lib/client/api/leagueRead';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { notify } from '@/lib/client/notice';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
