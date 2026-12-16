@@ -1,112 +1,15 @@
-import { NextResponse } from 'next/server';
-import supabase from '@/lib/server/supabaseAdmin';
-import { getSessionUserId, checkLeagueRole } from '@/lib/server/auth'
+import { withApi } from '@/lib/server/handler'
+import { getFinalStandings, setFinalStandings } from '@/lib/server/domains/adminLeague'
 
-export async function GET(request, { params }) {
-    const { leagueId } = await params;
-    const userId = await getSessionUserId()
+// 某個聯盟的最終名次。只有這個聯盟的管理員或共同管理員（網站管理員不是聯盟管理員時也不行，和遷移前相同）。
+//   GET  → { standings }
+//   POST { standings: [{ manager_id, rank }] } → 整份取代，回 { finalStandings, message }
+export const GET = withApi(async (_request, { params }) => {
+  const { leagueId } = await params
+  return getFinalStandings(leagueId)
+}, { access: 'leagueAdmin', label: 'admin final-standings GET', fallback: '發生未預期的錯誤' })
 
-    if (!userId) {
-        return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
-    }
-
-    if (!leagueId) {
-        return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
-    }
-
-    try {
-        // 只有聯盟的管理員或共同管理員
-        const { errorResponse: roleError } = await checkLeagueRole(userId, leagueId);
-        if (roleError) return roleError;
-
-        // Fetch final standings
-        const { data: standings, error: standingsError } = await supabase
-            .from('league_final_standings')
-            .select('*')
-            .eq('league_id', leagueId)
-            .order('rank', { ascending: true });
-
-        if (standingsError) {
-            console.error('Error fetching final standings:', standingsError);
-            return NextResponse.json({ success: false, error: '讀取最終排名失敗' }, { status: 500 });
-        }
-
-        return NextResponse.json({ 
-            success: true, 
-            standings: standings || []
-        });
-    } catch (error) {
-        console.error('Unexpected error:', error);
-        return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
-    }
-}
-
-export async function POST(request, { params }) {
-    const { leagueId } = await params;
-    const userId = await getSessionUserId()
-
-    if (!userId) {
-        return NextResponse.json({ success: false, error: '請先登入' }, { status: 401 });
-    }
-
-    if (!leagueId) {
-        return NextResponse.json({ success: false, error: '缺少聯盟編號' }, { status: 400 });
-    }
-
-    try {
-        // 只有聯盟的管理員或共同管理員
-        const { errorResponse: roleError } = await checkLeagueRole(userId, leagueId);
-        if (roleError) return roleError;
-
-        const body = await request.json();
-        const { standings } = body;
-
-        if (!Array.isArray(standings) || standings.length === 0) {
-            return NextResponse.json({ success: false, error: '請提供排名陣列' }, { status: 400 });
-        }
-
-        // Validate each standing entry
-        for (const standing of standings) {
-            if (!standing.manager_id || typeof standing.rank !== 'number') {
-                return NextResponse.json({ success: false, error: '每筆排名都必須有 manager_id 與名次' }, { status: 400 });
-            }
-        }
-
-        // Delete existing final standings for this league
-        const { error: deleteError } = await supabase
-            .from('league_final_standings')
-            .delete()
-            .eq('league_id', leagueId);
-
-        if (deleteError) {
-            console.error('Error deleting existing final standings:', deleteError);
-            return NextResponse.json({ success: false, error: '清除舊的最終排名失敗' }, { status: 500 });
-        }
-
-        // Insert new final standings
-        const { data: insertData, error: insertError } = await supabase
-            .from('league_final_standings')
-            .insert(
-                standings.map(standing => ({
-                    league_id: leagueId,
-                    manager_id: standing.manager_id,
-                    rank: standing.rank
-                }))
-            )
-            .select();
-
-        if (insertError) {
-            console.error('Error inserting final standings:', insertError);
-            return NextResponse.json({ success: false, error: '寫入最終排名失敗' }, { status: 500 });
-        }
-
-        return NextResponse.json({ 
-            success: true, 
-            finalStandings: insertData,
-            message: '最終排名已更新'
-        });
-    } catch (error) {
-        console.error('Unexpected error:', error);
-        return NextResponse.json({ success: false, error: '發生未預期的錯誤' }, { status: 500 });
-    }
-}
+export const POST = withApi(async (request, { params }) => {
+  const { leagueId } = await params
+  return setFinalStandings(leagueId, await request.json())
+}, { access: 'leagueAdmin', label: 'admin final-standings POST', fallback: '發生未預期的錯誤' })

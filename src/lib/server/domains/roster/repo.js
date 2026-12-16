@@ -22,8 +22,6 @@ export async function findTeamGame(leagueId, team, date, { anonymous = false } =
   const f = await testDataFilters(leagueId, { anonymous })
   return f.sched(supabase.from('cpbl_schedule').select('*').eq('major_game', true).or(`home.eq.${team},away.eq.${team}`).eq('date', date)).single()
 }
-export const findBatterPositions = (playerId) => supabase.from('v_batter_positions').select('position_list').eq('player_id', playerId).single()
-export const findPitcherPositions = (playerId) => supabase.from('v_pitcher_positions').select('position_list').eq('player_id', playerId).single()
 // #104：改當天（交換的兩位球員一起）並把當天整份陣容覆蓋到之後每一天，在資料庫同一個交易內完成
 export const rosterMoveRpc = (leagueId, managerId, date, updates) => supabase.rpc('roster_move', { p_league_id: leagueId, p_manager_id: managerId, p_date: date, p_updates: updates })
 

@@ -482,3 +482,16 @@ export async function getCreateLeagueQuota(userId, withHistory) {
   const history = withHistory ? (await getQuotaHistory(userId)).history : undefined
   return { quota: Math.max(balance, 0), history }
 }
+
+// ───────────── 移轉隊伍（換經理人）─────────────
+// 把原經理人在這個聯盟的隊伍整個交給新經理人。所有檢查（原玩家是成員且不是管理員、新玩家存在且還不是成員、新玩家在各表沒有資料）
+// 與所有寫入都在資料庫函式 transfer_league_manager 的同一個交易內；誰能做（角色規則）由呼叫端先檢查。
+// 失敗時丟 ApiError（函式回的狀態碼與訊息，衝突的表放在 conflictedTables）；資料庫連線錯誤原樣丟出。
+export async function transferLeagueManager(leagueId, oldManagerId, newManagerId) {
+  const { data: result, error } = await repo.transferLeagueManagerRpc(leagueId, oldManagerId, newManagerId)
+  if (error) throw error
+  if (!result?.ok) {
+    throw new ApiError(result?.status || 500, result?.error || '移轉失敗', result?.conflictedTables ? { conflictedTables: result.conflictedTables } : undefined)
+  }
+  return { updatedTables: result.updated_tables }
+}

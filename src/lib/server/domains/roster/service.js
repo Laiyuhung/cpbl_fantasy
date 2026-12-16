@@ -108,15 +108,14 @@ export async function moveRoster(leagueId, { managerId, playerId, targetPosition
     if (!targetOccupant) throw new ApiError(400, '這個位置已滿，請選擇要交換的球員')
 
     // 被換下來的球員能不能去主球員原本的守位
-    const [targetStatusRes, batterPosRes, pitcherPosRes] = await Promise.all([
+    // 守位用共用的 getPositionMap（二刀流以投手為準）；查詢出錯會丟出，不會在不知道守位的情況下把人移去 BN 寫進資料庫
+    const [targetStatusRes, occupantPosMap] = await Promise.all([
       repo.findRealLifeStatus(targetOccupant.player_id),
-      repo.findBatterPositions(targetOccupant.player_id),
-      repo.findPitcherPositions(targetOccupant.player_id),
+      repo.positionMap([targetOccupant.player_id]),
     ])
     const targetStatus = targetStatusRes.data?.status || 'Active'
-    let occupantPositions = []
-    if (batterPosRes.data) occupantPositions = batterPosRes.data.position_list.split(',').map((s) => s.trim())
-    if (pitcherPosRes.data) occupantPositions = pitcherPosRes.data.position_list.split(',').map((s) => s.trim())
+    const occupantPosList = occupantPosMap[targetOccupant.player_id]
+    const occupantPositions = occupantPosList ? occupantPosList.split(',').map((s) => s.trim()) : []
     occupantPositions.push('BN') // 每個人都能去 BN
     if (targetOccupant.player.batter_or_pitcher === 'batter') occupantPositions.push('Util')
     else if (targetOccupant.player.batter_or_pitcher === 'pitcher') occupantPositions.push('P')
