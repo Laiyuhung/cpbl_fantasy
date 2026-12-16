@@ -1,5 +1,5 @@
 import 'server-only'
-import bcrypt from 'bcryptjs'
+import { hashPassword, verifyPassword } from '@/lib/server/passwordHash'
 import supabase from '@/lib/server/supabaseAdmin'
 import { ApiError } from '@/lib/server/handler'
 import { passwordVersion, rememberSessionVersion, issueSession, sessionCookieOptions, SESSION_COOKIE } from '@/lib/shared/session'
@@ -29,15 +29,15 @@ export async function changePassword({ userId, currentPassword, newPassword }) {
 
   if (!user.must_change_password) {
     if (!currentPassword) throw new ApiError(400, '請輸入目前的密碼')
-    const valid = await bcrypt.compare(String(currentPassword), user.password)
+    const valid = await verifyPassword(String(currentPassword), user.password)
     if (!valid) throw new ApiError(401, '目前的密碼不正確')
   }
 
-  if (await bcrypt.compare(newPassword, user.password)) {
+  if (await verifyPassword(newPassword, user.password)) {
     throw new ApiError(400, '新密碼不能與目前密碼相同')
   }
 
-  const hashed = await bcrypt.hash(newPassword, 10)
+  const hashed = await hashPassword(newPassword)
   const { error: updErr } = await supabase
     .from('managers')
     .update({ password: hashed, must_change_password: false })
