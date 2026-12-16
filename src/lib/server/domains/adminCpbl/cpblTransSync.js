@@ -18,8 +18,8 @@ import { scrapeDoFetch, newScrapeDoSession, usingScrapeDo, CPBL_ORIGIN } from '.
 import { trackScrapeDo } from './scrapeDoUsage.js'
 import { loadConfig, loadNearbyGames, loadUsage } from './cpblLiveSync.js'
 import { getBlockedUntil, twDate } from './cpblIngest.js'
-import { friendlyError } from '../shared/apiError.js'
-import { inChunks } from './pagedQuery.js'
+import { friendlyError } from '../../../shared/apiError.js'
+import { inChunks } from '../../pagedQuery.js'
 import { createLease } from './scrapeLease.js'
 
 const MIN = 60 * 1000

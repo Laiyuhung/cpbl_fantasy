@@ -13,9 +13,9 @@ import 'server-only'
 // 寫入則略過並記 log，所以程式可以比 migration 先部署。
 //
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 腳本、測試都能直接用。
-import { taiwanDayStart, taiwanDateOfMs } from '../shared/taiwanDate.js'
+import { taiwanDayStart, taiwanDateOfMs } from '../../../shared/taiwanDate.js'
 import { createScrapeDoMeter } from './cpblLive.js'
-import { SCRAPE_DO_SOURCES } from '../shared/scrapeDoSources.js'
+import { SCRAPE_DO_SOURCES } from '../../../shared/scrapeDoSources.js'
 
 const TABLE = 'scrape_do_usage'
 const SUMMARY_FN = 'scrape_do_usage_summary'

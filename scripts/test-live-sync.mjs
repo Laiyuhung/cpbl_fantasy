@@ -1,8 +1,8 @@
-// 即時同步（src/lib/server/cpblLiveSync.js）的測試：全部用「記憶體假資料庫」，不碰正式資料庫、不打官網、不扣 Scrape.do 額度。
+// 即時同步（src/lib/server/domains/adminCpbl/cpblLiveSync.js）的測試：全部用「記憶體假資料庫」，不碰正式資料庫、不打官網、不扣 Scrape.do 額度。
 //   node --no-warnings --conditions=react-server scripts/test-live-sync.mjs
 import './ensure-react-server.mjs' // 必須是第一個 import
 import { fakeDb } from './fake-db.mjs'
-import { planGame, runLiveTick, validateConfig, DEFAULT_CONFIG, buildStatus, loadUsage } from '../src/lib/server/cpblLiveSync.js'
+import { planGame, runLiveTick, validateConfig, DEFAULT_CONFIG, buildStatus, loadUsage } from '../src/lib/server/domains/adminCpbl/cpblLiveSync.js'
 
 let pass = 0, fail = 0
 const ok = (cond, name, extra) => { if (cond) { pass++ } else { fail++; console.log('✗', name, extra ?? '') } }
@@ -359,7 +359,7 @@ const okFetch = async () => { nCalls++; return box(false) }
 
 // ═══ H. 先發打序同步（官網 box → starting_lineup）════════════════════════
 {
-  const { extractStarters, applyTeamLineup, syncGameLineups, canonTeam, matchPlayer, lineupHash } = await import('../src/lib/server/lineupSync.js')
+  const { extractStarters, applyTeamLineup, syncGameLineups, canonTeam, matchPlayer, lineupHash } = await import('../src/lib/server/domains/adminCpbl/lineupSync.js')
   const NAMES = ['甲一', '乙二', '丙三', '丁四', '戊五', '己六', '庚七', '辛八', '壬九', '替補十', '外野手']
   const mkPlayers = (team, pre) => NAMES.map((n, i) => ({ player_id: `${pre}-${i + 1}`, name: `${pre}${n}`, original_name: null, batter_or_pitcher: 'batter', _team: team }))
   const mkDb = (extra = {}) => {

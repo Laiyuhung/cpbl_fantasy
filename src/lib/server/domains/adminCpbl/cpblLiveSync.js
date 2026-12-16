@@ -17,11 +17,11 @@ import 'server-only'
 // 這個檔案不使用 '@/' 別名，所以 Next.js 與 node 測試腳本都能直接用。
 import { ingestGames, getBlockedUntil, keyOf, twDate, isMissingColumn } from './cpblIngest.js'
 import { syncGameLineups } from './lineupSync.js'
-import { notifyHighlights } from './highlightNotify.js'
-import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../shared/cpblScheduleTables.js'
+import { notifyHighlights } from '../../highlightNotify.js'
+import { kindCodeOf, SIM_REMARK, CURRENT_TABLE } from '../../../shared/cpblScheduleTables.js'
 import { loadScrapeDoUsage, trackScrapeDo } from './scrapeDoUsage.js'
 import { createLease } from './scrapeLease.js'
-import { friendlyError } from '../shared/apiError.js'
+import { friendlyError } from '../../../shared/apiError.js'
 
 export const DEFAULT_CONFIG = {
   enabled: false,

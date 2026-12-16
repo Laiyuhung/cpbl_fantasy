@@ -4,7 +4,7 @@
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：65 / 152**
+**withApi 已套用：71 / 152**
 
 ## 各領域支數
 
@@ -12,7 +12,7 @@
 |---|---|---|
 | account | 13 | 3 |
 | adminContent | 3 | 2 |
-| adminCpbl | 24 | 0 |
+| adminCpbl | 24 | 6 |
 | adminLeague | 10 | 0 |
 | adminSystem | 8 | 5 |
 | cron | 3 | 0 |
@@ -59,9 +59,9 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/admin/cpbl-box-games` | GET | 站台管理員 |  | 1 |
-| `/api/admin/cpbl-box-games/ingest` | GET, POST | 站台管理員 |  | 1 |
-| `/api/admin/cpbl-live` | GET, POST, PUT | 站台管理員 |  | 1 |
+| `/api/admin/cpbl-box-games` | GET | 站台管理員 | ✓ | 1 |
+| `/api/admin/cpbl-box-games/ingest` | GET, POST | 站台管理員 | ✓ | 1 |
+| `/api/admin/cpbl-live` | GET, POST, PUT | 站台管理員 | ✓ | 1 |
 | `/api/admin/cpbl-schedule` | GET, POST, PUT, DELETE | 站台管理員 |  | 3 |
 | `/api/admin/cpbl-schedule/bulk` | POST | 站台管理員 |  | 1 |
 | `/api/admin/cpbl-schedule/score` | PUT | 站台管理員 |  | 1 |
@@ -79,9 +79,9 @@
 | `/api/admin/stats-entry/scrape-credits` | GET | 站台管理員 |  | 2 |
 | `/api/admin/update-matchup-scores` | POST | 站台管理員 |  | 1 |
 | `/api/batting-insert` | POST | 公開 |  | 0 |
-| `/api/cpbl/box-cadence` | GET | 登入 |  | 1 |
-| `/api/cpbl/game-stats` | GET | 登入 |  | 1 |
-| `/api/cpbl/live` | GET | 登入 |  | 1 |
+| `/api/cpbl/box-cadence` | GET | 登入 | ✓ | 1 |
+| `/api/cpbl/game-stats` | GET | 登入 | ✓ | 1 |
+| `/api/cpbl/live` | GET | 登入 | ✓ | 1 |
 | `/api/pitching-insert` | POST | 公開 |  | 0 |
 
 ## adminLeague（10）

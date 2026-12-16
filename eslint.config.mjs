@@ -68,7 +68,12 @@ const eslintConfig = [
   // ── 領域的依賴方向（規範：docs/architecture/domains.md）──
   // 1–2. 已遷移的 route 與各領域共用同一份依賴規則，保留全域 createClient 限制。
   {
-    files: ["src/app/api/trade/**/*.js", "src/lib/server/domains/**/*.js"],
+    files: [
+      "src/app/api/trade/**/*.js", "src/lib/server/domains/**/*.js",
+      // adminCpbl（#321）：已遷移的 route 與呼叫它的排程入口
+      "src/app/api/admin/cpbl-box-games/**/*.js", "src/app/api/admin/cpbl-live/**/*.js",
+      "src/app/api/cpbl/**/*.js", "src/app/api/cron/cpbl-ingest/**/*.js",
+    ],
     plugins: { architecture: { rules: { "domain-imports": domainImports } } },
     rules: { "architecture/domain-imports": "error" },
   },

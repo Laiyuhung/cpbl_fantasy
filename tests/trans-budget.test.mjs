@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-const { runTransTick, monthsToFetch } = await import('../src/lib/server/cpblTransSync.js')
+const { runTransTick, monthsToFetch } = await import('../src/lib/server/domains/adminCpbl/cpblTransSync.js')
 
 // 每月 1～2 日會連上個月一起抓：用時間預算 1ms 時，第二個月份不再開始
 test('升降登錄：時間預算用完就不再開始下一個月份，已抓到的照常處理（#232）', async () => {
