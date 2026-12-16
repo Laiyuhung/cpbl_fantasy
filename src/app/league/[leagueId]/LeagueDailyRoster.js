@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
 import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { statDecimals } from '@/lib/shared/statCategories';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PlayerAvatar from '@/components/PlayerAvatar';
@@ -595,11 +596,9 @@ export default function LeagueDailyRoster({
         const formatted = formatStatDisplayValue(value, abbr);
         if (formatted !== value) return formatted;
 
-        const threeDecimals = new Set(['AVG', 'OBP', 'SLG', 'OPS', 'OBPA', 'WIN%']);
-        const twoDecimals = new Set(['ERA', 'WHIP', 'K/9', 'BB/9', 'K/BB', 'H/9']);
-
-        if (threeDecimals.has(abbr)) return Number(value || 0).toFixed(3);
-        if (twoDecimals.has(abbr)) return Number(value || 0).toFixed(2);
+        // 比率型數據的小數位數取自 statCategories.js（3 位：AVG 等；2 位：ERA 等）
+        const decimals = statDecimals(abbr);
+        if (decimals >= 2) return Number(value || 0).toFixed(decimals);
 
         const rounded = Math.round(Number(value || 0));
         return Math.abs(Number(value || 0) - rounded) < 0.000001 ? String(rounded) : Number(value || 0).toFixed(2);

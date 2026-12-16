@@ -6,6 +6,7 @@ import { useParams } from 'next/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
+import { isLowerIsBetterColumn } from '@/lib/shared/statCategories';
 import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import useBoxPolling from '@/hooks/useBoxPolling';
@@ -383,38 +384,8 @@ export default function MatchupsPage() {
         return LOSE_CLASS;
     };
 
-    // Helper to determine if higher is better for a stat
-    const isHigherBetter = (dbCol) => {
-        const col = dbCol.toLowerCase();
-        
-        // Pitcher stats where LOWER is better
-        const pitcherLowerIsBetter = {
-            'p_l': true,        // Losses
-            'p_rl': true,       // Relief Losses
-            'p_h': true,        // Hits
-            'p_hr': true,       // Home Runs
-            'p_bb': true,       // Walks
-            'p_ibb': true,      // Intentional Walks
-            'p_hbp': true,      // Hit Batters
-            'p_ra': true,       // Runs Allowed
-            'p_er': true,       // Earned Runs
-            'p_era': true,      // ERA
-            'p_whip': true,     // WHIP
-            'p_bb/9': true,     // Walks Per 9 Innings
-            'p_h/9': true,      // Hits Per 9 Innings
-            'p_obpa': true      // On-base Percentage Against
-        };
-        
-        // Batter stats where LOWER is better
-        const batterLowerIsBetter = {
-            'b_k': true,        // Strikeouts
-            'b_so': true,       // Strikeouts (alternate)
-            'b_cs': true,       // Caught Stealing
-            'b_gidp': true      // Ground Into Double Play
-        };
-        
-        return !(pitcherLowerIsBetter[col] || batterLowerIsBetter[col]);
-    };
+    // 越高越好？越低越好的欄位（p_era、b_k…）取自 statCategories.js 的 metadata
+    const isHigherBetter = (dbCol) => !isLowerIsBetterColumn(dbCol);
 
     // Helper to determine category winner (handles INF values)
     const isInfValue = (val, dbCol, stats = null) => {

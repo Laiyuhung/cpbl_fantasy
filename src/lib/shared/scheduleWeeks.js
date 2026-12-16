@@ -1,8 +1,18 @@
 // 週次表 schedule_week（2027 起）的共用工具：前後端都用同一份驗證，以及「從賽程產生初稿」的規則。
 //   kind = 'matchup'：對戰週；kind = 'add'：異動週（Add 次數每個異動週重設）。
+import { CURRENT_SEASON } from './season.js'
+import { LEGACY_YEARS } from './cpblScheduleTables.js'
+
 export const WEEK_KINDS = ['matchup', 'add']
 export const WEEK_KIND_LABEL = { matchup: '對戰週', add: '異動週' }
 export const ADD_RESET_DAYS = 7 // 異動週預設每 7 天重設
+
+/**
+ * 後台週次管理可以選的賽季：去年（還沒結束的補登）、今年（season.js 的 CURRENT_SEASON）與之後三年；
+ * 還在舊表 schedule_date / add_date 的賽季（LEGACY_YEARS）不列。換季時跟著 CURRENT_SEASON 走，不用改頁面。
+ */
+export const scheduleWeekSeasons = (current = CURRENT_SEASON) =>
+  [current - 1, current, current + 1, current + 2, current + 3].filter((s) => !LEGACY_YEARS.includes(s))
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 const DAY = 86400000

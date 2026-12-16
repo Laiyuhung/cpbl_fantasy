@@ -17,6 +17,8 @@ jobs:
       - run: npm ci
       - name: 單元測試
         run: npm test
+      - name: API 契約測試（隔離的假資料庫：#352 球員資料表、#354 待選清單重複回 409）
+        run: npm run test:contracts
       - name: Lint（只擋錯誤，警告不擋）
         run: npx next lint --max-warnings 1000
       - name: Build ＋ Cloudflare Worker 打包（用假的環境變數，不連任何真實資料庫）
