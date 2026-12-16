@@ -1,7 +1,7 @@
 import 'server-only'
 // 診斷：「這台伺服器」去打中職官網 box 頁，逐步回報看到什麼，用來判斷官網是不是擋了這個來源（IP／機房／地區）。
 //   跟 cpblLive.js 抓資料的流程一模一樣（先 GET 頁面拿 cookie 與 token，再 POST /box/getlive），但每一步都記錄：
-//   狀態碼、轉址位置、發了哪些 cookie、幾個重要的回應標頭、頁面 <title> 與前 200 字、本機出口 IP、Vercel 機房。
+//   狀態碼、轉址位置、發了哪些 cookie、幾個重要的回應標頭、頁面 <title> 與前 200 字、本機出口 IP、部署平台的機房資訊（舊的 Vercel 環境變數；Cloudflare Workers 上看 cf-ray 標頭）。
 //   不會回傳比賽數據本身，只回報「通不通」。總共約 6～8 個請求，所以不要連續狂按。
 // 不使用 '@/' 別名。
 const ORIGIN = 'https://www.cpbl.com.tw'

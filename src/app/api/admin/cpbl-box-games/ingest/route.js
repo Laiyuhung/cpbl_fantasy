@@ -30,7 +30,7 @@ export async function POST(request) {
   if (errorResponse) return errorResponse
   try {
     const body = await request.json().catch(() => ({}))
-    const { status, ...result } = await manualIngest(supabaseAdmin, body)
+    const { status, ...result } = await manualIngest(supabaseAdmin, body, { usageSource: 'admin_box_ingest' })
     return NextResponse.json({ success: result.outcome === 'ok' || result.outcome === 'nothing', ...result }, { status })
   } catch (err) {
     console.error('[cpbl-box-manual] 失敗：', err)

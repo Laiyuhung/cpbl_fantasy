@@ -54,7 +54,7 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: '尚未啟用 Scrape.do（需設定 CPBL_FETCH_VIA=scrapedo 與 SCRAPE_DO_TOKEN 並重啟伺服器）' }, { status: 503 })
     }
     if (!stored?.data || refresh !== false) {
-      const { status, ...result } = await manualIngest(supabaseAdmin, { season, kindCode, gameNo })
+      const { status, ...result } = await manualIngest(supabaseAdmin, { season, kindCode, gameNo }, { usageSource: 'admin_cpbl_import' })
       if (result.outcome !== 'ok') {
         return NextResponse.json({ success: false, error: friendlyError(result, '從官網取得數據失敗', true), outcome: result.outcome, blockedUntil: result.blockedUntil || null }, { status: status || 502 })
       }
