@@ -1,7 +1,6 @@
 import './globals.css'
 import GuardLayout from './guard'
 import NoticeHost from '@/components/NoticeHost'
-import { SpeedInsights } from '@vercel/speed-insights/next'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 
 export const metadata = {
@@ -29,8 +28,6 @@ export default function RootLayout({ children }) {
         </GuardLayout>
         <NoticeHost />
         <ServiceWorkerRegister />
-        {/* Speed Insights 只在 Vercel 部署才有後端（/_vercel/speed-insights）；Cloudflare Workers 上沒有，不要送無用的 beacon */}
-        {process.env.VERCEL ? <SpeedInsights /> : null}
       </body>
     </html>
   )

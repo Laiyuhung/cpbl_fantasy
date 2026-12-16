@@ -6,6 +6,7 @@ import { ApiError } from '@/lib/shared/apiError'
 import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/shared/fantasyPoints'
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
+import { columnsWithDecimals } from '@/lib/shared/statCategories'
 import * as repo from './repo'
 
 // 對戰的業務規則（唯讀）。呼叫端（route 的 withApi access: 'leagueMember'）已確認是聯盟成員。
@@ -302,19 +303,23 @@ function formatStats(stats) {
     else if (Number.isFinite(pitchingK) && pitchingK === 0) formatted['p_k/bb'] = 0.00
   }
 
+  // 小數位數取自 statCategories.js 每個項目的 decimals
   // 3 位小數：AVG、OBP、SLG、OPS、WIN%、OBPA（0 也要格式化成 "0.000"）
-  ;['b_avg', 'b_obp', 'b_slg', 'b_ops', 'p_win%', 'p_obpa'].forEach((key) => {
+  ;columnsWithDecimals(3).forEach((key) => {
     if (formatted[key] !== undefined) formatted[key] = Number(formatted[key] || 0).toFixed(3)
   })
 
   // 2 位小數：ERA、WHIP、K/9、BB/9、K/BB、H/9；K/BB 為 null 時保持 null（前端顯示 INF）
-  ;['p_era', 'p_whip', 'p_k/9', 'p_bb/9', 'p_k/bb', 'p_h/9'].forEach((key) => {
+  ;columnsWithDecimals(2).forEach((key) => {
     if (formatted[key] !== undefined && !(key === 'p_k/bb' && formatted[key] === null)) {
       formatted[key] = Number(formatted[key] || 0).toFixed(2)
     }
   })
 
-  if (formatted.p_ip !== undefined) formatted.p_ip = Number(formatted.p_ip || 0).toFixed(1)
+  // 投球局數：1 位（9.1 的局.出局寫法）
+  columnsWithDecimals(1).forEach((key) => {
+    if (formatted[key] !== undefined) formatted[key] = Number(formatted[key] || 0).toFixed(1)
+  })
   return formatted
 }
 
