@@ -10,6 +10,8 @@ export const listWaiverPriority = (leagueId) => supabase.from('waiver_priority')
 // 已確定晉級季後賽的人（需要傳入已讀到的排名，避免重複查）
 export const clinchedManagerIds = (leagueId, standings) => getClinchedManagerIds(supabase, leagueId, { standings })
 export const listFinalStandings = (leagueId) => supabase.from('league_final_standings').select('*').eq('league_id', leagueId).order('rank', { ascending: true })
+export const deleteFinalStandings = (leagueId) => supabase.from('league_final_standings').delete().eq('league_id', leagueId)
+export const insertFinalStandings = (rows) => supabase.from('league_final_standings').insert(rows).select()
 export const listMatchupsByIds = (leagueId, ids) => supabase.from('league_matchups').select('*').eq('league_id', leagueId).in('id', ids)
 export const playoffPlan = (leagueId) => supabase.rpc('playoff_plan', { p_league: leagueId })
 
