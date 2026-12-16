@@ -4,7 +4,7 @@ import { getMyManagerId } from '@/lib/client/currentUser';
 import React, { useState, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import PlayerDetailModal from '../../../components/PlayerDetailModal';
-import { getLeagueOverview } from '@/lib/client/leagueOverviewClient';
+import { getLeagueOverview } from '@/lib/client/api/leagueRead';
 import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplayFormat';
 import { statDecimals } from '@/lib/shared/statCategories';
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots';

@@ -1,9 +1,8 @@
-import { statsSummaryResponse } from '@/lib/server/statsSummary';
-import { withTiming } from '@/lib/server/handler'
+import { withApi } from '@/lib/server/handler'
+import { getSummaryStats } from '@/lib/server/domains/player'
 
-// 打者統計彙總（v_batting_summary）。實作在 src/lib/server/statsSummary.js（打者與投手共用）。
-async function handleGet(request) {
-  return statsSummaryResponse(request, 'batting');
-}
-
-export const GET = withTiming(handleGet)
+// 打者統計彙總（v_batting_summary）。?time_window=（已知區間）、?league_id=（uuid，積分制聯盟會多 fp）。不需要登入。
+export const GET = withApi(async (request) => {
+  const { searchParams } = new URL(request.url)
+  return getSummaryStats('batting', { timeWindow: searchParams.get('time_window') || undefined, leagueId: searchParams.get('league_id') })
+}, { label: 'playerStats/batting-summary', fallback: '發生未預期的錯誤' })

@@ -14,7 +14,7 @@ import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCateg
 import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
-import { getLeagueSettingsBootstrap } from '@/lib/client/leagueSettingsBootstrapClient';
+import { getLeagueSettingsBootstrap } from '@/lib/client/api/leagueRead';
 import { errMsg } from '@/lib/client/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];

@@ -1,104 +1,21 @@
-import supabase from '@/lib/server/supabaseAdmin';
-import { NextResponse } from 'next/server';
-import { loadLeagueOverview } from '@/lib/server/loaders/leagueOverview';
-import { ApiError } from '@/lib/shared/apiError';
-import { requireLeagueRole, requireLeagueReadable } from '@/lib/server/auth';
-import { withTiming } from '@/lib/server/handler'
+import { NextResponse } from 'next/server'
+import { withApi, ApiError } from '@/lib/server/handler'
+import { requireLeagueReadable } from '@/lib/server/auth'
+import { getLeagueOverview, deleteLeague } from '@/lib/server/domains/leagueRead'
 
-async function handleGet(request, { params }) {
-  try {
-    const { leagueId } = await params;
-    // 成員、網站管理員、公開聯盟、被邀請的人才能讀（#69）；原本沒有任何檢查
-    const { errorResponse: readError } = await requireLeagueReadable(leagueId, { allowInvited: true, inviteCode: new URL(request.url).searchParams.get('code') || '' });
-    if (readError) return readError;
-    const payload = await loadLeagueOverview(leagueId);
+// GET：聯盟總覽。成員、網站管理員、公開聯盟、被邀請的人（或帶有效邀請碼 ?code=）才能讀（#69）
+export const GET = withApi(async (request, { params }) => {
+  const { leagueId } = await params
+  const inviteCode = new URL(request.url).searchParams.get('code') || ''
+  const { errorResponse } = await requireLeagueReadable(leagueId, { allowInvited: true, inviteCode })
+  if (errorResponse) return errorResponse
+  return NextResponse.json(await getLeagueOverview(leagueId), {
+    headers: { 'Cache-Control': 'private, max-age=0, must-revalidate' },
+  })
+}, { label: 'league GET', fallback: '伺服器發生錯誤' })
 
-    return NextResponse.json(
-      payload,
-      {
-        headers: {
-          'Cache-Control': 'private, max-age=0, must-revalidate'
-        }
-      }
-    );
-  } catch (error) {
-    if (error instanceof ApiError) {
-      return NextResponse.json({ success: false, error: error.message }, { status: error.status });
-    }
-    console.error('Server error:', error);
-    return NextResponse.json({ success: false, error: '伺服器發生錯誤' }, { status: 500 });
-  }
-}
-
-// DELETE: Delete entire league (Commissioner only)
-export async function DELETE(request, { params }) {
-  try {
-    const { leagueId } = await params;
-
-    if (!leagueId) {
-      return NextResponse.json(
-        { success: false, error: '缺少聯盟編號' },
-        { status: 400 }
-      );
-    }
-
-    // 只有該聯盟的主委可以刪除整個聯盟
-    const { errorResponse: roleError } = await requireLeagueRole(leagueId, ['Commissioner']);
-    if (roleError) return roleError;
-
-    // Check if league is finalized (record exists = finalized)
-    const { data: finalizedStatus, error: finalizedError } = await supabase
-      .from('league_finalized_status')
-      .select('league_id')
-      .eq('league_id', leagueId)
-      .single();
-
-    if (!finalizedError && finalizedStatus) {
-      return NextResponse.json(
-        { success: false, error: '聯盟已鎖定隊伍名單，無法刪除，請先解除鎖定' },
-        { status: 403 }
-      );
-    }
-
-    // Remove test_league linkage first to avoid FK constraint conflicts.
-    const { error: testLeagueDeleteError } = await supabase
-      .from('test_league')
-      .delete()
-      .eq('league_id', leagueId);
-
-    if (testLeagueDeleteError) {
-      console.error('Error deleting test_league row:', testLeagueDeleteError);
-      return NextResponse.json(
-        { success: false, error: '刪除測試聯盟關聯失敗' },
-        { status: 500 }
-      );
-    }
-
-    // Delete league_settings will cascade delete all related data
-    const { error: deleteError } = await supabase
-      .from('league_settings')
-      .delete()
-      .eq('league_id', leagueId);
-
-    if (deleteError) {
-      console.error('Error deleting league:', deleteError);
-      return NextResponse.json(
-        { success: false, error: '刪除聯盟失敗' },
-        { status: 500 }
-      );
-    }
-
-    return NextResponse.json({
-      success: true,
-      message: '聯盟已刪除'
-    });
-  } catch (error) {
-    console.error('Server error:', error);
-    return NextResponse.json(
-      { success: false, error: '伺服器發生錯誤' },
-      { status: 500 }
-    );
-  }
-}
-
-export const GET = withTiming(handleGet)
+// DELETE：刪除整個聯盟。access 擋掉非管理員；共同管理員也不行，只有主委（訊息與原本的權限檢查相同）
+export const DELETE = withApi(async (_request, { params }, { role }) => {
+  if (role !== 'Commissioner') throw new ApiError(403, '只有聯盟的管理員或共同管理員可以執行這個操作')
+  return deleteLeague((await params).leagueId)
+}, { access: 'leagueAdmin', label: 'league DELETE', fallback: '伺服器發生錯誤' })
