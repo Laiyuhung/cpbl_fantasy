@@ -1,3 +1,5 @@
+import { abbrsWithDecimals } from './statCategories.js';
+
 export const extractStatAbbr = (statKey) => {
   const raw = String(statKey || '').trim();
   if (!raw) return '';
@@ -23,10 +25,11 @@ const withLeadingDot = (fixedText) => fixedText.replace(/^(-?)0\./, '$1.');
 //   IP：局數 + 出局數（9.1 = 9 又 1/3 局、23.0）
 //   FP：2 位小數
 //   INF 原樣顯示；沒有值顯示 -；計次型數據（H、HR、RBI…）不處理，原值顯示
+//   小數位數取自 statCategories.js 每個項目的 decimals（FP 不是數據項目，固定 2 位）。
 export const STAT_FORMAT_GUIDE = {
-  threeDecimalsNoLeadingZero: ['AVG', 'OBP', 'SLG', 'OPS', 'OBPA', 'WIN%'],
-  twoDecimals: ['ERA', 'WHIP', 'K/9', 'BB/9', 'H/9', 'K/BB', 'FP'],
-  inningsNotation: ['IP'],
+  threeDecimalsNoLeadingZero: abbrsWithDecimals(3),
+  twoDecimals: [...abbrsWithDecimals(2), 'FP'],
+  inningsNotation: abbrsWithDecimals(1),
 };
 
 // 資料庫的 IP 是 9.1、17.2 這種「局.出局數」寫法（出局數只會是 0、1、2）；
