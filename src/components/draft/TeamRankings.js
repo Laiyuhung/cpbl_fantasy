@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { DRAFT_STAT_WINDOW } from '@/lib/shared/draftConfig';
 import { getTeamRankings } from '@/lib/client/api/standings';
 
-// 玩家排名：每位玩家已選球員的各項 Z 分數加總，和其他玩家比較（算法與球員排名相同，見 src/lib/server/playerRanks.js）。
+// 玩家排名：每位玩家已選球員的各項 Z 分數加總，和其他玩家比較（算法與球員排名相同，見 src/lib/server/domains/standings/playerRanks.js）。
 // 每一格：上面是這一項的總和，下面小字是這一項在所有玩家中的名次；最左邊是依總分的總排名。
 const WINDOWS = [
     { value: '2026 Season', label: '2026 球季' },

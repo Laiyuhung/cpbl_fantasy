@@ -2,13 +2,14 @@
 // 聯盟頁上的「查看歷史」入口：這個聯盟有歷史頁（已結束並封存）才會出現，點了直接進到這個聯盟的歷史。
 import { useEffect, useState } from 'react'
 import Link from 'next/link'
+import { getHistoryAvailability } from '@/lib/client/api/standings'
 
 export default function HistoryLinkBanner({ leagueId }) {
   const [info, setInfo] = useState(null)
   useEffect(() => {
     if (!leagueId) return
     let cancelled = false
-    fetch(`/api/history/${leagueId}/available`).then((r) => r.json()).then((j) => { if (!cancelled && j?.available) setInfo(j) }).catch(() => { })
+    getHistoryAvailability(leagueId).then((j) => { if (!cancelled && j?.available) setInfo(j) }).catch(() => { })
     return () => { cancelled = true }
   }, [leagueId])
   if (!info) return null

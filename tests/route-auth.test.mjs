@@ -45,6 +45,7 @@ const PUBLIC_HANDLERS = {
   'playerStats/game-day-status/route.js#GET': '比賽日狀態（公開）',
   'playerStats/player/[playerId]/route.js#GET': '球員數據（公開）',
   'playerStats/recent-games/route.js#GET': '球員近期比賽（公開）',
+  'history/[leagueId]/available/route.js#GET': '只回「這個聯盟有沒有歷史頁」的布林值；沒登入、不是成員都回 available: false（登入與成員檢查在 standings 領域的 getHistoryAvailability）',
 }
 
 function routeFiles(dir, out = []) {
@@ -177,10 +178,12 @@ test("src/app/api 底下的 route 不得出現 'use server'", () => {
 })
 
 // 會寫入聯盟資料的 route：不能只確認「id 是本人」，還要確認是這個聯盟的成員（#65／#173）。
-// 這裡只檢查檔案裡有呼叫 requireSelfInLeague／requireLeagueMember／requireLeagueRole；逐個方法的檢查見 #179。
+// 這裡只檢查檔案裡有呼叫 requireSelfInLeague／requireLeagueMember／requireLeagueRole，或 withApi 宣告 access: 'leagueMember'／'leagueAdmin'；
+// 逐個方法的檢查見 #179（名單領域逐方法的存取等級見下一個測試）。
 const LEAGUE_WRITE_ROUTES = [
   'league/[leagueId]/ownership/route.js',
   'league/[leagueId]/transaction/add-drop/route.js',
+  'league/[leagueId]/roster/move/route.js',
   'league/[leagueId]/draft/queue/route.js',
   'waiver_claims/route.js',
   'watched/route.js',
@@ -194,8 +197,43 @@ test('聯盟寫入類 route 都有檢查聯盟成員', () => {
   const domainSrc = { trade: fs.readFileSync(new URL('../src/lib/server/domains/trade/service.js', import.meta.url), 'utf8') }
   const missing = LEAGUE_WRITE_ROUTES.filter((k) => {
     const src = byRel.get(k)?.src || ''
-    if (/requireSelfInLeague|requireLeagueMember|requireLeagueRole/.test(src)) return false
+    if (/requireSelfInLeague|requireLeagueMember|requireLeagueRole|\baccess:\s*'league(?:Member|Admin)'/.test(src)) return false
     return !(k.startsWith('trade/') && /import .*domains\/trade/.test(src) && /assertLeagueMember\(/.test(domainSrc.trade))
   })
   assert.deepEqual(missing, [])
+})
+
+// 名單領域（#315）：每支 route 的每個方法都在 withApi 宣告存取等級，不在 route 裡自己呼叫 requireSelf／requireSelfInLeague。
+// 「請求裡的 manager_id 必須是本人」改用 assertSelf（在宣告的存取檢查之後）。
+// 例外寫在值裡：ownership GET 公開聯盟的訪客也能讀（#69），用 requireLeagueReadable；
+// waiver_claims/manage 的 DELETE／PUT 不帶聯盟編號，只要求登入（資料庫函式只動登入者自己的申請）。
+const ROSTER_ACCESS = {
+  'league/[leagueId]/acquisitions/route.js#GET': 'leagueMember',
+  'league/[leagueId]/acquisitions/bulk/route.js#POST': 'leagueMember',
+  'league/[leagueId]/ownership/route.js#GET': 'requireLeagueReadable',
+  'league/[leagueId]/ownership/route.js#POST': 'leagueMember',
+  'league/[leagueId]/ownership/route.js#DELETE': 'leagueMember',
+  'league/[leagueId]/roster/route.js#GET': 'leagueMember',
+  'league/[leagueId]/roster/move/route.js#POST': 'leagueMember',
+  'league/[leagueId]/transaction/add-drop/route.js#POST': 'leagueMember',
+  'league/[leagueId]/transactions/route.js#GET': 'leagueMember',
+  'league/[leagueId]/weekly-ip/route.js#GET': 'leagueMember',
+  'waiver_claims/route.js#POST': 'leagueMember',
+  'waiver_claims/manage/route.js#GET': 'leagueMember',
+  'waiver_claims/manage/route.js#PUT': 'session',
+  'waiver_claims/manage/route.js#DELETE': 'session',
+  'watched/route.js#GET': 'leagueMember',
+  'watched/route.js#POST': 'leagueMember',
+  'watched/route.js#DELETE': 'leagueMember',
+}
+test('名單領域的 route：每個方法宣告的存取等級和清單一致', () => {
+  const actual = {}
+  for (const r of routes.filter((r) => /domains\/roster['"]/.test(r.src))) {
+    assert.doesNotMatch(r.src, /\brequireSelf(?:InLeague)?\(/, `${r.rel} 不應該在 route 裡呼叫 requireSelf／requireSelfInLeague（改宣告 access ＋ assertSelf）`)
+    for (const h of handlersOf(r.src)) {
+      const declared = /\baccess:\s*'(\w+)'/.exec(h.text)?.[1]
+      actual[`${r.rel}#${h.method}`] = declared || (/requireLeagueReadable\(/.test(h.text) ? 'requireLeagueReadable' : '（未宣告）')
+    }
+  }
+  assert.deepEqual(actual, ROSTER_ACCESS)
 })

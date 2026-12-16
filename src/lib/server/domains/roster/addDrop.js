@@ -1,22 +1,20 @@
 import 'server-only'
 // 加人（可附帶丟人）的共用服務（#97）：驗證 → 呼叫資料庫的 add_drop_player 一次交易寫入。
+// 原本在 lib/server/rosterTransactions.js（#315 搬進 roster 領域；查表都在 ./repo）。
 // add-drop route 與 ownership POST（只加不丟）都走這裡，所以規則只有一份：
 //   淘汰隊伍、每週 Add 上限、名單／先發／外籍上限、NA 格位、丟人方式（直接釋出或進 Waiver）、競爭情況（球員剛被別人加走／在 Waiver 中）。
 // 回傳 NextResponse（成功：{ success: true, slot }；失敗：{ success: false, error } 加上狀態碼）。
-import { testDataFilters } from '@/lib/server/testData';
 import { NextResponse } from 'next/server';
-import supabase from '@/lib/server/supabaseAdmin';
-import { getAcquisitionUsage } from '@/lib/server/acquisitions'
 import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated';
+import { checkEliminatedStatus } from '@/lib/server/domains/standings';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
 import { friendlyError } from '@/lib/shared/apiError'
 import { parseWaiverDays } from '@/lib/shared/waiver'
 import { isForeigner } from '@/lib/shared/playerStatus'
 import { isUuid } from '@/lib/shared/queryInput'
-import { createLeagueRepo } from '@/lib/server/repos/leagueRepo';
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings';
+import * as repo from './repo';
 
 /** 呼叫端要先確認 managerId 是登入者本人、且是這個聯盟的成員。 */
 export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPlayerId, requestedSlot }) {
@@ -36,10 +34,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         }
 
         // 1. Fetch Settings
-        const { data: settings } = await createLeagueRepo(supabase).getSettings(
-            leagueId,
-            'roster_positions, foreigner_on_team_limit, foreigner_active_limit, waiver_players_unfreeze_time, max_acquisitions_per_week, allow_injured_to_injury_slot'
-        );
+        const { data: settings } = await repo.findAddDropSettings(leagueId);
 
         const rosterConfig = settings?.roster_positions || {};
         const naLimit = getNaLimit(rosterConfig);
@@ -49,7 +44,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         const waiverDays = parseWaiverDays(settings?.waiver_players_unfreeze_time);
 
         // --- MAX ACQUISITIONS CHECK ---
-        const acq = await getAcquisitionUsage(supabase, {
+        const acq = await repo.acquisitionUsage({
             leagueId, managerIds: [managerId], date: getTaiwanDateString(new Date()),
             maxAcquisitionsPerWeek: settings?.max_acquisitions_per_week,
         });
@@ -76,11 +71,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
             const dropTime = new Date();
             const taiwanDateStr = getTaiwanDateString(dropTime);
 
-            const { data: dropPlayerData, error: dpError } = await supabase
-                .from('player_list')
-                .select('team, name')
-                .eq('player_id', dropPlayerId)
-                .maybeSingle();
+            const { data: dropPlayerData, error: dpError } = await repo.findPlayerTeamName(dropPlayerId);
 
             if (dpError) throw dpError;
             if (!dropPlayerData) {
@@ -88,25 +79,12 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
             }
             dropPlayerInfo = dropPlayerData;
 
-            const { data: rosterPos, error: rpError } = await supabase
-                .from('league_roster_positions')
-                .select('position')
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .eq('player_id', dropPlayerId)
-                .eq('game_date', taiwanDateStr)
-                .single();
+            const { data: rosterPos } = await repo.findRosterPosition(leagueId, managerId, dropPlayerId, taiwanDateStr);
 
             if (rosterPos && !['BN', 'NA'].includes(rosterPos.position)) {
                 // 球員「今天」所屬的球隊（轉隊有預約生效日時，生效日前後各用各的）
                 const dropTeamToday = teamOn(await getTeamHistory(), dropPlayerId, taiwanDateStr, dropPlayerInfo.team);
-                const { data: teamGame } = await (await testDataFilters(leagueId)).sched(supabase
-                    .from('cpbl_schedule')
-                    .select('time, is_postponed')
-                    .eq('date', taiwanDateStr)
-                    .eq('major_game', true)
-                    .or(`home.eq.${dropTeamToday},away.eq.${dropTeamToday}`))
-                    .single();
+                const { data: teamGame } = await repo.findTeamGameTime(leagueId, dropTeamToday, taiwanDateStr);
 
                 if (teamGame && teamGame.time && !teamGame.is_postponed) {
                     const gameTimeUTC = new Date(teamGame.time);
@@ -121,13 +99,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
                 }
             }
 
-            const { data: fetchedDropOwnership, error: fetchDropError } = await supabase
-                .from('league_player_ownership')
-                .select('*')
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .eq('player_id', dropPlayerId)
-                .single();
+            const { data: fetchedDropOwnership, error: fetchDropError } = await repo.findOwnershipOf(leagueId, managerId, dropPlayerId);
 
             if (fetchDropError && fetchDropError.code !== 'PGRST116') throw fetchDropError;
             if (!fetchedDropOwnership) {
@@ -161,20 +133,12 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         // Fetch Current Roster (after drop)
 
         // Get Add Player Info
-        const { data: addPlayer } = await supabase
-            .from('player_list')
-            .select('*')
-            .eq('player_id', addPlayerId)
-            .maybeSingle();
+        const { data: addPlayer } = await repo.findPlayerRow(addPlayerId);
         if (!addPlayer) {
             return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
         }
 
-        const { data: addPlayerStatus } = await supabase
-            .from('real_life_player_status')
-            .select('status')
-            .eq('player_id', addPlayerId)
-            .single();
+        const { data: addPlayerStatus } = await repo.findRealLifeStatus(addPlayerId);
 
         const realStatus = addPlayerStatus?.status || 'Active';
 
@@ -187,33 +151,16 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         const checkDateStr = taiwanToday();
 
         let targetRosterSnapshot = [];
-        const { data: currentRosterData } = await supabase
-            .from('league_roster_positions')
-            .select('position, player_id, player:player_list(identity)')
-            .eq('league_id', leagueId)
-            .eq('manager_id', managerId)
-            .eq('game_date', checkDateStr);
+        const { data: currentRosterData } = await repo.listRosterIdentities(leagueId, managerId, checkDateStr);
 
         targetRosterSnapshot = currentRosterData || [];
 
         // If today has no roster (e.g. pre-season), find the closest future date's snapshot
         if (targetRosterSnapshot.length === 0) {
-            const { data: futureDates } = await supabase
-                .from('league_roster_positions')
-                .select('game_date')
-                .eq('league_id', leagueId)
-                .eq('manager_id', managerId)
-                .gte('game_date', checkDateStr)
-                .order('game_date', { ascending: true })
-                .limit(1);
+            const { data: futureDates } = await repo.findNextRosterDate(leagueId, managerId, checkDateStr);
 
             if (futureDates && futureDates.length > 0) {
-                const { data: nextRosterData } = await supabase
-                    .from('league_roster_positions')
-                    .select('position, player_id, player:player_list(identity)')
-                    .eq('league_id', leagueId)
-                    .eq('manager_id', managerId)
-                    .eq('game_date', futureDates[0].game_date);
+                const { data: nextRosterData } = await repo.listRosterIdentities(leagueId, managerId, futureDates[0].game_date);
                 targetRosterSnapshot = nextRosterData || [];
             }
         }
@@ -288,11 +235,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         // 任何一步失敗整段回滾——不會再留下「持有但不在名單上」的球員，也不會少記異動次數。
         // 球員已被別人持有／在 Waiver 中等競爭情況，由函式在 roster 鎖內重新檢查並回 409。
         // 1. Get Schedule Info for Season End
-        const { data: scheduleInfo } = await supabase
-            .from('league_schedule')
-            .select('week_number, week_start, week_end')
-            .eq('league_id', leagueId)
-            .order('week_number', { ascending: true });
+        const { data: scheduleInfo } = await repo.listScheduleWeeks(leagueId);
 
         let seasonEndStr = null;
         let seasonStartStr = null;
@@ -307,7 +250,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         const startDateStr = seasonStartStr && todayStr < seasonStartStr ? seasonStartStr : todayStr;
 
         // 沒有賽程：只產生今天一天（p_end 為 null）；開季前則從開季日起到季末
-        const { data: result, error: rpcError } = await supabase.rpc('add_drop_player', {
+        const { data: result, error: rpcError } = await repo.addDropPlayerRpc({
             p_league_id: leagueId,
             p_manager_id: managerId,
             p_add_player_id: addPlayerId,

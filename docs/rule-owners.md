@@ -15,4 +15,4 @@
 3. 新增這類雙份規則時，在這張表加一列。
 
 ## 尚未有一致性測試
-- 自動選秀的選人順序（SQL `draft_choose_player` 與 JS `draftAutoPick.js` 的 `pickBestAvailable`）：JS 這邊有單元測試，SQL 那邊沒有，改排序規則時請手動對照。
+- 自動選秀的選人順序：只剩 SQL `draft_choose_player` 一份（JS 備援 `pickBestAvailable` 在 #105 拿掉、#316 刪除），目前沒有測試，改排序規則時請在資料庫實際驗證。

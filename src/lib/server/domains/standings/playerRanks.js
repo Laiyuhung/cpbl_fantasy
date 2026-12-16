@@ -2,13 +2,12 @@ import 'server-only'
 // 球員在聯盟內的排名（依各時間區間的 Z 分數加總）。
 // 計算方式與 /api/league/[leagueId]/rankings 完全相同，但一次算完所有時間區間，並在伺服器記憶體快取，
 // 球員詳細視窗不用再為了「一個名次」去抓 8 次完整排行榜。
-import supabaseAdmin from '@/lib/server/supabaseAdmin';
+// 資料表查詢都在同領域的 repo.js（原 src/lib/server/playerRanks.js）。
 import { RANK_TIME_WINDOWS } from '@/lib/shared/season';
-import { loadCategoryWeights } from '@/lib/server/leagueScoring';
+import * as repo from './repo';
 
 const NO_WEIGHTS = { batter: {}, pitcher: {} };
 
-export { RANK_TIME_WINDOWS };
 
 // Map League Settings strings to View Columns
 const BATTER_STAT_MAP = {
@@ -92,7 +91,7 @@ async function getWindowRows(timeWindow) {
     if (hit && Date.now() - hit.at < WINDOW_TTL_MS) return hit;
     let pending = teamWindowInflight.get(timeWindow);
     if (!pending) {
-        pending = Promise.all([fetchPagedWindow('v_batting_scoring', timeWindow), fetchPagedWindow('v_pitching_scoring', timeWindow)])
+        pending = Promise.all([repo.fetchPagedWindow('v_batting_scoring', timeWindow), repo.fetchPagedWindow('v_pitching_scoring', timeWindow)])
             .then(([bat, pitch]) => {
                 const entry = { at: Date.now(), batRows: bat, pitchRows: pitch, bat: new Map(bat.map((r) => [r.player_id, r])), pitch: new Map(pitch.map((r) => [r.player_id, r])) };
                 teamWindowCache.set(timeWindow, entry);
@@ -105,11 +104,7 @@ async function getWindowRows(timeWindow) {
 }
 
 async function computeLeagueRanks(leagueId) {
-    const { data: settings, error: settingsError } = await supabaseAdmin
-        .from('league_settings')
-        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-        .eq('league_id', leagueId)
-        .single();
+    const { data: settings, error: settingsError } = await repo.findRankSettings(leagueId);
     if (settingsError || !settings) throw new Error('找不到設定');
 
     const isH2HPoints = settings.scoring_type === 'Head-to-Head Fantasy Points';
@@ -118,7 +113,7 @@ async function computeLeagueRanks(leagueId) {
 
     const [wins, categoryWeights] = await Promise.all([
         Promise.all(RANK_TIME_WINDOWS.map((tw) => getWindowRows(tw))),
-        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
+        isH2HPoints ? repo.categoryWeights(leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
     const batterWeights = categoryWeights.batter;
     const pitcherWeights = categoryWeights.pitcher;
@@ -183,52 +178,15 @@ const listCache = new Map(); // `${leagueId}|${timeWindow}` -> { at, rankings }
 const listInflight = new Map();
 let playerNamesCache = { at: 0, map: null };
 
-async function fetchPagedWindow(table, timeWindow) {
-    const rows = [];
-    const pageSize = 1000;
-    for (let from = 0; ; from += pageSize) {
-        let result = null;
-        for (let attempt = 0; attempt < 3; attempt++) {
-            result = await supabaseAdmin
-                .from(table)
-                .select('*')
-                .eq('time_window', timeWindow)
-                .order('player_id', { ascending: true })
-                .range(from, from + pageSize - 1);
-            if (!result.error) break;
-            await new Promise((r) => setTimeout(r, 300 * (attempt + 1)));
-        }
-        if (result.error) throw new Error(`${table}: ${result.error.message}`);
-        rows.push(...(result.data || []));
-        if (!result.data || result.data.length < pageSize) break;
-    }
-    return rows;
-}
-
 async function getPlayerNames() {
     if (playerNamesCache.map && Date.now() - playerNamesCache.at < 5 * 60 * 1000) return playerNamesCache.map;
-    const map = new Map();
-    const pageSize = 1000;
-    for (let from = 0; ; from += pageSize) {
-        const { data, error } = await supabaseAdmin
-            .from('player_list')
-            .select('player_id, name, team')
-            .order('player_id', { ascending: true })
-            .range(from, from + pageSize - 1);
-        if (error) throw new Error(`player_list: ${error.message}`);
-        (data || []).forEach((p) => map.set(p.player_id, p));
-        if (!data || data.length < pageSize) break;
-    }
+    const map = await repo.fetchAllPlayerNames();
     playerNamesCache = { at: Date.now(), map };
     return map;
 }
 
 async function computeRankedList(leagueId, timeWindow) {
-    const { data: settings, error: settingsError } = await supabaseAdmin
-        .from('league_settings')
-        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-        .eq('league_id', leagueId)
-        .single();
+    const { data: settings, error: settingsError } = await repo.findRankSettings(leagueId);
     if (settingsError || !settings) {
         const err = new Error('找不到設定');
         err.status = 404;
@@ -241,7 +199,7 @@ async function computeRankedList(leagueId, timeWindow) {
     const [win, names, categoryWeights] = await Promise.all([
         getWindowRows(timeWindow),
         getPlayerNames(),
-        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
+        isH2HPoints ? repo.categoryWeights(leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
 
     const batterWeights = categoryWeights.batter;
@@ -339,11 +297,7 @@ function competitionRanks(entries) {
  * teams 依總排名排序。
  */
 export async function getTeamRankings(leagueId, timeWindow) {
-    const { data: settings, error: settingsError } = await supabaseAdmin
-        .from('league_settings')
-        .select('scoring_type, batter_stat_categories, pitcher_stat_categories')
-        .eq('league_id', leagueId)
-        .single();
+    const { data: settings, error: settingsError } = await repo.findRankSettings(leagueId);
     if (settingsError || !settings) {
         const err = new Error('找不到設定');
         err.status = 404;
@@ -355,9 +309,9 @@ export async function getTeamRankings(leagueId, timeWindow) {
 
     const [win, picksRes, membersRes, weight] = await Promise.all([
         getWindowRows(timeWindow),
-        supabaseAdmin.from('draft_picks').select('manager_id, player_id').eq('league_id', leagueId).not('player_id', 'is', null),
-        supabaseAdmin.from('league_members').select('manager_id, nickname, joined_at').eq('league_id', leagueId).order('joined_at', { ascending: true }),
-        isH2HPoints ? loadCategoryWeights(supabaseAdmin, leagueId) : Promise.resolve(NO_WEIGHTS),
+        repo.listDraftedPlayers(leagueId),
+        repo.listMembersByJoin(leagueId),
+        isH2HPoints ? repo.categoryWeights(leagueId) : Promise.resolve(NO_WEIGHTS),
     ]);
     if (picksRes.error) throw new Error(`draft_picks: ${picksRes.error.message}`);
     if (membersRes.error) throw new Error(`league_members: ${membersRes.error.message}`);

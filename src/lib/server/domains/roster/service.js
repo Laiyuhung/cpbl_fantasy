@@ -4,9 +4,9 @@ import { getTaiwanDateString, taiwanToday, addTaiwanDays, taiwanDayStart, taiwan
 import { getNaLimit } from '@/lib/shared/rosterSlots'
 import { isWaiverClosed, WAIVER_CLOSED_TEXT, parseWaiverDays } from '@/lib/shared/waiver'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
-import { checkEliminatedStatus } from '@/lib/server/checkEliminated'
+import { checkEliminatedStatus } from '@/lib/server/domains/standings'
 import { loadBoxscoreRows } from '@/lib/server/boxscoreRows'
-import { processAddDrop } from '@/lib/server/rosterTransactions'
+import { processAddDrop } from './addDrop'
 import { loadRoster } from '@/lib/server/loaders/roster'
 import { loadAcquisitionSummary } from '@/lib/server/loaders/acquisitions'
 import { loadOwnerships } from '@/lib/server/loaders/ownership'
@@ -26,7 +26,7 @@ export const getOwnerships = (leagueId) => loadOwnerships(leagueId)
 export const getWatched = (leagueId, managerId) => loadWatched(leagueId, managerId)
 
 // ───────────── 加人／丟人 ─────────────
-// 驗證與寫入在 lib/server/rosterTransactions.js（資料庫 add_drop_player 單一交易）；回傳 Response（過渡：之後再拆進 domain）。
+// 驗證與寫入在 ./addDrop.js（資料庫 add_drop_player 單一交易）；回傳 Response。
 export function addDrop(args) {
   return processAddDrop(args)
 }

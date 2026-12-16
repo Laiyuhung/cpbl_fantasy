@@ -1,12 +1,18 @@
 import { withApi } from '@/lib/server/handler'
-import { requireSelfInLeague } from '@/lib/server/auth'
+import { assertSelf } from '@/lib/server/auth'
+import { parseBody } from '@/lib/server/validate'
 import { addDrop } from '@/lib/server/domains/roster'
 
 // 加人（可附帶丟人）。實際的驗證與寫入在 domains/roster（ownership POST 共用同一份）。
-export const POST = withApi(async (request, { params }) => {
+// 錯誤訊息沿用流程原本的：缺加入的球員 →「缺少必要欄位」，球員編號不是 UUID →「找不到這位球員」（#271）
+export const POST = withApi(async (request, { params }, { userId }) => {
   const { leagueId } = await params
-  const { managerId: claimed, addPlayerId, dropPlayerId, targetSlot } = await request.json()
-  const { errorResponse, userId } = await requireSelfInLeague(claimed, leagueId)
-  if (errorResponse) return errorResponse
+  const { managerId: claimed, addPlayerId, dropPlayerId, targetSlot } = parseBody(await request.json(), {
+    managerId: { type: 'string', label: '玩家編號', required: false, max: 100 },
+    addPlayerId: { type: 'uuid', label: '球員編號', missing: '缺少必要欄位', invalid: '找不到這位球員' },
+    dropPlayerId: { type: 'uuid', label: '球員編號', required: false, invalid: '找不到這位球員' },
+    targetSlot: { type: 'string', label: '格位', required: false, max: 10 },
+  })
+  assertSelf(userId, claimed)
   return addDrop({ leagueId, managerId: userId, addPlayerId, dropPlayerId, requestedSlot: targetSlot })
-}, { label: 'league/transaction/add-drop' })
+}, { access: 'leagueMember', label: 'league/transaction/add-drop' })

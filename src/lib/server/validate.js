@@ -15,9 +15,13 @@
 //   label     錯誤訊息裡的欄位名稱（預設用欄位名）
 //   required  預設 true；false 時缺少回 default（沒有 default 就是 undefined）
 //   min／max  int 的範圍；string 的最大長度（max）；array 的最大筆數（max）
+//   missing／invalid  換掉預設的錯誤訊息（route 原本就有自己的中文訊息時沿用，例如「缺少必要欄位」）
 //
 // 錯誤訊息統一：缺少 → 「缺少{label}」；格式不對 → 「{label}格式不正確」。
-import { ApiError } from '@/lib/server/handler'
+//
+// 聯盟編號在 query／body（不在網址路徑）時，交給 withApi 的 leagueId 選項先驗證再檢查成員：
+//   withApi(handler, { access: 'leagueMember', leagueId: leagueIdFromBody() })
+import { ApiError, readJsonBody } from '@/lib/server/handler'
 import { isIsoDate } from '@/lib/shared/queryInput'
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -62,10 +66,10 @@ export function parseObject(source, spec) {
     const raw = src[key]
     if (isMissing(raw) && !(Array.isArray(raw))) {
       if (rule.required === false) { if ('default' in rule) out[key] = rule.default; continue }
-      throw new ApiError(400, `缺少${label}`)
+      throw new ApiError(400, rule.missing || `缺少${label}`)
     }
     const r = coerce(raw, rule)
-    if (r.bad) throw new ApiError(400, `${label}格式不正確`)
+    if (r.bad) throw new ApiError(400, rule.invalid || `${label}格式不正確`)
     out[key] = r.value
   }
   return out
@@ -78,4 +82,16 @@ export const parseBody = (body, spec) => parseObject(body, spec)
 export function parseQuery(url, spec) {
   const params = new URL(url).searchParams
   return parseObject(Object.fromEntries(params.entries()), spec)
+}
+
+// ── withApi 的 leagueId 選項用：從 query／body 取聯盟編號，先驗證是 UUID（rule 可換訊息，例如 { missing: '缺少必要欄位' }）──
+const leagueIdRule = (rule) => ({ type: 'uuid', label: '聯盟編號', ...rule })
+
+export function leagueIdFromQuery(field = 'league_id', rule = {}) {
+  return (request) => parseQuery(request.url, { [field]: leagueIdRule(rule) })[field]
+}
+
+/** body 只解析一次（readJsonBody），handler 之後照常 await request.json() */
+export function leagueIdFromBody(field = 'league_id', rule = {}) {
+  return async (request) => parseBody(await readJsonBody(request), { [field]: leagueIdRule(rule) })[field]
 }

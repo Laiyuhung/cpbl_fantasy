@@ -4,7 +4,7 @@ import { ApiError } from '../src/lib/shared/apiError.js'
 import { ApiError as FromHandler } from '../src/lib/server/handler.js'
 import { loadOwnerships } from '../src/lib/server/loaders/ownership.js'
 import { loadRoster } from '../src/lib/server/loaders/roster.js'
-import { loadRankings } from '../src/lib/server/loaders/rankings.js'
+import { getPlayerRankings as loadRankings } from '../src/lib/server/domains/standings/index.js'
 import { loadWatched } from '../src/lib/server/loaders/watched.js'
 
 test('ApiError 在 shared 定義，handler 轉出同一個類別', () => {
