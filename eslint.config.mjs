@@ -112,7 +112,14 @@ const eslintConfig = [
   // ── 領域的依賴方向（規範：docs/architecture/domains.md）──
   // 1–2. 已遷移的 route 與各領域共用同一份依賴規則，保留全域 createClient 限制。
   {
-    files: ["src/app/api/trade/**/*.js", "src/lib/server/domains/**/*.js"],
+    files: [
+      "src/app/api/trade/**/*.js",
+      // adminLeague（#322）：後台聯盟與經理管理的 10 支 route
+      "src/app/api/admin/leagues/**/*.js",
+      "src/app/api/admin/managers/**/*.js",
+      "src/app/api/admin/quota/**/*.js",
+      "src/lib/server/domains/**/*.js",
+    ],
     plugins: { architecture: { rules: { "domain-imports": domainImports } } },
     rules: { "architecture/domain-imports": "error" },
   },
