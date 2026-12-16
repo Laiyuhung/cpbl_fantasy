@@ -1,110 +1,17 @@
-import { NextResponse } from 'next/server';
-import supabase from '@/lib/server/supabaseAdmin';
+import { withApi } from '@/lib/server/handler'
+import { getStartingLineup, saveStartingLineup, deleteStartingLineup } from '@/lib/server/domains/adminCpbl'
 
-import { requireSiteAdmin } from '@/lib/server/auth'
-import { friendlyError } from '@/lib/shared/apiError'
-import { majorGamesOn, rowBelongsTo, isMissingColumn } from '@/lib/server/lineupGames'
-// GET: Fetch starting lineups for a date。?game_no=N 只回那一場的（雙重賽分開）；回傳也附當天的比賽清單 games
-export async function GET(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
-    const { searchParams } = new URL(request.url);
-    const date = searchParams.get('date');
+// 後台先發打序。只有網站管理員。
+//   GET    ?date=&game_no=   → { data, games }（有 game_no 只回那一場，雙重賽分開；games 是當天的比賽清單）
+//   POST   { date, team, game_no?, lineup: [{ batting_no, player_id }] } → { inserted }（取代這一場這一隊原本的）
+//   DELETE { date, team, game_no? } → {}
+const opts = (method) => ({ access: 'siteAdmin', label: `Starting Lineup ${method}`, showRaw: true })
 
-    if (!date) {
-        return NextResponse.json({ success: false, error: '缺少日期' }, { status: 400 });
-    }
+export const GET = withApi(async (request) => {
+  const q = new URL(request.url).searchParams
+  return getStartingLineup(q.get('date'), q.get('game_no'))
+}, opts('GET'))
 
-    try {
-        const q = (cols) => supabase.from('starting_lineup').select(cols).eq('date', date).order('team').order('batting_no', { ascending: true });
-        let { data, error } = await q('id, date, team, batting_no, player_id, game_no, source, player:player_id(player_id, name, team)');
-        if (isMissingColumn(error)) ({ data, error } = await q('id, date, team, batting_no, player_id, player:player_id(player_id, name, team)')); // 20270101 還沒執行
-        if (error) throw error;
+export const POST = withApi(async (request) => saveStartingLineup(await request.json()), opts('POST'))
 
-        const games = await majorGamesOn(supabase, date);
-        const gameNo = searchParams.get('game_no') ? Number(searchParams.get('game_no')) : null;
-        const rows = gameNo ? (data || []).filter(r => rowBelongsTo(r, gameNo, games)) : (data || []);
-        return NextResponse.json({ success: true, data: rows, games });
-    } catch (err) {
-        console.error('Starting Lineup GET Error:', err);
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
-    }
-}
-
-// POST: Save lineup for a team on a date (replaces existing)
-export async function POST(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
-    try {
-        const body = await request.json();
-        const { date, team, lineup } = body;
-        const gameNo = body.game_no === undefined || body.game_no === null || body.game_no === '' ? null : Number(body.game_no);
-        if (gameNo !== null && !Number.isInteger(gameNo)) {
-            return NextResponse.json({ success: false, error: '場次格式不正確' }, { status: 400 });
-        }
-        // lineup = [{ batting_no: 1, player_id: '...' }, ...]
-
-        if (!date || !team || !lineup || !Array.isArray(lineup)) {
-            return NextResponse.json({ success: false, error: '缺少日期、球隊或先發名單' }, { status: 400 });
-        }
-
-        // 刪掉這一場這一隊原本的登錄再寫入新的：整個動作在資料庫的同一個交易內完成（有帶場次時只動這一場，雙重賽的另一場不受影響；沒帶場次維持舊行為：整天這隊）
-        // 沒有場次欄位的舊資料：這隊這天只有一場、或這是第一場時歸給這一場
-        let includeLegacy = false;
-        if (gameNo !== null) {
-            const games = await majorGamesOn(supabase, date);
-            includeLegacy = rowBelongsTo({ team, game_no: null }, gameNo, games);
-        }
-        const validLineup = lineup.filter(l => l.player_id);
-        const { data: res, error: rpcError } = await supabase.rpc('replace_starting_lineup', {
-            p_date: date, p_team: team, p_game_no: gameNo, p_include_legacy: includeLegacy,
-            p_rows: validLineup.map(l => ({ batting_no: l.batting_no, player_id: l.player_id })), p_source: 'manual',
-        });
-        if (rpcError) throw rpcError;
-        if (res && res.ok === false) {
-            return NextResponse.json({ success: false, error: res.error || '先發打序寫入失敗' }, { status: res.status || 500 });
-        }
-
-        return NextResponse.json({ success: true, inserted: validLineup.length });
-    } catch (err) {
-        console.error('Starting Lineup POST Error:', err);
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
-    }
-}
-
-// DELETE: Delete lineup for a team on a date
-export async function DELETE(request) {
-  // 只有網站管理員能呼叫（資料庫已鎖起來，API 是唯一入口，必須自己檢查身分）
-  const { errorResponse: adminError } = await requireSiteAdmin()
-  if (adminError) return adminError
-    try {
-        const body = await request.json();
-        const { date, team } = body;
-        const gameNo = body.game_no === undefined || body.game_no === null || body.game_no === '' ? null : Number(body.game_no);
-
-        if (!date || !team) {
-            return NextResponse.json({ success: false, error: '缺少日期或球隊' }, { status: 400 });
-        }
-        if (gameNo !== null && !Number.isInteger(gameNo)) {
-            return NextResponse.json({ success: false, error: '場次格式不正確' }, { status: 400 });
-        }
-
-        const games = gameNo !== null ? await majorGamesOn(supabase, date) : [];
-        const sel = await supabase.from('starting_lineup').select('id, team, game_no').eq('date', date).eq('team', team);
-        let existing = sel.data;
-        if (isMissingColumn(sel.error)) existing = (await supabase.from('starting_lineup').select('id, team').eq('date', date).eq('team', team)).data;
-        else if (sel.error) throw sel.error;
-        const mine = (existing || []).filter(r => gameNo === null || rowBelongsTo(r, gameNo, games));
-        if (mine.length > 0) {
-            const { error } = await supabase.from('starting_lineup').delete().in('id', mine.map(r => r.id));
-            if (error) throw error;
-        }
-
-        return NextResponse.json({ success: true });
-    } catch (err) {
-        console.error('Starting Lineup DELETE Error:', err);
-        return NextResponse.json({ success: false, error: friendlyError(err, undefined, true) }, { status: 500 });
-    }
-}
+export const DELETE = withApi(async (request) => deleteStartingLineup(await request.json()), opts('DELETE'))

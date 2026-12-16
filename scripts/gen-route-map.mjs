@@ -92,7 +92,10 @@ const rows = []
       const url = '/api' + (rel ? '/' + rel : '')
       const methods = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'].filter((m) =>
         new RegExp(`export\\s+(async\\s+)?function\\s+${m}\\b|export\\s+const\\s+${m}\\b|export\\s*\\{[^}]*\\b${m}\\b`).test(src))
-      rows.push({ url, methods, domain: domainOf(segs), access: accessOf(src, url), withApi: /withApi\(/.test(src), callers: callerCount(url) })
+      // 舊網址轉接（export { POST } from '@/app/api/…/route'）：存取等級與 withApi 看被轉接的那支
+      const target = /from\s+'@\/app\/api\/(.+?)\/route'/.exec(src)
+      const impl = target ? fs.readFileSync(path.join(apiRoot, target[1], 'route.js'), 'utf8') : src
+      rows.push({ url, methods, domain: domainOf(segs), access: accessOf(impl, url), withApi: /withApi\(/.test(impl), callers: callerCount(url) })
     }
   }
 })(apiRoot)
