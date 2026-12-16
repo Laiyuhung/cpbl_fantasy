@@ -1,5 +1,5 @@
 import 'server-only'
-// 選秀陣容自動排位：把一位玩家選到的球員，盡量填進先發格位，放不下的才放 BN。
+// 選秀陣容自動排位（draft 領域內部用，純計算、不碰資料庫）：把一位玩家選到的球員，盡量填進先發格位，放不下的才放 BN。
 // 做法與陣容頁「Start Active」相同：以守位資格做二分圖配對，求出最多人能先發的排法
 // （配對時守位較少的球員先排；同一位球員優先放專屬守位，其次 CI/MI/OF，最後 Util/P）。
 import { isNaSlotKey } from '@/lib/shared/rosterSlots'

@@ -1,6 +1,6 @@
 import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
-import { computeDraftLayout } from '@/lib/server/draftAutoLayout'
+import { computeDraftLayout } from './autoLayout'
 import { defaultPositionList } from '@/lib/server/playerPositions'
 import { getActiveRosterLimit } from '@/lib/shared/rosterSlots'
 import { draftPickDurationSeconds } from '@/lib/shared/draftConfig'
