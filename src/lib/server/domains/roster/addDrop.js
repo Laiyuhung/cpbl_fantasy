@@ -23,6 +23,7 @@ const LIMIT_TEXT = {
     active: (a, b) => `先發人數已超過上限（${a}/${b}）`,
     foreign_total: (a, b) => `外籍球員名單人數已超過上限（${a}/${b}）`,
     foreign_active: (a, b) => `外籍球員先發人數已超過上限（${a}/${b}）`,
+    na: (a, b) => `NA 格剛剛被填滿（${a}/${b}），請重新整理後再試`,
     week: (a, b) => `本週異動次數已達上限（${b}/${b}）`,
 };
 export function limitExceededResponse(error) {
@@ -283,6 +284,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         if (activeLimit > 0) limits.active = activeLimit;
         if (foreignerOnTeamLimit) limits.foreign_total = foreignerOnTeamLimit;
         if (foreignerActiveLimit) limits.foreign_active = foreignerActiveLimit;
+        if (targetSlot === 'NA' && naLimit > 0) limits.na = naLimit;
         if (acq.window && acq.limit !== Infinity) {
             limits.week_limit = acq.limit;
             limits.win_start = taiwanDayStart(acq.window.start).toISOString();

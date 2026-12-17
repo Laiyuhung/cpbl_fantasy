@@ -11,7 +11,7 @@ import { setup, teardown, connect, dbUrl, q, uuid, snapshot, invariants, setFaul
 const args = process.argv.slice(2)
 const BASELINE = args.includes('--baseline')
 const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7)
-const MIGRATIONS = BASELINE ? [] : ['supabase/migrations/20270157_atomic_roster_writes.sql', 'supabase/migrations/20270158_drop_player_replay_action.sql']
+const MIGRATIONS = BASELINE ? [] : ['supabase/migrations/20270157_atomic_roster_writes.sql', 'supabase/migrations/20270158_drop_player_replay_action.sql', 'supabase/migrations/20270159_add_drop_na_limit.sql']
 
 const url = dbUrl()
 if (!url) { console.error('缺少 SUPABASE_DB_URL（環境變數或 .env.local）'); process.exit(2) }
@@ -245,9 +245,11 @@ test('併發：外籍上限（外籍名單上限 2；已有 2 位時，兩個請
   await c.query("insert into league_player_ownership (league_id, manager_id, player_id, status, acquired_at) values ($1,$2,$3,'On Team', now() - interval '3 days')", [s.league, s.m3, s.freeForeign[0].id])
   await c.query("insert into transactions (league_id, player_id, manager_id, transaction_type, transaction_time, trade_group_id) values ($1,$3,$2,'ADD', now() - interval '3 days', gen_random_uuid())", [s.league, s.m3, s.freeForeign[0].id])
   await c.query('insert into league_roster_positions (league_id, manager_id, player_id, position, game_date) select $1, $2, $3, \'BN\', d from unnest($4::date[]) d', [s.league, s.m3, s.freeForeign[0].id, s.days])
-  const res = await parallel(url, 2, (cc, i) => addDrop(cc, s, { mgr: s.m3, add: s.freeForeign[1 + i].id, limits: { ...LIMITS, foreign_total: 2 } }).catch((e) => ({ ok: false, err: e.message })))
-  const bad = await invariants(c, s.league, { days: s.days, limits: { ...LIMITS, foreign_total: 2 } })
-  if (bad.length) fail(`成功 ${res.filter((r) => r.value?.ok === true).length} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  const res = await parallel(url, 2, (cc, i) => addDrop(cc, s, { mgr: s.m3, add: s.freeForeign[1 + i].id, limits: { total: LIMITS.total, active: LIMITS.active, foreign_total: 2 } }).catch((e) => ({ ok: false, err: e.message })))
+  const bad = await invariants(c, s.league, { days: s.days, limits: { total: LIMITS.total, active: LIMITS.active, foreign_total: 2 } })
+  const succeeded = res.filter((r) => r.value?.ok === true).length
+  if (bad.length) fail(`成功 ${succeeded} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  eq(succeeded, 1, '外籍名單只剩 1 位空間：兩個請求要恰好一個成功')
 }, { bug: '#382-C 上限檢查在鎖外（併發會超過外籍上限）' })
 
 test('併發：每週異動次數只剩 1 次時，兩個請求同時加人，最多成功 1 個', async (c) => {
@@ -257,7 +259,9 @@ test('併發：每週異動次數只剩 1 次時，兩個請求同時加人，�
   const limits = { ...LIMITS, week_limit: used + 1, win_start: w.a, win_end: w.b }
   const res = await parallel(url, 2, (cc, i) => addDrop(cc, s, { mgr: s.m2, add: s.free[i].id, limits }).catch((e) => ({ ok: false, err: e.message })))
   const bad = await invariants(c, s.league, { days: s.days, weekLimit: used + 1, winStart: w.a, winEnd: w.b, weekManager: s.m2 })
-  if (bad.length) fail(`成功 ${res.filter((r) => r.value?.ok === true).length} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  const succeeded = res.filter((r) => r.value?.ok === true).length
+  if (bad.length) fail(`成功 ${succeeded} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  eq(succeeded, 1, '每週只剩 1 次：兩個請求要恰好一個成功')
 }, { bug: '#382-C 上限檢查在鎖外（併發會超過每週異動次數）' })
 
 test('併發：兩個移動同時搶同一個空的守位，不會超過守位上限', async (c) => {
@@ -265,8 +269,20 @@ test('併發：兩個移動同時搶同一個空的守位，不會超過守位�
   // m1 的兩位球員（RP、BN）（owned.m1[4]、[5]）同時移到只有 1 格的 NA
   const res = await parallel(url, 2, (cc, i) => rosterMove(cc, s, s.m1, [{ player_id: s.owned.m1[3 + i].id, new_position: 'NA' }], { NA: 1 }).catch((e) => ({ ok: false, err: e.message })))
   const bad = await invariants(c, s.league, { days: s.days })
-  if (bad.length) fail(`成功 ${res.filter((r) => r.value?.ok === true).length} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  const succeeded = res.filter((r) => r.value?.ok === true).length
+  if (bad.length) fail(`成功 ${succeeded} 筆；不變條件被違反：\n      - ${bad.join('\n      - ')}`)
+  eq(succeeded, 1, 'NA 只有 1 格：兩個移動要恰好一個成功')
 }, { bug: '#382-C 守位上限檢查在鎖外' })
+
+test('併發：同一位經理人同時各加一位 FA 進 NA（NA 只有 1 格、名單還有空間）→ 恰好一個成功', async (c) => {
+  const s = await seedLeague(c)
+  const limits = { na: 1 } // 只放 NA 上限：名單／先發上限留空，才能單獨驗證 NA
+  const res = await parallel(url, 2, (cc, i) => addDrop(cc, s, { mgr: s.m2, add: s.free[i].id, slot: 'NA', limits }).catch((e) => ({ ok: false, err: e.message })))
+  const succeeded = res.filter((r) => r.value?.ok === true).length
+  const na = (await q(c, "select count(*)::int n from league_roster_positions where league_id = $1 and manager_id = $2 and game_date = $3 and upper(position) = 'NA'", [s.league, s.m2, s.today]))[0].n
+  if (na > 1) fail(`成功 ${succeeded} 筆；NA 格 ${na} 人，超過上限 1`)
+  eq(succeeded, 1, 'NA 只有 1 格：兩個請求要恰好一個成功')
+}, { bug: '#382-C add 鎖外選 NA，鎖內不重新檢查 NA 格數' })
 
 test('併發：同一位經理人同時 add 與 drop，結果一致', async (c) => {
   const s = await seedLeague(c)
