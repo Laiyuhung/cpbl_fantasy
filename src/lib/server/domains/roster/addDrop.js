@@ -5,7 +5,7 @@ import 'server-only'
 //   淘汰隊伍、每週 Add 上限、名單／先發／外籍上限、NA 格位、丟人方式（直接釋出或進 Waiver）、競爭情況（球員剛被別人加走／在 Waiver 中）。
 // 回傳 NextResponse（成功：{ success: true, slot }；失敗：{ success: false, error } 加上狀態碼）。
 import { NextResponse } from 'next/server';
-import { addTaiwanDays, getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate';
+import { addTaiwanDays, getTaiwanDateString, taiwanToday, taiwanDayStart, taiwanDayEnd } from '@/lib/shared/taiwanDate';
 import { checkEliminatedStatus } from '@/lib/server/domains/standings';
 import { getNaLimit } from '@/lib/shared/rosterSlots';
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams';
@@ -16,8 +16,25 @@ import { isUuid } from '@/lib/shared/queryInput'
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings';
 import * as repo from './repo';
 
+// 資料庫在鎖內重新檢查上限、超過時 raise 'limit_exceeded:種類:目前/上限'（整個交易回滾）。轉成和上面檢查一致的訊息；狀態碼用 409：
+// 代表「剛剛有其他異動」，前端遇到 409 會重新整理畫面。
+const LIMIT_TEXT = {
+    total: (a, b) => `球員總數已超過上限（${a}/${b}），請先釋出一位球員`,
+    active: (a, b) => `先發人數已超過上限（${a}/${b}）`,
+    foreign_total: (a, b) => `外籍球員名單人數已超過上限（${a}/${b}）`,
+    foreign_active: (a, b) => `外籍球員先發人數已超過上限（${a}/${b}）`,
+    na: (a, b) => `NA 格剛剛被填滿（${a}/${b}），請重新整理後再試`,
+    week: (a, b) => `本週異動次數已達上限（${b}/${b}）`,
+};
+export function limitExceededResponse(error) {
+    const m = /^limit_exceeded:(\w+):(\d+)\/(\d+)/.exec(error?.message || '');
+    if (!m || !LIMIT_TEXT[m[1]]) return null;
+    return NextResponse.json({ success: false, error: LIMIT_TEXT[m[1]](m[2], m[3]) }, { status: 409 });
+}
+
 /** 呼叫端要先確認 managerId 是登入者本人、且是這個聯盟的成員。 */
-export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPlayerId, requestedSlot }) {
+// requestId：冪等鍵（同一個動作逾時／斷線後重送要用同一個 id；已經成功過就回「已完成」，不會再加一次、不會多記 ADD，#382）。
+export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPlayerId, requestedSlot, requestId = null }) {
     try {
         if (!managerId || !addPlayerId) {
             return NextResponse.json({ success: false, error: '缺少必要欄位' }, { status: 400 });
@@ -25,6 +42,16 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         // #271：球員編號格式不對（或根本不存在）是呼叫端的錯，回 400；不要讓資料庫的錯誤變成 500
         if (!isUuid(addPlayerId) || (dropPlayerId && !isUuid(dropPlayerId))) {
             return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
+        }
+
+        // 冪等重送（提交後回應遺失）：這個 request id 已經成功過 → 直接回「已完成」。
+        // 要在所有「依現在的名單／異動次數算」的檢查之前：第一次加完名單可能已滿，重送會被上限檢查擋成 400（資料庫那邊的冪等判斷根本沒機會執行）。
+        if (requestId) {
+            const { data: done } = await repo.findAddByRequest(leagueId, managerId, addPlayerId, requestId);
+            if (done) {
+                const { data: pos } = await repo.findRosterPosition(leagueId, managerId, addPlayerId, getTaiwanDateString(new Date()));
+                return NextResponse.json({ success: true, slot: pos?.position || requestedSlot || null, replayed: true });
+            }
         }
 
         // Check if manager is eliminated
@@ -60,7 +87,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         }
         // ------------------------------
 
-        const tradeGroupId = crypto.randomUUID();
+        const tradeGroupId = requestId || crypto.randomUUID();
 
         // 2. Preflight DROP only; actual write happens after ADD succeeds.
         let plannedDrop = null;
@@ -250,6 +277,20 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
         const startDateStr = seasonStartStr && todayStr < seasonStartStr ? seasonStartStr : todayStr;
 
         // 沒有賽程：只產生今天一天（p_end 為 null）；開季前則從開季日起到季末
+        // 上面的上限檢查都在鎖外（為了給清楚的訊息）；兩個同時進來的請求會各自通過。把同樣的上限交給資料庫，
+        // 在鎖內寫入後重新計算，超過就整個交易回滾（#382）。
+        const limits = {};
+        if (totalLimit > 0) limits.total = totalLimit;
+        if (activeLimit > 0) limits.active = activeLimit;
+        if (foreignerOnTeamLimit) limits.foreign_total = foreignerOnTeamLimit;
+        if (foreignerActiveLimit) limits.foreign_active = foreignerActiveLimit;
+        if (targetSlot === 'NA' && naLimit > 0) limits.na = naLimit;
+        if (acq.window && acq.limit !== Infinity) {
+            limits.week_limit = acq.limit;
+            limits.win_start = taiwanDayStart(acq.window.start).toISOString();
+            limits.win_end = taiwanDayEnd(acq.window.end).toISOString();
+        }
+
         const { data: result, error: rpcError } = await repo.addDropPlayerRpc({
             p_league_id: leagueId,
             p_manager_id: managerId,
@@ -262,13 +303,18 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
             p_off_waiver: plannedDrop?.mode === 'waiver' ? plannedDrop.offWaiverDate : null,
             p_today: plannedDrop ? plannedDrop.todayIso : todayStr,
             p_trade_group_id: tradeGroupId,
+            p_limits: limits,
         });
-        if (rpcError) throw rpcError;
+        if (rpcError) {
+            const limited = limitExceededResponse(rpcError);
+            if (limited) return limited;
+            throw rpcError;
+        }
         if (!result?.ok) {
             return NextResponse.json({ success: false, error: result?.error || '加入失敗' }, { status: result?.status || 500 });
         }
 
-        return NextResponse.json({ success: true, slot: result.slot || targetSlot });
+        return NextResponse.json({ success: true, slot: result.slot || targetSlot, ...(result.replayed ? { replayed: true } : {}) });
 
     } catch (error) {
         console.error('Transaction Error:', error);

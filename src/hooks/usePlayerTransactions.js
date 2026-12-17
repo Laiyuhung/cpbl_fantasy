@@ -9,6 +9,7 @@
 import { isYes } from '@/lib/shared/leagueSettings';
 import { getRoster, addPlayer, dropPlayer, addDropPlayers, claimWaiver, getAcquisitions } from '@/lib/client/api/roster'
 import { ApiClientError } from '@/lib/client/apiFetch'
+import { newRequestId, runWithRecovery, isUnknownOutcome, UNKNOWN_OUTCOME_TEXT } from '@/lib/client/unknownOutcome'
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react'
 import PlayerAvatar from '@/components/PlayerAvatar'
@@ -348,7 +349,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
 
       let data
       try {
-        data = await addDropPlayers(leagueId, { managerId: myManagerId, addPlayerId: pendingAddPlayer.player_id, dropPlayerId: dropCandidateID, targetSlot: projectedAddSlot })
+        const requestId = newRequestId() // 逾時重送要用同一個 id，伺服器才不會做第二次（#382）
+        data = await runWithRecovery(() => addDropPlayers(leagueId, { managerId: myManagerId, addPlayerId: pendingAddPlayer.player_id, dropPlayerId: dropCandidateID, targetSlot: projectedAddSlot, requestId }), { refresh: refreshAfterChange })
       } catch (err) {
         if (!(err instanceof ApiClientError) || !err.status) throw err
         fail('Add-Drop 失敗', err.message)
@@ -369,7 +371,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
       }
     } catch (e) {
       console.error(e)
-      fail('交易失敗', '請稍後再試')
+      if (isUnknownOutcome(e)) { await refreshAfterChange().catch(() => {}); fail('結果不確定', UNKNOWN_OUTCOME_TEXT, 9000) } else fail('交易失敗', '請稍後再試')
     } finally {
       setIsAdding(false)
       setPendingAddPlayer(null)
@@ -424,7 +426,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
         await refreshAfterChange()
       } else {
         try {
-          await addPlayer(leagueId, { playerId: playerToAdd.player_id, managerId: myManagerId, position: projectedAddSlot })
+          const requestId = newRequestId()
+          await runWithRecovery(() => addPlayer(leagueId, { playerId: playerToAdd.player_id, managerId: myManagerId, position: projectedAddSlot, requestId }), { refresh: refreshAfterChange })
         } catch (err) {
           if (!(err instanceof ApiClientError) || !err.status) throw err
           setShowConfirmAdd(false)
@@ -439,7 +442,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
     } catch (err) {
       console.error(err)
       setShowConfirmAdd(false)
-      fail(waiverMode ? 'Waiver 申請失敗' : '加入失敗', '請稍後再試')
+      if (!waiverMode && isUnknownOutcome(err)) { await refreshAfterChange().catch(() => {}); fail('結果不確定', UNKNOWN_OUTCOME_TEXT, 9000) } else fail(waiverMode ? 'Waiver 申請失敗' : '加入失敗', '請稍後再試')
     } finally {
       setIsAdding(false)
       setPlayerToAdd(null)
@@ -455,7 +458,8 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
     try {
       setIsDropping(true)
       try {
-        await dropPlayer(leagueId, { playerId: playerToDrop.player_id, managerId: myManagerId })
+        const requestId = newRequestId()
+        await runWithRecovery(() => dropPlayer(leagueId, { playerId: playerToDrop.player_id, managerId: myManagerId, requestId }), { refresh: refreshAfterChange })
       } catch (err) {
         if (!(err instanceof ApiClientError) || !err.status) throw err
         setShowConfirmDrop(false)
@@ -468,7 +472,7 @@ export default function usePlayerTransactions({ leagueId, myManagerId, getOwners
     } catch (err) {
       console.error('Drop player error:', err)
       setShowConfirmDrop(false)
-      fail('Drop 失敗', '請稍後再試')
+      if (isUnknownOutcome(err)) { await refreshAfterChange().catch(() => {}); fail('結果不確定', UNKNOWN_OUTCOME_TEXT, 9000) } else fail('Drop 失敗', '請稍後再試')
     } finally {
       setIsDropping(false)
       setPlayerToDrop(null)

@@ -24,7 +24,17 @@ export async function findTeamGame(leagueId, team, date, { anonymous = false } =
   return f.sched(supabase.from('cpbl_schedule').select('*').eq('major_game', true).or(`home.eq.${team},away.eq.${team}`).eq('date', date)).single()
 }
 // #104：改當天（交換的兩位球員一起）並把當天整份陣容覆蓋到之後每一天，在資料庫同一個交易內完成
-export const rosterMoveRpc = (leagueId, managerId, date, updates) => supabase.rpc('roster_move', { p_league_id: leagueId, p_manager_id: managerId, p_date: date, p_updates: updates })
+// 資料庫函式不存在（PostgREST PGRST202、Postgres 42883）：還沒套用 20270157 時，新參數（p_limits）要能退回舊呼叫方式，
+// 部署順序（先網站、後 SQL）才不會讓名單移動與加人整個壞掉。
+const isMissingFunction = (e) => !!e && (e.code === 'PGRST202' || e.code === '42883')
+// limits：{ 守位: 人數上限 }，資料庫在鎖內重新檢查（兩個人同時搶最後一個守位只有一個成功，#382）
+export async function rosterMoveRpc(leagueId, managerId, date, updates, limits = null) {
+  const args = { p_league_id: leagueId, p_manager_id: managerId, p_date: date, p_updates: updates }
+  if (limits && Object.keys(limits).length) args.p_limits = limits
+  const res = await supabase.rpc('roster_move', args)
+  if (args.p_limits && isMissingFunction(res.error)) { delete args.p_limits; return supabase.rpc('roster_move', args) }
+  return res
+}
 
 // ── 加人（可附帶丟人，addDrop.js）──
 // 名單上限、外籍上限、NA 格位、Waiver 天數、每週加人上限的判斷要用到的設定
@@ -43,9 +53,19 @@ export const findNextRosterDate = (leagueId, managerId, fromDate) => supabase.fr
   .eq('league_id', leagueId).eq('manager_id', managerId).gte('game_date', fromDate).order('game_date', { ascending: true }).limit(1)
 export const listScheduleWeeks = (leagueId) => supabase.from('league_schedule').select('week_number, week_start, week_end').eq('league_id', leagueId).order('week_number', { ascending: true })
 // #96：持有、名單、丟人、往後同步、異動紀錄在資料庫同一個交易完成
-export const addDropPlayerRpc = (args) => supabase.rpc('add_drop_player', args)
+// p_limits：名單／先發／外籍／每週次數上限，資料庫在鎖內重新檢查；p_trade_group_id 同時是冪等鍵（#382）
+export async function addDropPlayerRpc(args) {
+  const res = await supabase.rpc('add_drop_player', args)
+  if ('p_limits' in args && isMissingFunction(res.error)) { const { p_limits, ...rest } = args; void p_limits; return supabase.rpc('add_drop_player', rest) }
+  return res
+}
+// #382：只丟人也是資料庫的單一交易（原本是 JS 分五步寫入）
+export const dropPlayerRpc = (args) => supabase.rpc('drop_player', args)
 
 // ── 釋出球員（ownership DELETE）──
+// 冪等重送的預先檢查（#382）：這個 request id 已經成功加過這位球員？（上限等檢查是依「現在」的名單算的，第一次加完名單可能已滿，重送不能被它擋掉）
+export const findAddByRequest = (leagueId, managerId, playerId, requestId) => supabase.from('transactions').select('transaction_id').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('transaction_type', 'ADD').eq('trade_group_id', requestId).limit(1).maybeSingle()
+export const findDropByRequest = (leagueId, managerId, playerId, requestId) => supabase.from('transactions').select('transaction_id').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('transaction_type', 'DROP').eq('trade_group_id', requestId).limit(1).maybeSingle()
 export const findOwnership = (leagueId, playerId) => supabase.from('league_player_ownership').select('id, status, manager_id, acquired_at').eq('league_id', leagueId).eq('player_id', playerId).maybeSingle()
 export const findDropPlayer = (playerId) => supabase.from('player_list').select('team, name').eq('player_id', playerId).single()
 export const findRosterPosition = (leagueId, managerId, playerId, date) => supabase.from('league_roster_positions').select('position').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('game_date', date).maybeSingle()
@@ -54,11 +74,6 @@ export async function findTeamGameTime(leagueId, team, date, { anonymous = false
   return f.sched(supabase.from('cpbl_schedule').select('time, is_postponed').eq('date', date).eq('major_game', true).or(`home.eq.${team},away.eq.${team}`)).single()
 }
 export const findWaiverUnfreezeTime = (leagueId) => supabase.from('league_settings').select('waiver_players_unfreeze_time').eq('league_id', leagueId).single()
-export const deleteRosterFrom = (leagueId, managerId, playerId, fromDate) => supabase.from('league_roster_positions').delete().eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).gte('game_date', fromDate)
-export const syncForward = (leagueId, managerId, fromDate) => syncRosterForward(supabase, { leagueId, managerId, fromDate })
-export const deleteOwnership = (id) => supabase.from('league_player_ownership').delete().eq('id', id)
-export const detachOwnershipToWaiver = (id, nowIso, offWaiver) => supabase.from('league_player_ownership').update({ status: 'Waiver', acquired_at: nowIso, manager_id: null, off_waiver: offWaiver }).eq('id', id)
-export const insertDropTransaction = (leagueId, playerId, managerId, nowIso) => supabase.from('transactions').insert({ league_id: leagueId, player_id: playerId, manager_id: managerId, transaction_type: 'DROP', transaction_time: nowIso })
 
 // ── 加人次數 ──
 export const listMemberIds = (leagueId) => supabase.from('league_members').select('manager_id').eq('league_id', leagueId)
