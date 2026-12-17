@@ -12,7 +12,8 @@
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",
     "test:contracts": "node --no-warnings --experimental-test-module-mocks --conditions=react-server --import ./tests/register.mjs tests/isolated-api-contracts.mjs",
-    "api:sweep": "node --no-warnings scripts/api-sweep.mjs"
+    "api:sweep": "node --no-warnings scripts/api-sweep.mjs",
+    "test:atomicity": "node --no-warnings scripts/atomicity-382/run.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
@@ -43,6 +44,7 @@
     "@tailwindcss/postcss": "^4",
     "eslint": "^9",
     "eslint-config-next": "^15.5.29",
+    "pg": "^8.23.1",
     "playwright": "^1.66.0",
     "supabase": "^2.20.12",
     "tailwindcss": "^4.1.7",

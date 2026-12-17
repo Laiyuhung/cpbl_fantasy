@@ -32,9 +32,9 @@ export function addDrop(args) {
 }
 
 // 只加不丟（ownership POST）：沒指定格位時預設 BN
-export function addPlayer({ leagueId, managerId, playerId, position }) {
+export function addPlayer({ leagueId, managerId, playerId, position, requestId = null }) {
   if (!leagueId || !playerId || !managerId) throw new ApiError(400, '缺少聯盟編號、球員編號或玩家編號')
-  return processAddDrop({ leagueId, managerId, addPlayerId: playerId, dropPlayerId: null, requestedSlot: position || 'BN' })
+  return processAddDrop({ leagueId, managerId, addPlayerId: playerId, dropPlayerId: null, requestedSlot: position || 'BN', requestId })
 }
 
 // ───────────── 名單移動 ─────────────
@@ -127,8 +127,18 @@ export async function moveRoster(leagueId, { managerId, playerId, targetPosition
   }
 
   // 寫入（#104）：改當天並把整份陣容覆蓋到之後每一天，資料庫同一個交易（roster_move）；任何一步失敗整段回滾
-  const { data: moved, error: moveError } = await repo.rosterMoveRpc(leagueId, managerId, gameDate, updates)
+  // 兩個同時進來的移動會各自通過上面鎖外的人數檢查，所以把這次會影響到的守位（目標守位、被換下來的球員要去的守位）的上限一起交給資料庫，
+  // 在鎖內寫入後重新計算，超過就整個交易回滾（#382）。BN 沒有上限；沒有設定上限的守位不檢查。
+  const limits = {}
+  const addLimit = (pos) => {
+    if (!positions || pos === 'BN') return
+    const max = pos === 'NA' ? naLimit : positions[pos]
+    if (Number(max) > 0) limits[pos] = Number(max)
+  }
+  for (const u of updates) addLimit(u.new_position)
+  const { data: moved, error: moveError } = await repo.rosterMoveRpc(leagueId, managerId, gameDate, updates, limits)
   if (moveError) {
+    if (/^limit_exceeded:position:/.test(moveError.message || '')) throw new ApiError(409, '這個位置剛剛被填滿了，請重新整理後再試一次')
     if (moveError.code === 'P0001') throw new ApiError(409, '陣容剛剛有變動，請重新整理後再試一次') // 球員已經不在這一天的名單上，整個操作已回滾
     console.error('Move Roster rpc error:', moveError)
     throw dbFail(moveError)
@@ -138,8 +148,11 @@ export async function moveRoster(leagueId, { managerId, playerId, targetPosition
 }
 
 // ───────────── 釋出球員（DROP）─────────────
-// 設為 Waiver 或直接刪除（同日加入又釋出、Waiver 天數 0 → 直接回 FA）
-export async function dropPlayer({ leagueId, managerId, playerId, hideTest = false }) {
+// 設為 Waiver 或直接刪除（同日加入又釋出、Waiver 天數 0 → 直接回 FA）。
+// #382：驗證（淘汰、先發鎖定、Waiver 天數）在這裡，寫入（刪名單、往後同步、刪持有／轉 Waiver、記 DROP）
+// 全部交給資料庫的 drop_player 同一個交易；以前是分五步寫入，任何一步中斷都會留下「持有但不在名單上」或少記 DROP。
+// requestId：冪等鍵。前端對同一個動作用同一個 id（逾時／斷線後重送也一樣）；已經成功過就回「已完成」，不會再丟一次。
+export async function dropPlayer({ leagueId, managerId, playerId, hideTest = false, requestId = null }) {
   // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
   const { isEliminated, reason } = await checkEliminatedStatus(leagueId, managerId)
   if (isEliminated) throw new ApiError(403, reason || '這支隊伍已被淘汰')
@@ -150,70 +163,61 @@ export async function dropPlayer({ leagueId, managerId, playerId, hideTest = fal
     console.error('Check ownership error:', checkError)
     throw new ApiError(500, '確認球員持有狀態失敗')
   }
-  if (!ownership) throw new ApiError(404, '這個聯盟裡沒有這位球員')
-  if (ownership.manager_id !== managerId) throw new ApiError(403, '這位球員不是你的')
-
-  // 先發球員在比賽開打後不能釋出
-  const checkDateStr = taiwanToday()
-  const { data: dropPlayerInfo } = await repo.findDropPlayer(playerId)
-  if (dropPlayerInfo) {
-    const { data: rosterPos } = await repo.findRosterPosition(leagueId, managerId, playerId, checkDateStr)
-    if (rosterPos && !['BN', 'NA'].includes(rosterPos.position)) {
-      const dropTeamToday = teamOn(await getTeamHistory(), playerId, checkDateStr, dropPlayerInfo.team)
-      const { data: teamGame } = await repo.findTeamGameTime(leagueId, dropTeamToday, checkDateStr, { anonymous: hideTest })
-      if (teamGame && teamGame.time && !teamGame.is_postponed && new Date() >= new Date(teamGame.time)) {
-        throw new ApiError(400, `無法釋出 ${dropPlayerInfo.name}：比賽已開打，且他在先發陣容中（${rosterPos.position}）`)
-      }
-    }
+  const mine = ownership && ownership.manager_id === managerId
+  // 帶 requestId 的重送：第一次可能已經成功（球員已不在名單上），讓資料庫用冪等鍵判斷，不在這裡直接回 404／403
+  if (!mine && !requestId) {
+    if (!ownership) throw new ApiError(404, '這個聯盟裡沒有這位球員')
+    throw new ApiError(403, '這位球員不是你的')
   }
 
-  const { data: leagueSettings, error: settingsError } = await repo.findWaiverUnfreezeTime(leagueId)
-  if (settingsError || !leagueSettings) {
-    console.error('Failed to fetch league settings:', settingsError)
-    throw new ApiError(500, '讀取聯盟設定失敗')
-  }
-  const waiverDays = parseWaiverDays(leagueSettings.waiver_players_unfreeze_time) // 可能是 "2 day(s)" 或數字
   const now = new Date()
   const todayStr = getTaiwanDateString(now)
+  let mode = 'delete'
+  let offWaiverDate = null
+  if (mine) {
+    // 先發球員在比賽開打後不能釋出
+    const checkDateStr = taiwanToday()
+    const { data: dropPlayerInfo } = await repo.findDropPlayer(playerId)
+    if (dropPlayerInfo) {
+      const { data: rosterPos } = await repo.findRosterPosition(leagueId, managerId, playerId, checkDateStr)
+      if (rosterPos && !['BN', 'NA'].includes(rosterPos.position)) {
+        const dropTeamToday = teamOn(await getTeamHistory(), playerId, checkDateStr, dropPlayerInfo.team)
+        const { data: teamGame } = await repo.findTeamGameTime(leagueId, dropTeamToday, checkDateStr, { anonymous: hideTest })
+        if (teamGame && teamGame.time && !teamGame.is_postponed && new Date() >= new Date(teamGame.time)) {
+          throw new ApiError(400, `無法釋出 ${dropPlayerInfo.name}：比賽已開打，且他在先發陣容中（${rosterPos.position}）`)
+        }
+      }
+    }
 
-  // 清除今天起的名單位置：無論是同日釋出還是 Waiver，今天起該球員都不該再出現在名單中
-  const { error: rosterDeleteError } = await repo.deleteRosterFrom(leagueId, managerId, playerId, todayStr)
-  if (rosterDeleteError) {
-    console.error('Failed to cleanup roster positions:', rosterDeleteError) // 不阻擋釋出流程，僅記錄
-  } else {
-    try {
-      await repo.syncForward(leagueId, managerId, todayStr) // 釋出等於動了今天的陣容，之後每一天都要照今天
-    } catch (syncError) {
-      console.error('Failed to sync roster after drop:', syncError)
+    const { data: leagueSettings, error: settingsError } = await repo.findWaiverUnfreezeTime(leagueId)
+    if (settingsError || !leagueSettings) {
+      console.error('Failed to fetch league settings:', settingsError)
+      throw new ApiError(500, '讀取聯盟設定失敗')
+    }
+    const waiverDays = parseWaiverDays(leagueSettings.waiver_players_unfreeze_time) // 可能是 "2 day(s)" 或數字
+    const acquiredStr = getTaiwanDateString(new Date(ownership.acquired_at))
+    if (acquiredStr === todayStr || waiverDays === 0) {
+      // 同日 add & drop、或 Waiver 天數 0：直接刪除持有紀錄（回到 FA）
+      mode = 'delete'
+    } else {
+      // 非同日 → 設為 Waiver，off_waiver = 台灣今天 + waiver 天數 + 1
+      mode = 'waiver'
+      offWaiverDate = addTaiwanDays(now, waiverDays > 0 ? waiverDays + 1 : 0)
     }
   }
 
-  const acquiredStr = getTaiwanDateString(new Date(ownership.acquired_at))
-  const logDrop = async () => {
-    const { error } = await repo.insertDropTransaction(leagueId, playerId, managerId, now.toISOString())
-    if (error) console.error('Failed to log transaction:', error)
-  }
-
-  if (acquiredStr === todayStr || waiverDays === 0) {
-    // 同日 add & drop、或 Waiver 天數 0：直接刪除持有紀錄（回到 FA）
-    const { error: deleteError } = await repo.deleteOwnership(ownership.id)
-    if (deleteError) {
-      console.error('Delete ownership error:', deleteError)
-      throw new ApiError(500, '釋出球員失敗')
-    }
-    await logDrop()
-    return { message: acquiredStr === todayStr ? '球員已釋出（同日加入又釋出）' : '球員已釋出（立即釋出）', action: 'deleted' }
-  }
-
-  // 非同日 → 設為 Waiver，off_waiver = 台灣今天 + waiver 天數 + 1
-  const offWaiverDate = addTaiwanDays(now, waiverDays > 0 ? waiverDays + 1 : 0)
-  const { error: updateError } = await repo.detachOwnershipToWaiver(ownership.id, now.toISOString(), offWaiverDate)
-  if (updateError) {
-    console.error('Update ownership error:', updateError)
+  const { data: result, error: rpcError } = await repo.dropPlayerRpc({
+    p_league_id: leagueId, p_manager_id: managerId, p_player_id: playerId,
+    p_drop_mode: mode, p_off_waiver: offWaiverDate, p_today: todayStr, p_request_id: requestId || crypto.randomUUID(),
+  })
+  if (rpcError) {
+    console.error('drop_player rpc error:', rpcError)
     throw new ApiError(500, '釋出球員失敗')
   }
-  await logDrop()
-  return { message: '球員已移到 Waiver', action: 'waiver', off_waiver: offWaiverDate }
+  if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '釋出球員失敗')
+
+  if (result.action === 'waiver') return { message: '球員已移到 Waiver', action: 'waiver', off_waiver: offWaiverDate, ...(result.replayed ? { replayed: true } : {}) }
+  return { message: ownership && ownership.acquired_at && getTaiwanDateString(new Date(ownership.acquired_at)) === todayStr ? '球員已釋出（同日加入又釋出）' : '球員已釋出（立即釋出）', action: 'deleted', ...(result.replayed ? { replayed: true } : {}) }
 }
 
 // ───────────── 本週加人次數（批次）─────────────

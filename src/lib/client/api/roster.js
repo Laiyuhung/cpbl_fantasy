@@ -24,18 +24,18 @@ export function moveRosterPlayer(leagueId, { managerId, playerId, currentPositio
 }
 
 /** 直接加入自由球員（FA） */
-export function addPlayer(leagueId, { playerId, managerId, position }) {
-  return apiFetch(`/api/league/${leagueId}/ownership`, { body: { player_id: playerId, manager_id: managerId, position }, fallbackError: '加入失敗' })
+export function addPlayer(leagueId, { playerId, managerId, position, requestId }) {
+  return apiFetch(`/api/league/${leagueId}/ownership`, { body: { player_id: playerId, manager_id: managerId, position, request_id: requestId }, fallbackError: '加入失敗' })
 }
 
 /** 丟掉（Drop）自己的球員 */
-export function dropPlayer(leagueId, { playerId, managerId }) {
-  return apiFetch(`/api/league/${leagueId}/ownership`, { method: 'DELETE', body: { player_id: playerId, manager_id: managerId }, fallbackError: 'Drop 失敗' })
+export function dropPlayer(leagueId, { playerId, managerId, requestId }) {
+  return apiFetch(`/api/league/${leagueId}/ownership`, { method: 'DELETE', body: { player_id: playerId, manager_id: managerId, request_id: requestId }, fallbackError: 'Drop 失敗' })
 }
 
 /** 加入並同時放棄（一次完成）→ { slot } */
-export function addDropPlayers(leagueId, { managerId, addPlayerId, dropPlayerId, targetSlot }) {
-  return apiFetch(`/api/league/${leagueId}/transaction/add-drop`, { body: { managerId, addPlayerId, dropPlayerId, targetSlot }, fallbackError: 'Add-Drop 失敗' })
+export function addDropPlayers(leagueId, { managerId, addPlayerId, dropPlayerId, targetSlot, requestId }) {
+  return apiFetch(`/api/league/${leagueId}/transaction/add-drop`, { body: { managerId, addPlayerId, dropPlayerId, targetSlot, requestId }, fallbackError: 'Add-Drop 失敗' })
 }
 
 /** 送出 Waiver 申請（dropPlayerId 選填：申請成功時要放棄誰） */

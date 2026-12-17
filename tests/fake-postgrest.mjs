@@ -88,7 +88,12 @@ export function installFakeDb() {
 
     const source = db.tables[table]
     if (source === 'ERROR') return json({ message: `boom: ${table}`, code: 'XX000' }, 500)
-    if (url.pathname.includes('/rpc/') && db.rpc[table]) return json(await db.rpc[table](body))
+    if (url.pathname.includes('/rpc/') && db.rpc[table]) {
+      const out = await db.rpc[table](body)
+      // 回傳 { __error: {code, message}, status }：模擬資料庫函式丟錯（PostgREST 會回非 2xx 與錯誤內容）
+      if (out && out.__error) return json(out.__error, out.status || 400)
+      return json(out)
+    }
     if (method !== 'GET' && method !== 'HEAD') return json([])
 
     let rows = Array.isArray(source) ? source.slice() : []
