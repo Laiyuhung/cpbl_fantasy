@@ -43,6 +43,16 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
             return NextResponse.json({ success: false, error: '找不到這位球員' }, { status: 400 });
         }
 
+        // 冪等重送（提交後回應遺失）：這個 request id 已經成功過 → 直接回「已完成」。
+        // 要在所有「依現在的名單／異動次數算」的檢查之前：第一次加完名單可能已滿，重送會被上限檢查擋成 400（資料庫那邊的冪等判斷根本沒機會執行）。
+        if (requestId) {
+            const { data: done } = await repo.findAddByRequest(leagueId, managerId, addPlayerId, requestId);
+            if (done) {
+                const { data: pos } = await repo.findRosterPosition(leagueId, managerId, addPlayerId, getTaiwanDateString(new Date()));
+                return NextResponse.json({ success: true, slot: pos?.position || requestedSlot || null, replayed: true });
+            }
+        }
+
         // Check if manager is eliminated
         const { isEliminated, reason } = await checkEliminatedStatus(leagueId, managerId);
         if (isEliminated) {
@@ -302,7 +312,7 @@ export async function processAddDrop({ leagueId, managerId, addPlayerId, dropPla
             return NextResponse.json({ success: false, error: result?.error || '加入失敗' }, { status: result?.status || 500 });
         }
 
-        return NextResponse.json({ success: true, slot: result.slot || targetSlot });
+        return NextResponse.json({ success: true, slot: result.slot || targetSlot, ...(result.replayed ? { replayed: true } : {}) });
 
     } catch (error) {
         console.error('Transaction Error:', error);

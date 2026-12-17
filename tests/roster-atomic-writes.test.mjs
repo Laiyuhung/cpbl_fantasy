@@ -70,6 +70,15 @@ test('重送（提交後回應遺失）：球員已不是自己的但帶了 requ
   assert.deepEqual(tableWrites(), [])
 })
 
+test('重送（waiver 丟人）：回報資料庫給的解凍日，不是這次重新算的', async () => {
+  setup({ owner: null })
+  db.rpc.drop_player = () => ({ ok: true, replayed: true, action: 'waiver', off_waiver: '2026-12-20' })
+  const r = await dropPlayer({ leagueId: L, managerId: M, playerId: DROP, requestId: REQ })
+  assert.equal(r.action, 'waiver')
+  assert.equal(r.off_waiver, '2026-12-20')
+  assert.equal(r.replayed, true)
+})
+
 test('重送：已經 delete 掉（持有紀錄不見了）但帶 request id → 也交給資料庫判斷，不直接 404', async () => {
   setup()
   db.tables.league_player_ownership = []
@@ -105,6 +114,19 @@ test('加人：request id 當成冪等鍵傳給 add_drop_player，並附上上�
   assert.equal(a.p_trade_group_id, REQ)
   assert.deepEqual(a.p_limits, { total: 4, active: 3, foreign_total: 2, foreign_active: 1 }, '名單上限＝守位總和；先發上限不含 NA；外籍上限照設定')
   assert.deepEqual(tableWrites(), [], '加人只經由 add_drop_player 寫入')
+})
+
+test('加人重送（提交後回應遺失）：名單已因第一次加人而滿 → 不被上限檢查擋成 400，回「已完成」且不再呼叫資料庫', async () => {
+  setup({ rosterPositions: { C: 1, BN: 1 } })
+  db.tables.transactions = [{ transaction_id: 't1', league_id: L, manager_id: M, player_id: ADD, transaction_type: 'ADD', trade_group_id: REQ }]
+  db.tables.league_roster_positions.push({ league_id: L, manager_id: M, player_id: ADD, position: 'BN', game_date: taiwanToday() })
+  const res = await addPlayer({ leagueId: L, managerId: M, playerId: ADD, position: 'BN', requestId: REQ })
+  assert.equal(res.status, 200)
+  const body = await res.json()
+  assert.equal(body.replayed, true)
+  assert.equal(body.slot, 'BN')
+  assert.equal(rpcCalls().length, 0)
+  assert.deepEqual(tableWrites(), [])
 })
 
 test('加人：沒有外籍上限時，不帶外籍欄位；沒帶 request id 時伺服器自己產生', async () => {

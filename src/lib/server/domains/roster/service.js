@@ -216,7 +216,7 @@ export async function dropPlayer({ leagueId, managerId, playerId, hideTest = fal
   }
   if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '釋出球員失敗')
 
-  if (result.action === 'waiver') return { message: '球員已移到 Waiver', action: 'waiver', off_waiver: offWaiverDate, ...(result.replayed ? { replayed: true } : {}) }
+  if (result.action === 'waiver') return { message: '球員已移到 Waiver', action: 'waiver', off_waiver: result.off_waiver || offWaiverDate, ...(result.replayed ? { replayed: true } : {}) }
   return { message: ownership && ownership.acquired_at && getTaiwanDateString(new Date(ownership.acquired_at)) === todayStr ? '球員已釋出（同日加入又釋出）' : '球員已釋出（立即釋出）', action: 'deleted', ...(result.replayed ? { replayed: true } : {}) }
 }
 

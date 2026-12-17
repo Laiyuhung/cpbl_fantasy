@@ -11,7 +11,7 @@ import { setup, teardown, connect, dbUrl, q, uuid, snapshot, invariants, setFaul
 const args = process.argv.slice(2)
 const BASELINE = args.includes('--baseline')
 const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7)
-const MIGRATIONS = BASELINE ? [] : ['supabase/migrations/20270157_atomic_roster_writes.sql']
+const MIGRATIONS = BASELINE ? [] : ['supabase/migrations/20270157_atomic_roster_writes.sql', 'supabase/migrations/20270158_drop_player_replay_action.sql']
 
 const url = dbUrl()
 if (!url) { console.error('缺少 SUPABASE_DB_URL（環境變數或 .env.local）'); process.exit(2) }
@@ -201,6 +201,12 @@ test('drop only 重送：同一個 request id 不會記第二筆 DROP', async (c
   await noViolations(c, s)
   eq((await q(c, "select count(*)::int n from transactions where league_id = $1 and player_id = $2 and transaction_type = 'DROP'", [s.league, s.owned.m1[4].id]))[0].n, 1, 'DROP 只能記一筆')
   if (!BASELINE) ok(b.ok === true && b.replayed === true, `重送應回傳已完成，實際：${JSON.stringify(b)}`)
+  // 呼叫端重送時是依「現在」的狀態算 drop mode（剛進 Waiver 的球員 acquired_at＝現在 → 算成 delete），回報的 action 仍要是第一次實際發生的 waiver
+  if (!BASELINE) {
+    const b2 = await dropOnly(c, s, { mgr: s.m1, player: s.owned.m1[4].id, mode: 'delete', request })
+    ok(b2.ok === true && b2.replayed === true && b2.action === 'waiver', `重送（呼叫端算成 delete）仍應回報 waiver，實際：${JSON.stringify(b2)}`)
+    eq(await snapshot(c, s.league), before, '重送不應該改變任何資料')
+  }
 })
 
 // ── 併發 ──
