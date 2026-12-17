@@ -79,13 +79,19 @@ test('重送（waiver 丟人）：回報資料庫給的解凍日，不是這次�
   assert.equal(r.replayed, true)
 })
 
-test('只丟人重送：這個 request id 已成功過 → 先查到已完成（不被淘汰檢查擋成 403 的前提）；資料庫回 replayed', async () => {
+test('只丟人重送：隊伍在重送前被淘汰 → 已完成的 request id 仍回 replayed；沒做過的動作照樣 403', async () => {
   setup({ owner: null })
+  db.tables.league_settings[0].lock_eliminated_teams = 'Yes'
+  db.tables.league_playoff_eliminated = [{ league_id: L, manager_id: M, eliminated: true }]
   db.tables.transactions = [{ transaction_id: 't1', league_id: L, manager_id: M, player_id: DROP, transaction_type: 'DROP', trade_group_id: REQ }]
   db.rpc.drop_player = () => ({ ok: true, replayed: true, action: 'waiver', off_waiver: '2026-12-20' })
   const r = await dropPlayer({ leagueId: L, managerId: M, playerId: DROP, requestId: REQ })
-  assert.equal(r.replayed, true)
-  assert.ok(db.calls.some((c) => c.table === 'transactions' && c.method === 'GET'), '要先查這個 request id 是否已完成')
+  assert.equal(r.replayed, true, '已成功的重送不能因為重送前被標淘汰而回 403')
+  assert.equal(rpcCalls('drop_player').length, 1)
+  // 同一隊伍、沒有成功紀錄的 request id → 仍然擋下
+  await assert.rejects(() => dropPlayer({ leagueId: L, managerId: M, playerId: DROP, requestId: '00000000-0000-4000-8000-0000000000ee' }), (e) => e.status === 403)
+  // 沒帶 request id → 擋下
+  await assert.rejects(() => dropPlayer({ leagueId: L, managerId: M, playerId: DROP }), (e) => e.status === 403)
 })
 
 test('重送：已經 delete 掉（持有紀錄不見了）但帶 request id → 也交給資料庫判斷，不直接 404', async () => {
