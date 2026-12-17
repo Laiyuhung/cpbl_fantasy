@@ -65,6 +65,7 @@ export const dropPlayerRpc = (args) => supabase.rpc('drop_player', args)
 // ── 釋出球員（ownership DELETE）──
 // 冪等重送的預先檢查（#382）：這個 request id 已經成功加過這位球員？（上限等檢查是依「現在」的名單算的，第一次加完名單可能已滿，重送不能被它擋掉）
 export const findAddByRequest = (leagueId, managerId, playerId, requestId) => supabase.from('transactions').select('transaction_id').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('transaction_type', 'ADD').eq('trade_group_id', requestId).limit(1).maybeSingle()
+export const findDropByRequest = (leagueId, managerId, playerId, requestId) => supabase.from('transactions').select('transaction_id').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('transaction_type', 'DROP').eq('trade_group_id', requestId).limit(1).maybeSingle()
 export const findOwnership = (leagueId, playerId) => supabase.from('league_player_ownership').select('id, status, manager_id, acquired_at').eq('league_id', leagueId).eq('player_id', playerId).maybeSingle()
 export const findDropPlayer = (playerId) => supabase.from('player_list').select('team, name').eq('player_id', playerId).single()
 export const findRosterPosition = (leagueId, managerId, playerId, date) => supabase.from('league_roster_positions').select('position').eq('league_id', leagueId).eq('manager_id', managerId).eq('player_id', playerId).eq('game_date', date).maybeSingle()

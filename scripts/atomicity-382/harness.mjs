@@ -56,7 +56,7 @@ function rewrite(sql, names) {
 }
 
 const stripMigration = (sql) => sql.split(/\r?\n/).filter((l) => !/^\s*(begin|commit);\s*$/i.test(l)
-  && !/^\s*insert into public\.schema_migrations/i.test(l) && !/^\s*notify pgrst/i.test(l)
+  && !/^\s*(insert into|delete from) public\.schema_migrations/i.test(l) && !/^\s*notify pgrst/i.test(l)
   && !/^\s*(revoke|grant)\s+(all|execute)\s+on function/i.test(l)).join('\n')
 
 /** 建立隔離 schema。migrations：要疊在正式庫現況上的 migration 檔（相對於 repo 根目錄）。 */

@@ -6,8 +6,8 @@
 
 ```bash
 # 需要 SUPABASE_DB_URL（環境變數或 .env.local）和 pg 套件（devDependency）
-npm run test:atomicity                  # 正式庫現況 + 這個 PR 的 migration（20270157），預期全部通過
-npm run test:atomicity -- --baseline    # 只用正式庫現況：重現 #382 找到的問題（標「已重現」的測試預期失敗）
+npm run test:atomicity                  # 正式庫現況 + 這個 PR 的三份 migration（20270157、20270158、20270159），預期全部通過
+npm run test:atomicity -- --baseline    # 正式庫現況 + 三份還原檔（依相反順序）＝這個 PR 之前的函式：重現 #382 找到的問題（標「已重現」的測試預期失敗）；不論正式庫現在套用到哪一份都一樣
 npm run test:atomicity -- --only=drop   # 只跑名稱含 drop 的測試
 npm run test:atomicity -- --cleanup     # 測試中途被中斷時，清掉隔離 schema
 ```

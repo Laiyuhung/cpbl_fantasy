@@ -153,10 +153,19 @@ export async function moveRoster(leagueId, { managerId, playerId, targetPosition
 // 全部交給資料庫的 drop_player 同一個交易；以前是分五步寫入，任何一步中斷都會留下「持有但不在名單上」或少記 DROP。
 // requestId：冪等鍵。前端對同一個動作用同一個 id（逾時／斷線後重送也一樣）；已經成功過就回「已完成」，不會再丟一次。
 export async function dropPlayer({ leagueId, managerId, playerId, hideTest = false, requestId = null }) {
-  // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
-  const { isEliminated, reason } = await checkEliminatedStatus(leagueId, managerId)
-  if (isEliminated) throw new ApiError(403, reason || '這支隊伍已被淘汰')
   if (!leagueId || !playerId || !managerId) throw new ApiError(400, '缺少聯盟編號、球員編號或玩家編號')
+  // 這個 request id 已經成功丟過 → 不套用淘汰限制：第一次已提交、回應遺失，重送的幾十秒內聯盟結算把隊伍標成淘汰，
+  // 不能把「已完成」的操作回成 403（add-drop 的重送預查也在淘汰檢查之前）。資料庫的冪等判斷會回 replayed，不會再寫入。
+  let alreadyDone = false
+  if (requestId) {
+    const { data: done } = await repo.findDropByRequest(leagueId, managerId, playerId, requestId)
+    alreadyDone = !!done
+  }
+  // 被淘汰的隊伍不能再加人丟人（與 add-drop 相同）
+  if (!alreadyDone) {
+    const { isEliminated, reason } = await checkEliminatedStatus(leagueId, managerId)
+    if (isEliminated) throw new ApiError(403, reason || '這支隊伍已被淘汰')
+  }
 
   const { data: ownership, error: checkError } = await repo.findOwnership(leagueId, playerId)
   if (checkError) {

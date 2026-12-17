@@ -79,6 +79,15 @@ test('重送（waiver 丟人）：回報資料庫給的解凍日，不是這次�
   assert.equal(r.replayed, true)
 })
 
+test('只丟人重送：這個 request id 已成功過 → 先查到已完成（不被淘汰檢查擋成 403 的前提）；資料庫回 replayed', async () => {
+  setup({ owner: null })
+  db.tables.transactions = [{ transaction_id: 't1', league_id: L, manager_id: M, player_id: DROP, transaction_type: 'DROP', trade_group_id: REQ }]
+  db.rpc.drop_player = () => ({ ok: true, replayed: true, action: 'waiver', off_waiver: '2026-12-20' })
+  const r = await dropPlayer({ leagueId: L, managerId: M, playerId: DROP, requestId: REQ })
+  assert.equal(r.replayed, true)
+  assert.ok(db.calls.some((c) => c.table === 'transactions' && c.method === 'GET'), '要先查這個 request id 是否已完成')
+})
+
 test('重送：已經 delete 掉（持有紀錄不見了）但帶 request id → 也交給資料庫判斷，不直接 404', async () => {
   setup()
   db.tables.league_player_ownership = []
@@ -127,6 +136,21 @@ test('加人重送（提交後回應遺失）：名單已因第一次加人而�
   assert.equal(body.slot, 'BN')
   assert.equal(rpcCalls().length, 0)
   assert.deepEqual(tableWrites(), [])
+})
+
+test('加人：選到 NA 格時，把 NA 格數也交給資料庫在鎖內重算（兩個請求同時搶最後一個 NA）', async () => {
+  setup()
+  db.tables.league_settings[0].allow_injured_to_injury_slot = 'Yes'
+  db.tables.real_life_player_status = [{ player_id: ADD, status: 'MINOR' }]
+  db.rpc.add_drop_player = () => ({ ok: true, slot: 'NA' })
+  await addPlayer({ leagueId: L, managerId: M, playerId: ADD, position: 'NA' })
+  const a = rpcCalls('add_drop_player')[0].body
+  assert.equal(a.p_slot, 'NA')
+  assert.equal(a.p_limits.na, 1)
+  setup()
+  db.rpc.add_drop_player = () => ({ ok: true, slot: 'BN' })
+  await addPlayer({ leagueId: L, managerId: M, playerId: ADD, position: 'BN' })
+  assert.equal('na' in rpcCalls('add_drop_player')[0].body.p_limits, false, '放 BN 時不帶 NA 上限')
 })
 
 test('加人：沒有外籍上限時，不帶外籍欄位；沒帶 request id 時伺服器自己產生', async () => {

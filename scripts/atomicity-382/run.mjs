@@ -11,7 +11,8 @@ import { setup, teardown, connect, dbUrl, q, uuid, snapshot, invariants, setFaul
 const args = process.argv.slice(2)
 const BASELINE = args.includes('--baseline')
 const ONLY = (args.find((a) => a.startsWith('--only=')) || '').slice(7)
-const MIGRATIONS = BASELINE ? [] : ['supabase/migrations/20270157_atomic_roster_writes.sql', 'supabase/migrations/20270158_drop_player_replay_action.sql', 'supabase/migrations/20270159_add_drop_na_limit.sql']
+// baseline＝這個 PR 之前的函式：把三份還原檔依相反順序疊上去（不論正式庫現在套用到哪一份，結果都一樣；還原檔裡對 schema_migrations 的操作會被濾掉）
+const MIGRATIONS = BASELINE ? ['supabase/rollbacks/rollback_add_drop_na_limit.sql', 'supabase/rollbacks/rollback_drop_player_replay_action.sql', 'supabase/rollbacks/rollback_atomic_roster_writes.sql'] : ['supabase/migrations/20270157_atomic_roster_writes.sql', 'supabase/migrations/20270158_drop_player_replay_action.sql', 'supabase/migrations/20270159_add_drop_na_limit.sql']
 
 const url = dbUrl()
 if (!url) { console.error('缺少 SUPABASE_DB_URL（環境變數或 .env.local）'); process.exit(2) }
