@@ -14,7 +14,7 @@ notify_one() ──→ 寫進 notifications（先檢查：總開關、個人偏�
    │
    ├─ 站內：導覽列鈴鐺每 60 秒問 /api/notifications/count，顯示未讀數；點進 /notifications 看列表
    │
-   └─ 推播：pg_cron 每分鐘 notify_push_tick()
+   └─ 推播：交易提交後資料庫立刻喚起（即時，見下方「即時推播」）；另有 pg_cron 每分鐘 notify_push_tick()（備援）
               有「還沒推播、收件人有訂閱」的通知 → 呼叫 /api/cron/notify-push
               → flushPendingPushes() 用 VAPID 金鑰送到每個裝置（public/sw.js 負責顯示、點下去開連結）
 ```
@@ -55,10 +55,61 @@ notify_one() ──→ 寫進 notifications（先檢查：總開關、個人偏�
 
 ## 排程與環境
 
-- 排程 `notify-push`：每分鐘 `notify_push_tick()`，沒有要推的通知就什麼都不做（不呼叫網站）。
+- 排程 `notify-push`：每分鐘 `notify_push_tick()`，沒有要推的通知就什麼都不做（不呼叫網站）。這是備援；一般情況由 `trg_notify_push_wake` 在交易提交後立即喚起（#387）。
 - Supabase Vault：`cpbl_app_url`（網站網址）、`cpbl_cron_secret`（必須等於網站環境變數 `CPBL_INGEST_SECRET`）。
 - 網站環境變數：`VAPID_PUBLIC_KEY`（或 `NEXT_PUBLIC_VAPID_PUBLIC_KEY`）、`VAPID_PRIVATE_KEY`、`VAPID_SUBJECT`。**沒設定時整個推播略過，站內通知照常**。
 - 推播對方回 404／410（解除安裝、清除網站資料）→ 自動刪掉那個訂閱；收件人關掉推播或沒有訂閱 → 直接標記已處理，不重試。
+
+## 即時推播（#387）：交易提交後盡快發送，每分鐘排程當備援
+
+一般通知（交易、Waiver、球員異動、聯盟、選秀、球員表現）原本等每分鐘 `notify_push_tick()` 才喚起發送，光等下一輪就可能接近一分鐘。現在通知寫入的交易**提交之後**，資料庫立刻喚起同一個發送端點：
+
+```
+產生通知的交易（網站 API 或資料庫排程，例如 Waiver 結算、選秀自動選人）
+   │  insert into notifications（notify_one／notify_many／觸發器）
+   ▼
+語句層級觸發器 trg_notify_push_wake（20270160）
+   │  需要推播才喚起（有未推播、收件人有訂閱、沒關推播）；同一個交易只喚起一次
+   │  net.http_get → 先進 net.http_request_queue（和這個交易同一個交易）
+   ▼
+交易提交 ──→ pg_net 背景 worker 送出請求（回滾：佇列那一列一起消失，不送）
+   ▼
+GET /api/cron/notify-push（驗證 CPBL_INGEST_SECRET）→ drainPendingPushes()
+   → claim_pending_pushes 認領 → flushPendingPushes 送到各裝置
+```
+
+- **不拖慢業務、不影響交易**：觸發器只做一次佇列寫入，不等網站回應；任何錯誤（Vault 沒設定、pg_net 異常）都被吞掉，通知照常寫入。
+- **回滾不誤發**：pg_net 的請求在交易內進佇列、提交後才送；回滾的通知不存在，喚起請求也不存在。
+- **喚起次數受控**：語句層級（`notify_many` 一批一次）＋交易層級去重（交易內的設定值 `cpbl.push_wake`）→ **每個產生通知的交易最多一次**，不是每筆通知一次。發送端 `drainPendingPushes`（`push.js`）每個執行個體同一時間只跑一輪：進行中又來的喚起只記「結束前補一輪」並立刻回 `coalesced`；一輪處理滿 200 筆就接著認領下一批（最多 5 輪、20 秒預算），不必等下一分鐘。
+- **不重複發送**：保證仍是 `claim_pending_pushes`（`for update skip locked`，認領同時填 `pushed_at`）。即時流程與每分鐘排程同時執行時，同一則通知只會被其中一邊認領；多裝置在發送端展開（一次認領、每個訂閱各送一次）。
+- **權限與開關不變**：端點仍要 `CPBL_INGEST_SECRET`（沒帶／錯誤 401）；`notifications_enabled` 總開關關閉時不產生通知，也就不會喚起；個人類別／靜音聯盟在 `notify_one` 就擋掉；`push_enabled = false` 或沒有訂閱不喚起（`claim_pending_pushes` 也會把這種通知直接標成已處理）。
+
+### 兩種「沒送到」的情境（不要混在一起）
+
+| 情境 | 通知狀態 | 會自動補送嗎 |
+|---|---|---|
+| **喚起失敗**：pg_net 請求沒送達、網站暫時掛掉／被限流／逾時，或排空輪數、時間預算用完 | `pushed_at` 仍是空的（還沒被認領），或被放回（`pushed_at` 設回 null） | **會**：下一分鐘的 `notify_push_tick()` 會看到未推播的通知再喚起（1 天內） |
+| **認領後中斷**：`claim_pending_pushes` 已經填了 `pushed_at`，之後程序當掉／Worker 被中止，且沒放回 | `pushed_at` 已填 | **不會**：設計取捨是「最多送一次」，避免重複推播。站內通知（鈴鐺）仍在，只是那一則沒有推播 |
+
+不要為了「補送」去清 `pushed_at`：無法分辨哪些已經送到裝置，會造成重複推播。
+
+### 部署
+
+1. 在 Supabase 執行 `supabase/migrations/20270160_push_instant_wake.sql`（整份一次、可重複執行）。需要既有的 Vault 設定 `cpbl_app_url`、`cpbl_cron_secret`（每分鐘排程本來就在用）。
+2. 網站程式（`push.js` 的 `drainPendingPushes`、`/api/cron/notify-push`）和 SQL 沒有先後順序限制：只部署程式＝端點行為多了排空與單一航班；只套 SQL＝舊端點也能被喚起。
+3. 套用後的檢查：`select tgname from pg_trigger where tgrelid = 'public.notifications'::regclass and not tgisinternal;` 應有 `trg_notify_push_wake`。
+
+### 停用即時流程／回退到每分鐘排程
+
+- **暫時停用**（不必改程式、立即生效）：`insert into system_settings (key, value_bool) values ('push_instant_enabled', false) on conflict (key) do update set value_bool = false;`；恢復：改成 `true` 或刪掉那一列（沒有這一列＝開啟）。
+- **完全移除**：執行 `supabase/rollbacks/rollback_push_instant_wake.sql`（刪觸發器與函式）。每分鐘排程一直都在，不受影響。
+- 排空與單一航班（`drainPendingPushes`）只影響端點被打得多頻繁時的行為，對每分鐘排程沒有副作用，不需要另外停用。
+
+### 驗證與量測
+
+- 單元測試：`tests/push-flush.test.mjs`（排空、單一航班、輪數上限、時間預算、推播服務變慢、密鑰驗證順序）。
+- 資料庫行為（隔離 schema，不碰正式資料、不向任何人推播）：`npm run test:push-instant`（`scripts/push-instant-387/run.mjs`）——回滾、savepoint 回滾、批次、同交易多語句、多裝置、不需要推播、停用開關、喚起失敗被吞掉、10 個併發交易，並量「提交 → pg_net 送出請求」的延遲。
+- 端對端延遲（正式庫上的觸發器 → 網站端點）：`scripts/push-instant-387/measure.mjs`，用測試帳號與假的訂閱端點（`.invalid`，不會有真人收到），量「通知寫入 → 被認領（`pushed_at`）」。判讀：`notifications.pushed_at - created_at` 是「開始向 Web Push 服務發送前」的延遲；手機實際顯示時間要另外實測（網路、離線、系統省電都會延後，不保證 5 秒內）。
 
 ## 總開關（管理員關閉所有人的通知）
 

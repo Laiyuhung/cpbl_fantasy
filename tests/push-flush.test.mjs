@@ -139,3 +139,82 @@ test('#233 預算沒用完時不放回任何通知；每個推播端點有逾時
   assert.ok(SEND_TIMEOUT_MS > 0 && SEND_TIMEOUT_MS < FLUSH_BUDGET_MS && FLUSH_BUDGET_MS < 30000)
   assert.match(fs.readFileSync(new URL('../src/lib/server/push.js', import.meta.url), 'utf8'), /timeout: SEND_TIMEOUT_MS/)
 })
+
+// ── #387 即時喚起：單一航班＋排空 ──
+const { drainPendingPushes, DRAIN_MAX_ROUNDS } = await import('../src/lib/server/push.js')
+const oneSub = [{ id: 's', manager_id: 'a' }]
+
+test('#387 排空：一輪滿 200 筆就接著認領下一批，不用等下一分鐘；全部只送一次', async () => {
+  const notifications = Array.from({ length: 450 }, (_, i) => N(i, 'a'))
+  const db = fakeDb({ notifications, subs: oneSub })
+  const seen = new Map()
+  const send = async (_s, payload) => { seen.set(payload.tag, (seen.get(payload.tag) || 0) + 1); return { ok: true } }
+  const r = await drainPendingPushes(db, { send })
+  assert.equal(r.status, 'ok'); assert.equal(r.processed, 450); assert.equal(r.sent, 450); assert.equal(r.rounds, 3)
+  assert.equal(seen.size, 450); assert.ok([...seen.values()].every((n) => n === 1), '每則通知只送一次')
+})
+
+test('#387 沒有通知：只認領一次就結束（idle），喚起很便宜', async () => {
+  const db = fakeDb({ notifications: [], subs: oneSub })
+  const r = await drainPendingPushes(db, { send: async () => ({ ok: true }) })
+  assert.equal(r.status, 'idle'); assert.equal(r.rounds, 1); assert.equal(db.claims.length, 1)
+})
+
+test('#387 單一航班：已有一輪在跑時，新的喚起不開第二輪（coalesced），跑的那輪結束前補一輪撈新進來的通知', async () => {
+  const notifications = [N(1, 'a')]
+  const db = fakeDb({ notifications, subs: oneSub })
+  let release
+  const gate = new Promise((r) => { release = r })
+  let sends = 0
+  const send = async () => { sends++; await gate; return { ok: true } }
+  const first = drainPendingPushes(db, { send })
+  await new Promise((r) => setImmediate(r)) // 讓第一輪跑到卡在送出的地方
+  notifications.push(N(2, 'a')) // 第一輪執行中又進來一則（對應：另一個交易提交、又喚起一次）
+  const second = await drainPendingPushes(db, { send })
+  assert.equal(second.status, 'coalesced'); assert.equal(second.rounds, 0)
+  assert.equal(db.claims.length, 1, '被合併的喚起不再認領')
+  release()
+  const r = await first
+  assert.equal(r.processed, 2, '補的那一輪撈到後來進來的通知'); assert.equal(r.rounds, 2); assert.equal(sends, 2)
+})
+
+test('#387 單一航班：一輪結束後狀態會重置（錯誤也一樣），下一個喚起正常執行', async () => {
+  const bad = fakeDb({ notifications: [N(1, 'a')], subs: oneSub, claimError: new Error('boom') })
+  await assert.rejects(() => drainPendingPushes(bad, { send: async () => ({ ok: true }) }), /boom/)
+  const good = fakeDb({ notifications: [N(2, 'a')], subs: oneSub })
+  const r = await drainPendingPushes(good, { send: async () => ({ ok: true }) })
+  assert.equal(r.processed, 1)
+})
+
+test('#387 排空有輪數上限；剩下的留給每分鐘排程（沒被認領，不會遺失）', async () => {
+  const notifications = Array.from({ length: 200 * (DRAIN_MAX_ROUNDS + 2) }, (_, i) => N(i, 'a'))
+  const db = fakeDb({ notifications, subs: oneSub })
+  const r = await drainPendingPushes(db, { send: async () => ({ ok: true }) })
+  assert.equal(r.rounds, DRAIN_MAX_ROUNDS); assert.equal(r.processed, 200 * DRAIN_MAX_ROUNDS)
+  assert.equal(notifications.length, 400, '超過上限的通知還沒被認領（pushed_at 仍為空）')
+})
+
+test('#387 時間預算用完：停止排空，未送的放回去（deferred）交給下一分鐘', async () => {
+  const notifications = Array.from({ length: 400 }, (_, i) => N(i, 'a'))
+  const db = fakeDb({ notifications, subs: oneSub })
+  const r = await drainPendingPushes(db, { send: async () => ({ ok: true }), budgetMs: 1 })
+  assert.ok(r.rounds <= 1 && (r.deferred || 0) + r.processed <= 200)
+})
+
+test('#387 推播服務變慢（逾時失敗）：不丟錯、不刪訂閱，這批已認領（最多送一次），其餘照常', async () => {
+  const db = fakeDb({ notifications: [N(1, 'a'), N(2, 'a')], subs: oneSub })
+  const r = await drainPendingPushes(db, { send: async () => ({ ok: false, gone: false, status: 0, message: 'timeout' }) })
+  assert.equal(r.processed, 2); assert.equal(r.sent, 0)
+  assert.equal(db.writes.filter((w) => w.op === 'delete').length, 0)
+})
+
+test('#387 端點仍先驗證密鑰，才會觸發發送；資料庫喚起與每分鐘排程打同一個端點', () => {
+  const route = fs.readFileSync(new URL('../src/app/api/cron/notify-push/route.js', import.meta.url), 'utf8')
+  assert.ok(route.indexOf('requireCronSecret(request)') > 0 && route.indexOf('requireCronSecret(request)') < route.indexOf('drainPendingPushes(supabaseAdmin)'))
+  assert.match(route, /if \(denied\) return denied/)
+  const wake = fs.readFileSync(new URL('../supabase/migrations/20270160_push_instant_wake.sql', import.meta.url), 'utf8')
+  assert.match(wake, /\/api\/cron\/notify-push/)
+  assert.match(wake, /push_instant_enabled/)
+  assert.match(wake, /exception when others then/i, '喚起失敗必須被吞掉，不能讓業務交易失敗')
+  assert.match(wake, /for each statement/i)
+})

@@ -1,0 +1,233 @@
+// #387 即時推播喚起（trg_notify_push_wake）在「隔離 schema」裡的驗證。不碰正式資料表、不向任何真實使用者發送通知。
+//
+// 隔離方式：建 schema zz_push_387，放 notifications／notification_prefs／push_subscriptions／system_settings 的結構複本，
+// 把 20270160 的觸發器函式（取自 migration 檔本身）套在複本上；兩處改寫：
+//   · search_path 與 public. 指向複本；
+//   · Vault 讀取（正式環境的網站網址與密鑰）換成固定的假網址 https://zz387.invalid 與假密鑰——
+//     所以喚起請求打的是不存在的網域（DNS 失敗），不會呼叫真正的網站、也不會推播給任何人。
+// net.http_get 是真正的 pg_net：請求真的進 net.http_request_queue、真的由 background worker 在「提交之後」送出，
+// 所以「回滾就不會送出」「提交後多快送出」都是真實行為。測完整個 schema 丟掉、佇列裡這個假網址的殘留也清掉。
+//
+// 執行：npm run test:push-instant（需要 SUPABASE_DB_URL；約 1 分鐘）。--cleanup：中斷後手動清理。
+import fs from 'node:fs'
+import { createRequire } from 'node:module'
+import crypto from 'node:crypto'
+const require = createRequire(import.meta.url)
+const { Client } = require('pg')
+
+const SCHEMA = 'zz_push_387'
+const MARK = 'https://zz387.invalid'
+const TABLES = ['notifications', 'notification_prefs', 'push_subscriptions', 'system_settings']
+
+function dbUrl() {
+  if (process.env.SUPABASE_DB_URL) return process.env.SUPABASE_DB_URL
+  try { const m = fs.readFileSync(new URL('../../.env.local', import.meta.url), 'utf8').match(/^SUPABASE_DB_URL=(.*)$/m); if (m) return m[1].trim().replace(/^"|"$/g, '') } catch { /* 沒有 */ }
+  return null
+}
+const url = dbUrl()
+if (!url) { console.error('缺少 SUPABASE_DB_URL（環境變數或 .env.local）'); process.exit(2) }
+
+const open = async (isolated = true) => {
+  const c = new Client({ connectionString: url, ssl: { rejectUnauthorized: false }, options: isolated ? `-c search_path=${SCHEMA}` : undefined })
+  await c.connect()
+  return c
+}
+const q = async (c, sql, args) => (await c.query(sql, args)).rows
+const uuid = () => crypto.randomUUID()
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+
+async function cleanup(admin) {
+  await admin.query(`drop schema if exists ${SCHEMA} cascade`)
+  await admin.query(`delete from net.http_request_queue where url like '${MARK}%'`).catch(() => {})
+}
+if (process.argv.includes('--cleanup')) { const a = await open(false); await cleanup(a); await a.end(); console.log('已清理'); process.exit(0) }
+
+// ── 建立隔離環境 ──
+const migration = fs.readFileSync(new URL('../../supabase/migrations/20270160_push_instant_wake.sql', import.meta.url), 'utf8')
+function installSql({ urlExpr = `'${MARK}'`, secretExpr = `'zz-secret'` } = {}) {
+  let sql = migration
+    .replace(/select decrypted_secret into v_url[^\n]*\n/, `v_url := ${urlExpr};\n`)
+    .replace(/select decrypted_secret into v_secret[^\n]*\n/, `v_secret := ${secretExpr};\n`)
+    .replace(/set search_path = public, pg_temp/g, `set search_path = ${SCHEMA}, pg_temp`)
+    .replace(/\bpublic\.(notify_push_wake|notifications)\b/g, `${SCHEMA}.$1`)
+    .split(/\r?\n/).filter((l) => !/^\s*(insert into public\.schema_migrations|notify pgrst)/i.test(l) && !/^\s*revoke all on function/i.test(l)).join('\n')
+  if (!sql.includes(MARK) && urlExpr === `'${MARK}'`) throw new Error('Vault 讀取沒被換掉：改寫失敗，停止（避免打到真實網站）')
+  if (/vault\.decrypted_secrets/.test(sql)) throw new Error('改寫後仍含 vault 讀取，停止')
+  return sql
+}
+const admin = await open(false)
+await cleanup(admin)
+await admin.query(`create schema ${SCHEMA}`)
+for (const t of TABLES) await admin.query(`create table ${SCHEMA}.${t} (like public.${t} including all)`)
+// 通知的外鍵不複製（including all 不含外鍵），所以測試可用隨機的 manager_id
+await admin.query(installSql())
+
+// ── 測試骨架 ──
+const results = []
+async function test(name, fn) {
+  const c = await open()
+  const t0 = Date.now()
+  try { await fn(c); results.push({ name, pass: true }); console.log(`  ✓ ${name} (${((Date.now() - t0) / 1000).toFixed(1)}s)`) }
+  catch (e) { results.push({ name, pass: false }); console.log(`  ✗ ${name}\n      ${e.message}`) }
+  finally { await c.end() }
+}
+const ok = (cond, msg) => { if (!cond) throw new Error(msg) }
+const eq = (a, b, msg) => { if (JSON.stringify(a) !== JSON.stringify(b)) throw new Error(`${msg}：預期 ${JSON.stringify(b)}、實際 ${JSON.stringify(a)}`) }
+
+const subscribed = async (c) => { const m = uuid(); await c.query("insert into push_subscriptions (manager_id, endpoint, p256dh, auth) values ($1, $2, 'k', 'a')", [m, `https://push.invalid/${uuid()}`]); return m }
+const ins = (c, m, n = 1) => c.query("insert into notifications (manager_id, kind, title) select $1, 'trade', 't' || g from generate_series(1, $2) g", [m, n])
+const queued = async (c) => (await q(c, `select id from net.http_request_queue where url like '${MARK}%' order by id`)).map((r) => r.id)
+// 以「資料庫的時鐘」為準（避免本機與資料庫時鐘不同步）：commit 之前取一次資料庫時間
+const dbNow = async (c) => (await q(c, 'select clock_timestamp() t'))[0].t
+// 提交後等這些請求被 worker 送出（出現在 _http_response）；回傳每個請求的「提交到送出完成」毫秒（since 是 commit 前的資料庫時間）
+async function waitSent(c, ids, since, timeoutMs = 20000) {
+  const end = Date.now() + timeoutMs
+  while (Date.now() < end) {
+    const rows = await q(c, 'select id, created from net._http_response where id = any($1)', [ids])
+    if (rows.length === ids.length) return rows.map((r) => new Date(r.created).getTime() - new Date(since).getTime())
+    await sleep(100)
+  }
+  throw new Error(`請求 ${ids.join(',')} 在 ${timeoutMs}ms 內沒有被送出`)
+}
+const responsesFor = async (c, ids) => (await q(c, 'select id from net._http_response where id = any($1)', [ids])).length
+
+console.log('\n【#387 即時喚起（隔離 schema）】')
+
+await test('一個要推播的通知：交易內進佇列一筆；提交後才送出', async (c) => {
+  const m = await subscribed(c)
+  await c.query('begin')
+  await ins(c, m)
+  const ids = await queued(c)
+  eq(ids.length, 1, '提交前交易內的佇列')
+  const other = await open()
+  eq((await queued(other)).length, 0, '別的連線在提交前看不到這個請求（worker 也撈不到）')
+  await other.end()
+  const since = await dbNow(c)
+  await c.query('commit')
+  const lat = await waitSent(c, ids, since)
+  ok(lat[0] >= -50, '時間不合理')
+})
+
+await test('交易回滾：沒有請求被送出、佇列清空（不誤發）', async (c) => {
+  const m = await subscribed(c)
+  await c.query('begin')
+  await ins(c, m)
+  const ids = await queued(c)
+  eq(ids.length, 1, '回滾前交易內的佇列')
+  await c.query('rollback')
+  eq((await queued(c)).length, 0, '回滾後佇列')
+  await sleep(4000)
+  eq(await responsesFor(c, ids), 0, '回滾的請求不應被送出')
+  eq((await q(c, 'select count(*)::int n from notifications where manager_id = $1', [m]))[0].n, 0, '通知本身也回滾')
+})
+
+await test('子交易（savepoint）回滾：只回收那一段的喚起', async (c) => {
+  const m = await subscribed(c)
+  await c.query('begin')
+  await c.query('savepoint a')
+  await ins(c, m)
+  eq((await queued(c)).length, 1, '子交易內')
+  await c.query('rollback to savepoint a')
+  eq((await queued(c)).length, 0, '子交易回滾後佇列沒有請求')
+  await ins(c, m) // 旗標（cpbl.push_wake）也跟著子交易回滾，所以這裡會重新喚起
+  eq((await queued(c)).length, 1, '之後再產生通知仍會喚起')
+  await c.query('rollback')
+})
+
+await test('批次：一個語句插入 50 筆（notify_many 形狀）只喚起一次', async (c) => {
+  const m = await subscribed(c)
+  await c.query('begin'); await ins(c, m, 50)
+  eq((await queued(c)).length, 1, '50 筆一個語句')
+  await c.query('rollback')
+})
+
+await test('同一個交易內 30 個語句（notify_one 形狀，例如 Waiver 結算迴圈）只喚起一次', async (c) => {
+  const m = await subscribed(c)
+  await c.query('begin')
+  for (let i = 0; i < 30; i++) await ins(c, m)
+  eq((await queued(c)).length, 1, '30 個語句一個交易')
+  await c.query('rollback')
+})
+
+await test('多裝置：同一個收件人 3 個訂閱，仍只喚起一次（裝置數在發送端展開，不是喚起端）', async (c) => {
+  const m = await subscribed(c)
+  for (let i = 0; i < 2; i++) await c.query("insert into push_subscriptions (manager_id, endpoint, p256dh, auth) values ($1, $2, 'k', 'a')", [m, `https://push.invalid/${uuid()}`])
+  await c.query('begin'); await ins(c, m)
+  eq((await queued(c)).length, 1, '3 個裝置')
+  await c.query('rollback')
+})
+
+await test('不需要推播：沒有訂閱／已關閉推播／已推播過 → 不喚起', async (c) => {
+  const noSub = uuid()
+  await c.query('begin'); await ins(c, noSub); eq((await queued(c)).length, 0, '沒有訂閱'); await c.query('rollback')
+  const off = await subscribed(c)
+  await c.query('insert into notification_prefs (manager_id, push_enabled) values ($1, false)', [off])
+  await c.query('begin'); await ins(c, off); eq((await queued(c)).length, 0, '關閉推播'); await c.query('rollback')
+  const done = await subscribed(c)
+  await c.query('begin'); await c.query("insert into notifications (manager_id, kind, title, pushed_at) values ($1, 'trade', 't', now())", [done]); eq((await queued(c)).length, 0, '已推播過'); await c.query('rollback')
+})
+
+await test('停用開關 push_instant_enabled = false：不喚起；改回 true（或刪掉那一列）就恢復', async (c) => {
+  const m = await subscribed(c)
+  await c.query("insert into system_settings (key, value_bool) values ('push_instant_enabled', false)")
+  await c.query('begin'); await ins(c, m); eq((await queued(c)).length, 0, '停用時'); await c.query('rollback')
+  await c.query("update system_settings set value_bool = true where key = 'push_instant_enabled'")
+  await c.query('begin'); await ins(c, m); eq((await queued(c)).length, 1, '改回開啟'); await c.query('rollback')
+  await c.query("delete from system_settings where key = 'push_instant_enabled'")
+  await c.query('begin'); await ins(c, m); eq((await queued(c)).length, 1, '沒有這一列＝開啟'); await c.query('rollback')
+})
+
+await test('喚起失敗（Vault 沒設定／pg_net 例外）：被吞掉，業務交易照常提交、通知照常寫入', async (c) => {
+  const m = await subscribed(c)
+  for (const [label, urlExpr] of [['Vault 沒設定（url 為 null）', 'null::text'], ['函式內例外（除以零）', `(1/0)::text`]]) {
+    await admin.query(installSql({ urlExpr }))
+    await c.query('begin')
+    await ins(c, m)
+    eq((await queued(c)).length, 0, `${label}：不進佇列`)
+    await c.query('commit') // 不能因為喚起失敗而讓提交失敗
+  }
+  eq((await q(c, 'select count(*)::int n from notifications where manager_id = $1', [m]))[0].n, 2, '兩次的通知都已寫入')
+  await admin.query(installSql()) // 還原
+})
+
+await test('併發：10 個交易同時各產生通知（每個 20 筆）→ 恰好 10 個喚起（每個交易一次，不是每筆通知一次）；全部送出', async (c) => {
+  const m = await subscribed(c)
+  const conns = await Promise.all(Array.from({ length: 10 }, () => open()))
+  await Promise.all(conns.map((x) => x.query('begin')))
+  await Promise.all(conns.map((x) => ins(x, m, 20)))
+  const own = await Promise.all(conns.map((x) => queued(x))) // 各交易只看得到自己還沒提交的那一筆
+  for (const ids of own) eq(ids.length, 1, '每個交易自己的佇列')
+  const since = await dbNow(c)
+  await Promise.all(conns.map((x) => x.query('commit')))
+  const ids = own.flat()
+  eq(new Set(ids).size, 10, '10 個不同的請求')
+  await waitSent(c, ids, since)
+  await Promise.all(conns.map((x) => x.end()))
+})
+
+// ── 提交到「請求送出完成」的延遲樣本（隔離環境、DNS 失敗的假網址；量的是 pg_net 從提交到 worker 送出的時間） ──
+const SAMPLES = Number(process.env.SAMPLES || 20)
+const latencies = []
+await test(`延遲樣本 ${SAMPLES} 筆：提交 → pg_net worker 送出請求`, async (c) => {
+  const m = await subscribed(c)
+  for (let i = 0; i < SAMPLES; i++) {
+    await c.query('begin'); await ins(c, m)
+    const ids = await queued(c)
+    const since = await dbNow(c)
+    await c.query('commit')
+    const [ms] = await waitSent(c, ids, since)
+    latencies.push(Math.max(0, ms))
+    await sleep(300)
+  }
+})
+if (latencies.length) {
+  const s = [...latencies].sort((a, b) => a - b)
+  const pct = (p) => s[Math.min(s.length - 1, Math.ceil(p * s.length) - 1)]
+  console.log(`\n  提交 → 請求送出（含 DNS 失敗回應）：樣本 ${s.length}、p50 ${pct(0.5)}ms、p95 ${pct(0.95)}ms、max ${s[s.length - 1]}ms`)
+}
+
+await cleanup(admin)
+await admin.end()
+const failed = results.filter((r) => !r.pass).length
+console.log(`\n通過 ${results.length - failed}、失敗 ${failed}（隔離 schema 已刪除）`)
+process.exit(failed ? 1 : 0)

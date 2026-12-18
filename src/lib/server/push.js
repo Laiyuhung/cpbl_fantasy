@@ -111,3 +111,36 @@ export async function flushPendingPushes(supabase, { limit = 200, send, budgetMs
   }
   return { status: 'ok', sent, processed: rows.length - deferred, ...(deferred ? { deferred } : {}), ...(writeErrors ? { writeErrors } : {}) }
 }
+
+// ── 即時喚起（#387）──────────────────────────────────────────────────────────
+// 資料庫在「通知交易提交之後」用 pg_net 喚起 /api/cron/notify-push（trg_notify_push_wake），每分鐘排程 notify_push_tick() 仍保留當備援。
+// 喚起會比排程頻繁（每個產生通知的交易一次），所以這裡做兩件事讓它受控：
+//   1) 單一航班（每個執行個體）：已經有一輪在跑時，新的喚起不再開第二輪，只記下「跑完再補一輪」，立刻回 coalesced；
+//   2) 排空：一輪處理滿 limit 筆就代表可能還有，接著再認領下一批（最多 DRAIN_MAX_ROUNDS 輪、受總時間預算限制），不用等下一分鐘。
+// 認領本身（claim_pending_pushes，for update skip locked）仍是「同一通知同一訂閱不重複發送」的保證；單一航班只是少打幾次資料庫。
+export const DRAIN_MAX_ROUNDS = 5
+const DRAIN_LIMIT = 200
+let draining = false
+let rerun = false
+
+export async function drainPendingPushes(supabase, { send, budgetMs = FLUSH_BUDGET_MS, limit = DRAIN_LIMIT, maxRounds = DRAIN_MAX_ROUNDS } = {}) {
+  if (draining) { rerun = true; return { status: 'coalesced', sent: 0, processed: 0, rounds: 0 } }
+  draining = true
+  const startedAt = Date.now()
+  let sent = 0, processed = 0, deferred = 0, writeErrors = 0, rounds = 0, last = { status: 'idle' }
+  try {
+    do {
+      rerun = false
+      rounds++
+      last = await flushPendingPushes(supabase, { limit, send, budgetMs: Math.max(1, budgetMs - (Date.now() - startedAt)) })
+      sent += last.sent || 0; processed += last.processed || 0; deferred += last.deferred || 0; writeErrors += last.writeErrors || 0
+      if (last.status === 'not_configured') break
+      // 時間預算用完、已經有通知被放回去（deferred）：交給下一分鐘排程，不在這裡繼續
+      if (last.deferred || Date.now() - startedAt >= budgetMs) break
+    } while ((rerun || (last.processed || 0) >= limit) && rounds < maxRounds)
+    return { status: last.status === 'not_configured' ? 'not_configured' : processed ? 'ok' : 'idle', sent, processed, rounds, ...(deferred ? { deferred } : {}), ...(writeErrors ? { writeErrors } : {}) }
+  } finally {
+    draining = false
+    rerun = false
+  }
+}
