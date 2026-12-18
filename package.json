@@ -13,7 +13,8 @@
     "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",
     "test:contracts": "node --no-warnings --experimental-test-module-mocks --conditions=react-server --import ./tests/register.mjs tests/isolated-api-contracts.mjs",
     "api:sweep": "node --no-warnings scripts/api-sweep.mjs",
-    "test:atomicity": "node --no-warnings scripts/atomicity-382/run.mjs"
+    "test:atomicity": "node --no-warnings scripts/atomicity-382/run.mjs",
+    "test:push-instant": "node --no-warnings scripts/push-instant-387/run.mjs"
   },
   "dependencies": {
     "@heroicons/react": "^2.2.0",
