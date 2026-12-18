@@ -8,6 +8,7 @@ import { shouldShowScrollTop, scrollTopBehavior } from '@/lib/client/scrollTop'
 export default function ScrollToTop() {
   const [visible, setVisible] = useState(false)
   const frame = useRef(0)
+  const button = useRef(null)
 
   useEffect(() => {
     const update = () => {
@@ -28,6 +29,11 @@ export default function ScrollToTop() {
     }
   }, [])
 
+  // 用鍵盤按下按鈕、捲回頂端而收起時，焦點還在這顆即將隱藏（aria-hidden）的按鈕上 → 先把焦點移走
+  useEffect(() => {
+    if (!visible && button.current && document.activeElement === button.current) button.current.blur()
+  }, [visible])
+
   const goTop = () => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     window.scrollTo({ top: 0, behavior: scrollTopBehavior(reduced) })
@@ -35,14 +41,15 @@ export default function ScrollToTop() {
 
   return (
     <button
+      ref={button}
       type="button"
       onClick={goTop}
       aria-label="回到最上"
       title="回到最上"
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
-      // z-[900]：在側欄／頂欄之上，在提示訊息（2000）與各種彈窗（10 萬以上）之下
-      className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[900] flex h-11 w-11 items-center justify-center rounded-full bg-red-800 text-white shadow-lg ring-1 ring-black/10 transition duration-200 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 active:scale-95 dark:ring-white/20 print:hidden motion-reduce:transition-none ${
+      // z-[45]：在頁面內容與側欄（40）之上，在所有彈窗遮罩（最低 z-50）與提示訊息之下，彈窗開著時不會蓋在遮罩上
+      className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[45] flex h-11 w-11 items-center justify-center rounded-full bg-red-800 text-white shadow-lg ring-1 ring-black/10 transition duration-200 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 active:scale-95 dark:ring-white/20 print:hidden motion-reduce:transition-none ${
         visible ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-3 opacity-0'
       }`}
     >

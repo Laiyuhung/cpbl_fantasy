@@ -29,6 +29,14 @@ test('減少動態效果 → 直接跳；否則平滑捲動', () => {
   assert.equal(scrollTopBehavior(undefined), 'smooth')
 })
 
+test('按鈕層級低於所有彈窗遮罩（最低 z-50）；隱藏時會移走焦點', () => {
+  const src = readFileSync(new URL('../src/components/ScrollToTop.js', import.meta.url), 'utf8')
+  const z = /z-\[(\d+)\]/.exec(src.slice(src.indexOf('className')))
+  assert.ok(z, '要有明確的 z-[n]')
+  assert.ok(Number(z[1]) < 50, `按鈕 z-index ${z[1]} 必須小於彈窗遮罩的 z-50`)
+  assert.match(src, /activeElement === button\.current\) button\.current\.blur\(\)/)
+})
+
 test('root layout 有掛 ScrollToTop（全站都有）', () => {
   const layout = readFileSync(new URL('../src/app/layout.js', import.meta.url), 'utf8')
   assert.match(layout, /import ScrollToTop from '@\/components\/ScrollToTop'/)
