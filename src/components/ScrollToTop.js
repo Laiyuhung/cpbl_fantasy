@@ -13,7 +13,11 @@ export default function ScrollToTop() {
   useEffect(() => {
     const update = () => {
       frame.current = 0
-      setVisible(shouldShowScrollTop(window.scrollY, window.innerHeight))
+      const next = shouldShowScrollTop(window.scrollY, window.innerHeight)
+      // 用鍵盤按下按鈕、捲回頂端而即將隱藏：要在 React 把 aria-hidden 寫進 DOM「之前」先移走焦點
+      // （effect 在 commit 之後才跑，會有一瞬間 aria-hidden 的按鈕還有焦點）
+      if (!next && button.current && document.activeElement === button.current) button.current.blur()
+      setVisible(next)
     }
     // 捲動事件很密：每個畫面最多算一次
     const onScroll = () => {
@@ -29,11 +33,6 @@ export default function ScrollToTop() {
     }
   }, [])
 
-  // 用鍵盤按下按鈕、捲回頂端而收起時，焦點還在這顆即將隱藏（aria-hidden）的按鈕上 → 先把焦點移走
-  useEffect(() => {
-    if (!visible && button.current && document.activeElement === button.current) button.current.blur()
-  }, [visible])
-
   const goTop = () => {
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     window.scrollTo({ top: 0, behavior: scrollTopBehavior(reduced) })
@@ -47,6 +46,7 @@ export default function ScrollToTop() {
       aria-label="回到最上"
       title="回到最上"
       aria-hidden={!visible}
+      inert={!visible}
       tabIndex={visible ? 0 : -1}
       // z-[45]：在頁面內容與側欄（40）之上，在所有彈窗遮罩（最低 z-50）與提示訊息之下，彈窗開著時不會蓋在遮罩上
       className={`fixed bottom-[max(1rem,env(safe-area-inset-bottom))] right-4 z-[45] flex h-11 w-11 items-center justify-center rounded-full bg-red-800 text-white shadow-lg ring-1 ring-black/10 transition duration-200 hover:bg-red-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-500 active:scale-95 dark:ring-white/20 print:hidden motion-reduce:transition-none ${

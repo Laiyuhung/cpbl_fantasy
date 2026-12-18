@@ -34,7 +34,11 @@ test('按鈕層級低於所有彈窗遮罩（最低 z-50）；隱藏時會移走
   const z = /z-\[(\d+)\]/.exec(src.slice(src.indexOf('className')))
   assert.ok(z, '要有明確的 z-[n]')
   assert.ok(Number(z[1]) < 50, `按鈕 z-index ${z[1]} 必須小於彈窗遮罩的 z-50`)
-  assert.match(src, /activeElement === button\.current\) button\.current\.blur\(\)/)
+  const blurAt = src.indexOf('button.current.blur()')
+  const setAt = src.indexOf('setVisible(next)')
+  assert.ok(blurAt > 0 && setAt > 0, '要有 blur 與 setVisible(next)')
+  assert.ok(blurAt < setAt, '必須在 setVisible 之前 blur（React 把 aria-hidden 寫進 DOM 之前先移走焦點）')
+  assert.match(src, /inert=\{!visible\}/, '隱藏時 inert：不能聚焦、不進無障礙樹')
 })
 
 test('root layout 有掛 ScrollToTop（全站都有）', () => {
