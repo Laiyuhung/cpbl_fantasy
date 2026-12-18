@@ -78,7 +78,7 @@ GET /api/cron/notify-push（驗證 CPBL_INGEST_SECRET）→ drainPendingPushes()
    → claim_pending_pushes 認領 → flushPendingPushes 送到各裝置
 ```
 
-- **不拖慢業務、不影響交易**：觸發器只做一次佇列寫入，不等網站回應；任何錯誤（Vault 沒設定、pg_net 異常）都被吞掉，通知照常寫入。
+- **不拖慢業務、不影響交易**：觸發器只做一次佇列寫入，不等網站回應；一般的喚起失敗（Vault 沒設定、pg_net 異常）都被吞掉，通知照常寫入（使用者取消查詢等會中止整個交易的情況除外）。
 - **回滾不誤發**：pg_net 的請求在交易內進佇列、提交後才送；回滾的通知不存在，喚起請求也不存在。
 - **喚起次數受控**：語句層級（`notify_many` 一批一次）＋交易層級去重（交易內的設定值 `cpbl.push_wake`）→ **每個產生通知的交易最多一次**，不是每筆通知一次。發送端 `drainPendingPushes`（`push.js`）每個執行個體同一時間只跑一輪：進行中又來的喚起只記「結束前補一輪」並立刻回 `coalesced`；一輪處理滿 200 筆就接著認領下一批（最多 5 輪、20 秒預算），不必等下一分鐘。
 - **不重複發送**：保證仍是 `claim_pending_pushes`（`for update skip locked`，認領同時填 `pushed_at`）。即時流程與每分鐘排程同時執行時，同一則通知只會被其中一邊認領；多裝置在發送端展開（一次認領、每個訂閱各送一次）。

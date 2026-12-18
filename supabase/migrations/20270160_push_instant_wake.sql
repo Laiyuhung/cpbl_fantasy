@@ -3,7 +3,7 @@
 -- 做法：在 notifications 上掛「語句層級」的 AFTER INSERT 觸發器，需要推播時用 pg_net 的 net.http_get 喚起 /api/cron/notify-push（與每分鐘排程打同一個端點）。
 --   · 提交後才送出：pg_net 的請求是先寫進 net.http_request_queue（和這個交易同一個交易），由背景 worker 在「提交之後」才送；
 --     交易回滾，佇列裡的那一列跟著消失 → 回滾的通知不會被推播，也不會有喚起請求。
---   · 不拖慢業務：觸發器只做一次 insert（進佇列），不等網站回應；任何錯誤（Vault 沒設定、pg_net 異常）都吞掉，絕不讓業務交易失敗。
+--   · 不拖慢業務：觸發器只做一次 insert（進佇列），不等網站回應；一般的喚起失敗（Vault 沒設定、pg_net 異常等 `when others` 接得到的例外）都吞掉，不讓業務交易失敗；使用者取消查詢（query_canceled）與 assert_failure 不在 `when others` 範圍內，會照常往外傳（那本來就是要中止整個交易）。
 --   · 合併喚起：語句層級（notify_many 一批只喚起一次）＋ 交易層級去重（同一個交易不管插入幾次通知，只喚起一次；用交易內的設定值 cpbl.push_wake 記）。
 --   · 只在「真的需要推播」時喚起：新通知尚未推播、收件人有訂閱、沒有關閉推播。總開關關閉時 notify_one／notify_many 本來就不會產生通知。
 --   · 停用：system_settings 的 push_instant_enabled 設成 false（沒有這一列＝開啟）；回到只有每分鐘排程。完全移除見還原檔。

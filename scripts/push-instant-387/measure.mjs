@@ -1,15 +1,16 @@
 // #387 端對端延遲量測（正式庫上的觸發器 → 網站端點 → 認領）。需要先套用 20270160，且網站端點可達。
 //
 // 安全：
-//   · 通知收件人是「測試帳號」（--manager，必須是 ZZ 開頭的帳號名）；只替它建一個假訂閱，端點是 https://measure387.invalid/...（DNS 失敗，不會有真人收到），測完刪掉。
+//   · 通知收件人是「測試帳號」（--manager，必須是 ZZ 開頭的帳號名），而且**必須完全沒有任何既有推播訂閱**（有就拒絕執行：發送端會對該帳號的每個訂閱各送一次，
+//     既有的真實裝置會收到全部測試通知）。只替它建一個假訂閱，端點是 https://measure387.invalid/...（DNS 失敗，不會有真人收到），測完刪掉。
+//     量測進行中每一輪都會再確認它的訂閱數仍然只有那一個假的；一旦出現別的訂閱就立刻停止。
 //   · 只寫這個測試帳號的 notifications（用 notify_one，和網站 API 走同一條路）；測完刪掉這些通知。
 //   · 其他人的未推播通知若剛好在這段時間被同一次 flush 認領，是正常行為（和平常一樣會被推播）；腳本不會替他們製造任何通知。
 //   · 不切換任何正式環境的開關（總開關、維護模式…）。
 //
-// 量的是：交易提交（資料庫時間）→ 通知被 claim_pending_pushes 認領（notifications.pushed_at）。
-//   認領發生在「開始向 Web Push 服務發送」之前，所以這就是 issue 要的「提交到伺服器開始發送」的延遲（不含手機端顯示）。
+// 量的是：「呼叫 notify_one／notify_many 之前」取的資料庫時間（t0，含一次資料庫往返與交易提交本身）→ 通知被 claim_pending_pushes 認領（notifications.pushed_at）。
+//   認領發生在「開始向 Web Push 服務發送」之前（之後還要查訂閱、偏好、分批發送），所以這是「提交到伺服器開始發送」的上界近似，不是每一筆實際開始送出的時間；不含手機端顯示。
 // 兩條路徑各 N 筆：api＝單筆 notify_one（網站 API 發通知的路）、batch＝一次 notify_many 多筆（資料庫排程批次結算的路）。
-//   另外量 baseline：停用即時流程（push_instant_enabled=false）時，只靠每分鐘排程的延遲——這需要切換開關，預設不做（--baseline 才做，且只在你明確要求時）。
 //
 // 執行：node scripts/push-instant-387/measure.mjs --manager=<ZZ 測試帳號的 manager_id> [--n=20]
 import fs from 'node:fs'
@@ -37,6 +38,8 @@ const who = (await q('select name from managers where manager_id = $1', [MANAGER
 if (!who || !/^zz/i.test(who.name)) { console.error(`拒絕執行：${MANAGER} 不是 ZZ 開頭的測試帳號（${who?.name ?? '找不到'}）`); process.exit(2) }
 const trig = (await q("select 1 from pg_trigger where tgrelid = 'public.notifications'::regclass and tgname = 'trg_notify_push_wake' and not tgisinternal")).length
 if (!trig) { console.error('正式庫還沒有 trg_notify_push_wake（20270160 尚未套用）'); process.exit(2) }
+const existingSubs = Number((await q('select count(*)::int n from push_subscriptions where manager_id = $1', [MANAGER]))[0].n)
+if (existingSubs > 0) { console.error(`拒絕執行：${who.name} 已有 ${existingSubs} 個推播訂閱（可能是真實裝置），量測會對每個訂閱都發送。請改用沒有任何訂閱的 ZZ 測試帳號。`); process.exit(2) }
 
 const endpoint = `https://measure387.invalid/${crypto.randomUUID()}`
 const tag = `measure387:${crypto.randomUUID()}`
@@ -58,6 +61,9 @@ const out = { api: [], batch: [] }
 try {
   for (const path of ['api', 'batch']) {
     for (let i = 0; i < N; i++) {
+      // 量測期間帳號底下只能有我們建的那一個假訂閱；出現別的（例如有人在這個帳號上開了推播）就停止
+      const subCount = Number((await q('select count(*)::int n from push_subscriptions where manager_id = $1', [MANAGER]))[0].n)
+      if (subCount !== 1) throw new Error(`量測中止：${who.name} 的訂閱數是 ${subCount}（預期只有假訂閱 1 個）`)
       const dedupe = `${tag}:${path}:${i}`
       const t0 = (await q('select clock_timestamp() t'))[0].t
       if (path === 'api') {
@@ -67,6 +73,8 @@ try {
         await c.query('select notify_many($1::jsonb)', [JSON.stringify(rows)])
       }
       const ids = (await q('select id from notifications where manager_id = $1 and dedupe_key like $2', [MANAGER, `${dedupe}%`])).map((r) => r.id)
+      const expected = path === 'api' ? 1 : 5
+      if (ids.length !== expected) throw new Error(`量測失敗：${path} 第 ${i} 次應產生 ${expected} 筆通知，實際 ${ids.length}（總開關關閉或被去重？）`)
       const rows = await waitClaimed(ids)
       for (const r of rows) {
         if (r.timedOut) { out[path].push(null); continue }
@@ -80,7 +88,8 @@ try {
   await c.query('delete from push_subscriptions where endpoint = $1', [endpoint])
   await c.end()
 }
-console.log('\n【提交 → 被認領（開始發送前）延遲；毫秒】')
+if (out.api.length !== N || out.batch.length !== 5 * N) { console.error(`樣本數不符：api ${out.api.length}（預期 ${N}）、batch ${out.batch.length}（預期 ${5 * N}）`); process.exit(1) }
+console.log('\n【呼叫通知函式前（資料庫時間）→ 被認領（開始發送前）延遲；毫秒】')
 for (const [k, label] of [['api', '網站 API 路徑（notify_one，單筆）'], ['batch', '資料庫批次路徑（notify_many，一次 5 筆）']]) {
   const ok = out[k].filter((x) => x !== null), lost = out[k].length - ok.length
   console.log(`  ${label}：樣本 ${out[k].length}（逾時未認領 ${lost}）、p50 ${pct(ok, 0.5)}、p95 ${pct(ok, 0.95)}、max ${Math.max(...ok)}`)

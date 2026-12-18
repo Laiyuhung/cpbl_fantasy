@@ -44,7 +44,8 @@ if (process.argv.includes('--cleanup')) { const a = await open(false); await cle
 
 // ── 建立隔離環境 ──
 const migration = fs.readFileSync(new URL('../../supabase/migrations/20270160_push_instant_wake.sql', import.meta.url), 'utf8')
-function installSql({ urlExpr = `'${MARK}'`, secretExpr = `'zz-secret'` } = {}) {
+// breakAfterFlag：在「去重旗標已設定、net.http_get 之前」注入例外（測「旗標設定之後才失敗」）
+function installSql({ urlExpr = `'${MARK}'`, secretExpr = `'zz-secret'`, breakAfterFlag = false } = {}) {
   let sql = migration
     .replace(/select decrypted_secret into v_url[^\n]*\n/, `v_url := ${urlExpr};\n`)
     .replace(/select decrypted_secret into v_secret[^\n]*\n/, `v_secret := ${secretExpr};\n`)
@@ -52,15 +53,30 @@ function installSql({ urlExpr = `'${MARK}'`, secretExpr = `'zz-secret'` } = {}) 
     .replace(/\bpublic\.(notify_push_wake|notifications)\b/g, `${SCHEMA}.$1`)
     .split(/\r?\n/).filter((l) => !/^\s*(insert into public\.schema_migrations|notify pgrst)/i.test(l) && !/^\s*revoke all on function/i.test(l)).join('\n')
   if (!sql.includes(MARK) && urlExpr === `'${MARK}'`) throw new Error('Vault 讀取沒被換掉：改寫失敗，停止（避免打到真實網站）')
-  if (/vault\.decrypted_secrets/.test(sql)) throw new Error('改寫後仍含 vault 讀取，停止')
+  if (breakAfterFlag) {
+    if (!sql.includes('perform net.http_get(')) throw new Error('找不到 net.http_get 呼叫：故障注入改寫失敗')
+    sql = sql.replace('perform net.http_get(', 'perform 1 / 0;\n    perform net.http_get(')
+  }
+  // 禁止清單：改寫後（不含註解）不能再有指向正式 schema 的參照、Vault 讀取或 migration 登記
+  const code = sql.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
+  if (/vault\.decrypted_secrets/.test(code)) throw new Error('改寫後仍含 vault 讀取，停止')
+  if (/\bpublic\./i.test(code)) throw new Error('改寫後仍含 public. 參照，停止（避免碰到正式 schema）')
+  if (/schema_migrations/i.test(code)) throw new Error('改寫後仍含 schema_migrations，停止')
   return sql
 }
 const admin = await open(false)
-await cleanup(admin)
-await admin.query(`create schema ${SCHEMA}`)
-for (const t of TABLES) await admin.query(`create table ${SCHEMA}.${t} (like public.${t} including all)`)
-// 通知的外鍵不複製（including all 不含外鍵），所以測試可用隨機的 manager_id
-await admin.query(installSql())
+try {
+  await cleanup(admin)
+  await admin.query(`create schema ${SCHEMA}`)
+  for (const t of TABLES) await admin.query(`create table ${SCHEMA}.${t} (like public.${t} including all)`)
+  // 通知的外鍵不複製（including all 不含外鍵），所以測試可用隨機的 manager_id
+  await admin.query(installSql())
+} catch (e) {
+  console.error('建立隔離環境失敗：', e.message)
+  await cleanup(admin).catch(() => {})
+  await admin.end()
+  process.exit(2)
+}
 
 // ── 測試骨架 ──
 const results = []
@@ -190,19 +206,38 @@ await test('喚起失敗（Vault 沒設定／pg_net 例外）：被吞掉，業�
   await admin.query(installSql()) // 還原
 })
 
+await test('旗標已設定之後才失敗（set_config 之後、net.http_get 之前例外）：被吞掉，提交與通知照常；旗標隨子交易回滾，同交易之後仍會重試喚起', async (c) => {
+  const m = await subscribed(c)
+  await admin.query(installSql({ breakAfterFlag: true }))
+  try {
+    await c.query('begin')
+    await ins(c, m)
+    eq((await queued(c)).length, 0, '例外發生：不進佇列')
+    eq((await q(c, "select current_setting('cpbl.push_wake', true) v"))[0].v || '', '', '旗標隨內層區塊（子交易）回滾，沒有殘留')
+    await ins(c, m) // 旗標沒殘留 → 這次會再走一次喚起流程（同樣被吞掉）
+    await c.query('commit')
+    eq((await q(c, 'select count(*)::int n from notifications where manager_id = $1', [m]))[0].n, 2, '通知都已寫入')
+  } finally {
+    await admin.query(installSql()) // 還原
+  }
+})
+
 await test('併發：10 個交易同時各產生通知（每個 20 筆）→ 恰好 10 個喚起（每個交易一次，不是每筆通知一次）；全部送出', async (c) => {
   const m = await subscribed(c)
   const conns = await Promise.all(Array.from({ length: 10 }, () => open()))
-  await Promise.all(conns.map((x) => x.query('begin')))
-  await Promise.all(conns.map((x) => ins(x, m, 20)))
-  const own = await Promise.all(conns.map((x) => queued(x))) // 各交易只看得到自己還沒提交的那一筆
-  for (const ids of own) eq(ids.length, 1, '每個交易自己的佇列')
-  const since = await dbNow(c)
-  await Promise.all(conns.map((x) => x.query('commit')))
-  const ids = own.flat()
-  eq(new Set(ids).size, 10, '10 個不同的請求')
-  await waitSent(c, ids, since)
-  await Promise.all(conns.map((x) => x.end()))
+  try {
+    await Promise.all(conns.map((x) => x.query('begin')))
+    await Promise.all(conns.map((x) => ins(x, m, 20)))
+    const own = await Promise.all(conns.map((x) => queued(x))) // 各交易只看得到自己還沒提交的那一筆
+    for (const ids of own) eq(ids.length, 1, '每個交易自己的佇列')
+    const since = await dbNow(c)
+    await Promise.all(conns.map((x) => x.query('commit')))
+    const ids = own.flat()
+    eq(new Set(ids).size, 10, '10 個不同的請求')
+    await waitSent(c, ids, since)
+  } finally {
+    await Promise.all(conns.map((x) => x.end().catch(() => {}))) // 中途斷言失敗也要關連線（未提交的交易隨連線關閉而回滾）
+  }
 })
 
 // ── 提交到「請求送出完成」的延遲樣本（隔離環境、DNS 失敗的假網址；量的是 pg_net 從提交到 worker 送出的時間） ──
@@ -213,9 +248,11 @@ await test(`延遲樣本 ${SAMPLES} 筆：提交 → pg_net worker 送出請求`
   for (let i = 0; i < SAMPLES; i++) {
     await c.query('begin'); await ins(c, m)
     const ids = await queued(c)
+    eq(ids.length, 1, `第 ${i + 1} 筆樣本的佇列請求數`)
     const since = await dbNow(c)
     await c.query('commit')
     const [ms] = await waitSent(c, ids, since)
+    ok(Number.isFinite(ms), `第 ${i + 1} 筆樣本延遲不是有限數值：${ms}`)
     latencies.push(Math.max(0, ms))
     await sleep(300)
   }
@@ -226,7 +263,7 @@ if (latencies.length) {
   console.log(`\n  提交 → 請求送出（含 DNS 失敗回應）：樣本 ${s.length}、p50 ${pct(0.5)}ms、p95 ${pct(0.95)}ms、max ${s[s.length - 1]}ms`)
 }
 
-await cleanup(admin)
+await cleanup(admin).catch((e) => console.error('清理失敗：', e.message))
 await admin.end()
 const failed = results.filter((r) => !r.pass).length
 console.log(`\n通過 ${results.length - failed}、失敗 ${failed}（隔離 schema 已刪除）`)

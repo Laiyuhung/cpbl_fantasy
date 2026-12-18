@@ -197,8 +197,20 @@ test('#387 排空有輪數上限；剩下的留給每分鐘排程（沒被認領
 test('#387 時間預算用完：停止排空，未送的放回去（deferred）交給下一分鐘', async () => {
   const notifications = Array.from({ length: 400 }, (_, i) => N(i, 'a'))
   const db = fakeDb({ notifications, subs: oneSub })
-  const r = await drainPendingPushes(db, { send: async () => ({ ok: true }), budgetMs: 1 })
-  assert.ok(r.rounds <= 1 && (r.deferred || 0) + r.processed <= 200)
+  // 假時鐘（不靠真實時間，避免「同一毫秒內跑完」造成偶發失敗）：第一組送出時時間跳過預算
+  let now = 0
+  const realNow = Date.now
+  Date.now = () => now
+  try {
+    const r = await drainPendingPushes(db, { send: async () => { now += 25000; return { ok: true } }, budgetMs: 20000 })
+    assert.equal(r.rounds, 1, '預算用完就不再排空下一輪')
+    assert.equal(r.processed, 10); assert.equal(r.sent, 10); assert.equal(r.deferred, 190)
+    const release = db.writes.find((w) => w.t === 'notifications')
+    assert.ok(release && release.patch === 'pushed_at' && release.value === null, '放回 = 把 pushed_at 設回 null')
+    assert.equal(release.ids.length, 190)
+    assert.ok(!release.ids.some((id) => /^n[0-9]$/.test(id)), '已經送出的前 10 則不能被放回去（否則會重複推播）')
+    assert.equal(notifications.length, 200, '第二批 200 筆還沒被認領（留給下一分鐘排程）')
+  } finally { Date.now = realNow }
 })
 
 test('#387 推播服務變慢（逾時失敗）：不丟錯、不刪訂閱，這批已認領（最多送一次），其餘照常', async () => {
