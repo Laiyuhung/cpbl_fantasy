@@ -55,12 +55,14 @@ function installSql({ urlExpr = `'${MARK}'`, secretExpr = `'zz-secret'`, breakAf
   if (!sql.includes(MARK) && urlExpr === `'${MARK}'`) throw new Error('Vault 讀取沒被換掉：改寫失敗，停止（避免打到真實網站）')
   if (breakAfterFlag) {
     if (!sql.includes('perform net.http_get(')) throw new Error('找不到 net.http_get 呼叫：故障注入改寫失敗')
-    sql = sql.replace('perform net.http_get(', 'perform 1 / 0;\n    perform net.http_get(')
+    // 只失敗「一次」：用 sequence 記（nextval 不隨交易／子交易回滾還原；GUC 會被子交易回滾還原，所以不能用 set_config），
+    // 同交易之後的第二次插入就會正常走完喚起。測試開頭用 setval 重置。
+    sql = sql.replace('perform net.http_get(', `if nextval('${SCHEMA}.zz_once') = 1 then\n      perform 1 / 0;\n    end if;\n    perform net.http_get(`)
   }
   // 禁止清單：改寫後（不含註解）不能再有指向正式 schema 的參照、Vault 讀取或 migration 登記
   const code = sql.split('\n').filter((l) => !/^\s*--/.test(l)).join('\n')
-  if (/vault\.decrypted_secrets/.test(code)) throw new Error('改寫後仍含 vault 讀取，停止')
-  if (/\bpublic\./i.test(code)) throw new Error('改寫後仍含 public. 參照，停止（避免碰到正式 schema）')
+  if (/\bvault\s*\.\s*decrypted_secrets/i.test(code) || /decrypted_secrets/i.test(code)) throw new Error('改寫後仍含 vault 讀取，停止')
+  if (/\bpublic\s*\./i.test(code)) throw new Error('改寫後仍含 public. 參照，停止（避免碰到正式 schema）')
   if (/schema_migrations/i.test(code)) throw new Error('改寫後仍含 schema_migrations，停止')
   return sql
 }
@@ -70,6 +72,7 @@ try {
   await admin.query(`create schema ${SCHEMA}`)
   for (const t of TABLES) await admin.query(`create table ${SCHEMA}.${t} (like public.${t} including all)`)
   // 通知的外鍵不複製（including all 不含外鍵），所以測試可用隨機的 manager_id
+  await admin.query(`create sequence ${SCHEMA}.zz_once`)
   await admin.query(installSql())
 } catch (e) {
   console.error('建立隔離環境失敗：', e.message)
@@ -210,22 +213,30 @@ await test('旗標已設定之後才失敗（set_config 之後、net.http_get �
   const m = await subscribed(c)
   await admin.query(installSql({ breakAfterFlag: true }))
   try {
+    await c.query(`select setval('${SCHEMA}.zz_once', 1, false)`) // 下一個 nextval 是 1 → 第一次喚起失敗，之後都成功
     await c.query('begin')
     await ins(c, m)
-    eq((await queued(c)).length, 0, '例外發生：不進佇列')
+    eq((await queued(c)).length, 0, '第一次：例外發生，不進佇列')
     eq((await q(c, "select current_setting('cpbl.push_wake', true) v"))[0].v || '', '', '旗標隨內層區塊（子交易）回滾，沒有殘留')
-    await ins(c, m) // 旗標沒殘留 → 這次會再走一次喚起流程（同樣被吞掉）
-    await c.query('commit')
+    await ins(c, m) // 旗標沒殘留、故障只發生一次 → 第二次會重新走完喚起流程
+    const ids = await queued(c)
+    eq(ids.length, 1, '第二次：同一交易內重試喚起，進佇列 1 筆')
+    const since = await dbNow(c)
+    await c.query('commit') // 第一次的失敗不能讓提交失敗
     eq((await q(c, 'select count(*)::int n from notifications where manager_id = $1', [m]))[0].n, 2, '通知都已寫入')
+    await waitSent(c, ids, since) // 提交後這次喚起真的被送出
   } finally {
+    await c.query('rollback').catch(() => {}) // 斷言失敗時先結束交易，否則還原函式會被它擋住
     await admin.query(installSql()) // 還原
   }
 })
 
 await test('併發：10 個交易同時各產生通知（每個 20 筆）→ 恰好 10 個喚起（每個交易一次，不是每筆通知一次）；全部送出', async (c) => {
   const m = await subscribed(c)
-  const conns = await Promise.all(Array.from({ length: 10 }, () => open()))
+  const conns = []
   try {
+    // 連線建立也在 try 裡：部分失敗時已建立的連線一樣會在 finally 關閉
+    for (let i = 0; i < 10; i++) conns.push(await open())
     await Promise.all(conns.map((x) => x.query('begin')))
     await Promise.all(conns.map((x) => ins(x, m, 20)))
     const own = await Promise.all(conns.map((x) => queued(x))) // 各交易只看得到自己還沒提交的那一筆
@@ -263,8 +274,13 @@ if (latencies.length) {
   console.log(`\n  提交 → 請求送出（含 DNS 失敗回應）：樣本 ${s.length}、p50 ${pct(0.5)}ms、p95 ${pct(0.95)}ms、max ${s[s.length - 1]}ms`)
 }
 
-await cleanup(admin).catch((e) => console.error('清理失敗：', e.message))
+let cleanupFailed = false
+await cleanup(admin).catch((e) => { cleanupFailed = true; console.error('清理失敗：', e.message) })
+if (!cleanupFailed) {
+  const left = (await q(admin, `select (select count(*)::int from pg_namespace where nspname = '${SCHEMA}') s, (select count(*)::int from net.http_request_queue where url like '${MARK}%') queued`))[0]
+  if (left.s !== 0 || left.queued !== 0) { cleanupFailed = true; console.error(`清理後仍有殘留：schema ${left.s}、佇列 ${left.queued}`) }
+}
 await admin.end()
 const failed = results.filter((r) => !r.pass).length
-console.log(`\n通過 ${results.length - failed}、失敗 ${failed}（隔離 schema 已刪除）`)
-process.exit(failed ? 1 : 0)
+console.log(`\n通過 ${results.length - failed}、失敗 ${failed}${cleanupFailed ? '（清理失敗：請執行 npm run test:push-instant -- --cleanup）' : '（隔離 schema 已刪除、佇列殘留 0）'}`)
+process.exit(failed || cleanupFailed ? 1 : 0)
