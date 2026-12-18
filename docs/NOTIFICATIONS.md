@@ -109,7 +109,7 @@ GET /api/cron/notify-push（驗證 CPBL_INGEST_SECRET）→ drainPendingPushes()
 
 - 單元測試：`tests/push-flush.test.mjs`（排空、單一航班、輪數上限、時間預算、推播服務變慢、密鑰驗證順序）。
 - 資料庫行為（隔離 schema，不碰正式資料、不向任何人推播）：`npm run test:push-instant`（`scripts/push-instant-387/run.mjs`）——回滾、savepoint 回滾、批次、同交易多語句、多裝置、不需要推播、停用開關、喚起失敗被吞掉、10 個併發交易，並量「提交 → pg_net 送出請求」的延遲。
-- 端對端延遲（正式庫上的觸發器 → 網站端點）：`scripts/push-instant-387/measure.mjs`，用測試帳號與假的訂閱端點（`.invalid`，不會有真人收到），量「通知寫入 → 被認領（`pushed_at`）」。判讀：`notifications.pushed_at - created_at` 是「開始向 Web Push 服務發送前」的延遲；手機實際顯示時間要另外實測（網路、離線、系統省電都會延後，不保證 5 秒內）。
+- 端對端延遲（正式庫上的觸發器 → 網站端點）：`scripts/push-instant-387/measure.mjs`。腳本會臨時建立一個**沒有密碼、沒有信箱、沒人能登入**的專用帳號，只掛一個假的訂閱端點（`.invalid`，不會有真人收到），量完整個帳號刪除（通知與訂閱隨外鍵一起刪）。量的是「呼叫 `notify_one`／`notify_many` 之前取的資料庫時間 → 被認領（`notifications.pushed_at`）」，也就是通知函式呼叫前至認領的延遲；認領發生在查訂閱、偏好並分批發送**之前**，所以不是每一筆實際送出的時間。手機實際顯示時間要另外實測（電腦可用 Chrome DevTools → Application → Push messaging 看 `Push message received` 的毫秒時間；網路、離線、系統省電都會延後，不保證 5 秒內）。
 
 ## 總開關（管理員關閉所有人的通知）
 
