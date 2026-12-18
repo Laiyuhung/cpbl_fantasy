@@ -2,6 +2,7 @@ import './globals.css'
 import GuardLayout from './guard'
 import NoticeHost from '@/components/NoticeHost'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
+import ScrollToTop from '@/components/ScrollToTop'
 
 export const metadata = {
   title: 'CPBL Fantasy',
@@ -27,6 +28,7 @@ export default function RootLayout({ children }) {
           {children}
         </GuardLayout>
         <NoticeHost />
+        <ScrollToTop />
         <ServiceWorkerRegister />
       </body>
     </html>
