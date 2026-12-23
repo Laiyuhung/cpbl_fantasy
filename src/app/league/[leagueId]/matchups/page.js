@@ -11,6 +11,7 @@ import { formatStatDisplayValue, isInfiniteRate } from '@/lib/shared/statDisplay
 import { isLowerIsBetterColumn } from '@/lib/shared/statCategories';
 import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
+import PlayoffStageChip, { stageLabelMap } from '@/components/overview/PlayoffStageChip';
 import useBoxPolling from '@/hooks/useBoxPolling';
 import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/shared/matchupBoxDelta';
@@ -314,6 +315,8 @@ export default function MatchupsPage() {
     const viewMatchups = boxDelta ? applyBoxToMatchups(matchups, boxDelta, scroingSettings) : matchups;
     const viewPlayerStats = boxDelta ? applyBoxToPlayerStats(playerStats, boxDelta, scroingSettings) : playerStats;
     const activeMatchup = viewMatchups[selectedMatchupIndex];
+    const stageLabels = selectedIsPlayoffWeek ? stageLabelMap(playoffPlan) : {};
+    const activeStageLabel = activeMatchup ? stageLabels[String(activeMatchup.id)] : null;
 
     const parseBaseballInnings = (value) => {
         if (value === null || value === undefined || value === '') return 0;
@@ -594,7 +597,12 @@ export default function MatchupsPage() {
                                     ? 'border-cyan-500 bg-cyan-500/10 ring-1 ring-cyan-500'
                                     : 'border-slate-200 bg-white hover:border-cyan-500/50 dark:border-white/10 dark:bg-slate-900/60'}`}
                             >
-                                {isMine && <div className="mb-1 text-[10px] font-black tracking-wider text-cyan-600 dark:text-cyan-300">我的對戰</div>}
+                                {(isMine || stageLabels[String(match.id)]) && (
+                                    <div className="mb-1 flex items-center gap-1.5">
+                                        {isMine && <span className="text-[10px] font-black tracking-wider text-cyan-600 dark:text-cyan-300">我的對戰</span>}
+                                        <PlayoffStageChip label={stageLabels[String(match.id)]} />
+                                    </div>
+                                )}
                                 <div className="grid grid-cols-[minmax(0,1fr)_4.5rem_minmax(0,1fr)] items-center gap-2 text-sm">
                                     <div className="flex min-w-0 flex-col gap-0.5">
                                         <span title={match.manager1.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-xs font-semibold leading-tight text-slate-900 dark:text-white sm:text-sm">{match.manager1.nickname}</span>
@@ -626,6 +634,7 @@ export default function MatchupsPage() {
                     {/* 比分板：淺色米色、深色維持深底 */}
                     <div className="relative overflow-hidden bg-beige-100 px-3 py-5 text-slate-900 dark:bg-slate-950 dark:text-white sm:px-6 sm:py-7">
                         <div className="pointer-events-none absolute -top-16 left-1/2 h-48 w-48 -translate-x-1/2 rounded-full bg-amber-400/25 blur-3xl dark:bg-cyan-500/20" />
+                        {activeStageLabel && <div className="relative mb-3 flex justify-center"><PlayoffStageChip label={activeStageLabel} /></div>}
                         <div className="relative grid grid-cols-[minmax(0,1fr)_8.5rem_minmax(0,1fr)] items-center gap-2 sm:grid-cols-[minmax(0,1fr)_13rem_minmax(0,1fr)] sm:gap-4 md:px-6">
                             <div className="min-w-0 max-w-[9.5rem] sm:max-w-[15rem]">
                                 <span title={activeMatchup.manager1.nickname} className="line-clamp-2 [overflow-wrap:anywhere] text-sm font-bold leading-tight sm:text-xl">{activeMatchup.manager1.nickname}</span>

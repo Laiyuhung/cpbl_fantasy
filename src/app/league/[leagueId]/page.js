@@ -1083,6 +1083,7 @@ export default function LeaguePage() {
                 standings={standings}
                 todayDate={todayDate}
                 myManagerId={myManagerId}
+                playoffPlan={playoffPlan}
               />
 
               {showBracket && newBracket && <PlayoffBracket plan={playoffPlan} myManagerId={myManagerId} />}

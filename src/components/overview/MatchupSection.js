@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import Link from 'next/link'
+import PlayoffStageChip, { stageLabelMap } from './PlayoffStageChip'
 import { SURFACE, SectionHeading, TeamAvatar, LoadingBlock, EmptyState, getWeekTypeMeta, formatWeekRange } from './shared'
 
 const chevron = (d) => (
@@ -93,7 +94,7 @@ function TeamRow({ name, rank, record, score, result, isMe }) {
   )
 }
 
-function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myManagerId, href }) {
+function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myManagerId, href, stageLabel }) {
   const find = (id) => members.find((m) => m.manager_id === id)
   const standingOf = (id) => standings.find((s) => s.manager_id === id)
   const a = find(matchup.manager_id_a)
@@ -124,9 +125,12 @@ function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myMa
   return (
     <Link href={href} prefetch={false} aria-label="查看這場對戰的詳細數據" className={`${SURFACE} group block overflow-hidden transition-colors hover:border-cyan-500/60 focus-visible:outline focus-visible:outline-2 focus-visible:outline-cyan-500 ${isMine ? 'ring-2 ring-cyan-500/50 border-cyan-500/50 dark:border-cyan-500/50' : ''}`}>
       <div className="flex items-center justify-between px-3 sm:px-4 py-2 border-b border-slate-100 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/40">
-        <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${statusChip.cls}`}>
-          {isLive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>}
-          {statusChip.text}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className={`inline-flex shrink-0 items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold ${statusChip.cls}`}>
+            {isLive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse"></span>}
+            {statusChip.text}
+          </span>
+          <PlayoffStageChip label={stageLabel} />
         </span>
         <span className="flex items-center gap-2 text-[11px] font-bold">
           {isFinal && !isBye && scoreA === scoreB && <span className="text-cyan-600 dark:text-cyan-300">平手</span>}
@@ -165,9 +169,10 @@ function MatchupCard({ matchup, members, standings, weekDetails, todayDate, myMa
 
 export default function MatchupSection({
   leagueId, scheduleData, currentWeek, weekDetails, onSelectWeek,
-  matchups, loading, members, standings, todayDate, myManagerId,
+  matchups, loading, members, standings, todayDate, myManagerId, playoffPlan,
 }) {
   const weekMeta = weekDetails ? getWeekTypeMeta(weekDetails.week_type) : null
+  const stageLabels = weekDetails?.week_type === 'playoffs' ? stageLabelMap(playoffPlan) : {}
   // 我的對戰排最前面
   const sorted = [...matchups].sort((x, y) => {
     const mine = (m) => [m.manager_id_a, m.manager_id_b].some((id) => id && String(id) === String(myManagerId)) ? 0 : 1
@@ -207,6 +212,7 @@ export default function MatchupSection({
               weekDetails={weekDetails}
               todayDate={todayDate}
               myManagerId={myManagerId}
+              stageLabel={stageLabels[String(matchup.id)]}
               href={`/league/${leagueId}/matchups?week=${currentWeek}&m=${matchup.manager_id_a}`}
             />
           ))}
