@@ -69,16 +69,16 @@ test('畫面順序和規則對不上時不亂說原因；舊規則（勝場 → 
 test('即時戰績：同勝率 → 勝場多的在前 → 總得分高的在前 → 完全相同並列', () => {
   const mu = [M('A', 'B', 3, 1, 1), M('C', 'D', 2, 2, 1)] // 進行中的對戰（比分非 0）
   const rows = [
-    { manager_id: 'A', wins: 3, win_pct: 0.75, rank: 1 },
-    { manager_id: 'C', wins: 2, win_pct: 0.5, rank: 2 },
-    { manager_id: 'D', wins: 2, win_pct: 0.5, rank: 2 },
-    { manager_id: 'B', wins: 1, win_pct: 0.25, rank: 4 },
+    { manager_id: 'A', wins: 3, losses: 1, ties: 0, win_pct: 0.75, rank: 1 },
+    { manager_id: 'C', wins: 2, losses: 2, ties: 0, win_pct: 0.5, rank: 2 },
+    { manager_id: 'D', wins: 2, losses: 2, ties: 0, win_pct: 0.5, rank: 2 },
+    { manager_id: 'B', wins: 1, losses: 3, ties: 0, win_pct: 0.25, rank: 4 },
   ]
   const notes = explainStandingsTies({ rows, matchups: mu, isCategory: true, lots: {}, mode: 'live' })
   assert.equal(notes.C.step, 'tied', 'C、D 勝場與總得分都相同 → 並列')
   assert.equal(standingsTieText(notes.C, 'D隊'), '與 D隊 完全同分（名次並列）')
   assert.equal(notes.A, undefined)
-  const n2 = explainStandingsTies({ rows: [{ manager_id: 'A', wins: 4, win_pct: 0.5 }, { manager_id: 'B', wins: 3, win_pct: 0.5 }], matchups: [M('A', 'B', 4, 3, 1)], isCategory: true, mode: 'live' })
+  const n2 = explainStandingsTies({ rows: [{ manager_id: 'A', wins: 4, losses: 4, ties: 0, win_pct: 0.5 }, { manager_id: 'B', wins: 3, losses: 3, ties: 0, win_pct: 0.5 }], matchups: [M('A', 'B', 4, 3, 1)], isCategory: true, mode: 'live' })
   assert.equal(n2.A.step, 'wins')
   assert.equal(standingsTieText(n2.A, 'B隊'), '同勝率，領先 B隊：勝場 4 vs 3')
 })
@@ -164,4 +164,57 @@ test('歷史賽季：比分相同不一定已結算——0:0、週還沒結束�
   assert.equal(isSettledTiedMatchup({ ...base, tiebreak_winner_id: 'W' }, '2026-09-20', dateOf), true, '引擎已寫入平手勝者 → 已定案')
   assert.equal(isSettledTiedMatchup({ ...base, winner_manager_id: 'A' }, '2026-09-22', dateOf), false, '已有勝者不是平手')
   assert.equal(isSettledTiedMatchup({ ...base, score_a: 7 }, '2026-09-22', dateOf), false, '比分不同')
+})
+
+// ───────── 第二輪審查退回後的回歸測試 ─────────
+
+test('即時戰績：BYE（manager_id_b 為 null、score_b 為 0）比分大於 0 → A 算勝（和 SQL 的 score_a > score_b 一致）', () => {
+  const mu = [
+    { a: 'X', b: null, scoreA: 3, scoreB: 0, winner: null, isTie: false, week: 1 }, // BYE：X 比分 3 > 0 → 即時 X 勝（勝場 1）
+    { a: 'Z', b: 'W', scoreA: 5, scoreB: 2, winner: null, isTie: false, week: 1 },
+    { a: 'Z', b: 'Q', scoreA: 4, scoreB: 1, winner: null, isTie: false, week: 2 }, // Z 兩場領先（勝場 2）
+  ]
+  const rows = [{ manager_id: 'Z', wins: 2, losses: 0, ties: 0, win_pct: 1, rank: 1 }, { manager_id: 'X', wins: 1, losses: 0, ties: 0, win_pct: 1, rank: 2 }]
+  const n = explainStandingsTies({ rows, matchups: mu, isCategory: false, mode: 'live' })
+  assert.equal(n.Z.step, 'wins')
+  assert.deepEqual([n.Z.a, n.Z.b], [2, 1], 'X 的 BYE 領先也要算 1 勝（不能排除 BYE）')
+})
+
+test('即時戰績：納入條件含「已有 winner 但 0:0」與「is_tie 但 0:0」的對戰；沒有任何對戰資料時完全不說明', () => {
+  // 只有 winner 已設定（比分 0:0）的對戰：SQL 會納入（winner_manager_id IS NOT NULL），勝場要算
+  const mu = [{ a: 'X', b: 'W', scoreA: 0, scoreB: 0, winner: 'X', isTie: false, week: 1 }]
+  const rows = [{ manager_id: 'X', wins: 1, losses: 0, ties: 0, win_pct: 1, rank: 1 }, { manager_id: 'Y', wins: 1, losses: 0, ties: 0, win_pct: 1, rank: 2 }]
+  const n = explainStandingsTies({ rows, matchups: mu, isCategory: false, mode: 'live' })
+  assert.equal(n.X.step, 'wins'); assert.deepEqual([n.X.a, n.X.b], [1, 0])
+  // 完全沒有對戰：全部第 1、勝率 0，也不能說「完全同分（並列）」
+  const none = explainStandingsTies({ rows: [{ manager_id: 'A', wins: 0, losses: 0, ties: 0, win_pct: 0, rank: 1 }, { manager_id: 'B', wins: 0, losses: 0, ties: 0, win_pct: 0, rank: 1 }], matchups: [], isCategory: true, mode: 'live' })
+  assert.deepEqual(none, {})
+  // 只有 0:0、沒有 winner 的對戰（還沒開打）不算
+  const zero = explainStandingsTies({ rows, matchups: [{ a: 'X', b: 'W', scoreA: 0, scoreB: 0, winner: null, isTie: false, week: 1 }], isCategory: false, mode: 'live' })
+  assert.deepEqual(zero, {})
+})
+
+test('即時戰績：顯示用的三位小數相同、實際勝率不同（51-79 對 47-73）不能當成同分', () => {
+  const rows = [
+    { manager_id: 'A', wins: 51, losses: 79, ties: 0, win_pct: 0.392, rank: 1 },
+    { manager_id: 'B', wins: 47, losses: 73, ties: 0, win_pct: 0.392, rank: 2 },
+  ]
+  const mu = [{ a: 'A', b: 'B', scoreA: 51, scoreB: 47, winner: null, isTie: false, week: 1 }]
+  assert.deepEqual(explainStandingsTies({ rows, matchups: mu, isCategory: true, mode: 'live' }), {})
+  // 真的同勝率（50-80 對 25-40）才成組
+  const same = explainStandingsTies({ rows: [{ manager_id: 'A', wins: 50, losses: 80, ties: 0, win_pct: 0.385, rank: 1 }, { manager_id: 'B', wins: 25, losses: 40, ties: 0, win_pct: 0.385, rank: 2 }], matchups: [{ a: 'A', b: 'B', scoreA: 50, scoreB: 25, winner: null, isTie: false, week: 1 }], isCategory: true, mode: 'live' })
+  assert.equal(same.A.step, 'wins')
+})
+
+test('舊規則：勝率相同、總得分不同，資料庫名次卻並列 → 不說（這個案例會進入同分比較）', () => {
+  // Fantasy Points：四隊都 1 勝 1 敗；勝場相同，總得分 P 12 > S 11 > Q 7 = R 7
+  const mu = [M('P', 'R', 9, 3, 1), M('Q', 'S', 5, 2, 1), M('P', 'S', 3, 9, 2), M('Q', 'R', 2, 4, 2)]
+  const ok = explainStandingsTies({ rows: [{ manager_id: 'P', rank: 1 }, { manager_id: 'S', rank: 2 }, { manager_id: 'Q', rank: 3 }, { manager_id: 'R', rank: 3 }], matchups: mu, isCategory: false, mode: 'official', rule: 'legacy' })
+  assert.equal(ok.P.step, 'points'); assert.equal(ok.Q.step, 'tied')
+  // 值不同（P 12 vs S 11）卻名次並列 → 對不上，整組都不說
+  const bad = explainStandingsTies({ rows: [{ manager_id: 'P', rank: 1 }, { manager_id: 'S', rank: 1 }, { manager_id: 'Q', rank: 3 }, { manager_id: 'R', rank: 3 }], matchups: mu, isCategory: false, mode: 'official', rule: 'legacy' })
+  assert.deepEqual(bad, {})
+  // 名次可能是字串（bigint）：'3' 與 3 視為相同名次
+  const mixed = explainStandingsTies({ rows: [{ manager_id: 'P', rank: '1' }, { manager_id: 'S', rank: '2' }, { manager_id: 'Q', rank: '3' }, { manager_id: 'R', rank: 3 }], matchups: mu, isCategory: false, mode: 'official', rule: 'legacy' })
+  assert.equal(mixed.Q.step, 'tied')
 })

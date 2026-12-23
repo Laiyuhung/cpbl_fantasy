@@ -128,3 +128,15 @@ test('季後賽：引擎把勝者寫回 tiebreak_winner_id 之後 tiebreak 變 f
   assert.equal(out[2].tb_reason, undefined, '比分不同不是平手')
   assert.equal(out[3].tb_reason, undefined, '還沒打（0:0、沒有勝者）不是平手')
 })
+
+test('即時戰績：封存聯盟也不說明（即時排名同樣讀封存表，規則不明）；沒有任何對戰資料時也不說明', async () => {
+  const live = [{ manager_id: 'A', wins: 5, losses: 5, ties: 0, win_pct: 0.5, rank: 1 }, { manager_id: 'B', wins: 4, losses: 4, ties: 0, win_pct: 0.5, rank: 2 }]
+  setup({ matchups: [M(1, 'A', 'B', 5, 4)], archived: [{ league_id: L }] })
+  assert.ok((await addStandingsTieNotes(L, live, 'live')).every((r) => r.tie_note === null), '封存聯盟的即時戰績不說明')
+  setup({ matchups: [M(1, 'A', 'B', 5, 4)] })
+  const ok = await addStandingsTieNotes(L, live, 'live')
+  assert.equal(ok[0].tie_note.step, 'wins', '非封存聯盟照常說明')
+  setup({ matchups: [] })
+  const flat = [{ manager_id: 'A', wins: 0, losses: 0, ties: 0, win_pct: 0, rank: 1 }, { manager_id: 'B', wins: 0, losses: 0, ties: 0, win_pct: 0, rank: 1 }]
+  assert.ok((await addStandingsTieNotes(L, flat, 'live')).every((r) => r.tie_note === null), '沒有對戰：不說「並列」')
+})

@@ -28,11 +28,11 @@ export async function addStandingsTieNotes(leagueId, rows, mode = 'official') {
       repo.findScoringType(leagueId),
       repo.listRegularMatchupsForTies(leagueId),
       repo.listMemberLots(leagueId),
-      mode === 'official' ? repo.findArchivedLeague(leagueId) : { data: null, error: null },
+      repo.findArchivedLeague(leagueId), // 封存聯盟：正式與即時的戰績都來自封存表，規則不明
       mode === 'official' ? repo.countLegacyRanks(leagueId) : { count: 0, error: null },
     ])
     for (const res of [settingsRes, matchupsRes, lotsRes, archivedRes, legacyRes]) if (res.error) throw res.error
-    if (mode === 'official' && archivedRes.data) return base
+    if (archivedRes.data) return base
     const rule = mode === 'official' && Number(legacyRes.count) > 0 ? 'legacy' : 'strict'
     const lots = Object.fromEntries((lotsRes.data || []).map((m) => [m.manager_id, Number(m.tiebreak_lot) || 0]))
     const notes = explainStandingsTies({

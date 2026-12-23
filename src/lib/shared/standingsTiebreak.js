@@ -142,7 +142,7 @@ export function explainStandingsTies({ rows, matchups, isCategory, lots = {}, mo
   const notes = {}
   if (!rows || rows.length < 2) return notes
   const all = matchups || []
-  const rankOf = Object.fromEntries(rows.map((r) => [r.manager_id, r.rank]))
+  const rankOf = Object.fromEntries(rows.map((r) => [r.manager_id, r.rank == null || r.rank === '' ? undefined : Number(r.rank)]))
   const rankKnown = (x, y) => rankOf[x] !== undefined && rankOf[y] !== undefined
 
   // 每位成員的「勝場」與「總得分」（舊規則與即時戰績用）
@@ -180,19 +180,31 @@ export function explainStandingsTies({ rows, matchups, isCategory, lots = {}, mo
   }
 
   if (mode === 'live') {
-    // 和 mv_live_league_standings 一致：沒結算的對戰依目前比分推算勝方；比分相同（且不是 0:0）算平手
+    // 完整對齊 mv_live_league_standings（20270147）：
+    //   · 納入的對戰：例行賽中「任一方比分非 0，或已有 winner，或 is_tie」；
+    //   · live_winner：有 winner 用 winner，否則比分高的一方（BYE 的 manager_id_b 是 null，但 score_b 是 0，所以 A 比分大於 0 就算 A 勝），比分相同為空；
+    //   · live_is_tie：is_tie，或「沒有 winner、比分相同、且不是 0:0」。
+    const included = all.filter((m) => (Number(m.scoreA) || 0) !== 0 || (Number(m.scoreB) || 0) !== 0 || m.winner != null || !!m.isTie)
+    if (!included.length) return notes // 完全沒有對戰資料：沒有可說明的（不要把全部 0 勝率說成「並列」）
     const liveShape = (m) => {
       const sa = Number(m.scoreA) || 0, sb = Number(m.scoreB) || 0
-      const winner = m.winner ?? (m.b == null ? null : sa > sb ? m.a : sb > sa ? m.b : null)
+      const winner = m.winner ?? (sa > sb ? m.a : sb > sa ? m.b : null)
       const isTie = !!m.isTie || (m.winner == null && sa === sb && (sa !== 0 || sb !== 0))
       return { ...m, winner, isTie }
     }
-    const live = all.filter((m) => (Number(m.scoreA) || 0) !== 0 || (Number(m.scoreB) || 0) !== 0).map(liveShape)
-    const T = tally(live)
+    const T = tally(included.map(liveShape))
+    // 勝率要用精確的分數比較（顯示用的 win_pct 只有三位小數：51-79 與 47-73 都顯示 .392，其實不同）
+    const nOf = (r) => (Number(r.wins) || 0) + (Number(r.losses) || 0) + (Number(r.ties) || 0)
+    const num = (r) => 2 * (Number(r.wins) || 0) + (Number(r.ties) || 0)
+    const samePct = (x, y) => {
+      const nx = nOf(x), ny = nOf(y)
+      if (nx === 0 || ny === 0) return nx === ny
+      return r9(num(x) * ny - num(y) * nx) === 0
+    }
     let i = 0
     while (i < rows.length) {
       let j = i + 1
-      while (j < rows.length && Number(rows[j].win_pct) === Number(rows[i].win_pct)) j++
+      while (j < rows.length && samePct(rows[j], rows[i])) j++
       if (j - i >= 2) classic(rows.slice(i, j).map((r) => r.manager_id), T)
       i = j
     }
