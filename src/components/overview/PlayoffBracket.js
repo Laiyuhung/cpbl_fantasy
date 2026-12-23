@@ -1,5 +1,6 @@
 'use client'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { playoffTieText } from '@/lib/shared/tieNoteText'
 
 // 季後賽＋排名賽對戰圖（樹狀）：資料來自資料庫函式 playoff_plan（就算還沒開打也有完整賽程，種子沒定案時用即時排名預測）。
 // 每個場次的兩邊：已確定 → 種子＋名稱；還沒確定 → 「G3 的勝者」「組內第 1 高種子」之類的來源說明。
@@ -221,6 +222,11 @@ export default function PlayoffBracket({ plan, myManagerId, className = 'mt-10' 
         {side(nd.a, showScore ? nd.score_a : null, aWin, done)}
         <div className="border-t border-slate-100 dark:border-white/5" />
         {side(nd.b, showScore ? nd.score_b : null, bWin, done)}
+        {nd.tiebreak && nd.tb_reason && (
+          <div data-testid="playoff-tie-reason" className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold leading-snug text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
+            平手判定：{playoffTieText(nd.tb_reason)}
+          </div>
+        )}
       </div>
     )
   }

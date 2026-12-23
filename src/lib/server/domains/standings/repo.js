@@ -160,3 +160,13 @@ export async function listPlayersByIds(ids) {
   }
   return rows
 }
+
+// ── 同分／平手的說明（tieNotes.js）──
+export const findScoringType = (leagueId) => supabase.from('league_settings').select('scoring_type').eq('league_id', leagueId).maybeSingle()
+export const listRegularMatchupsForTies = (leagueId) => supabase.from('league_matchups')
+  .select('week_number, manager_id_a, manager_id_b, score_a, score_b, winner_manager_id, is_tie, tie_categories_count')
+  .eq('league_id', leagueId).eq('week_type', 'regular_season')
+export const listMemberLots = (leagueId) => supabase.from('league_members').select('manager_id, tiebreak_lot').eq('league_id', leagueId)
+export const findPlayoffTieBreaker = (leagueId) => supabase.from('league_settings').select('playoff_tie_breaker').eq('league_id', leagueId).maybeSingle()
+export const listRegularWinners = (leagueId) => supabase.from('league_matchups')
+  .select('manager_id_a, manager_id_b, winner_manager_id').eq('league_id', leagueId).eq('week_type', 'regular_season').not('winner_manager_id', 'is', null)

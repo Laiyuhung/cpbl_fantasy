@@ -1,10 +1,11 @@
 'use client'
 
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { createPortal } from 'react-dom'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import PlayerLink from '@/components/PlayerLink';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
+import { standingsTieText } from '@/lib/shared/tieNoteText'
 import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
 
 function tieBreakFirstStep(scoringType) {
@@ -76,6 +77,9 @@ export default function StandingsSection({
     return value === 'LEADER' ? '—' : value
   }
   const isMe = (team) => String(team.manager_id) === String(myManagerId)
+  // 同分時誰前誰後的原因（伺服器依目前顯示的是正式或即時戰績算好，掛在排在前面那一隊）
+  const nickOf = (id) => rows.find((t) => t.manager_id === id)?.nickname || ownerName(id) || ''
+  const tieTextOf = (team) => (team.tie_note ? standingsTieText(team.tie_note, nickOf(team.tie_note.next)) : '')
   const showClinch = !liveMode
   const hasClinched = showClinch && rows.some((t) => t.clinched_playoffs)
 
@@ -136,7 +140,8 @@ export default function StandingsSection({
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {rows.map((team) => (
-                  <tr key={team.manager_id} className={`transition-colors ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
+                  <Fragment key={team.manager_id}>
+                  <tr className={`transition-colors ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
                     <td className="px-4 py-3"><RankBadge rank={team.rank} /></td>
                     <td className="px-4 py-3 max-w-[18rem] lg:max-w-[22rem]">
                       <div className="flex items-center gap-3">
@@ -158,6 +163,17 @@ export default function StandingsSection({
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatWeeklyAdds(team.manager_id)}</td>
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{team.waiver_rank || '—'}</td>
                   </tr>
+                  {tieTextOf(team) && (
+                    <tr data-testid="tie-note-row" className={`!border-t-0 ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : ''}`}>
+                      <td />
+                      <td colSpan={7} className="px-4 pb-2.5 -mt-1">
+                        <div data-testid="tie-note" className="inline-flex items-start gap-1.5 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+                          <span aria-hidden="true">↳</span><span>{tieTextOf(team)}</span>
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))}
               </tbody>
             </table>
@@ -202,6 +218,11 @@ export default function StandingsSection({
                     </div>
                     <svg className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                   </div>
+                  {tieTextOf(team) && (
+                    <div data-testid="tie-note" className="flex items-start gap-1.5 px-3 pb-2.5 pl-[3.25rem] text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+                      <span aria-hidden="true">↳</span><span>{tieTextOf(team)}</span>
+                    </div>
+                  )}
                   {open && (
                     <dl data-testid="standing-detail" className="grid grid-cols-4 gap-1 px-3 pb-3 pl-[3.25rem] text-center">
                       {detail.map(([label, value]) => (

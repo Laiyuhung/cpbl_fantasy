@@ -7,6 +7,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
 import { computeClinched, matchupUnit, playoffSpots } from '@/lib/shared/clinchPlayoffs'
 import * as repo from './repo'
+import { addStandingsTieNotes, addPlayoffTieReasons } from './tieNotes'
 
 // 聯盟排名、即時排名、最終排名、季後賽、球員排行、對戰紀錄、隊伍鎖定。
 // 呼叫端（route）已經確認身分與角色；錯誤丟 ApiError（訊息與狀態碼和原本的 route 相同）。
@@ -24,8 +25,9 @@ export async function getStandings(leagueId) {
   if (waiverError) console.error('Error fetching waiver priority:', waiverError) // 不讓整個請求失敗，只記錄
 
   const clinchedIds = await getClinchedManagerIds(leagueId, { standings }) // 已確定晉級季後賽的人（傳入已讀到的排名，避免重複查）
+  const withNotes = await addStandingsTieNotes(leagueId, standings, 'official') // 同分時誰前誰後的原因
   return {
-    standings: standings.map((team) => {
+    standings: withNotes.map((team) => {
       const waiver = waiverPriorities?.find((w) => w.manager_id === team.manager_id)
       return { ...team, waiver_rank: waiver ? waiver.rank : '-', clinched_playoffs: clinchedIds.has(team.manager_id) }
     }),
@@ -35,7 +37,7 @@ export async function getStandings(leagueId) {
 export async function getLiveStandings(leagueId) {
   const { data, error } = await repo.listLiveStandings(leagueId)
   if (error) throw fail500('live standings', error, '讀取即時排名失敗')
-  return { standings: data || [], timestamp: new Date().toISOString() }
+  return { standings: await addStandingsTieNotes(leagueId, data || [], 'live'), timestamp: new Date().toISOString() }
 }
 
 export async function getFinalStandings(leagueId) {
@@ -75,6 +77,8 @@ export async function getPlayoffPlan(leagueId) {
     console.error('[playoff-plan] rpc error:', error)
     throw new ApiError(500, '讀取季後賽對戰圖失敗')
   }
+  // 比分相同而依平手規則決勝的場次，附上「怎麼判的」
+  if (data && Array.isArray(data.nodes)) data.nodes = await addPlayoffTieReasons(leagueId, data.nodes)
   return { plan: data }
 }
 

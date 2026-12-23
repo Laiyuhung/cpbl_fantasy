@@ -37,12 +37,18 @@ export function sidesOf(matchups, isCategory) {
   return rows
 }
 
-function splitByKey(ids, keyOf, resolve) {
+function splitByKey(ids, keyOf, resolve, log, step) {
   const keys = ids.map(keyOf)
   if (new Set(keys).size <= 1) return null
   const sorted = ids
     .map((id, i) => ({ id, k: keys[i] }))
     .sort((x, y) => (y.k - x.k) || (x.id < y.id ? -1 : x.id > y.id ? 1 : 0))
+  if (log) {
+    const bucketOf = {}
+    let b = -1, last
+    for (const row of sorted) { if (b < 0 || row.k !== last) b++; bucketOf[row.id] = b; last = row.k }
+    log.push({ step, keys: Object.fromEntries(sorted.map((r) => [r.id, r.k])), bucketOf, group: ids.length })
+  }
   const out = []
   let grp = []
   let prev
@@ -56,17 +62,17 @@ function splitByKey(ids, keyOf, resolve) {
 }
 
 // members: [{ id, lot }]；回傳 id 由高到低
-export function resolveTie(ids, sides, lots) {
+export function resolveTie(ids, sides, lots, log) {
   if (ids.length <= 1) return [...ids]
   const set = new Set(ids)
-  const resolve = (g) => resolveTie(g, sides, lots)
+  const resolve = (g) => resolveTie(g, sides, lots, log)
 
   const h2h = (id) => {
     let w = 0, l = 0, t = 0
     for (const s of sides) if (s.mid === id && s.oid != null && set.has(s.oid)) { w += s.w; l += s.l; t += s.t }
     return w + l + t === 0 ? 0.5 : r9((w + 0.5 * t) / (w + l + t))
   }
-  let r = splitByKey(ids, h2h, resolve)
+  let r = splitByKey(ids, h2h, resolve, log, 'h2h')
   if (r) return r
 
   const lastNet = (id) => {
@@ -75,10 +81,12 @@ export function resolveTie(ids, sides, lots) {
     const last = Math.max(...mine.map((s) => s.wk))
     return mine.filter((s) => s.wk === last).reduce((a, s) => a + s.net, 0)
   }
-  r = splitByKey(ids, lastNet, resolve)
+  r = splitByKey(ids, lastNet, resolve, log, 'lastNet')
   if (r) return r
 
-  return [...ids].sort((x, y) => (lots[y] - lots[x]) || (x < y ? -1 : x > y ? 1 : 0))
+  const byLot = [...ids].sort((x, y) => (lots[y] - lots[x]) || (x < y ? -1 : x > y ? 1 : 0))
+  if (log) log.push({ step: 'lot', keys: Object.fromEntries(ids.map((id) => [id, lots[id]])), bucketOf: Object.fromEntries(byLot.map((id, i) => [id, i])), group: ids.length })
+  return byLot
 }
 
 // 回傳 { managerId: rank }（1..n）。整季都沒有已結算對戰 → 全部第 1。
@@ -102,4 +110,103 @@ export function strictRanks({ members, matchups, isCategory, lots }) {
   }
   if (grp.length) ordered.push(...resolveTie(grp, sides, lots))
   return Object.fromEntries(ordered.map((id, i) => [id, i + 1]))
+}
+
+// ── 同分時「誰前誰後、為什麼」的說明（戰績表上顯示用）──────────────────────────────
+
+/** 兩人是在哪一關分開的：回傳 { step, a, b, group }（a、b 是這一關他們各自的值）；沒找到回傳 null。 */
+export function explainPair(log, x, y) {
+  for (const e of log) {
+    if (!(x in e.keys) || !(y in e.keys)) continue
+    if (e.bucketOf[x] === e.bucketOf[y]) continue
+    return { step: e.step, a: e.keys[x], b: e.keys[y], group: e.group }
+  }
+  return null
+}
+
+const sameOrder = (a, b) => a.length === b.length && a.every((v, i) => v === b[i])
+
+/**
+ * rows：畫面上的戰績列（由上到下，含 manager_id、wins、losses、ties、win_pct、rank）。
+ * matchups：這個聯盟的例行賽對戰 [{ a, b, scoreA, scoreB, winner, isTie, tieCats, week }]（呼叫端不用先過濾）。
+ * lots：{ managerId: 抽籤籤號 }（只有伺服器看得到；官方名次要靠它重現抽籤那一關）。
+ * mode：'official'＝正式戰績（只計已結算的對戰；規則見檔頭）；'live'＝即時戰績（含進行中的對戰；資料庫用 勝場 → 總得分 排）。
+ * 回傳 { managerId: note }：note 掛在「同分且排在前面」的那一列，說明他為什麼排在下一列（next）前面：
+ *   { next, step: 'h2h'|'lastNet'|'lot'|'wins'|'points'|'tied', a, b, group }
+ * 只在「畫面上的順序和這套規則算出來的一致」時才給說明（不一致就不說，不亂講原因）。
+ */
+export function explainStandingsTies({ rows, matchups, isCategory, lots = {}, mode = 'official' }) {
+  const notes = {}
+  if (!rows || rows.length < 2) return notes
+  const all = matchups || []
+
+  // 每位成員的「勝場」與「總得分」（舊規則與即時戰績用）
+  const tally = (list) => {
+    const wins = {}, points = {}
+    for (const m of list) {
+      const sa = Number(m.scoreA) || 0, sb = Number(m.scoreB) || 0
+      points[m.a] = (points[m.a] || 0) + sa
+      if (m.b != null) points[m.b] = (points[m.b] || 0) + sb
+    }
+    for (const sd of sidesOf(list, isCategory)) wins[sd.mid] = (wins[sd.mid] || 0) + sd.w
+    return { wins, points }
+  }
+  const cmpKeys = (x, y, T) => (T.wins[y] || 0) - (T.wins[x] || 0) || r9((T.points[y] || 0) - (T.points[x] || 0))
+  const rankOf = Object.fromEntries(rows.map((r) => [r.manager_id, r.rank]))
+  const classic = (ids, T) => {
+    if (ids.some((id, i) => i > 0 && cmpKeys(ids[i - 1], id, T) > 0)) return false // 上面的人反而比下面少 → 這套規則解釋不了畫面
+    const out = {}
+    for (let i = 0; i < ids.length - 1; i++) {
+      const x = ids[i], y = ids[i + 1]
+      if ((T.wins[x] || 0) !== (T.wins[y] || 0)) out[x] = { next: y, step: 'wins', a: T.wins[x] || 0, b: T.wins[y] || 0, group: ids.length }
+      else if (r9((T.points[x] || 0) - (T.points[y] || 0)) !== 0) out[x] = { next: y, step: 'points', a: r9(T.points[x] || 0), b: r9(T.points[y] || 0), group: ids.length }
+      else if (rankOf[x] !== undefined && rankOf[x] === rankOf[y]) out[x] = { next: y, step: 'tied', a: null, b: null, group: ids.length } // 兩項都相同：資料庫給同一個名次（並列）
+      else return false // 兩項都相同、名次卻不同：不是這套規則排的，不亂說原因
+    }
+    Object.assign(notes, out)
+    return true
+  }
+
+  if (mode === 'live') {
+    const live = all.filter((m) => (Number(m.scoreA) || 0) !== 0 || (Number(m.scoreB) || 0) !== 0)
+    const T = tally(live)
+    let i = 0
+    while (i < rows.length) {
+      let j = i + 1
+      while (j < rows.length && Number(rows[j].win_pct) === Number(rows[i].win_pct)) j++
+      if (j - i >= 2) classic(rows.slice(i, j).map((r) => r.manager_id), T)
+      i = j
+    }
+    return notes
+  }
+
+  const settled = all.filter((m) => m.winner != null || m.isTie)
+  const sides = sidesOf(settled, isCategory)
+  if (!sides.length) return notes
+  const pk = (id) => {
+    let w = 0, l = 0, t = 0
+    for (const s of sides) if (s.mid === id) { w += s.w; l += s.l; t += s.t }
+    return w + l + t === 0 ? 0 : r9((2 * w + t) / (2 * (w + l + t)))
+  }
+  const T = tally(settled)
+  let i = 0
+  while (i < rows.length) {
+    const k = pk(rows[i].manager_id)
+    let j = i + 1
+    while (j < rows.length && pk(rows[j].manager_id) === k) j++
+    if (j - i >= 2) {
+      const ids = rows.slice(i, j).map((r) => r.manager_id)
+      const log = []
+      if (sameOrder(resolveTie(ids, sides, lots, log), ids)) {
+        for (let n = 0; n < ids.length - 1; n++) {
+          const e = explainPair(log, ids[n], ids[n + 1])
+          if (e) notes[ids[n]] = { next: ids[n + 1], ...e }
+        }
+      } else {
+        classic(ids, T) // 已結束的聯盟維持舊名次（勝場 → 總得分）
+      }
+    }
+    i = j
+  }
+  return notes
 }
