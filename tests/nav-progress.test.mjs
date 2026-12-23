@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { targetChangesPath, isInternalNavClick, startNav, finishNav, isNavActive, subscribeNav } from '../src/lib/client/navProgress.js'
+import { targetChangesPath, isInternalNavClick, startNav, finishNav, isNavActive, subscribeNav, createBarController } from '../src/lib/client/navProgress.js'
 
 const here = { origin: 'https://site.test', pathname: '/home' }
 const click = (over = {}) => ({ button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false, ...over })
@@ -78,4 +78,49 @@ test('root layout 有掛換頁進度條', () => {
   const layout = readFileSync(new URL('../src/app/layout.js', import.meta.url), 'utf8')
   assert.match(layout, /import NavProgress from '@\/components\/NavProgress'/)
   assert.match(layout, /<NavProgress \/>/)
+})
+
+// 假計時器：手動推進時間
+function fakeTimers() {
+  let now = 0, id = 0; const q = new Map()
+  return {
+    setTimeout: (fn, ms) => { q.set(++id, { at: now + ms, fn }); return id },
+    clearTimeout: (i) => { q.delete(i) },
+    advance(ms) { now += ms; for (const [i, t] of [...q]) if (t.at <= now) { q.delete(i); t.fn() } },
+    pending: () => q.size,
+  }
+}
+
+test('淡出計時器：淡出途中又開始新的換頁 → 前一次的消失計時被取消，新的進度條不會被提前關掉', () => {
+  const t = fakeTimers(); const states = []
+  const c = createBarController((s) => states.push(s), { fadeMs: 350, timers: t })
+  c.onNav(true)
+  c.onNav(false) // 第一次換頁結束：開始淡出（350ms 後才消失）
+  t.advance(200)
+  c.onNav(true) // 淡出途中，第二次換頁開始
+  assert.equal(t.pending(), 0, '前一次的消失計時要被取消')
+  t.advance(1000)
+  assert.deepEqual(states[states.length - 1], { active: true, leaving: false }, '新的進度條仍在顯示')
+  c.onNav(false); t.advance(349)
+  assert.deepEqual(states[states.length - 1], { active: true, leaving: true })
+  t.advance(1)
+  assert.deepEqual(states[states.length - 1], { active: false, leaving: false }, '淡出時間到才消失')
+})
+
+test('淡出計時器：元件卸載（dispose）時取消，之後不再呼叫 onChange', () => {
+  const t = fakeTimers(); let calls = 0
+  const c = createBarController(() => { calls++ }, { timers: t })
+  c.onNav(true); c.onNav(false)
+  const before = calls
+  c.dispose()
+  assert.equal(t.pending(), 0)
+  t.advance(5000)
+  assert.equal(calls, before, '卸載後不能再 setState')
+})
+
+test('NavProgress 使用 createBarController（淡出計時器不能直接寫在元件裡而沒有清除）', () => {
+  const src = readFileSync(new URL('../src/components/NavProgress.js', import.meta.url), 'utf8')
+  assert.match(src, /createBarController\(setBar\)/)
+  assert.match(src, /controller\.dispose\(\)/)
+  assert.ok(!/setTimeout\(/.test(src), '元件裡不直接用 setTimeout')
 })

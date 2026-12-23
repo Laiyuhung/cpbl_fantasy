@@ -50,3 +50,24 @@ export function isInternalNavClick(e, a, current) {
   if (a.hasAttribute?.('download')) return false
   return targetChangesPath(a.getAttribute?.('href') ?? a.href, current)
 }
+
+// 進度條的顯示狀態機：start → 顯示（active）；finish → 先「補滿淡出」（leaving）再在 fadeMs 後消失。
+// 淡出的計時器一定要能取消：快速連續換頁時，新的一次開始要把前一次還沒到的消失計時取消，否則會提前把新的進度條關掉；元件卸載時也要取消。
+export const NAV_FADE_MS = 350
+const realTimers = { setTimeout: (...a) => globalThis.setTimeout(...a), clearTimeout: (...a) => globalThis.clearTimeout(...a) }
+
+export function createBarController(onChange, { fadeMs = NAV_FADE_MS, timers = realTimers } = {}) {
+  let fadeTimer = null
+  const cancel = () => { if (fadeTimer !== null) { timers.clearTimeout(fadeTimer); fadeTimer = null } }
+  return {
+    onNav(on) {
+      cancel()
+      if (on) onChange({ active: true, leaving: false })
+      else {
+        onChange({ active: true, leaving: true })
+        fadeTimer = timers.setTimeout(() => { fadeTimer = null; onChange({ active: false, leaving: false }) }, fadeMs)
+      }
+    },
+    dispose: cancel,
+  }
+}

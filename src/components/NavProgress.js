@@ -2,20 +2,22 @@
 
 import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { finishNav, isInternalNavClick, isNavActive, startNav, subscribeNav } from '@/lib/client/navProgress'
+import { createBarController, finishNav, isInternalNavClick, isNavActive, startNav, subscribeNav } from '@/lib/client/navProgress'
 
 // 換頁進度條（全站，掛在 root layout 一次）：
 //   · 點到站內連結（<a>／next/link）→ 立刻開始；router.push／replace 由 lib/client/navigation.js 的 useRouter 通知
 //   · pathname 改變（新頁面已顯示）→ 補滿並收起；超時保險見 navProgress.js
 export default function NavProgress() {
   const pathname = usePathname()
-  const [active, setActive] = useState(false)
-  const [leaving, setLeaving] = useState(false)
+  const [bar, setBar] = useState({ active: false, leaving: false })
+  const { active, leaving } = bar
 
-  useEffect(() => subscribeNav((on) => {
-    if (on) { setLeaving(false); setActive(true) }
-    else { setLeaving(true); setTimeout(() => { setActive(false); setLeaving(false) }, 350) }
-  }), [])
+  // 淡出計時器由 controller 管理：新一次換頁開始與元件卸載時都會取消，不會誤關新的進度條
+  useEffect(() => {
+    const controller = createBarController(setBar)
+    const off = subscribeNav(controller.onNav)
+    return () => { off(); controller.dispose() }
+  }, [])
 
   useEffect(() => { if (isNavActive()) finishNav() }, [pathname])
 
