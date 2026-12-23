@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import PageLoader from '@/components/PageLoader'
 
 export default function Home() {

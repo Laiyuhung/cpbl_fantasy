@@ -4,6 +4,7 @@
 // 後台「官網比賽數據」頁與一般使用者的「中職賽程」共用；資料來自 /api/cpbl/live（只讀資料庫）。
 import { useEffect, useRef, useState } from 'react'
 import { ManualStatTables } from '@/components/CpblGameStatsView'
+import { Spinner, SkeletonRows } from '@/components/ui/Spinner'
 
 // 可左右移動的表格（表格比容器寬時才有作用）：
 //   · 手機：手指左右滑（原生）  · 電腦：滑鼠按住拖曳、觸控板橫向滑、Shift＋滾輪、或點兩側的 ‹ › 按鈕
@@ -129,6 +130,19 @@ function SourceTag({ tone, children }) {
 //   · 逐局記錄只來自官網抓取（cpbl_game_boxscores），沒有抓就顯示「未抓取官網資料」
 //   · 數據統計：有人工登錄（batting_stats／pitching_stats）用人工登錄的，沒有才用官網抓取的
 //   game：{ year, kindCode, gameNo, uuid, away, home, awayScore, homeScore }；withLive=false 時不查官網資料（後台判斷為尚未抓取）
+// 點開比賽後、資料還沒回來時：明顯的轉圈＋說明，下面用骨架預告「逐局比分、打者表」的版面（以前只有一行淡灰色小字，像沒點到）
+function BoxLoading() {
+  return (
+    <div role="status" aria-live="polite" data-testid="box-loading" className="space-y-5">
+      <div className="flex items-center justify-center gap-3 rounded-xl border border-cyan-500/30 bg-cyan-500/10 px-4 py-3 text-sm font-bold text-cyan-800 dark:text-cyan-200">
+        <Spinner size="sm" />正在讀取比賽數據…
+      </div>
+      <SkeletonRows rows={3} />
+      <SkeletonRows rows={5} />
+    </div>
+  )
+}
+
 export function CpblGameDetail({ game, withLive = true }) {
   const [st, setSt] = useState({ loading: true, d: null, manual: null })
   useEffect(() => {
@@ -141,7 +155,7 @@ export function CpblGameDetail({ game, withLive = true }) {
     ]).then(([live, man]) => { if (!off) setSt({ loading: false, d: live?.success ? live : null, manual: man?.success ? man : null }) })
     return () => { off = true }
   }, [game.year, game.kindCode, game.gameNo, game.uuid, withLive])
-  if (st.loading) return <div className="py-10 text-center text-sm text-slate-500">讀取比賽數據中…</div>
+  if (st.loading) return <BoxLoading />
   if (!st.d && !st.manual) return <div className="rounded-xl border border-slate-200 bg-slate-50 p-4 text-center text-sm text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-300">這場比賽沒有官網抓取資料，也沒有人工登錄的數據。</div>
   return <CpblBoxView d={st.d} manual={st.manual} game={game} />
 }

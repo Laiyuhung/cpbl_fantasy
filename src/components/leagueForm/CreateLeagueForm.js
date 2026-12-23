@@ -3,7 +3,7 @@
 // 建立聯盟表單（一般與特別賽季共用）。送出到資料庫的內容與舊版完全相同，只有畫面重新設計。
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { getMyManagerId } from '@/lib/client/currentUser';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import LeagueSettingsSections from '@/components/leagueForm/LeagueSettingsSections';
 import { translateError } from '@/components/leagueForm/labels';
 import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';

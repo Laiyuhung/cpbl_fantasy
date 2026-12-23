@@ -1,7 +1,7 @@
 'use client'
 
 import { useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import Link from 'next/link'
 import AuthShell, {
   authLabelClass,

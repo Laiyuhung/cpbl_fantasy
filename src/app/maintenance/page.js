@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { getMyManagerId } from '@/lib/client/currentUser';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import PageLoader from '@/components/PageLoader';
 import { PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
 import { getUsernameInfo } from '@/lib/client/usernameClient'

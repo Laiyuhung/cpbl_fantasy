@@ -323,7 +323,7 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
                                 onClick={game.is_postponed ? undefined : () => setOpenGame(game)}
                                 onKeyDown={game.is_postponed ? undefined : (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpenGame(game); } }}
                                 title={game.is_postponed ? undefined : '查看這場比賽的數據'}
-                                className={`bg-slate-50 border-slate-200 hover:border-cyan-500/50 dark:bg-slate-800/50 dark:border-slate-700/50 dark:hover:border-cyan-500/40 rounded-lg p-3 border transition-colors group ${game.is_postponed ? '' : 'cursor-pointer'}`}>
+                                className={`bg-slate-50 border-slate-200 hover:border-cyan-500/50 dark:bg-slate-800/50 dark:border-slate-700/50 dark:hover:border-cyan-500/40 rounded-lg p-3 border transition group focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cyan-500 ${game.is_postponed ? '' : 'active:scale-[0.985] active:border-cyan-500 active:bg-cyan-500/10'} ${game.is_postponed ? '' : 'cursor-pointer'}`}>
                                 <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 mb-2 font-mono">
                                     <span className="flex items-center gap-1.5">
                                         #{game.game_no}

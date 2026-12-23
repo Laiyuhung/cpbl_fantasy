@@ -4,7 +4,7 @@
 // 抓取本身由資料庫排程每分鐘喚醒伺服器（見 supabase/migrations/20261231_cpbl_live_sync.sql、src/lib/server/domains/adminCpbl/cpblLiveSync.js）。
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero } from '@/components/leagueForm/ui'
 import { getUsernameInfo } from '@/lib/client/usernameClient'

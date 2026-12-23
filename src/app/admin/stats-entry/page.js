@@ -2,7 +2,7 @@
 
 import { useState, useEffect, useRef } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'

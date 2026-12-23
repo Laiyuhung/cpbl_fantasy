@@ -107,6 +107,11 @@ const eslintConfig = [
           name: "@supabase/supabase-js",
           importNames: ["createClient"],
           message: "請改用 '@/lib/server/supabaseAdmin'（伺服器端）或 '@/lib/client/supabase'（前端）。",
+        }, {
+          // push／replace 要先通知換頁進度條（點了卡片、按鈕後才有「已經點到了」的回饋）
+          name: "next/navigation",
+          importNames: ["useRouter"],
+          message: "請改用 import { useRouter } from '@/lib/client/navigation'（行為相同，多了換頁進度條）。",
         }],
       }],
     },

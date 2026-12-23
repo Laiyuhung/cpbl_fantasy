@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import PageLoader from '@/components/PageLoader';
 import { Chip, INPUT, INPUT_INVALID, PRIMARY_BTN, GHOST_BTN, Notice } from '@/components/leagueForm/ui';
 

@@ -7,7 +7,8 @@ import { getLeagueStatus, getDraftState, getDraftPicks, getDraftRoster, pickPlay
 import { ApiClientError } from '@/lib/client/apiFetch';
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import LegendModal from '../../../../components/LegendModal';
 import PageLoader from '@/components/PageLoader';
 import PlayerAvatar from '@/components/PlayerAvatar';

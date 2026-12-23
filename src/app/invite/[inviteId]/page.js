@@ -2,7 +2,8 @@
 // 專屬邀請頁：只有被邀請的那個人打得開（別人、沒登入的人都看不到內容）。接受／婉拒都在這裡；已經在聯盟裡就直接顯示「前往聯盟」。
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero, Chip, Notice, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui'
 import { optionLabel } from '@/components/leagueForm/labels'

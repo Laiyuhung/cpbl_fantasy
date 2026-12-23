@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react'
 import ModalShell, { MODAL_GHOST_BTN } from '@/components/ModalShell'
 import { STATUS_LABELS, optionLabel } from '@/components/leagueForm/labels'
 import { getManagerLeagueHistory } from '@/lib/client/api/membership'
+import { LoadingBlock } from '@/components/ui/Spinner'
 
 const shortType = (t) => (optionLabel('Scoring Type', t) || '—').split('（')[0]
 const rankText = (n) => (n == null ? '—' : n === 1 ? '🏆 冠軍' : `第 ${n} 名`)
@@ -31,7 +32,7 @@ export default function PlayerLeaguesModal({ manager, onClose, leagueId = '', re
     >
       <div data-testid="manager-leagues">
         {error && <p className="text-sm text-red-600">{error}</p>}
-        {!error && !data && <p className="text-sm text-slate-500">讀取中…</p>}
+        {!error && !data && <LoadingBlock label="讀取參加過的聯盟中…" height="h-32" bordered={false} />}
         {data && (
           <>
             <div className="mb-4 grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="manager-summary">

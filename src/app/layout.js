@@ -3,6 +3,7 @@ import GuardLayout from './guard'
 import NoticeHost from '@/components/NoticeHost'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import ScrollToTop from '@/components/ScrollToTop'
+import NavProgress from '@/components/NavProgress'
 
 export const metadata = {
   title: 'CPBL Fantasy',
@@ -29,6 +30,7 @@ export default function RootLayout({ children }) {
         </GuardLayout>
         <NoticeHost />
         <ScrollToTop />
+        <NavProgress />
         <ServiceWorkerRegister />
       </body>
     </html>

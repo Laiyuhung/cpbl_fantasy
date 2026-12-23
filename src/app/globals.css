@@ -381,3 +381,9 @@ select::-ms-expand {
 }
 
 
+
+/* 換頁進度條（components/NavProgress.js）：先快後慢爬到 85%，換頁完成就補滿並淡出；減少動態效果時直接停在 70% */
+@keyframes nav-progress-run { from { width: 0 } to { width: 85% } }
+.nav-progress-run { animation: nav-progress-run 9s cubic-bezier(0.1, 0.8, 0.2, 1) forwards; }
+.nav-progress-done { width: 100%; opacity: 0; transition: width 0.15s ease-out, opacity 0.3s ease-out 0.15s; }
+@media (prefers-reduced-motion: reduce) { .nav-progress-run { animation: none; width: 70%; } }

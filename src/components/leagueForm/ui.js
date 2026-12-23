@@ -2,6 +2,7 @@
 // 建立／編輯聯盟表單共用的版面元件（只負責外觀，不碰資料）。
 import { translateWeekLabel } from '@/components/overview/shared'
 import { SECTION_META } from './labels'
+import { LoadingBlock } from '@/components/ui/Spinner'
 
 export const INPUT =
   'w-full rounded-xl border bg-white dark:bg-slate-800/80 px-3 py-2.5 text-sm text-slate-900 dark:text-white ' +
@@ -175,7 +176,7 @@ const shortDate = (s) => {
 
 export function SchedulePreviewCard({ state, error, rows = [], validationError }) {
   let body
-  if (state === 'loading') body = <p className="text-sm text-slate-500 dark:text-slate-400">載入賽程中…</p>
+  if (state === 'loading') body = <LoadingBlock label="載入賽程中…" height="h-28" bordered={false} />
   else if (state === 'error') body = <p className="text-sm text-red-600 dark:text-red-400">{error}</p>
   else if (state === 'need-start') body = <p className="text-sm text-slate-500 dark:text-slate-400">請先選擇「開始計分日」，才能預覽賽程。</p>
   else if (state === 'empty') body = <p className="text-sm text-slate-500 dark:text-slate-400">這個日期範圍內沒有賽程資料。</p>

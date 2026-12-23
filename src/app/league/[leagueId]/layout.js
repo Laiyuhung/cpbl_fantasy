@@ -4,7 +4,8 @@ import { getMyManagerId } from '@/lib/client/currentUser';
 import { StateScreen } from '@/components/leagueForm/ui';
 
 import { useEffect, useState } from 'react';
-import { useParams, usePathname, useRouter } from 'next/navigation';
+import { useParams, usePathname } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import { getCurrentUsername } from '@/lib/client/usernameClient';
 import { checkLeagueAccess } from '@/lib/shared/leagueAccess';
 import { getRosterBootstrap } from '@/lib/client/api/leagueRead';

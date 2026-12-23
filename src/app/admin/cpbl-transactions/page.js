@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import TransAutoPanel from '@/components/admin/TransAutoPanel'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { getUsernameInfo } from '@/lib/client/usernameClient'
 import { errMsg } from '@/lib/client/clientError'
 import { listRealTransactions, importRealTransactions, serverBody } from '@/lib/client/api/adminCpbl'

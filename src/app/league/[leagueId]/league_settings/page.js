@@ -4,7 +4,8 @@ import { getMyManagerId } from '@/lib/client/currentUser';
 import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { fieldLabel, optionLabel, STATUS_LABELS } from '@/components/leagueForm/labels';
 import { FormHero, Chip, Notice, StateScreen, INPUT, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
