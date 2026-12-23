@@ -253,13 +253,58 @@ test('「!」要顯示的項目：和上一名（本隊排後面）與下一名�
   assert.deepEqual(of(9), [])
 })
 
-test('戰績表：說明不再常駐顯示（沒有說明列／說明行），改由「!」按鈕點開', async () => {
+// 原始碼檢查要先去掉註解（註解裡寫「key === 'Escape'」之類的字不能算數）
+const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`])\/\/[^\n]*/g, '$1')
+
+test('說明視窗內容：文字格式與四捨五入（分數、小數）', () => {
+  assert.deepEqual(standingsTieDetail({ step: 'h2h', a: 0.6667, b: 0.3333, group: 2 }, 'A', 'B').values, ['66.7%', '33.3%'])
+  assert.deepEqual(standingsTieDetail({ step: 'h2h', a: 0.66666667, b: 0.5, group: 2 }, 'A', 'B').values, ['66.7%', '50%'])
+  assert.deepEqual(standingsTieDetail({ step: 'lastNet', a: 4.456, b: -2.454, group: 2 }, 'A', 'B').values, ['+4.46', '−2.45'])
+  assert.deepEqual(standingsTieDetail({ step: 'lastNet', a: 0, b: -0.004, group: 2 }, 'A', 'B').values, ['0', '0'], '四捨五入成 0 不帶正負號')
+  assert.deepEqual(standingsTieDetail({ step: 'wins', a: 5.5, b: 4.25, group: 2 }, 'A', 'B').values, ['5.5', '4.25'])
+  assert.deepEqual(standingsTieDetail({ step: 'points', a: 123.4567, b: 120.001, group: 2 }, 'A', 'B').values, ['123.46', '120'])
+})
+
+test('抽籤與並列的說明不含任何數字，即使傳進來的 note 帶了籤號（不外洩）', () => {
+  const leaky = { step: 'lot', a: 0.123456, b: 0.654321, group: 2 }
+  const d = standingsTieDetail(leaky, 'A隊', 'B隊')
+  assert.equal(d.values, null)
+  assert.ok(!/\d/.test(JSON.stringify(d)), '抽籤的說明不能出現任何數字：' + JSON.stringify(d))
+  const t = standingsTieDetail({ step: 'tied', a: 0.5, b: 0.7 }, 'A隊', 'B隊')
+  assert.equal(t.values, null); assert.ok(!/\d/.test(t.rule + t.detail))
+})
+
+test('tieNoteItems 用的是「傳進來的 rows」：另一份順序不同的陣列會得到不同結果', () => {
+  const nick = { A: '甲', B: '乙', C: '丙' }
+  const official = [{ manager_id: 'A', tie_note: { next: 'B', step: 'h2h', a: 1, b: 0, group: 2 } }, { manager_id: 'B', tie_note: null }, { manager_id: 'C', tie_note: null }]
+  const live = [{ manager_id: 'C', tie_note: null }, { manager_id: 'B', tie_note: { next: 'A', step: 'wins', a: 3, b: 2 } }, { manager_id: 'A', tie_note: null }]
+  const nameOf = (id) => nick[id]
+  assert.deepEqual(tieNoteItems(official, 0, nameOf).map((x) => [x.role, x.other, x.note.step]), [['ahead', '乙', 'h2h']])
+  assert.deepEqual(tieNoteItems(official, 1, nameOf).map((x) => [x.role, x.other]), [['behind', '甲']])
+  assert.deepEqual(tieNoteItems(live, 1, nameOf).map((x) => [x.role, x.other, x.note.step]), [['ahead', '甲', 'wins']], '同一個 index 在另一份 rows 裡是不同的隊伍')
+  assert.deepEqual(tieNoteItems(live, 2, nameOf).map((x) => [x.role, x.other]), [['behind', '乙']])
+  assert.deepEqual(tieNoteItems(live, 0, nameOf), [])
+})
+
+test('戰績表：說明不再常駐（去掉註解後的原始碼沒有 tie_note 文字渲染），改由桌面與手機各一個 popover', async () => {
   const { readFileSync } = await import('node:fs')
-  const src = readFileSync(new URL('../src/components/overview/StandingsSection.js', import.meta.url), 'utf8')
-  assert.ok(!src.includes('tie-note-row'), '桌面的常駐說明列已移除')
-  assert.ok(!src.includes('standingsTieText'), '戰績表不再直接渲染說明句子')
+  const raw = readFileSync(new URL('../src/components/overview/StandingsSection.js', import.meta.url), 'utf8')
+  const src = stripComments(raw)
+  assert.ok(!/tie_note/.test(src), '戰績表不直接讀 tie_note 來渲染文字（只經過 tieNoteItems 交給 popover）')
+  assert.ok(!/standingsTieText/.test(src), '不再直接渲染說明句子')
+  assert.ok(!/tie-note/.test(src), '沒有任何常駐說明的 testid（換名字繞過也會被上面兩項擋下）')
   assert.equal((src.match(/<TieNotePopover/g) || []).length, 2, '桌面與手機各一個「!」')
-  const pop = readFileSync(new URL('../src/components/overview/TieNotePopover.js', import.meta.url), 'utf8')
-  assert.match(pop, /aria-haspopup="dialog"/); assert.match(pop, /aria-expanded=\{open\}/); assert.match(pop, /createPortal/)
-  assert.match(pop, /key === 'Escape'/, 'Esc 可關閉')
+})
+
+test('TieNotePopover：Esc 在捕獲階段處理（手機版外層 span 會 stopPropagation）、面板內捲動不關閉、焦點管理', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = stripComments(readFileSync(new URL('../src/components/overview/TieNotePopover.js', import.meta.url), 'utf8'))
+  assert.match(src, /key === 'Escape'/, '有 Esc 關閉')
+  assert.match(src, /addEventListener\('keydown', onKey, true\)/, 'keydown 要用捕獲階段（冒泡階段會被外層 stopPropagation 擋掉）')
+  assert.match(src, /removeEventListener\('keydown', onKey, true\)/, '清除也要用同樣的捕獲階段參數')
+  assert.match(src, /panel\.current\.contains\(e\.target\)\) return/, '面板自己的捲動不關閉面板')
+  assert.match(src, /placePopover\(/, '定位用共用的純函式（有視窗內夾住與 max-height）')
+  assert.match(src, /maxHeight: pos\.maxHeight/); assert.match(src, /overflowY: 'auto'/)
+  assert.match(src, /tabIndex=\{-1\}/); assert.match(src, /panel\.current\?\.focus\(/, '開啟後焦點移進面板')
+  assert.match(src, /aria-haspopup="dialog"/); assert.match(src, /aria-expanded=\{open\}/); assert.match(src, /createPortal/)
 })

@@ -3,10 +3,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { standingsTieDetail } from '@/lib/shared/tieNoteText'
+import { placePopover } from '@/lib/client/popoverPlacement'
 
 // 戰績表同分說明：隊名後面一個黃色「!」，點開才看「誰前誰後、為什麼」。
 // 視窗用 portal 掛在 body、依按鈕位置定位（表格外層有 overflow，不用 portal 會被切掉）；
-// 點外面、按 Esc、捲動或視窗縮放都會關閉。沒有說明項目時什麼都不畫。
+// 點外面、按 Esc、頁面捲動（面板自己的捲動不算）或視窗縮放都會關閉。沒有說明項目時什麼都不畫。
+// 定位與高度限制見 lib/client/popoverPlacement.js（視窗再矮、再窄，面板都完整落在視窗內，內容多就在面板內捲動）。
 const PANEL_W = 288
 
 export default function TieNotePopover({ items, teamName }) {
@@ -19,11 +21,7 @@ export default function TieNotePopover({ items, teamName }) {
   const place = () => {
     const el = btn.current
     if (!el) return
-    const r = el.getBoundingClientRect()
-    const left = Math.min(Math.max(8, r.left + r.width / 2 - PANEL_W / 2), window.innerWidth - PANEL_W - 8)
-    const spaceBelow = window.innerHeight - r.bottom
-    const above = spaceBelow < 240 && r.top > spaceBelow // 下面放不下、上面比較寬 → 往上開
-    setPos({ left, top: above ? r.top - 8 : r.bottom + 8, above })
+    setPos(placePopover({ rect: el.getBoundingClientRect(), viewportW: window.innerWidth, viewportH: window.innerHeight, panelW: PANEL_W }))
   }
 
   useEffect(() => {
@@ -31,20 +29,26 @@ export default function TieNotePopover({ items, teamName }) {
     place()
     const raf = requestAnimationFrame(place) // 點開當下版面可能還在微調（圖片、載入中的區塊）→ 下一幀再校正一次位置
     const close = () => setOpen(false)
+    // 面板自己內容的捲動不算（面板有 max-height，內容多時要能捲動閱讀）；頁面或其他區塊的捲動才關閉
+    const onScroll = (e) => { if (panel.current && panel.current.contains(e.target)) return; setOpen(false) }
     const onDown = (e) => { if (!panel.current?.contains(e.target) && !btn.current?.contains(e.target)) setOpen(false) }
+    // 捕獲階段：手機版的「!」外面包了會 stopPropagation 的 span（避免點「!」展開整列），
+    // React 的 stopPropagation 會連原生事件一起擋在根容器，冒泡階段的 document 監聽就收不到 Esc
     const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
     document.addEventListener('pointerdown', onDown)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', close, true)
+    document.addEventListener('keydown', onKey, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('resize', close)
     return () => {
       cancelAnimationFrame(raf)
       document.removeEventListener('pointerdown', onDown)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', close, true)
+      document.removeEventListener('keydown', onKey, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('resize', close)
     }
   }, [open])
+
+  useEffect(() => { if (open && pos) panel.current?.focus({ preventScroll: true }) }, [open, !!pos]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!items || items.length === 0) return null
 
@@ -71,8 +75,9 @@ export default function TieNotePopover({ items, teamName }) {
           role="dialog"
           aria-label={`${teamName} 的同分說明`}
           data-testid="tie-note-panel"
-          style={{ position: 'fixed', left: pos.left, top: pos.top, width: PANEL_W, transform: pos.above ? 'translateY(-100%)' : undefined }}
-          className="z-[100100] rounded-xl border border-amber-300/60 bg-white p-3 text-left shadow-2xl dark:border-amber-400/30 dark:bg-slate-900"
+          tabIndex={-1}
+          style={{ position: 'fixed', left: pos.left, width: pos.width, maxHeight: pos.maxHeight, overflowY: 'auto', ...(pos.above ? { bottom: pos.bottom } : { top: pos.top }) }}
+          className="z-[100100] rounded-xl outline-none border border-amber-300/60 bg-white p-3 text-left shadow-2xl dark:border-amber-400/30 dark:bg-slate-900"
         >
           <div className="mb-2 flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-xs font-black text-slate-900 dark:text-white">
