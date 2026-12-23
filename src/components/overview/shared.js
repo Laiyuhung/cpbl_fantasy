@@ -122,14 +122,8 @@ export function EmptyState({ icon = '⚾', title, description }) {
   )
 }
 
-export function LoadingBlock({ label = '載入中…', height = 'h-40' }) {
-  return (
-    <div className={`${height} flex flex-col items-center justify-center gap-3 rounded-2xl border bg-white/60 border-slate-200 dark:bg-slate-900/40 dark:border-slate-800`}>
-      <div className="w-8 h-8 border-4 border-cyan-500 border-t-transparent rounded-full animate-spin"></div>
-      <span className="text-sm text-slate-500 dark:text-slate-400">{label}</span>
-    </div>
-  )
-}
+// 載入區塊：共用元件（components/ui/Spinner.js），這裡保留原本的匯入路徑
+export { LoadingBlock } from '@/components/ui/Spinner'
 
 // 連勝/連敗標籤：維持 W3 / L2 / T1 的寫法
 export function StreakChip({ streak }) {

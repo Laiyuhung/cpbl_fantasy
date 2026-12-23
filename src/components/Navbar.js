@@ -3,7 +3,8 @@
 // 側邊欄永遠是深色，與頁面的深／淺色主題無關。
 'use client'
 import Link from 'next/link'
-import { useRouter, usePathname } from 'next/navigation'
+import { usePathname } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { useEffect, useState, useCallback } from 'react'
 import { fetchManagerLeagues } from '@/lib/client/api/membership'
 import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/api/leagueRead'

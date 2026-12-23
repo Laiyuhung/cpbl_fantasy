@@ -12,7 +12,8 @@ import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
 
 import { useEffect, useState, useRef, useMemo } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import LeagueDailyRoster from './LeagueDailyRoster';

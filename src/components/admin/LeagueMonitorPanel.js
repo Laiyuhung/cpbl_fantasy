@@ -3,8 +3,7 @@
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-
+import { useRouter } from '@/lib/client/navigation';
 export default function LeagueMonitorPanel() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);

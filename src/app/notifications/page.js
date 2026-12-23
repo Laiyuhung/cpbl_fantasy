@@ -1,6 +1,6 @@
 'use client'
 import Link from 'next/link'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { useCallback, useEffect, useState } from 'react'
 import PageLoader from '@/components/PageLoader'
 import ConfirmDialog from '@/components/ConfirmDialog'

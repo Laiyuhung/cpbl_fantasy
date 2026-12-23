@@ -2,7 +2,8 @@
 
 import Dropdown from '@/components/Dropdown'
 import React, { useState, useEffect, useRef } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import { createPortal } from 'react-dom';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
 

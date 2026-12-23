@@ -3,7 +3,8 @@
 // 按「接受」才會真的移轉；按「婉拒」就結束。別人、沒登入的人都看不到內容。
 import { useCallback, useEffect, useState } from 'react'
 import Link from 'next/link'
-import { useParams, useRouter } from 'next/navigation'
+import { useParams } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import PageLoader from '@/components/PageLoader'
 import { FormHero, Chip, Notice, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui'
 import { getTransferRequest, respondTransferRequest } from '@/lib/client/api/membership'

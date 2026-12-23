@@ -3,7 +3,7 @@
 //   選別的賽季 → 那一季只有一個我參加過的聯盟就直接過去，有多個（或沒有）就回到該賽季的聯盟列表（/history?season=）。
 import Dropdown from '@/components/Dropdown'
 import { useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { getHistoryOverview } from '@/lib/client/api/standings'
 
 const SELECT = 'rounded-lg border border-beige-400 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 dark:border-white/15 dark:bg-slate-800 dark:text-slate-100'

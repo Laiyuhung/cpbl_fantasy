@@ -2,8 +2,7 @@
 
 import { useState } from 'react';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
-import { useRouter } from 'next/navigation';
-
+import { useRouter } from '@/lib/client/navigation';
 export default function ScheduleDelayPage() {
   const router = useRouter();
   const [affectedWeek, setAffectedWeek] = useState('1');

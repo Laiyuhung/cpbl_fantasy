@@ -5,7 +5,8 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { translateWeekLabel } from '@/components/overview/shared';
 import { useEffect, useState } from 'react';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import StatName from '@/components/StatName';
 
 export default function AdminLeagueOverviewPage() {

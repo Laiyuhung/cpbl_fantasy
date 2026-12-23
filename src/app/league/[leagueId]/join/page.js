@@ -5,7 +5,8 @@ import { getJoinStatus, joinLeague } from '@/lib/client/api/membership';
 import { responseOf } from '@/lib/client/apiFetch';
 
 import { useEffect, useState } from 'react';
-import { useParams, useRouter } from 'next/navigation';
+import { useParams } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import { FormHero, Chip, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN } from '@/components/leagueForm/ui';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { optionLabel } from '@/components/leagueForm/labels';

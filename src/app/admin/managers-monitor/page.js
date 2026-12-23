@@ -4,8 +4,7 @@ import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied';
 import PlayerLeaguesModal from '@/components/PlayerLeaguesModal';
-import { useRouter } from 'next/navigation';
-
+import { useRouter } from '@/lib/client/navigation';
 const defaultSummary = {
   total: 0,
   verified: 0,

@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import PageLoader from '@/components/PageLoader'
 import { apiFetch, ApiClientError } from '@/lib/client/apiFetch'

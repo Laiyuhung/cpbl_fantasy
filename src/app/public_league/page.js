@@ -3,7 +3,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
+import { useRouter } from '@/lib/client/navigation';
 import PageLoader from '@/components/PageLoader';
 import { FormHero, StateScreen, PRIMARY_BTN, INPUT } from '@/components/leagueForm/ui';
 import { optionLabel } from '@/components/leagueForm/labels';

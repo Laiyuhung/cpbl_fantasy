@@ -1,4 +1,5 @@
 import Dropdown from '@/components/Dropdown'
+import { LoadingBlock } from '@/components/ui/Spinner'
 import { listPendingTrades, respondTrade, vetoTrade } from '@/lib/client/api/trade';
 import { getRosters } from '@/lib/client/api/roster';
 import { useState, useEffect } from 'react';
@@ -337,9 +338,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
 
                 <div className="space-y-4">
                     {loading ? (
-                        <div className="flex justify-center p-8">
-                            <div className="h-10 w-10 animate-spin rounded-full border-4 border-cyan-500 border-t-transparent" />
-                        </div>
+                        <LoadingBlock label="讀取交易紀錄中…" height="h-40" bordered={false} />
                     ) : trades.length === 0 ? (
                         <div className="rounded-xl border-2 border-dashed border-slate-200 py-10 text-center text-sm text-slate-500 dark:border-white/10 dark:text-slate-400">這個區間沒有交易紀錄</div>
                     ) : (

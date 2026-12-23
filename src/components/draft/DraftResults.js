@@ -3,6 +3,7 @@
 import React, { useMemo, useState } from 'react';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import Dropdown from '@/components/Dropdown';
+import { LoadingBlock } from '@/components/ui/Spinner';
 
 // 選秀結果：依輪次（格子／列表）、依球隊（列表）。
 // picks：所有順位（含還沒選的），每筆 { pick_number, round_number, manager_id, player_id, player }。
@@ -147,7 +148,7 @@ export default function DraftResults({ picks, positions = {}, rosterPositions = 
             </div>
 
             {loading && !(picks || []).length ? (
-                <div className="py-16 text-center text-sm text-slate-500">載入中…</div>
+                <LoadingBlock label="載入選秀結果中…" height="h-56" bordered={false} />
             ) : !(picks || []).length ? (
                 <div className="py-16 text-center text-sm text-slate-500">還沒有選秀順位</div>
             ) : view === 'round-grid' ? (

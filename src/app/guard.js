@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { getMyManagerId, isLoggedIn as hasLoginCookie } from '@/lib/client/currentUser';
-import { usePathname, useRouter } from 'next/navigation'
+import { usePathname } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import Navbar from '@/components/Navbar'
 import { getLeagueOverview } from '@/lib/client/api/leagueRead'
 import { getCurrentUsername } from '@/lib/client/usernameClient'

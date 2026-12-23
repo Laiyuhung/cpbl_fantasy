@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { isLoggedIn } from '@/lib/client/currentUser';
-import { useRouter } from 'next/navigation'
+import { useRouter } from '@/lib/client/navigation'
 import { clearHomeBootstrapCache } from '@/lib/client/api/leagueRead'
 import { clearNavbarBootstrapCache } from '@/lib/client/api/leagueRead'
 import { clearUsernameCache } from '@/lib/client/usernameClient'
