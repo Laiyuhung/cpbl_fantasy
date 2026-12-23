@@ -6,7 +6,7 @@ import { DRAFT_RESET_STATUS } from '@/lib/shared/draftReset';
 import { getDraftResetState, resetDraftTime } from '@/lib/client/api/draft';
 import { getMatchups } from '@/lib/client/api/matchup';
 import { getInviteLink } from '@/lib/client/api/membership';
-import { getStandings, getFinalStandings, getPlayoffMatchups, getPlayoffPlan } from '@/lib/client/api/standings';
+import { getStandings, getFinalStandings, getPlayoffPlan } from '@/lib/client/api/standings';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import TradeProposalDialog from '@/components/TradeProposalDialog';
 import PageLoader from '@/components/PageLoader';
@@ -14,13 +14,12 @@ import PageLoader from '@/components/PageLoader';
 import { useEffect, useState, useRef, useMemo } from 'react';
 import { useParams } from 'next/navigation';
 import { useRouter } from '@/lib/client/navigation';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import LeagueDailyRoster from './LeagueDailyRoster';
 import PlayerDetailModal from '@/components/PlayerDetailModal';
 import { isLeagueAdminRole } from '@/lib/shared/roles';
 import { isDraftLocalTime, minDraftTimeLocal } from '@/lib/shared/draftSlots';
-import { SectionHeading, GHOST_BUTTON, translateWeekLabel } from '@/components/overview/shared';
+import { SectionHeading, GHOST_BUTTON } from '@/components/overview/shared';
 import LeagueHero from '@/components/overview/LeagueHero';
 import MatchupSection from '@/components/overview/MatchupSection';
 import StandingsSection from '@/components/overview/StandingsSection';
@@ -43,199 +42,6 @@ import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import { shiftToTaiwan } from '@/lib/shared/taiwanDate'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
-// Playoff Bracket Cards Component
-const PlayoffTreeDiagram = ({ playoffType, playoffReseeding, currentWeekLabel, participantCount, realMatchups, members, brackets = [], playoffSeeds = [], eliminated = [] }) => {
-  const groupedBracketRows = useMemo(() => {
-    if (!Array.isArray(brackets) || brackets.length === 0) return [];
-
-    const groups = new Map();
-    brackets.forEach((row) => {
-      // 過濾掉 bye 類型的記錄
-      if (String(row.bracket_type || '').toLowerCase() === 'bye') return;
-
-      const roundNumber = Number(row.round_number) || 0;
-      if (!groups.has(roundNumber)) groups.set(roundNumber, []);
-      groups.get(roundNumber).push(row);
-    });
-
-    return Array.from(groups.entries())
-      .sort((a, b) => a[0] - b[0])
-      .map(([roundNumber, rows]) => ({
-        roundNumber,
-        rows: rows.slice().sort((left, right) => {
-          const labelLeft = String(left.bracket_label || '');
-          const labelRight = String(right.bracket_label || '');
-          if (labelLeft !== labelRight) return labelLeft.localeCompare(labelRight);
-
-          const seedLeft = Number(left.manager_a_seed ?? Number.MAX_SAFE_INTEGER);
-          const seedRight = Number(right.manager_a_seed ?? Number.MAX_SAFE_INTEGER);
-          if (seedLeft !== seedRight) return seedLeft - seedRight;
-
-          return String(left.matchup_id || '').localeCompare(String(right.matchup_id || ''));
-        }),
-      }));
-  }, [brackets]);
-
-  const matchupById = useMemo(() => {
-    const map = new Map();
-    (Array.isArray(realMatchups) ? realMatchups : []).forEach((row) => {
-      if (row?.id) {
-        map.set(String(row.id), row);
-      }
-    });
-    return map;
-  }, [realMatchups]);
-
-  const getManagerById = (managerId) => members?.find((member) => String(member.manager_id) === String(managerId)) || null;
-
-  const getManagerName = (managerId) => {
-    const member = getManagerById(managerId);
-    return member?.nickname || member?.manager_name || member?.managers?.name || managerId || 'TBD';
-  };
-
-  const getSeedByManagerId = (managerId) => {
-    const seedRecord = playoffSeeds?.find(s => String(s.manager_id) === String(managerId));
-    return seedRecord?.seed ?? null;
-  };
-
-  const isEliminated = (managerId) => {
-    return eliminated?.some(e => String(e.manager_id) === String(managerId));
-  };
-
-  const formatScore = (value) => {
-    if (value === null || value === undefined || value === '') return '-';
-    const numberValue = Number(value);
-    return Number.isFinite(numberValue) ? numberValue.toFixed(1) : String(value);
-  };
-
-  const renderParticipant = (label, seed, matchupRow, side, isByeMatchup) => {
-    const isBye = isByeMatchup && side === 'b';
-    const managerId = side === 'a' ? matchupRow?.manager_id_a : matchupRow?.manager_id_b;
-    const score = side === 'a' ? matchupRow?.score_a : matchupRow?.score_b;
-    const customSeed = getSeedByManagerId(managerId);
-
-    if (isBye) {
-      return (
-        <div className="rounded-2xl border px-3 py-3 border-beige-300 bg-white dark:border-white/10 dark:bg-slate-950/40">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="inline-flex items-center rounded-full border border-red-500/40 bg-red-500/10 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.18em] text-red-700 dark:border-red-400/30 dark:text-red-200">
-                  輪空
-                </span>
-              </div>
-              <div className="truncate text-sm font-black text-slate-900 dark:text-white">
-                -
-              </div>
-            </div>
-            <div className="shrink-0 text-right">
-              <div className="mt-2 text-lg font-black text-slate-400 tabular-nums">
-                —
-              </div>
-            </div>
-          </div>
-        </div>
-      );
-    }
-
-    return (
-      <div className="rounded-2xl border px-3 py-3 border-beige-300 bg-white dark:border-white/10 dark:bg-slate-950/40">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 mb-1 flex-wrap">
-              <span className="inline-flex items-center rounded-full border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-black tracking-[0.18em] text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200">
-                第 {customSeed ?? '-'} 種子
-              </span>
-            </div>
-            <div className="truncate text-sm font-black text-slate-900 dark:text-white">
-              {getManagerName(managerId)}
-            </div>
-          </div>
-          <div className="shrink-0 text-right">
-            <div className="mt-2 text-lg font-black text-cyan-700 dark:text-cyan-300 tabular-nums">
-              {formatScore(score)}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="mt-10 rounded-[2rem] border border-beige-300 bg-beige-100 p-4 sm:p-6 shadow-sm dark:border-white/10 dark:bg-gradient-to-br dark:from-slate-950 dark:via-slate-900 dark:to-slate-950 dark:shadow-xl">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between mb-6">
-        <div className="flex items-start gap-4">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-cyan-500 to-sky-600 shadow-lg shadow-cyan-500/25">
-            <svg className="h-6 w-6 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white tracking-[0.16em]">季後賽對戰圖</h2>
-              <span className={`inline-flex items-center rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] ${playoffReseeding === 'Yes' ? 'border-cyan-500/40 bg-cyan-500/10 text-cyan-800 dark:border-cyan-400/30 dark:text-cyan-200' : 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:border-sky-400/30 dark:text-sky-200'}`}>
-                {playoffReseeding === 'Yes' ? '重新排種' : '固定種子'}
-              </span>
-            </div>
-            <p className="mt-1 text-xs font-semibold uppercase tracking-[0.22em] text-slate-500 dark:text-white/40">
-              {currentWeekLabel || '對戰圖總覽'}
-            </p>
-          </div>
-        </div>
-      </div>
-
-      {groupedBracketRows.length === 0 ? (
-        <div className="rounded-3xl border border-dashed border-beige-300 bg-white px-6 py-12 text-center text-sm text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-white/45">
-          尚無季後賽對戰資料。
-        </div>
-      ) : (
-        <div className="grid gap-4 xl:grid-cols-2 2xl:grid-cols-3">
-          {groupedBracketRows.map((group) => {
-            const activeStage = String(currentWeekLabel || '').trim().toLowerCase();
-
-            return (
-              <Card key={group.roundNumber} className="overflow-hidden border-beige-300 bg-white text-slate-900 shadow-sm dark:border-white/10 dark:bg-white/5 dark:text-white dark:shadow-[0_18px_50px_rgba(0,0,0,0.28)] dark:backdrop-blur-md">
-                <CardHeader className="border-b border-beige-300 bg-beige-200/60 pb-4 dark:border-white/10 dark:bg-gradient-to-r dark:from-white/5 dark:to-transparent">
-                  <CardTitle className="text-lg font-black text-cyan-700 dark:text-cyan-200 uppercase tracking-[0.18em]">
-                    {translateWeekLabel(group.rows.find(row => String(row.bracket_type || '').toLowerCase() !== 'bye')?.bracket_label) || `第 ${group.roundNumber} 輪`}
-                  </CardTitle>
-                </CardHeader>
-
-                <CardContent className="space-y-4 p-4 sm:p-5">
-                  {group.rows.map((row) => {
-                    const isBye = String(row.bracket_type || '').toLowerCase() === 'bye';
-                    const matchupRow = row.matchup_id ? matchupById.get(String(row.matchup_id)) || null : null;
-
-                    return (
-                      <div key={row.id || row.matchup_id} className={`rounded-3xl border p-4 ${isBye ? 'border-amber-400/30 bg-amber-500/10 dark:border-amber-400/20 dark:bg-amber-500/5' : 'border-beige-300 bg-beige-100 dark:border-white/10 dark:bg-slate-950/50'}`}>
-                        <div className="flex items-start justify-between gap-3 mb-4">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center rounded-full border border-beige-300 bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.18em] text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-white/70">
-                                {translateWeekLabel(row.bracket_label) || `第 ${group.roundNumber} 輪`}
-                              </span>
-                            </div>
-                          </div>
-                        </div>
-
-                        <div className="space-y-3">
-                          {renderParticipant('A 隊', row.manager_a_seed, matchupRow || {}, 'a', isBye)}
-                          {renderParticipant('B 隊', row.manager_b_seed, matchupRow || {}, 'b', isBye)}
-                        </div>
-
-                      </div>
-                    );
-                  })}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      )}
-    </div>
-  );
-};
-
 export default function LeaguePage() {
   const params = useParams();
   const router = useRouter();
@@ -244,9 +50,6 @@ export default function LeaguePage() {
   const [leagueSettings, setLeagueSettings] = useState(null);
   const [scheduleData, setScheduleData] = useState([]);
   const [members, setMembers] = useState([]);
-  const [playoffBrackets, setPlayoffBrackets] = useState([]);
-  const [playoffMatchups, setPlayoffMatchups] = useState([]);
-  const [playoffSeeds, setPlayoffSeeds] = useState([]);
   const [playoffPlan, setPlayoffPlan] = useState(null);
   const [eliminated, setEliminated] = useState([]);
   const [lockEliminatedTeams, setLockEliminatedTeams] = useState('No');
@@ -481,8 +284,6 @@ export default function LeaguePage() {
           setLeagueSettings(result.league);
           setScheduleData(result.schedule || []);
           setMembers(result.members || []);
-          setPlayoffBrackets(Array.isArray(result.brackets) ? result.brackets : []);
-          setPlayoffSeeds(Array.isArray(result.playoffSeeds) ? result.playoffSeeds : []);
           setEliminated(Array.isArray(result.eliminated) ? result.eliminated : []);
           setLockEliminatedTeams(result.lockEliminatedTeams || 'No');
           setTodayDate(result.todayDate || new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Taipei' }));
@@ -609,47 +410,6 @@ export default function LeaguePage() {
 
     fetchLeagueData();
   }, [leagueId, reloadTick]);
-
-  useEffect(() => {
-    if (!leagueId || !Array.isArray(playoffBrackets) || playoffBrackets.length === 0) {
-      setPlayoffMatchups([]);
-      return;
-    }
-
-    let isCancelled = false;
-
-    const fetchPlayoffMatchups = async () => {
-      const matchupIds = [...new Set(playoffBrackets.map((row) => row.matchup_id).filter(Boolean))];
-      if (matchupIds.length === 0) {
-        setPlayoffMatchups([]);
-        return;
-      }
-
-      let data = null;
-      let error = null;
-      try {
-        data = (await getPlayoffMatchups(leagueId, matchupIds)).matchups;
-      } catch (e) {
-        error = e;
-      }
-
-      if (isCancelled) return;
-
-      if (error) {
-        console.error('Failed to fetch playoff matchups:', error);
-        setPlayoffMatchups([]);
-        return;
-      }
-
-      setPlayoffMatchups(data || []);
-    };
-
-    fetchPlayoffMatchups();
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [leagueId, playoffBrackets]);
 
   // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程；函式還沒建立或失敗就退回舊版對戰圖）
   const hasPlayoffs = !!leagueSettings?.playoffs && leagueSettings.playoffs !== 'No playoffs';
@@ -1273,9 +1033,10 @@ export default function LeaguePage() {
         opponentName: opponentId ? getManagerDetails(opponentId)?.nickname : null,
       };
     }
-    // 手動排過季後賽（legacy）的聯盟：賽季中也用新版（引擎會依對戰配對疊上實際結果）；已結束的舊聯盟維持舊版對戰圖
+    // 季後賽對戰圖只用新版（資料來自 playoff_plan）。手動排過季後賽（legacy）而且已結束的舊聯盟不在總覽重畫對戰圖——
+    // 舊版的對戰圖（以前這裡的舊版對戰圖元件）和歷史賽季頁的季後賽分頁是同一份資料，總覽不該再出現一次；要看請從「歷史賽季」進去。
     const newBracket = !!playoffPlan?.enabled && (!playoffPlan.legacy || playoffPlan.status !== 'finished');
-    const showBracket = weekDetails?.week_type === 'playoffs' || leagueStatus === 'playoffs' || (leagueStatus === 'finished' && (playoffBrackets.length > 0 || newBracket));
+    const showBracket = weekDetails?.week_type === 'playoffs' || leagueStatus === 'playoffs' || (leagueStatus === 'finished' && newBracket);
 
     return (
       <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950 transition-colors">
@@ -1325,20 +1086,6 @@ export default function LeaguePage() {
               />
 
               {showBracket && newBracket && <PlayoffBracket plan={playoffPlan} myManagerId={myManagerId} />}
-
-              {showBracket && !newBracket && (
-                <PlayoffTreeDiagram
-                  playoffType={leagueSettings?.playoffs}
-                  playoffReseeding={leagueSettings?.playoff_reseeding}
-                  currentWeekLabel={weekDetails?.week_type === 'playoffs' ? translateWeekLabel(weekDetails?.week_label) : '最終對戰圖'}
-                  participantCount={members.length}
-                  realMatchups={playoffMatchups}
-                  members={members}
-                  brackets={playoffBrackets}
-                  playoffSeeds={playoffSeeds}
-                  eliminated={eliminated}
-                />
-              )}
 
               <StandingsSection
                 standings={standings}
