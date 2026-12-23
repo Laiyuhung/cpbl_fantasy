@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strictRanks, explainStandingsTies, sidesOf, resolveTie, explainPair } from '../src/lib/shared/standingsTiebreak.js'
-import { standingsTieText, playoffTieReason, playoffTieText, isSettledTiedMatchup } from '../src/lib/shared/tieNoteText.js'
+import { standingsTieText, playoffTieReason, playoffTieText, isSettledTiedMatchup, standingsTieDetail, tieNoteItems } from '../src/lib/shared/tieNoteText.js'
 
 const M = (a, b, scoreA, scoreB, week = 1) => ({ a, b, scoreA, scoreB, winner: scoreA === scoreB ? null : (scoreA > scoreB ? a : b), isTie: scoreA === scoreB, tieCats: 0, week })
 
@@ -217,4 +217,49 @@ test('舊規則：勝率相同、總得分不同，資料庫名次卻並列 → 
   // 名次可能是字串（bigint）：'3' 與 3 視為相同名次
   const mixed = explainStandingsTies({ rows: [{ manager_id: 'P', rank: '1' }, { manager_id: 'S', rank: '2' }, { manager_id: 'Q', rank: '3' }, { manager_id: 'R', rank: 3 }], matchups: mu, isCategory: false, mode: 'official', rule: 'legacy' })
   assert.equal(mixed.Q.step, 'tied')
+})
+
+// ───────── 「!」說明視窗（結構化內容）─────────
+
+test('說明視窗內容：每一關都有「用哪一關、雙方的值、補充說明」；抽籤與並列沒有數值（籤號不外洩）', () => {
+  const h2h = standingsTieDetail({ step: 'h2h', a: 0.75, b: 0.25, group: 2 }, 'A隊', 'B隊')
+  assert.equal(h2h.rule, '例行賽對戰勝率'); assert.deepEqual(h2h.values, ['75%', '25%']); assert.match(h2h.detail, /這兩隊彼此之間/)
+  assert.match(standingsTieDetail({ step: 'h2h', a: 0.5, b: 0, group: 3 }, 'A', 'B').detail, /同分的 3 隊/)
+  const net = standingsTieDetail({ step: 'lastNet', a: 4, b: -2, group: 2 }, 'A', 'B')
+  assert.deepEqual(net.values, ['+4', '−2']); assert.equal(net.rule, '上一週淨分')
+  const lot = standingsTieDetail({ step: 'lot', a: null, b: null, group: 2 }, 'A', 'B')
+  assert.equal(lot.values, null); assert.ok(!/\d/.test(lot.detail + lot.rule), '抽籤說明沒有數字')
+  assert.deepEqual(standingsTieDetail({ step: 'wins', a: 5, b: 4 }, 'A', 'B').values, ['5', '4'])
+  assert.equal(standingsTieDetail({ step: 'points', a: 123.456, b: 120 }, 'A', 'B').values[0], '123.46')
+  const tied = standingsTieDetail({ step: 'tied', a: null, b: null }, 'A隊', 'B隊')
+  assert.equal(tied.values, null); assert.match(tied.detail, /A隊 與 B隊/)
+  assert.equal(standingsTieDetail(null, 'A', 'B'), null)
+  assert.equal(standingsTieDetail({ step: '???' }, 'A', 'B'), null)
+})
+
+test('「!」要顯示的項目：和上一名（本隊排後面）與下一名（本隊排前面）各一項；沒有說明的列回空陣列', () => {
+  const nick = { A: '甲', B: '乙', C: '丙', D: '丁' }
+  const rows = [
+    { manager_id: 'A', tie_note: null },
+    { manager_id: 'B', tie_note: { next: 'C', step: 'h2h', a: 0.6, b: 0.4, group: 3 } },
+    { manager_id: 'C', tie_note: { next: 'D', step: 'lot', a: null, b: null, group: 3 } },
+    { manager_id: 'D', tie_note: null },
+  ]
+  const of = (i) => tieNoteItems(rows, i, (id) => nick[id])
+  assert.deepEqual(of(0), [], '沒有同分的隊伍不顯示「!」')
+  assert.deepEqual(of(1).map((x) => [x.role, x.other]), [['ahead', '丙']])
+  assert.deepEqual(of(2).map((x) => [x.role, x.other]), [['behind', '乙'], ['ahead', '丁']], '三隊同分的中間那隊兩項都有（先「後於上一名」再「前於下一名」）')
+  assert.deepEqual(of(3).map((x) => [x.role, x.other]), [['behind', '丙']], '排在最後的隊伍也看得到自己為什麼在後面')
+  assert.deepEqual(of(9), [])
+})
+
+test('戰績表：說明不再常駐顯示（沒有說明列／說明行），改由「!」按鈕點開', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/components/overview/StandingsSection.js', import.meta.url), 'utf8')
+  assert.ok(!src.includes('tie-note-row'), '桌面的常駐說明列已移除')
+  assert.ok(!src.includes('standingsTieText'), '戰績表不再直接渲染說明句子')
+  assert.equal((src.match(/<TieNotePopover/g) || []).length, 2, '桌面與手機各一個「!」')
+  const pop = readFileSync(new URL('../src/components/overview/TieNotePopover.js', import.meta.url), 'utf8')
+  assert.match(pop, /aria-haspopup="dialog"/); assert.match(pop, /aria-expanded=\{open\}/); assert.match(pop, /createPortal/)
+  assert.match(pop, /key === 'Escape'/, 'Esc 可關閉')
 })

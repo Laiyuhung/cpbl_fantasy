@@ -23,6 +23,39 @@ export function standingsTieText(note, nextName) {
 }
 
 /**
+ * 戰績表「!」說明視窗用的結構化內容（和 standingsTieText 同一套規則，只是拆成欄位，方便排版）。
+ * note：explainStandingsTies 的 { step, a, b, group }；aName＝排在前面的隊、bName＝排在後面的隊。
+ * 回傳 { rule（用哪一關分出先後）, values: [aText, bText] | null, detail（補充一句話） }。
+ */
+export function standingsTieDetail(note, aName, bName) {
+  if (!note) return null
+  switch (note.step) {
+    case 'h2h': return { rule: '例行賽對戰勝率', values: [pct(note.a), pct(note.b)], detail: note.group > 2 ? `只計同分的 ${note.group} 隊彼此之間的對戰。` : '只計這兩隊彼此之間的例行賽對戰。' }
+    case 'lastNet': return { rule: '上一週淨分', values: [signed(note.a), signed(note.b)], detail: '例行賽對戰勝率相同，改比上一週（自己得分減對手得分）。' }
+    case 'lot': return { rule: '抽籤', values: null, detail: '例行賽對戰勝率與上一週淨分都相同，由抽籤決定先後。' }
+    case 'wins': return { rule: '勝場', values: [num(note.a), num(note.b)], detail: '勝率相同時，勝場多的排前面。' }
+    case 'points': return { rule: '總得分', values: [num(note.a), num(note.b)], detail: '勝率與勝場都相同，改比總得分。' }
+    case 'tied': return { rule: '完全同分', values: null, detail: `${aName} 與 ${bName} 的勝率、勝場與總得分都相同，名次並列。` }
+    default: return null
+  }
+}
+
+/**
+ * 某一列要顯示在「!」說明視窗裡的項目：和上一列（rows[i-1]，若 note 指向本隊）與下一列（本隊自己的 tie_note）各一項。
+ * rows：戰績列（由上到下，含 manager_id、nickname、tie_note）；nickOf(id)：取隊名。沒有任何說明時回傳空陣列。
+ * 每項：{ role: 'ahead'（本隊排前面）| 'behind'（本隊排後面）, other: 對方隊名, note }
+ */
+export function tieNoteItems(rows, index, nickOf) {
+  const me = rows[index]
+  if (!me) return []
+  const items = []
+  const prev = rows[index - 1]
+  if (prev?.tie_note && prev.tie_note.next === me.manager_id) items.push({ role: 'behind', other: nickOf(prev.manager_id), note: prev.tie_note })
+  if (me.tie_note) items.push({ role: 'ahead', other: nickOf(me.tie_note.next), note: me.tie_note })
+  return items
+}
+
+/**
  * 季後賽平手（兩隊比分相同）怎麼判勝負，和資料庫 playoff_engine 一致：
  *   · 聯盟設定 Head-to-head：比例行賽雙方對戰的勝場（誰多誰贏）；相同 → 種子高的贏
  *   · 其他（Higher seed wins）：種子高的贏

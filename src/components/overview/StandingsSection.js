@@ -5,7 +5,8 @@ import { createPortal } from 'react-dom'
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import PlayerLink from '@/components/PlayerLink';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
-import { standingsTieText } from '@/lib/shared/tieNoteText'
+import { tieNoteItems } from '@/lib/shared/tieNoteText'
+import TieNotePopover from './TieNotePopover'
 import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
 
 function tieBreakFirstStep(scoringType) {
@@ -79,7 +80,8 @@ export default function StandingsSection({
   const isMe = (team) => String(team.manager_id) === String(myManagerId)
   // 同分時誰前誰後的原因（伺服器依目前顯示的是正式或即時戰績算好，掛在排在前面那一隊）
   const nickOf = (id) => rows.find((t) => t.manager_id === id)?.nickname || ownerName(id) || ''
-  const tieTextOf = (team) => (team.tie_note ? standingsTieText(team.tie_note, nickOf(team.tie_note.next)) : '')
+  // 同分時誰前誰後的原因：名稱後面放一個黃色「!」，點開才看說明（和上一名／下一名各一項）
+  const tieItemsOf = (idx) => tieNoteItems(rows, idx, nickOf)
   const showClinch = !liveMode
   const hasClinched = showClinch && rows.some((t) => t.clinched_playoffs)
 
@@ -139,7 +141,7 @@ export default function StandingsSection({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                {rows.map((team) => (
+                {rows.map((team, idx) => (
                   <Fragment key={team.manager_id}>
                   <tr className={`transition-colors ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : 'hover:bg-slate-50 dark:hover:bg-white/5'}`}>
                     <td className="px-4 py-3"><RankBadge rank={team.rank} /></td>
@@ -151,6 +153,7 @@ export default function StandingsSection({
                             <PlayerLink managerId={team.manager_id} name={ownerName(team.manager_id) || team.nickname} className="font-bold">{team.nickname}</PlayerLink>
                             {isMe(team) && <span className="shrink-0 text-[10px] font-bold px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-700 dark:text-cyan-300">我</span>}
                             {showClinch && team.clinched_playoffs && <ClinchMark />}
+                            <TieNotePopover items={tieItemsOf(idx)} teamName={team.nickname} />
                           </div>
                           <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{ownerName(team.manager_id)}</div>
                         </div>
@@ -163,16 +166,6 @@ export default function StandingsSection({
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{formatWeeklyAdds(team.manager_id)}</td>
                     <td className="px-4 py-3 text-center font-mono text-slate-600 dark:text-slate-300">{team.waiver_rank || '—'}</td>
                   </tr>
-                  {tieTextOf(team) && (
-                    <tr data-testid="tie-note-row" className={`!border-t-0 ${isMe(team) ? 'bg-cyan-50/80 dark:bg-cyan-500/10' : ''}`}>
-                      <td />
-                      <td colSpan={7} className="px-4 pb-2.5 -mt-1">
-                        <div data-testid="tie-note" className="inline-flex items-start gap-1.5 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
-                          <span aria-hidden="true">↳</span><span>{tieTextOf(team)}</span>
-                        </div>
-                      </td>
-                    </tr>
-                  )}
                   </Fragment>
                 ))}
               </tbody>
@@ -181,7 +174,7 @@ export default function StandingsSection({
 
           {/* 手機：精簡列（名次／隊名／戰績＋連勝），點一下展開勝率、勝差、本週 Add、Waiver 順位 */}
           <ul className="md:hidden divide-y divide-slate-100 dark:divide-slate-800">
-            {rows.map((team) => {
+            {rows.map((team, idx) => {
               const open = expanded === team.manager_id
               const owner = ownerName(team.manager_id)
               const detail = [
@@ -209,6 +202,7 @@ export default function StandingsSection({
                         </span>
                         {isMe(team) && <span className="shrink-0 rounded bg-cyan-500/15 px-1.5 py-0.5 text-[10px] font-bold text-cyan-700 dark:text-cyan-300">我</span>}
                         {showClinch && team.clinched_playoffs && <ClinchMark />}
+                        <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}><TieNotePopover items={tieItemsOf(idx)} teamName={team.nickname} /></span>
                       </div>
                       {owner && owner !== team.nickname && <div className="truncate text-[11px] text-slate-500 dark:text-slate-400">{owner}</div>}
                     </div>
@@ -218,11 +212,6 @@ export default function StandingsSection({
                     </div>
                     <svg className={`h-4 w-4 shrink-0 text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" /></svg>
                   </div>
-                  {tieTextOf(team) && (
-                    <div data-testid="tie-note" className="flex items-start gap-1.5 px-3 pb-2.5 pl-[3.25rem] text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
-                      <span aria-hidden="true">↳</span><span>{tieTextOf(team)}</span>
-                    </div>
-                  )}
                   {open && (
                     <dl data-testid="standing-detail" className="grid grid-cols-4 gap-1 px-3 pb-3 pl-[3.25rem] text-center">
                       {detail.map(([label, value]) => (
