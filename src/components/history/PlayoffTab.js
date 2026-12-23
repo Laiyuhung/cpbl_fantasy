@@ -1,5 +1,6 @@
 'use client'
 import { translateWeekLabel } from '@/components/overview/shared'
+import { playoffTieText } from '@/lib/shared/tieNoteText'
 import { Empty, Panel, managerLabel, rankText } from './ui'
 
 // 季後賽：種子排名與對戰圖（依輪次排列），贏的一方標示出來。
@@ -7,6 +8,7 @@ export default function PlayoffTab({ data }) {
   const { playoffs, members, final_ranks: finals, champion_id: championId } = data
   const memberBy = Object.fromEntries(members.map((m) => [m.manager_id, m]))
   const seedToManager = Object.fromEntries((playoffs.seeds || []).map((s) => [s.seed, s.manager_id]))
+  const tieReasons = playoffs.tie_reasons || {}
   const matchBy = Object.fromEntries((playoffs.matchups || []).map((m) => [m.id, m]))
   const eliminated = new Set((playoffs.eliminated || []).filter((e) => e.eliminated).map((e) => e.manager_id))
   const bracket = playoffs.bracket || []
@@ -14,7 +16,7 @@ export default function PlayoffTab({ data }) {
 
   const rounds = [...new Set(bracket.map((b) => b.round_number))].sort((a, b) => a - b)
   // 平手的場次：winner_manager_id 會是空的，勝者記在 tiebreak_winner_id（依聯盟設定的平手判定）
-  const winnerOf = (m) => (m ? m.winner_manager_id || m.tiebreak_winner_id || null : null)
+  const winnerOf = (m) => (m ? m.winner_manager_id || m.tiebreak_winner_id || tieReasons[m.id]?.winner_manager_id || null : null) // 較舊的聯盟沒記錄平手勝者時，用依規則推算的
   const side = (seed, managerId, score, isWinner, tieNote) => {
     const mid = managerId || seedToManager[seed]
     return (
@@ -46,6 +48,11 @@ export default function PlayoffTab({ data }) {
                       {side(b.manager_a_seed, aId, m?.score_a, !!aId && winnerOf(m) === aId, !!aId && !m?.winner_manager_id && winnerOf(m) === aId)}
                       <div className="border-t border-slate-100 dark:border-white/5" />
                       {bye ? <div className="px-3 py-2 text-xs font-bold text-slate-400">輪空（直接晉級）</div> : side(b.manager_b_seed, bId, m?.score_b, !!bId && winnerOf(m) === bId, !!bId && !m?.winner_manager_id && winnerOf(m) === bId)}
+                      {m && tieReasons[m.id] && (
+                        <div data-testid="playoff-tie-reason" className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold leading-snug text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
+                          平手判定：{playoffTieText(tieReasons[m.id])}
+                        </div>
+                      )}
                     </div>
                   )
                 })}

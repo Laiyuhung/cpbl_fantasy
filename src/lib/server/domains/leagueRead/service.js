@@ -417,11 +417,15 @@ export async function getOverviewBootstrap(leagueId, userId) {
 
   // 已確定晉級季後賽（只看結算戰績；即時戰績不標示）
   const clinchedIds = await repo.clinchedManagerIds(leagueId, { standings: standingsRes.data, league: payload.league, status: payload.status })
-  const standingsWithWaiver = (standingsRes.data || []).map((team) => {
+  const [standingsRows, liveStandingsRows] = await Promise.all([
+    repo.withTieNotes(leagueId, standingsRes.data || [], 'official'),
+    repo.withTieNotes(leagueId, liveStandingsRes.data || [], 'live'),
+  ])
+  const standingsWithWaiver = standingsRows.map((team) => {
     const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id)
     return { ...team, waiver_rank: waiver ? waiver.rank : '-', clinched_playoffs: clinchedIds.has(team.manager_id) }
   })
-  const liveStandingsWithWaiver = (liveStandingsRes.data || []).map((team) => {
+  const liveStandingsWithWaiver = liveStandingsRows.map((team) => {
     const waiver = waiverPriorityRes.data?.find((w) => w.manager_id === team.manager_id)
     return { ...team, waiver_rank: waiver ? waiver.rank : '-' }
   })

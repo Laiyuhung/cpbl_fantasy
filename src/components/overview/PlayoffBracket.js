@@ -1,5 +1,6 @@
 'use client'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { playoffTieText } from '@/lib/shared/tieNoteText'
 
 // 季後賽＋排名賽對戰圖（樹狀）：資料來自資料庫函式 playoff_plan（就算還沒開打也有完整賽程，種子沒定案時用即時排名預測）。
 // 每個場次的兩邊：已確定 → 種子＋名稱；還沒確定 → 「G3 的勝者」「組內第 1 高種子」之類的來源說明。
@@ -210,7 +211,7 @@ export default function PlayoffBracket({ plan, myManagerId, className = 'mt-10' 
       <div data-testid="bracket-match" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-800/60">
         <div className={`flex items-center justify-between gap-2 border-b px-3 py-1 text-[10px] font-black tracking-wider ${nd.trk === 'P' ? 'border-cyan-100 bg-cyan-50 text-cyan-700 dark:border-cyan-400/10 dark:bg-cyan-500/10 dark:text-cyan-300' : 'border-slate-100 bg-slate-50 text-slate-500 dark:border-white/5 dark:bg-white/5 dark:text-slate-400'}`}>
           <span className="min-w-0 truncate" title={nd.label}>{nd.label}</span>
-          <span className="shrink-0">G{gameNo[nd.key]}{nd.tiebreak ? ' · 平手' : ''}</span>
+          <span className="shrink-0">G{gameNo[nd.key]}{nd.tiebreak || nd.tb_reason ? ' · 平手' : ''}</span>
         </div>
         {(nd.ws || phaseChip) && (
           <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-1 text-[10px] font-bold text-slate-400 dark:border-white/5 dark:text-slate-500">
@@ -221,6 +222,11 @@ export default function PlayoffBracket({ plan, myManagerId, className = 'mt-10' 
         {side(nd.a, showScore ? nd.score_a : null, aWin, done)}
         <div className="border-t border-slate-100 dark:border-white/5" />
         {side(nd.b, showScore ? nd.score_b : null, bWin, done)}
+        {nd.tb_reason && (
+          <div data-testid="playoff-tie-reason" className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold leading-snug text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
+            平手判定：{playoffTieText(nd.tb_reason)}
+          </div>
+        )}
       </div>
     )
   }
