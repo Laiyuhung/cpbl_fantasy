@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { strictRanks, explainStandingsTies, sidesOf, resolveTie, explainPair } from '../src/lib/shared/standingsTiebreak.js'
-import { standingsTieText, playoffTieReason, playoffTieText } from '../src/lib/shared/tieNoteText.js'
+import { standingsTieText, playoffTieReason, playoffTieText, isSettledTiedMatchup } from '../src/lib/shared/tieNoteText.js'
 
 const M = (a, b, scoreA, scoreB, week = 1) => ({ a, b, scoreA, scoreB, winner: scoreA === scoreB ? null : (scoreA > scoreB ? a : b), isTie: scoreA === scoreB, tieCats: 0, week })
 
@@ -95,4 +95,73 @@ test('季後賽平手：Higher seed wins → 種子高的勝；Head-to-head → 
   assert.equal(playoffTieText(both), '雙方比分相同，例行賽對戰勝場也相同（各 1 勝），改由種子較高者勝出：#2 勝 #3')
   assert.equal(playoffTieReason({ rule: 'Head-to-head', aSd: 5, bSd: 6 }).winner_sd, 5)
   assert.equal(playoffTieText(null), '')
+})
+
+// ───────── 審查退回後的回歸測試 ─────────
+
+test('即時戰績（非類別制）：沒結算的對戰依目前比分推算勝方，勝場要算進去（和 mv_live_league_standings 一致）', () => {
+  // X 對 W 目前 4:2（尚無 winner）→ 即時 X 勝；Y 對 V 3:3 → 即時平手（不算勝）。只看 winner_manager_id 的話兩人勝場都是 0，會誤判成「總得分」。
+  const mu = [{ a: 'X', b: 'W', scoreA: 4, scoreB: 2, winner: null, isTie: false, week: 1 }, { a: 'Y', b: 'V', scoreA: 3, scoreB: 3, winner: null, isTie: false, week: 1 }]
+  const rows = [{ manager_id: 'X', win_pct: 0.5, rank: 1 }, { manager_id: 'Y', win_pct: 0.5, rank: 2 }]
+  const notes = explainStandingsTies({ rows, matchups: mu, isCategory: false, mode: 'live' })
+  assert.equal(notes.X.step, 'wins')
+  assert.deepEqual([notes.X.a, notes.X.b], [1, 0])
+  const cat = explainStandingsTies({ rows, matchups: mu, isCategory: true, mode: 'live' })
+  assert.equal(cat.X.step, 'wins'); assert.deepEqual([cat.X.a, cat.X.b], [4, 3])
+})
+
+test('正式戰績 strict：資料庫名次並列（同一個 rank）時，不能說某隊因抽籤／對戰而領先', () => {
+  const mu = [M('X', 'Y', 5, 5, 1), M('Y', 'Z', 5, 5, 2), M('X', 'Z', 5, 5, 3)]
+  const lots = { X: 0.3, Y: 0.9, Z: 0.5 } // 依規則 Y、Z、X；畫面順序一致但名次並列
+  const rows = [{ manager_id: 'Y', rank: 1 }, { manager_id: 'Z', rank: 1 }, { manager_id: 'X', rank: 3 }]
+  assert.deepEqual(explainStandingsTies({ rows, matchups: mu, isCategory: true, lots, mode: 'official', rule: 'strict' }), {})
+  const ok = explainStandingsTies({ rows: [{ manager_id: 'Y', rank: 1 }, { manager_id: 'Z', rank: 2 }, { manager_id: 'X', rank: 3 }], matchups: mu, isCategory: true, lots, mode: 'official', rule: 'strict' })
+  assert.equal(ok.Y.step, 'lot'); assert.equal(ok.Z.step, 'lot')
+})
+
+test('抽籤那一關：籤號不外洩（a、b 為 null），文字只說「抽籤決定」', () => {
+  const mu = [M('X', 'Y', 5, 5, 1)]
+  const notes = explainStandingsTies({ rows: [{ manager_id: 'Y', rank: 1 }, { manager_id: 'X', rank: 2 }], matchups: mu, isCategory: true, lots: { X: 0.123456, Y: 0.654321 }, mode: 'official', rule: 'strict' })
+  assert.equal(notes.Y.step, 'lot'); assert.equal(notes.Y.a, null); assert.equal(notes.Y.b, null)
+  assert.ok(!JSON.stringify(notes).includes('0.1234') && !JSON.stringify(notes).includes('0.6543'))
+  assert.ok(!/\d/.test(standingsTieText(notes.Y, 'X隊')), '說明文字沒有數字')
+})
+
+test('舊聯盟（rule=legacy）：只用 勝場 → 總得分；值與名次對不上就不說', () => {
+  const mu = [M('P', 'R', 7, 3, 1), M('Q', 'S', 5, 5, 1), M('P', 'S', 3, 7, 2), M('Q', 'R', 4, 6, 2)]
+  const rows = [{ manager_id: 'P', rank: 1 }, { manager_id: 'Q', rank: 2 }, { manager_id: 'R', rank: 3 }, { manager_id: 'S', rank: 4 }]
+  const legacy = explainStandingsTies({ rows, matchups: mu, isCategory: true, lots: { P: 0, Q: 9 }, mode: 'official', rule: 'legacy' })
+  assert.ok(legacy.P === undefined || ['wins', 'points'].includes(legacy.P.step), '舊規則只會有勝場／總得分')
+  const tieMu = [M('P', 'R', 5, 5, 1), M('Q', 'S', 5, 5, 1)]
+  const same = explainStandingsTies({ rows: [{ manager_id: 'P', rank: 1 }, { manager_id: 'Q', rank: 1 }], matchups: tieMu, isCategory: true, mode: 'official', rule: 'legacy' })
+  assert.equal(same.P.step, 'tied')
+  const diff = explainStandingsTies({ rows: [{ manager_id: 'P', rank: 1 }, { manager_id: 'Q', rank: 2 }], matchups: tieMu, isCategory: true, mode: 'official', rule: 'legacy' })
+  assert.deepEqual(diff, {}, '值完全相同卻是不同名次：不是這套規則排的，不說')
+  const bad = explainStandingsTies({ rows: [{ manager_id: 'P', rank: 1 }, { manager_id: 'Q', rank: 1 }], matchups: [M('P', 'R', 7, 3, 1), M('Q', 'S', 5, 5, 1)], isCategory: true, mode: 'official', rule: 'legacy' })
+  assert.deepEqual(bad, {}, '值不同卻名次並列：對不上')
+})
+
+test('strict 規則對不上畫面時不再「猜」舊規則（舊聯盟由呼叫端用 rule=legacy 明確指定）', () => {
+  const mu = [M('P', 'R', 7, 3, 1), M('Q', 'S', 5, 5, 1), M('P', 'S', 3, 7, 2), M('Q', 'R', 5, 5, 2)]
+  const rows = [{ manager_id: 'P', rank: 1 }, { manager_id: 'Q', rank: 2 }, { manager_id: 'R', rank: 3 }, { manager_id: 'S', rank: 4 }]
+  assert.deepEqual(explainStandingsTies({ rows, matchups: mu, isCategory: true, lots: { P: 0, Q: 1 }, mode: 'official', rule: 'strict' }), {})
+})
+
+test('季後賽平手：Head-to-head 但沒有例行賽資料、也沒有實際勝者 → 不直接推定高種子勝出', () => {
+  const r = playoffTieReason({ rule: 'Head-to-head', aSd: 1, bSd: 4, h2hKnown: false, actualWinnerSd: null })
+  assert.equal(r.kind, 'h2h-unknown'); assert.equal(r.winner_sd, null)
+  assert.ok(!/勝出/.test(playoffTieText(r)) && /無法判定勝方/.test(playoffTieText(r)))
+  assert.equal(playoffTieReason({ rule: 'Head-to-head', aSd: 1, bSd: 4, h2hKnown: false, actualWinnerSd: 4 }).winner_sd, 4)
+})
+
+test('歷史賽季：比分相同不一定已結算——0:0、週還沒結束、結束後還沒重算都不算平手', () => {
+  const dateOf = (v) => String(v).slice(0, 10)
+  const base = { winner_manager_id: null, score_a: 6, score_b: 6, end_date: '2026-09-20', updated_at: '2026-09-21T03:00:00Z', tiebreak_winner_id: null }
+  assert.equal(isSettledTiedMatchup(base, '2026-09-22', dateOf), true, '週已結束且結束後重算過')
+  assert.equal(isSettledTiedMatchup({ ...base, score_a: 0, score_b: 0, updated_at: '2026-09-10T00:00:00Z' }, '2026-09-22', dateOf), false, '0:0（沒打或沒重算）')
+  assert.equal(isSettledTiedMatchup(base, '2026-09-20', dateOf), false, '那一週還沒結束（今天 = 結束日）')
+  assert.equal(isSettledTiedMatchup({ ...base, updated_at: '2026-09-20T05:00:00Z' }, '2026-09-22', dateOf), false, '結束後還沒被重算過')
+  assert.equal(isSettledTiedMatchup({ ...base, tiebreak_winner_id: 'W' }, '2026-09-20', dateOf), true, '引擎已寫入平手勝者 → 已定案')
+  assert.equal(isSettledTiedMatchup({ ...base, winner_manager_id: 'A' }, '2026-09-22', dateOf), false, '已有勝者不是平手')
+  assert.equal(isSettledTiedMatchup({ ...base, score_a: 7 }, '2026-09-22', dateOf), false, '比分不同')
 })

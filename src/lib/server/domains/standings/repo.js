@@ -136,7 +136,7 @@ export const loadHistoryLeagueRows = (leagueId) => Promise.all([
   supabase.from('transactions').select('transaction_id', { count: 'exact', head: true }).eq('league_id', leagueId),
   supabase.from('draft_picks').select('pick_id', { count: 'exact', head: true }).eq('league_id', leagueId),
 ])
-export const listPlayoffMatchupsByIds = (ids) => fetchAll(() => supabase.from('league_matchups').select('id, week_number, manager_id_a, manager_id_b, score_a, score_b, winner_manager_id, is_tie, tiebreak_winner_id').in('id', ids).order('id'))
+export const listPlayoffMatchupsByIds = (ids) => fetchAll(() => supabase.from('league_matchups').select('id, week_number, end_date, updated_at, manager_id_a, manager_id_b, score_a, score_b, winner_manager_id, is_tie, tiebreak_winner_id').in('id', ids).order('id'))
 
 // 對戰、異動、選秀
 const HISTORY_MATCHUP_COLS = 'id, week_number, week_type, start_date, end_date, manager_id_a, score_a, manager_id_b, score_b, winner_manager_id, is_tie, tie_categories_count'
@@ -170,3 +170,5 @@ export const listMemberLots = (leagueId) => supabase.from('league_members').sele
 export const findPlayoffTieBreaker = (leagueId) => supabase.from('league_settings').select('playoff_tie_breaker').eq('league_id', leagueId).maybeSingle()
 export const listRegularWinners = (leagueId) => supabase.from('league_matchups')
   .select('manager_id_a, manager_id_b, winner_manager_id').eq('league_id', leagueId).eq('week_type', 'regular_season').not('winner_manager_id', 'is', null)
+// 這個聯盟是否沿用舊名次（standings_rank_legacy 有資料＝已結束、沿用舊規則的聯盟；mv_league_standings 的 rank 以它為準）
+export const countLegacyRanks = (leagueId) => supabase.from('standings_rank_legacy').select('manager_id', { count: 'exact', head: true }).eq('league_id', leagueId)

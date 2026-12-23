@@ -8,6 +8,8 @@ import { ApiError } from '@/lib/shared/apiError'
 import { getSessionUserId, isSiteAdmin } from '@/lib/server/auth'
 import * as repo from './repo'
 import { addPlayoffTieReasons } from './tieNotes'
+import { isSettledTiedMatchup } from '@/lib/shared/tieNoteText'
+import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
 
 const isMissingTable = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message || ''))
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i // 網址上的聯盟 ID 不是這個格式就一律當成「找不到」，不要丟給資料庫
@@ -233,12 +235,14 @@ export async function getHistoryLeagueSummary(leagueId, userId) {
   // 較舊的聯盟沒有記錄 tiebreak_winner_id（winner 為空）：依聯盟設定的規則推算勝方（和資料庫 playoff_engine 同一套，已用真實平手場次驗證一致）。
   const seedOf = Object.fromEntries((seedsRes.data || []).map((s) => [s.manager_id, Number(s.seed)]))
   const mgrOfSeed = Object.fromEntries((seedsRes.data || []).map((s) => [Number(s.seed), s.manager_id]))
-  const isTiedPlayoff = (m) => m.winner_manager_id == null && Number(m.score_a) === Number(m.score_b) && (m.is_tie || m.tiebreak_winner_id || Number(m.score_a) > 0)
+  // 「已結算的平手」的判斷見 shared/tieNoteText.js 的 isSettledTiedMatchup（比分相同但還沒結算的不算平手）
+  const todayTw = getTaiwanDateString()
+  const isTiedPlayoff = (m) => isSettledTiedMatchup(m, todayTw, (v) => getTaiwanDateString(new Date(v)))
   const tieNodes = playoffMatchups
     .filter((m) => isTiedPlayoff(m) && seedOf[m.manager_id_a] && seedOf[m.manager_id_b])
     .map((m) => ({ key: m.id, tiebreak: true, winner_sd: seedOf[m.tiebreak_winner_id] ?? null, a: { mgr: m.manager_id_a, sd: seedOf[m.manager_id_a] }, b: { mgr: m.manager_id_b, sd: seedOf[m.manager_id_b] } }))
   const tieReasons = Object.fromEntries((await addPlayoffTieReasons(leagueId, tieNodes)).filter((n) => n.tb_reason)
-    .map((n) => [n.key, { ...n.tb_reason, winner_manager_id: mgrOfSeed[n.tb_reason.winner_sd] || null }]))
+    .map((n) => [n.key, { ...n.tb_reason, winner_manager_id: n.tb_reason.winner_sd != null ? (mgrOfSeed[n.tb_reason.winner_sd] || null) : null }]))
 
   return {
     league: { league_id: leagueId, season: access.season, is_test: access.isTest, name: settings.league_name, settings, weights: weightsRes.data || [] },

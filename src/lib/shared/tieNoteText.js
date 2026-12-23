@@ -33,7 +33,7 @@ export function playoffTieReason({ rule, aSd, bSd, h2hA = 0, h2hB = 0, h2hKnown 
   const wa = useH2h ? Number(h2hA) || 0 : 0
   const wb = useH2h ? Number(h2hB) || 0 : 0
   let winnerSd, kind
-  if (useH2h && !h2hKnown) { winnerSd = actualWinnerSd ?? (aSd < bSd ? aSd : bSd); kind = 'h2h-unknown' }
+  if (useH2h && !h2hKnown) { winnerSd = actualWinnerSd ?? null; kind = 'h2h-unknown' } // 沒有例行賽資料：不推定誰贏（不能直接當作高種子勝出）
   else if (wa > wb) { winnerSd = aSd; kind = 'h2h' }
   else if (wb > wa) { winnerSd = bSd; kind = 'h2h' }
   else { winnerSd = aSd < bSd ? aSd : bSd; kind = useH2h ? 'h2h-seed' : 'seed' }
@@ -47,8 +47,23 @@ export function playoffTieText(reason) {
   const loserSd = reason.winner_sd === reason.a_sd ? reason.b_sd : reason.a_sd
   const lead = '雙方比分相同'
   if (reason.kind === 'h2h') return `${lead}，依聯盟設定比例行賽對戰勝場：#${reason.a_sd} ${reason.h2h_a} 勝 vs #${reason.b_sd} ${reason.h2h_b} 勝，#${reason.winner_sd} 勝出`
-  if (reason.kind === 'h2h-unknown') return `${lead}，依聯盟設定先比例行賽對戰勝場、仍相同再比種子（對戰資料不足，無法顯示勝場）：#${reason.winner_sd} 勝出`
+  if (reason.kind === 'h2h-unknown') return `${lead}，依聯盟設定先比例行賽對戰勝場、仍相同再比種子（對戰資料不足，無法顯示勝場）${reason.winner_sd != null ? `：#${reason.winner_sd} 勝出` : '，無法判定勝方'}`
   if (reason.kind === 'unknown') return `${lead}，依聯盟設定的平手規則由 #${reason.winner_sd} 勝出`
   if (reason.kind === 'h2h-seed') return `${lead}，例行賽對戰勝場也相同（各 ${reason.h2h_a} 勝），改由種子較高者勝出：#${reason.winner_sd} 勝 #${loserSd}`
   return `${lead}，依聯盟設定由種子較高者勝出：#${reason.winner_sd} 勝 #${loserSd}`
+}
+
+/**
+ * 這場季後賽對戰是不是「已結算的平手」（比分相同、沒有 winner_manager_id，而且已經定案）。
+ * 定案 ＝ 引擎已經寫入 tiebreak_winner_id，或那一週已經結束、而且結束後有被 update_matchup_scores 重算過（和 playoff_engine 判斷比分定案的條件相同）。
+ * 比分相同但還沒結算（0:0、進行中、剛結束還沒重算）不算平手。
+ * todayTw：台灣今天 YYYY-MM-DD；dateOf(updated_at)：把時間轉成台灣日期 YYYY-MM-DD。
+ */
+export function isSettledTiedMatchup(m, todayTw, dateOf) {
+  if (!m || m.winner_manager_id != null) return false
+  if (Number(m.score_a) !== Number(m.score_b)) return false
+  if (m.tiebreak_winner_id) return true
+  const end = String(m.end_date || '').slice(0, 10)
+  if (!end || !(todayTw > end) || !m.updated_at) return false
+  return dateOf(m.updated_at) > end
 }

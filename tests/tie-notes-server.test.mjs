@@ -10,8 +10,10 @@ const { addStandingsTieNotes, addPlayoffTieReasons } = await import('../src/lib/
 const L = '00000000-0000-4000-8000-0000000000aa'
 const M = (week, a, b, sa, sb, over = {}) => ({ league_id: L, week_type: 'regular_season', week_number: week, manager_id_a: a, manager_id_b: b, score_a: sa, score_b: sb, winner_manager_id: sa === sb ? null : (sa > sb ? a : b), is_tie: sa === sb, tie_categories_count: 0, ...over })
 
-function setup({ settings = { league_id: L, scoring_type: 'Head-to-Head', playoff_tie_breaker: 'Head-to-head' }, matchups = [], lots = {} } = {}) {
+function setup({ settings = { league_id: L, scoring_type: 'Head-to-Head', playoff_tie_breaker: 'Head-to-head' }, matchups = [], lots = {}, legacy = [], archived = [] } = {}) {
   db.tables = {
+    standings_rank_legacy: legacy,
+    archived_leagues: archived,
     league_settings: [settings],
     league_matchups: matchups,
     league_members: Object.entries(lots).map(([manager_id, tiebreak_lot]) => ({ league_id: L, manager_id, tiebreak_lot })),
@@ -83,4 +85,46 @@ test('季後賽平手：Head-to-head 但完全沒有例行賽資料（例如舊�
   setup({ matchups: [] })
   const out = await addPlayoffTieReasons(L, [node({ winner_sd: 1 })])
   assert.equal(out[0].tb_reason.kind, 'h2h-unknown')
+})
+
+test('正式戰績：standings_rank_legacy 有這個聯盟 → 用舊規則（勝場 → 總得分），不編對戰／抽籤的原因；沒有那筆資料就用嚴格規則（不會說出舊規則的原因）', async () => {
+  // Fantasy Points 計分：四隊都是 1 勝 1 敗（同勝率）；勝場相同，總得分 P 12 > S 11 > Q 7 = R 7
+  const matchups = [M(1, 'P', 'R', 9, 3), M(1, 'Q', 'S', 5, 2), M(2, 'P', 'S', 3, 9), M(2, 'Q', 'R', 2, 4)]
+  const settings = { league_id: L, scoring_type: 'Head-to-Head Fantasy Points', playoff_tie_breaker: 'Higher seed wins' }
+  const rows = [{ manager_id: 'P', win_pct: 0.5, rank: 1 }, { manager_id: 'S', win_pct: 0.5, rank: 2 }, { manager_id: 'Q', win_pct: 0.5, rank: 3 }, { manager_id: 'R', win_pct: 0.5, rank: 3 }]
+  setup({ settings, matchups, lots: { P: 0, Q: 0, R: 0, S: 0 }, legacy: [{ league_id: L, manager_id: 'P', rank: 1 }] })
+  const byId = Object.fromEntries((await addStandingsTieNotes(L, rows, 'official')).map((r) => [r.manager_id, r.tie_note]))
+  assert.equal(byId.P.step, 'points'); assert.deepEqual([byId.P.a, byId.P.b], [12, 11])
+  assert.equal(byId.S.step, 'points'); assert.deepEqual([byId.S.a, byId.S.b], [11, 7])
+  assert.equal(byId.Q.step, 'tied', '勝場、總得分都相同且資料庫名次並列')
+  // 同樣的畫面但這個聯盟不在 standings_rank_legacy（嚴格規則的聯盟）：名次有並列、也對不上嚴格規則 → 不說
+  setup({ settings, matchups, lots: { P: 0, Q: 0, R: 0, S: 0 } })
+  const strict = await addStandingsTieNotes(L, rows, 'official')
+  assert.ok(strict.every((r) => r.tie_note === null), '沒有舊名次資料就不能套用舊規則')
+})
+
+test('正式戰績：封存聯盟（戰績來自封存表，規則不明）→ 不說明', async () => {
+  setup({ matchups: [M(1, 'A', 'B', 5, 5)], lots: { A: 1, B: 0 }, archived: [{ league_id: L }] })
+  const out = await addStandingsTieNotes(L, [{ manager_id: 'A', win_pct: 0.5, rank: 1 }, { manager_id: 'B', win_pct: 0.5, rank: 2 }], 'official')
+  assert.ok(out.every((r) => r.tie_note === null))
+})
+
+test('正式戰績：抽籤那一關的 tie_note 不含籤號', async () => {
+  setup({ matchups: [M(1, 'A', 'B', 5, 5)], lots: { A: 0.987654, B: 0.123456 } })
+  const out = await addStandingsTieNotes(L, [{ manager_id: 'A', win_pct: 0.5, rank: 1 }, { manager_id: 'B', win_pct: 0.5, rank: 2 }], 'official')
+  assert.equal(out[0].tie_note.step, 'lot')
+  assert.ok(!JSON.stringify(out).includes('0.9876') && !JSON.stringify(out).includes('0.1234'))
+})
+
+test('季後賽：引擎把勝者寫回 tiebreak_winner_id 之後 tiebreak 變 false，說明仍然要有（寫回前後兩種都涵蓋）', async () => {
+  setup({ settings: { league_id: L, playoff_tie_breaker: 'Higher seed wins' } })
+  const before = node({ tiebreak: true, score_a: 7, score_b: 7, winner_sd: 1 })
+  const after = node({ tiebreak: false, score_a: 7, score_b: 7, winner_sd: 1 })
+  const notTied = node({ tiebreak: false, score_a: 8, score_b: 6, winner_sd: 1 })
+  const unplayed = node({ tiebreak: false, score_a: 0, score_b: 0, winner_sd: null })
+  const out = await addPlayoffTieReasons(L, [before, after, notTied, unplayed])
+  assert.equal(out[0].tb_reason.winner_sd, 1)
+  assert.equal(out[1].tb_reason.winner_sd, 1, '寫回之後（tiebreak=false、比分相同且已有勝者）也要有說明')
+  assert.equal(out[2].tb_reason, undefined, '比分不同不是平手')
+  assert.equal(out[3].tb_reason, undefined, '還沒打（0:0、沒有勝者）不是平手')
 })

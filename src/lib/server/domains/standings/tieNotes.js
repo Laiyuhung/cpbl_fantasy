@@ -23,16 +23,21 @@ export async function addStandingsTieNotes(leagueId, rows, mode = 'official') {
   const base = list.map((r) => ({ ...r, tie_note: null }))
   if (list.length < 2 || !hasEqualPct(list)) return base
   try {
-    const [settingsRes, matchupsRes, lotsRes] = await Promise.all([
+    // 正式戰績要確認「資料庫實際用哪一套名次」：封存的聯盟（戰績來自封存表）規則不明 → 不說；standings_rank_legacy 有資料 → 舊規則；其他 → 嚴格規則
+    const [settingsRes, matchupsRes, lotsRes, archivedRes, legacyRes] = await Promise.all([
       repo.findScoringType(leagueId),
       repo.listRegularMatchupsForTies(leagueId),
       repo.listMemberLots(leagueId),
+      mode === 'official' ? repo.findArchivedLeague(leagueId) : { data: null, error: null },
+      mode === 'official' ? repo.countLegacyRanks(leagueId) : { count: 0, error: null },
     ])
-    for (const res of [settingsRes, matchupsRes, lotsRes]) if (res.error) throw res.error
+    for (const res of [settingsRes, matchupsRes, lotsRes, archivedRes, legacyRes]) if (res.error) throw res.error
+    if (mode === 'official' && archivedRes.data) return base
+    const rule = mode === 'official' && Number(legacyRes.count) > 0 ? 'legacy' : 'strict'
     const lots = Object.fromEntries((lotsRes.data || []).map((m) => [m.manager_id, Number(m.tiebreak_lot) || 0]))
     const notes = explainStandingsTies({
       rows: list, matchups: (matchupsRes.data || []).map(toMatchup),
-      isCategory: settingsRes.data?.scoring_type === 'Head-to-Head', lots, mode,
+      isCategory: settingsRes.data?.scoring_type === 'Head-to-Head', lots, mode, rule,
     })
     return base.map((r) => ({ ...r, tie_note: notes[r.manager_id] || null }))
   } catch (e) {
@@ -45,9 +50,14 @@ export async function addStandingsTieNotes(leagueId, rows, mode = 'official') {
  * 季後賽平手的說明：nodes 是 playoff_plan 的節點，比分相同而依平手規則決勝的（node.tiebreak）會多一個 tb_reason。
  * 規則來自聯盟設定 playoff_tie_breaker；Head-to-head 時另外讀例行賽雙方的對戰勝場。
  */
+// 這個節點是不是「比分相同、靠平手規則決勝」：引擎在勝者寫回 league_matchups.tiebreak_winner_id 之前回 tiebreak=true；
+// 寫回之後（下一次重算 playoff_plan）勝者直接取自 tiebreak_winner_id，tiebreak 會變成 false，所以還要看「比分相同且已經有勝者」
+const isTiedNode = (n) => !!n && (n.tiebreak === true
+  || (n.kind === 'match' && n.winner_sd != null && n.score_a != null && n.score_b != null && Number(n.score_a) === Number(n.score_b)))
+
 export async function addPlayoffTieReasons(leagueId, nodes) {
   const list = nodes || []
-  if (!list.some((n) => n?.tiebreak)) return list
+  if (!list.some(isTiedNode)) return list
   try {
     const { data: s, error } = await repo.findPlayoffTieBreaker(leagueId)
     if (error) throw error
@@ -59,7 +69,7 @@ export async function addPlayoffTieReasons(leagueId, nodes) {
       regular = data || []
     }
     return list.map((n) => {
-      if (!n?.tiebreak) return n
+      if (!isTiedNode(n)) return n
       const ma = n.a?.mgr, mb = n.b?.mgr
       const h2hA = regular.filter((m) => m.winner_manager_id === ma && [m.manager_id_a, m.manager_id_b].includes(mb)).length
       const h2hB = regular.filter((m) => m.winner_manager_id === mb && [m.manager_id_a, m.manager_id_b].includes(ma)).length
