@@ -411,7 +411,7 @@ export default function LeaguePage() {
     fetchLeagueData();
   }, [leagueId, reloadTick]);
 
-  // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程；函式還沒建立或失敗就退回舊版對戰圖）
+  // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程；函式還沒建立或失敗就不畫對戰圖；舊版對戰圖已移除，要看舊聯盟的季後賽請走歷史賽季頁）
   const hasPlayoffs = !!leagueSettings?.playoffs && leagueSettings.playoffs !== 'No playoffs';
   useEffect(() => {
     if (!leagueId || !hasPlayoffs) { setPlayoffPlan(null); return; }

@@ -385,11 +385,10 @@ export async function getOverviewBootstrap(leagueId, userId) {
   const todayDate = getTaiwanDateString()
   const tdf = await testDataFilters(leagueId)
 
-  const [managerRes, siteAdmin, matchupsRes, bracketsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, playoffSeedsRes, eliminatedRes, settingsRes] = await Promise.all([
+  const [managerRes, siteAdmin, matchupsRes, standingsRes, liveStandingsRes, waiverPriorityRes, transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes, rosterPercentageMap, eliminatedRes, settingsRes] = await Promise.all([
     repo.findManagerNameMaybe(userId),
     isSiteAdmin(userId),
     repo.listWeekMatchups(leagueId, currentWeek),
-    repo.listPlayoffBracket(leagueId),
     repo.listStandings(leagueId),
     repo.listLiveStandings(leagueId),
     repo.listWaiverPriority(leagueId),
@@ -401,12 +400,11 @@ export async function getOverviewBootstrap(leagueId, userId) {
     repo.listStartingPitchers(todayDate),
     repo.listLeagueOwnerships(leagueId),
     repo.rosterPercentageMap().catch(() => ({})),
-    repo.listPlayoffSeeds(leagueId),
     repo.listEliminated(leagueId),
     repo.findLockEliminated(leagueId),
   ])
 
-  for (const res of [managerRes, matchupsRes, bracketsRes, standingsRes]) if (res.error) throw dbFail(res.error)
+  for (const res of [managerRes, matchupsRes, standingsRes]) if (res.error) throw dbFail(res.error)
   if (liveStandingsRes.error) console.warn('Warning: Failed to fetch live standings:', liveStandingsRes.error.message) // 即時戰績可有可無
   for (const res of [transRes, waiverRes, watchedRes, todayGamesRes, startingLineupRes, startingPitcherRes, ownershipRes]) if (res.error) throw dbFail(res.error)
 
@@ -477,7 +475,6 @@ export async function getOverviewBootstrap(leagueId, userId) {
     todayScheduleGames: todayGamesRes.data || [],
     currentWeek,
     matchups: matchupsRes.data || [],
-    brackets: bracketsRes.data || [],
     standings: standingsWithWaiver,
     transactions,
     waivers,
@@ -486,7 +483,6 @@ export async function getOverviewBootstrap(leagueId, userId) {
     startingStatus: toStartingStatus(startingLineupRes.data, startingPitcherRes.data),
     liveStandings: liveStandingsWithWaiver,
     rosterPercentageMap,
-    playoffSeeds: playoffSeedsRes.data || [],
     eliminated: eliminatedRes.data || [],
     lockEliminatedTeams: settingsRes.data?.lock_eliminated_teams || 'No',
   }
