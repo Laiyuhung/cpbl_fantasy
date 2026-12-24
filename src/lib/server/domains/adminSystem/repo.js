@@ -28,6 +28,15 @@ export function listCronHealth(db = supabaseAdmin) {
   return db.from('cron_health').select('*').order('jobname')
 }
 
+// 單一排程最近幾次的執行紀錄（函式 cron_recent_runs，migration 20270161）與 matchup-rollover 的業務結果
+export function listCronRuns(jobname, limit, db = supabaseAdmin) {
+  return db.rpc('cron_recent_runs', { p_jobname: jobname, p_limit: limit })
+}
+
+export function listCronBusinessRuns(jobname, limit, db = supabaseAdmin) {
+  return db.from('cron_business_runs').select('ran_at, ok, error').eq('jobname', jobname).order('ran_at', { ascending: false }).limit(limit)
+}
+
 export function getHttpHealth(db = supabaseAdmin) {
   return db.from('http_health').select('*').maybeSingle()
 }

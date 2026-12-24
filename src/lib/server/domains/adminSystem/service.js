@@ -73,6 +73,26 @@ export async function getCronHealth({ db } = {}) {
   return { jobs, http: httpRes.error ? null : httpRes.data, now: new Date().toISOString() }
 }
 
+const CRON_RUNS_DEFAULT = 20
+const CRON_RUNS_MAX = 50
+
+/** 單一排程最近幾次的執行紀錄（pg_cron 只留 3 天）；matchup-rollover 另附函式自己回報的業務結果。 */
+export async function getCronRuns(jobnameInput, limitInput, { db } = {}) {
+  const jobname = typeof jobnameInput === 'string' ? jobnameInput.trim() : ''
+  if (!jobname || jobname.length > 100) throw new ApiError(400, '缺少排程名稱')
+  const n = Number(limitInput)
+  const limit = Number.isInteger(n) && n >= 1 ? Math.min(n, CRON_RUNS_MAX) : CRON_RUNS_DEFAULT
+  const [runsRes, bizRes] = await Promise.all([
+    repo.listCronRuns(jobname, limit, db),
+    jobname === 'matchup-rollover' ? repo.listCronBusinessRuns(jobname, limit, db) : Promise.resolve({ data: [], error: null }),
+  ])
+  if (runsRes.error) {
+    const missing = /cron_recent_runs|does not exist|schema cache/i.test(runsRes.error.message || '')
+    throw new ApiError(500, missing ? '資料庫還沒更新，需先執行 supabase/migrations/20270161_cron_recent_runs.sql。' : friendlyError(runsRes.error, undefined, true))
+  }
+  return { jobname, runs: runsRes.data || [], business: bizRes.error ? [] : (bizRes.data || []) }
+}
+
 // ── 舊賽程（schedule_date，2026 賽季）整批順延一週 ─────────────────────────
 
 // 日期字串加天數（沿用遷移前 route 的寫法，回傳 YYYY-MM-DD）

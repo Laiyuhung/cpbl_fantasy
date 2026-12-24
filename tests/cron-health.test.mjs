@@ -47,3 +47,15 @@ test('公開快照列出每個關鍵排程的最後成功時間，缺少的排�
   assert.deepEqual(snapshot.find((j) => j.jobname === 'matchup-rollover'), { jobname: 'matchup-rollover', status: 'missing', last_success_at: null })
   assert.equal(Object.hasOwn(snapshot[0], 'business_last_error'), false)
 })
+
+test('排程說明：關鍵排程都有說明，分組合法，沒登記的排程回 null', async () => {
+  const { cronJobInfo, CRON_JOB_INFO, CRON_GROUPS } = await import('../src/lib/shared/cronJobInfo.js')
+  const groups = new Set(CRON_GROUPS.map((g) => g.key))
+  for (const name of CRITICAL_CRON_NAMES) assert.ok(cronJobInfo(name), `${name} 缺說明`)
+  for (const [name, info] of Object.entries(CRON_JOB_INFO)) {
+    assert.ok(groups.has(info.group), `${name} 的分組不存在`)
+    for (const k of ['title', 'when', 'what', 'ifFails']) assert.ok(info[k], `${name} 缺 ${k}`)
+  }
+  assert.equal(cronJobInfo('no-such-job'), null)
+  assert.equal(cronJobInfo('toString'), null)
+})

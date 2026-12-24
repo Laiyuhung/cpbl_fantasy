@@ -232,3 +232,39 @@ test('週次管理的可選賽季跟著 CURRENT_SEASON，舊表賽季（2026）�
   assert.deepEqual(scheduleWeekSeasons(2027), [2027, 2028, 2029, 2030]) // 和改造前寫死的清單相同
   assert.deepEqual(scheduleWeekSeasons(2028), [2027, 2028, 2029, 2030, 2031])
 })
+
+// ── 排程執行紀錄 ──
+test('getCronRuns：呼叫 cron_recent_runs，筆數預設 20、上限 50、不合法的用預設', async () => {
+  const db = fakeDb(() => ({ data: [{ run_id: 1, status: 'succeeded' }], error: null }))
+  const out = await svc.getCronRuns('cpbl-live-tick', undefined, { db })
+  assert.deepEqual(out, { jobname: 'cpbl-live-tick', runs: [{ run_id: 1, status: 'succeeded' }], business: [] })
+  assert.deepEqual(db.calls[0].payload, { p_jobname: 'cpbl-live-tick', p_limit: 20 })
+  for (const [input, want] of [['5', 5], ['999', 50], ['0', 20], ['-3', 20], ['abc', 20], ['2.5', 20]]) {
+    const d = fakeDb(() => ({ data: [], error: null }))
+    await svc.getCronRuns('x', input, { db: d })
+    assert.equal(d.calls[0].payload.p_limit, want, `limit=${input}`)
+  }
+})
+
+test('getCronRuns：缺少或過長的排程名稱 → 400，不會查資料庫', async () => {
+  const db = fakeDb(() => ({ data: [], error: null }))
+  for (const bad of [undefined, null, '', '   ', 'a'.repeat(101), 42]) await rejectsWith(svc.getCronRuns(bad, 20, { db }), 400, '缺少排程名稱')
+  assert.equal(db.calls.length, 0)
+})
+
+test('getCronRuns：只有 matchup-rollover 會附業務結果', async () => {
+  const db = fakeDb((q) => (q.table === 'cron_business_runs' ? { data: [{ ran_at: 't', ok: false, error: 'e' }], error: null } : { data: [], error: null }))
+  const roll = await svc.getCronRuns('matchup-rollover', 10, { db })
+  assert.deepEqual(roll.business, [{ ran_at: 't', ok: false, error: 'e' }])
+  assert.ok(db.calls.some((q) => q.table === 'cron_business_runs' && q.filters.some((f) => f[0] === 'limit' && f[1] === 10)))
+  const other = fakeDb(() => ({ data: [], error: null }))
+  await svc.getCronRuns('trade-cycle', 10, { db: other })
+  assert.ok(!other.calls.some((q) => q.table === 'cron_business_runs'))
+})
+
+test('getCronRuns：函式不存在 → 500 加 migration 說明；其他錯誤附原文', async () => {
+  const missing = fakeDb(() => ({ data: null, error: { message: 'Could not find the function public.cron_recent_runs in the schema cache' } }))
+  await rejectsWith(svc.getCronRuns('a', 20, { db: missing }), 500, '資料庫還沒更新，需先執行 supabase/migrations/20270161_cron_recent_runs.sql。')
+  const other = fakeDb(() => ({ data: null, error: { message: 'weird failure' } }))
+  await quiet(() => rejectsWith(svc.getCronRuns('a', 20, { db: other }), 500, /（weird failure）$/))
+})

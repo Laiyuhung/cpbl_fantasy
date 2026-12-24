@@ -17,6 +17,7 @@
 | `/api/admin/cpbl-transactions` | GET, POST |
 | `/api/admin/cpbl-transactions/auto` | GET, POST |
 | `/api/admin/cron-health` | GET |
+| `/api/admin/cron-health/runs` | GET |
 | `/api/admin/feedback` | GET, POST |
 | `/api/admin/leagues` | GET, PATCH |
 | `/api/admin/leagues/[leagueId]/final-standings` | GET, POST |
