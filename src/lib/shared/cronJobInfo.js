@@ -53,7 +53,7 @@ export const CRON_JOB_INFO = {
   },
   'waiver-cycle': {
     group: 'league', title: 'Waiver 處理', when: '每 10 分鐘',
-    what: '處理解凍日為台灣今天的待處理 waiver 申請（所有輪次一次跑完）；台灣時間 01:00 之後，才把沒人申請的 Waiver 球員放回自由球員。',
+    what: '處理解凍日為台灣今天的待處理 waiver 申請（所有輪次一次跑完）；台灣時間 01:00 之後，才把解凍日已到、而且沒人申請的 Waiver 球員放回自由球員。',
     ifFails: '申請會停在待處理，下一輪（10 分鐘後）會再處理。',
   },
   'trade-cycle': {
