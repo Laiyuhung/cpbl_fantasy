@@ -62,12 +62,24 @@ test('排程說明：關鍵排程都有說明，分組合法，沒登記的排�
 
 // ── 說明文字對照資料庫的排程定義（寫錯時間或漏補說明要失敗）──
 // 從 supabase/baseline 與 supabase/migrations 依檔名順序模擬 cron.schedule／cron.unschedule，得到「目前有哪些排程、最後一次的 cron 表示法」。
-// RETIRED：解析得到（有 cron.schedule 字面值）、但實際上已不存在的排程。目前只有 cpbl-backfill-one：補完會在函式內自己 unschedule，解析模擬不到。
-// 被迴圈式 unschedule、或當初是手動建立又手動刪掉的舊排程，解析結果本來就沒有它，不需要列進來。
-// 每一項都必須真的出現在解析結果裡（見下方測試），避免這份清單變成遮蔽現存排程的後門。
-const RETIRED = [
-  'cpbl-backfill-one',
-]
+// RETIRED：解析得到（有 cron.schedule 字面值）、但實際上已不存在的排程，而且必須是「在指定函式內自己 unschedule」的那一種（解析模擬不到）。
+// 目前只有 cpbl-backfill-one：補完後由 cpbl_backfill_tick() 自己停掉。
+// 用 do $$ ... perform cron.unschedule(X); perform cron.schedule(X, ...) $$ 先取消再重排的現存排程不算，不能放進來——現存排程請補說明。
+// 被迴圈式 unschedule、或當初是手動建立又手動刪掉的舊排程，解析結果本來就沒有它，也不需要列進來。
+const RETIRED = {
+  'cpbl-backfill-one': { file: 'supabase/migrations/20261205_cpbl_backfill_cron.sql', fn: 'cpbl_backfill_tick' },
+}
+
+// 取出 create function 本體（從 create 到第一個 $$; 或 $function$;），不含同一個檔案裡其他函式與 do 區塊
+async function functionBody(file, fn) {
+  const fs = await import('node:fs')
+  const text = fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.replace(/--.*$/, '')).join('\n')
+  const start = text.search(new RegExp(String.raw`create\s+or\s+replace\s+function\s+public\.${fn}\s*\(`, 'i'))
+  if (start < 0) return null
+  const rest = text.slice(start)
+  const end = rest.search(/\$(?:function)?\$\s*;/)
+  return end < 0 ? rest : rest.slice(0, end)
+}
 
 async function scheduledInSql() {
   const fs = await import('node:fs')
@@ -77,17 +89,14 @@ async function scheduledInSql() {
     ...fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort().map((f) => path.join('supabase/migrations', f)),
   ]
   const current = new Map() // 名稱 → 最後一次的 cron 表示法
-  const selfStopped = new Set() // 函式內用 perform cron.unschedule('名稱') 自己停掉的排程
   for (const file of files) {
     const text = fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.replace(/--.*$/, '')).join('\n')
     const events = []
     for (const m of text.matchAll(/cron\.schedule\(\s*'([^']+)'\s*,\s*'([^']+)'/g)) events.push({ at: m.index, name: m[1], expr: m[2] })
     for (const m of text.matchAll(/cron\.unschedule\(\s*'([^']+)'\s*\)/g)) events.push({ at: m.index, name: m[1], expr: null })
-    for (const m of text.matchAll(/perform\s+cron\.unschedule\(\s*'([^']+)'\s*\)/gi)) selfStopped.add(m[1])
     events.sort((a, b) => a.at - b.at)
     for (const e of events) { if (e.expr) current.set(e.name, e.expr); else current.delete(e.name) }
   }
-  current.selfStopped = selfStopped
   return current
 }
 
@@ -95,11 +104,13 @@ test('排程說明：資料庫裡每個排程都有說明（或明確列為已�
   const { cronJobInfo } = await import('../src/lib/shared/cronJobInfo.js')
   const current = await scheduledInSql()
   assert.ok(current.size >= 15, `只解析到 ${current.size} 個排程，解析方式可能壞了`)
-  for (const n of RETIRED) {
+  for (const [n, { file, fn }] of Object.entries(RETIRED)) {
     assert.ok(current.has(n), `RETIRED 裡的 ${n} 已不在 SQL 排程中，請從清單移除`)
-    assert.ok(current.selfStopped.has(n), `RETIRED 裡的 ${n} 沒有在函式內自行 unschedule，不能用來略過說明；現存排程請補說明`)
+    const body = await functionBody(file, fn)
+    const own = new RegExp(String.raw`perform\s+cron\.unschedule\(\s*'${n}'\s*\)`, 'i')
+    assert.ok(body && own.test(body), `RETIRED 的 ${n} 必須是在函式 ${fn} 內自行 unschedule 的排程；現存排程請補說明，不要放進 RETIRED`)
   }
-  const missing = [...current.keys()].filter((n) => !cronJobInfo(n) && !RETIRED.includes(n))
+  const missing = [...current.keys()].filter((n) => !cronJobInfo(n) && !Object.hasOwn(RETIRED, n))
   assert.deepEqual(missing, [], `這些排程在資料庫有定義但 cronJobInfo.js 沒說明：${missing.join(', ')}`)
 })
 
