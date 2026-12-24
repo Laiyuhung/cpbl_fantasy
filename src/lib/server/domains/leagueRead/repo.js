@@ -127,10 +127,6 @@ export function listWeekMatchups(leagueId, weekNumber) {
   return supabase.from('league_matchups').select('*').eq('league_id', leagueId).eq('week_number', weekNumber)
 }
 
-export function listPlayoffBracket(leagueId) {
-  return supabase.from('league_playoff_bracket').select('*').eq('league_id', leagueId).order('round_number', { ascending: true })
-}
-
 export function listStandings(leagueId) {
   return supabase.from('v_league_standings').select('*').eq('league_id', leagueId).order('rank', { ascending: true })
 }
@@ -178,10 +174,6 @@ export function listLeagueOwnerships(leagueId) {
 
 // 持有率：全站掃描很重，用共用的 60 秒快取（和陣容頁、球員頁同一份）
 export const rosterPercentageMap = () => getRosterPercentageMap(supabase)
-
-export function listPlayoffSeeds(leagueId) {
-  return supabase.from('league_playoff_seeds').select('*').eq('league_id', leagueId).order('seed', { ascending: true })
-}
 
 export function findLockEliminated(leagueId) {
   return supabase.from('league_settings').select('lock_eliminated_teams').eq('league_id', leagueId).single()
