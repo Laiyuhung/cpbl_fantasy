@@ -9,6 +9,9 @@ import { placePopover } from '@/lib/client/popoverPlacement'
 // 視窗用 portal 掛在 body、依按鈕位置定位（表格外層有 overflow，不用 portal 會被切掉）；
 // 點外面、按 Esc、頁面捲動（面板自己的捲動不算）或視窗縮放都會關閉。沒有說明項目時什麼都不畫。
 // 定位與高度限制見 lib/client/popoverPlacement.js（視窗再矮、再窄，面板都完整落在視窗內，內容多就在面板內捲動）。
+// 鍵盤：Esc 一律關閉，但只有焦點在面板內或「!」上時才把焦點還給「!」（在別處的輸入框按 Esc 不搶焦點）；
+// 面板開著時 Tab／Shift+Tab 只在面板內循環（面板本身＋關閉鈕）。面板 portal 在 body 尾端，不加陷阱的話
+// Shift+Tab 會跳到頁面最後一個元素。只做這一層小陷阱，不處理 inert 或全頁。
 const PANEL_W = 288
 
 export default function TieNotePopover({ items, teamName }) {
@@ -34,7 +37,13 @@ export default function TieNotePopover({ items, teamName }) {
     const onDown = (e) => { if (!panel.current?.contains(e.target) && !btn.current?.contains(e.target)) setOpen(false) }
     // 捕獲階段：手機版的「!」外面包了會 stopPropagation 的 span（避免點「!」展開整列），
     // React 的 stopPropagation 會連原生事件一起擋在根容器，冒泡階段的 document 監聽就收不到 Esc
-    const onKey = (e) => { if (e.key === 'Escape') { setOpen(false); btn.current?.focus() } }
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      const active = document.activeElement
+      const focusIsHere = !!active && (btn.current === active || !!panel.current?.contains(active))
+      setOpen(false)
+      if (focusIsHere) btn.current?.focus()
+    }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey, true)
     window.addEventListener('scroll', onScroll, true)
@@ -47,6 +56,18 @@ export default function TieNotePopover({ items, teamName }) {
       window.removeEventListener('resize', close)
     }
   }, [open])
+
+  // 焦點陷阱：只有面板本身（tabIndex=-1）與裡面的可聚焦元素（目前只有關閉鈕）
+  const onPanelKeyDown = (e) => {
+    if (e.key !== 'Tab' || !panel.current) return
+    const focusables = panel.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    const active = document.activeElement
+    if (focusables.length === 0) { e.preventDefault(); panel.current.focus(); return }
+    const first = focusables[0]
+    const last = focusables[focusables.length - 1]
+    if (e.shiftKey && (active === first || active === panel.current)) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+  }
 
   useEffect(() => { if (open && pos) panel.current?.focus({ preventScroll: true }) }, [open, !!pos]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -76,6 +97,7 @@ export default function TieNotePopover({ items, teamName }) {
           aria-label={`${teamName} 的同分說明`}
           data-testid="tie-note-panel"
           tabIndex={-1}
+          onKeyDown={onPanelKeyDown}
           style={{ position: 'fixed', left: pos.left, width: pos.width, maxHeight: pos.maxHeight, overflowY: 'auto', ...(pos.above ? { bottom: pos.bottom } : { top: pos.top }) }}
           className="z-[100100] rounded-xl outline-none border border-amber-300/60 bg-white p-3 text-left shadow-2xl dark:border-amber-400/30 dark:bg-slate-900"
         >

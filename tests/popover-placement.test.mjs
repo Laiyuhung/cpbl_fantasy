@@ -31,7 +31,8 @@ test('極窄視窗（260）：面板寬度縮到視窗內，left 不會是負的
   assert.ok(pos.left >= M)
   assert.ok(insideViewport(pos, 260, 640))
   const tiny = placePopover({ rect: rectAt(10, 100), viewportW: 120, viewportH: 600 })
-  assert.ok(tiny.left >= M && tiny.width >= 120 - 0) // 再窄也不會出現負的 left
+  assert.ok(tiny.left >= M)
+  assert.ok(insideViewport(tiny, 120, 600), '寬 120：面板要完整落在視窗內 ' + JSON.stringify(tiny))
 })
 
 test('下方空間不夠、上方比較寬 → 往上開，而且高度限制在上方可用空間內', () => {
@@ -54,4 +55,45 @@ test('下方空間夠就往下開（即使上方更寬）', () => {
   assert.equal(pos.above, false)
   const pos2 = placePopover({ rect: rectAt(300, 650), viewportW: 800, viewportH: 900 }) // 下方 ≈ 216 < 240、上方更大 → 往上
   assert.equal(pos2.above, true)
+})
+
+// ── #397：視窗小到放不下時，面板要縮小而不是超出視窗 ──
+test('極矮視窗（高 120／100／80、按鈕在垂直中間）：面板完整落在視窗內', () => {
+  for (const vh of [120, 100, 80]) {
+    const pos = placePopover({ rect: rectAt(190, vh / 2 - 9), viewportW: 390, viewportH: vh })
+    assert.ok(insideViewport(pos, 390, vh), `高 ${vh}：` + JSON.stringify(pos) + ' → ' + JSON.stringify(bounds(pos, vh)))
+    assert.ok(pos.maxHeight <= vh - 2 * M)
+  }
+})
+
+test('極窄視窗（寬 120／100／60）：面板完整落在視窗內，寬度不超過 視窗寬 − 2×MARGIN', () => {
+  for (const vw of [120, 100, 60]) {
+    const pos = placePopover({ rect: rectAt(vw / 2 - 9, 200), viewportW: vw, viewportH: 640 })
+    assert.ok(insideViewport(pos, vw, 640), `寬 ${vw}：` + JSON.stringify(pos))
+    assert.ok(pos.width <= vw - 2 * M)
+  }
+})
+
+test('按鈕在最上緣／最下緣的極矮視窗：往下或往上開，面板都在視窗內', () => {
+  for (const vh of [100, 80]) {
+    for (const y of [0, vh - 18]) {
+      const pos = placePopover({ rect: rectAt(190, y), viewportW: 390, viewportH: vh })
+      assert.ok(insideViewport(pos, 390, vh), `高 ${vh}、按鈕 y=${y}：` + JSON.stringify(pos))
+    }
+  }
+})
+
+test('按鈕本身在視窗外（捲出畫面）：面板仍夾在視窗內', () => {
+  for (const y of [-200, 5000]) {
+    const pos = placePopover({ rect: rectAt(190, y), viewportW: 390, viewportH: 120 })
+    assert.ok(insideViewport(pos, 390, 120), `y=${y}：` + JSON.stringify(pos))
+  }
+})
+
+test('空間充足時結果不變（夾限不會動到正常情況）', () => {
+  const below = placePopover({ rect: rectAt(500, 300), viewportW: 1440, viewportH: 900 })
+  assert.deepEqual(below, { left: 365, width: 288, maxHeight: 900 - 318 - 8 - M, above: false, top: 326 })
+  const above = placePopover({ rect: rectAt(300, 700), viewportW: 800, viewportH: 800 })
+  assert.equal(above.above, true)
+  assert.equal(above.bottom, 800 - 700 + 8)
 })
