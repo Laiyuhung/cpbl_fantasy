@@ -62,11 +62,20 @@ async function serverErrorAs(label, fn, message = () => '伺服器發生錯誤')
 
 // ── 排程健康 ─────────────────────────────────────────────────────────────
 
+// 資料庫還沒套用 migration：PostgREST 找不到函式／檢視（PGRST202、PGRST205）或 Postgres 的 undefined_function／undefined_table（42883、42P01）。
+// 沒有 code 的錯誤（舊版 client 或測試）才退回比對訊息；permission denied 等其他錯誤不算，交給 friendlyError。
+function isMissingObject(error, name) {
+  if (!error) return false
+  if (error.code) return ['PGRST202', 'PGRST205', '42883', '42P01'].includes(error.code)
+  const msg = error.message || ''
+  return msg.includes(name) && /does not exist|schema cache/i.test(msg)
+}
+
 /** 每個 pg_cron 排程的狀態，加上 pg_net 回打網站的回應統計。view 還沒建立時回說明訊息。 */
 export async function getCronHealth({ db } = {}) {
   const [jobsRes, httpRes] = await Promise.all([repo.listCronHealth(db), repo.getHttpHealth(db)])
   if (jobsRes.error) {
-    const missing = /cron_health|does not exist|schema cache/i.test(jobsRes.error.message || '')
+    const missing = isMissingObject(jobsRes.error, 'cron_health')
     throw new ApiError(500, missing ? '資料庫還沒更新，需先執行 supabase/migrations/20270128_cron_health.sql。' : friendlyError(jobsRes.error, undefined, true))
   }
   const jobs = (jobsRes.data || []).map((j) => ({ ...j, status: cronJobStatus(j) }))
@@ -87,7 +96,7 @@ export async function getCronRuns(jobnameInput, limitInput, { db } = {}) {
     jobname === 'matchup-rollover' ? repo.listCronBusinessRuns(jobname, limit, db) : Promise.resolve({ data: [], error: null }),
   ])
   if (runsRes.error) {
-    const missing = /cron_recent_runs|does not exist|schema cache/i.test(runsRes.error.message || '')
+    const missing = isMissingObject(runsRes.error, 'cron_recent_runs')
     throw new ApiError(500, missing ? '資料庫還沒更新，需先執行 supabase/migrations/20270161_cron_recent_runs.sql。' : friendlyError(runsRes.error, undefined, true))
   }
   return { jobname, runs: runsRes.data || [], business: bizRes.error ? [] : (bizRes.data || []) }

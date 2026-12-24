@@ -59,3 +59,56 @@ test('排程說明：關鍵排程都有說明，分組合法，沒登記的排�
   assert.equal(cronJobInfo('no-such-job'), null)
   assert.equal(cronJobInfo('toString'), null)
 })
+
+// ── 說明文字對照資料庫的排程定義（寫錯時間或漏補說明要失敗）──
+// 從 supabase/baseline 與 supabase/migrations 依檔名順序模擬 cron.schedule／cron.unschedule，得到「目前有哪些排程、最後一次的 cron 表示法」。
+// 動態取消（用迴圈 unschedule 一批舊排程）模擬不到，所以那些已被合併掉的舊排程名稱列在 RETIRED。
+const RETIRED = [
+  'cpbl-backfill-one', // 補完會自己 unschedule（在函式內），已不存在
+  'refresh-standings-15-min', 'refresh-live-standings-15-min', 'reset-failed-drafts-job', 'auto-generate-picks',
+  'cancel-expired-trades-task', 'process-trades-every-5-mins', 'daily-waiver-processing',
+  'clear-unclaimed-waivers-at-0100', 'clear-unclaimed-waivers-at-0200-cst', 'clear-unclaimed-waivers-at-0215-cst', 'clear-unclaimed-waivers-at-0230-cst', 'clear-unclaimed-waivers-at-0200', 'clear-unclaimed-waivers-at-0215', 'clear-unclaimed-waivers-at-0230',
+]
+
+async function scheduledInSql() {
+  const fs = await import('node:fs')
+  const path = await import('node:path')
+  const files = [
+    ...fs.readdirSync('supabase/baseline').filter((f) => f.endsWith('.sql')).sort().map((f) => path.join('supabase/baseline', f)),
+    ...fs.readdirSync('supabase/migrations').filter((f) => f.endsWith('.sql')).sort().map((f) => path.join('supabase/migrations', f)),
+  ]
+  const current = new Map() // 名稱 → 最後一次的 cron 表示法
+  for (const file of files) {
+    const text = fs.readFileSync(file, 'utf8').split(/\r?\n/).map((l) => l.replace(/--.*$/, '')).join('\n')
+    const events = []
+    for (const m of text.matchAll(/cron\.schedule\(\s*'([^']+)'\s*,\s*'([^']+)'/g)) events.push({ at: m.index, name: m[1], expr: m[2] })
+    for (const m of text.matchAll(/cron\.unschedule\(\s*'([^']+)'\s*\)/g)) events.push({ at: m.index, name: m[1], expr: null })
+    events.sort((a, b) => a.at - b.at)
+    for (const e of events) { if (e.expr) current.set(e.name, e.expr); else current.delete(e.name) }
+  }
+  return current
+}
+
+test('排程說明：資料庫裡每個排程都有說明（或明確列為已合併的舊排程）', async () => {
+  const { cronJobInfo } = await import('../src/lib/shared/cronJobInfo.js')
+  const current = await scheduledInSql()
+  assert.ok(current.size >= 15, `只解析到 ${current.size} 個排程，解析方式可能壞了`)
+  const missing = [...current.keys()].filter((n) => !cronJobInfo(n) && !RETIRED.includes(n))
+  assert.deepEqual(missing, [], `這些排程在資料庫有定義但 cronJobInfo.js 沒說明：${missing.join(', ')}`)
+})
+
+test('排程說明：每天固定時間的排程，說明裡的時間等於 UTC 換算成台灣時間', async () => {
+  const { cronJobInfo } = await import('../src/lib/shared/cronJobInfo.js')
+  const current = await scheduledInSql()
+  let checked = 0
+  for (const [name, expr] of current) {
+    const m = /^(\d{1,2}) (\d{1,2}) \* \* \*$/.exec(expr)
+    const info = cronJobInfo(name)
+    if (!m || !info) continue
+    const tw = (Number(m[2]) + 8) % 24
+    const hhmm = `${String(tw).padStart(2, '0')}:${String(Number(m[1])).padStart(2, '0')}`
+    assert.ok(info.when.includes(hhmm), `${name}：資料庫是 ${expr}（UTC）＝台灣 ${hhmm}，但說明寫「${info.when}」`)
+    checked++
+  }
+  assert.ok(checked >= 7, `只比對了 ${checked} 個每天固定時間的排程`)
+})

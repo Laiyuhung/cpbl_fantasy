@@ -253,13 +253,33 @@ test('getCronRuns：缺少或過長的排程名稱 → 400，不會查資料庫'
 })
 
 test('getCronRuns：只有 matchup-rollover 會附業務結果', async () => {
-  const db = fakeDb((q) => (q.table === 'cron_business_runs' ? { data: [{ ran_at: 't', ok: false, error: 'e' }], error: null } : { data: [], error: null }))
+  const db = fakeDb((q) => (q.table === 'cron_business_runs' ? { data: [{ id: 7, ran_at: 't', ok: false, error: 'e' }], error: null } : { data: [], error: null }))
   const roll = await svc.getCronRuns('matchup-rollover', 10, { db })
-  assert.deepEqual(roll.business, [{ ran_at: 't', ok: false, error: 'e' }])
+  assert.deepEqual(roll.business, [{ id: 7, ran_at: 't', ok: false, error: 'e' }])
+  assert.equal(db.calls.find((q) => q.table === 'cron_business_runs').columns, 'id, ran_at, ok, error')
   assert.ok(db.calls.some((q) => q.table === 'cron_business_runs' && q.filters.some((f) => f[0] === 'limit' && f[1] === 10)))
   const other = fakeDb(() => ({ data: [], error: null }))
   await svc.getCronRuns('trade-cycle', 10, { db: other })
   assert.ok(!other.calls.some((q) => q.table === 'cron_business_runs'))
+})
+
+test('getCronRuns：只有「找不到函式」才說 migration 沒執行；permission denied 等不能被誤判', async () => {
+  const MSG = '資料庫還沒更新，需先執行 supabase/migrations/20270161_cron_recent_runs.sql。'
+  for (const error of [{ code: 'PGRST202', message: 'x' }, { code: '42883', message: 'function public.cron_recent_runs(text, integer) does not exist' }]) {
+    await rejectsWith(svc.getCronRuns('a', 20, { db: fakeDb(() => ({ data: null, error })) }), 500, MSG)
+  }
+  const denied = fakeDb(() => ({ data: null, error: { code: '42501', message: 'permission denied for function cron_recent_runs' } }))
+  await assert.rejects(quiet(() => svc.getCronRuns('a', 20, { db: denied })), (e) => { assert.notEqual(e.message, MSG); assert.match(e.message, /permission denied/); return true })
+  // 其他物件不存在（沒帶 code 時比對訊息，也要有函式名稱）
+  const other = fakeDb(() => ({ data: null, error: { message: 'relation "something_else" does not exist' } }))
+  await assert.rejects(quiet(() => svc.getCronRuns('a', 20, { db: other })), (e) => { assert.notEqual(e.message, MSG); return true })
+})
+
+test('getCronHealth：permission denied 不會被說成 migration 沒執行；PGRST205 才是', async () => {
+  const denied = fakeDb((q) => (q.table === 'cron_health' ? { data: null, error: { code: '42501', message: 'permission denied for view cron_health' } } : { data: {}, error: null }))
+  await assert.rejects(quiet(() => svc.getCronHealth({ db: denied })), (e) => { assert.doesNotMatch(e.message, /還沒更新/); return true })
+  const gone = fakeDb((q) => (q.table === 'cron_health' ? { data: null, error: { code: 'PGRST205', message: "Could not find the table 'public.cron_health' in the schema cache" } } : { data: {}, error: null }))
+  await rejectsWith(svc.getCronHealth({ db: gone }), 500, '資料庫還沒更新，需先執行 supabase/migrations/20270128_cron_health.sql。')
 })
 
 test('getCronRuns：函式不存在 → 500 加 migration 說明；其他錯誤附原文', async () => {

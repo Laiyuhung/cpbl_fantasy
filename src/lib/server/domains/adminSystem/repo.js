@@ -34,7 +34,7 @@ export function listCronRuns(jobname, limit, db = supabaseAdmin) {
 }
 
 export function listCronBusinessRuns(jobname, limit, db = supabaseAdmin) {
-  return db.from('cron_business_runs').select('ran_at, ok, error').eq('jobname', jobname).order('ran_at', { ascending: false }).limit(limit)
+  return db.from('cron_business_runs').select('id, ran_at, ok, error').eq('jobname', jobname).order('ran_at', { ascending: false }).limit(limit)
 }
 
 export function getHttpHealth(db = supabaseAdmin) {

@@ -13,8 +13,8 @@ export const CRON_GROUPS = [
 export const CRON_JOB_INFO = {
   'cpbl-live-tick': {
     group: 'live', title: '即時比賽同步', when: '每分鐘',
-    what: '每分鐘由資料庫判斷現在有沒有比賽進行或即將開打，有才呼叫網站抓即時比數與 box score；沒有比賽的時段完全不會呼叫網站。',
-    ifFails: '比賽中的即時數據停止更新；比賽結束後的資料仍會由其他同步補上。',
+    what: '每分鐘由資料庫判斷現在有沒有比賽進行或即將開打，有才呼叫網站抓即時比數與 box score（含賽後 30 分鐘的更正窗口）；沒有比賽的時段完全不會呼叫網站。後台「即時同步」總開關關閉，或官網封鎖而暫停時，排程仍會顯示成功，但不會抓資料。',
+    ifFails: '比賽中的即時數據停止更新，而且不會自動補回，需到後台手動補抓。',
   },
   'cpbl-trans-tick': {
     group: 'live', title: '升降登錄自動抓取', when: '每分鐘（實際依窗口與間隔）',
@@ -38,8 +38,8 @@ export const CRON_JOB_INFO = {
   },
   'daily-standings-and-eligibility-refresh': {
     group: 'matchup', title: '每日排名與資格刷新', when: '每天 00:30',
-    what: '每天重算排名與球員的位置資格，讓新的一天用最新的資料。',
-    ifFails: '當天的排名與位置資格維持前一天的結果。',
+    what: '每天刷新三個資料檢視：打者位置資格（v_batter_positions）、投手位置資格（v_pitcher_positions）與聯盟排名（mv_league_standings），讓新的一天用最新的資料。',
+    ifFails: '球員的位置資格會停在前一天；排名另有每小時的「戰績排名刷新」與換日結算會刷新，影響較小。',
   },
   'playoff-cycle': {
     group: 'league', title: '季後賽推進', when: '每 2 小時（:05）',
@@ -48,12 +48,12 @@ export const CRON_JOB_INFO = {
   },
   'update-league-status-every-15-mins': {
     group: 'league', title: '聯盟狀態更新', when: '每 15 分鐘',
-    what: '依日期與賽程更新每個聯盟的狀態（選秀前、賽季中、季後賽、已結束等）。',
-    ifFails: '聯盟狀態轉換延後，最多晚到下一輪。',
+    what: '推進每個聯盟的狀態。選秀開始前 1 小時：選秀前 → 選秀中（要有選秀順序）。選秀結束後：把選中的球員寫進名單、其餘球員設為 Waiver 並設定解凍日、建立陣容位置、產生整季對戰賽程（循環賽），再轉成選秀後／賽季前。到了開始計分日（台灣日期）：轉成賽季中。季後賽與結束的轉換不是看日期：季後賽種子出現（由「季後賽推進」寫入）才轉季後賽，全員都被淘汰才轉已結束。',
+    ifFails: '選秀結果不會進名單、賽程不會產生，聯盟會停在選秀階段；開始計分、季後賽與結束的轉換也會延後。',
   },
   'waiver-cycle': {
     group: 'league', title: 'Waiver 處理', when: '每 10 分鐘',
-    what: '處理已送出的 waiver 申請（所有輪次一次跑完），並把無人認領的球員放回自由球員。',
+    what: '處理解凍日為台灣今天的待處理 waiver 申請（所有輪次一次跑完）；台灣時間 01:00 之後，才把沒人申請的 Waiver 球員放回自由球員。',
     ifFails: '申請會停在待處理，下一輪（10 分鐘後）會再處理。',
   },
   'trade-cycle': {
@@ -64,7 +64,7 @@ export const CRON_JOB_INFO = {
   'draft-tick': {
     group: 'league', title: '選秀推進', when: '每 10 秒',
     what: '掃過所有進行中的選秀，各推進一步：逾時自動選秀、換下一位玩家。',
-    ifFails: '選秀逾時不會自動選，輪到的人卡住直到下一次成功。',
+    ifFails: '逾時不會自動選秀；輪到的人仍可手動選，但沒人選就會一直停在那一順位。',
   },
   'draft-maintenance': {
     group: 'league', title: '選秀維護', when: '每 30 分鐘',
@@ -89,6 +89,11 @@ export const CRON_JOB_INFO = {
   'cpbl-live-runs-purge': {
     group: 'cleanup', title: '清除即時同步紀錄', when: '每天 03:40',
     what: '刪除 45 天前的即時同步執行紀錄。',
+    ifFails: '紀錄多留一天，沒有其他影響。',
+  },
+  'scrape-do-usage-purge': {
+    group: 'cleanup', title: '清除 Scrape.do 用量紀錄', when: '每天 03:45',
+    what: '刪除 400 天前的 Scrape.do 用量紀錄。',
     ifFails: '紀錄多留一天，沒有其他影響。',
   },
   'purge-cron-run-history': {

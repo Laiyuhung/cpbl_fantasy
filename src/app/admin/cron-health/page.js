@@ -40,7 +40,7 @@ function SummaryTile({ label, value, tone }) {
   )
 }
 
-function JobCard({ job, nowMs, open, onToggle }) {
+function JobCard({ job, nowMs, open, onToggle, refreshKey }) {
   const st = STATUS_STYLE[job.status] || STATUS_STYLE.ok
   const info = cronJobInfo(job.jobname)
   const panelId = `cron-job-${job.jobid}`
@@ -54,16 +54,17 @@ function JobCard({ job, nowMs, open, onToggle }) {
             onClick={onToggle}
             aria-expanded={open}
             aria-controls={panelId}
-            className="block w-full px-4 py-3 text-left hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gray-900"
+            className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 pt-3 text-left hover:bg-gray-50 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-gray-900"
           >
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-              <span className="text-base font-bold text-gray-900">{info?.title || job.jobname}</span>
-              <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${st.badge}`}>{st.label}</span>
-              <span className="ml-auto flex items-center gap-1 text-xs text-gray-400">
-                {open ? '收合' : '說明與執行紀錄'}
-                <svg className={`h-4 w-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
-              </span>
-            </div>
+            <span className="text-base font-bold text-gray-900">{info?.title || job.jobname}</span>
+            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${st.badge}`}>{st.label}</span>
+            <span className="ml-auto flex items-center gap-1 text-xs text-gray-400">
+              {open ? '收合' : '說明與執行紀錄'}
+              <svg className={`h-4 w-4 transition-transform motion-reduce:transition-none ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" /></svg>
+            </span>
+          </button>
+
+          <div className="px-4 pb-3">
             <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-gray-500">
               <span className="font-mono text-gray-400">{job.jobname}</span>
               <span>{info?.when || job.schedule}</span>
@@ -73,9 +74,9 @@ function JobCard({ job, nowMs, open, onToggle }) {
               <div><dt className="text-gray-400">最近一次執行</dt><dd className="font-medium text-gray-700" title={fmt(job.last_run_at)}>{ago(job.last_run_at, nowMs)}</dd></div>
               <div><dt className="text-gray-400">近 24 小時 失敗／執行</dt><dd className={`font-medium tabular-nums ${job.failed_24h > 0 ? 'text-red-700' : 'text-gray-700'}`}>{job.failed_24h} ／ {job.runs_24h}</dd></div>
             </dl>
-            {job.last_status === 'failed' && job.last_message && <div className="mt-2 break-words rounded-md bg-red-50 px-2 py-1 text-xs text-red-800">{job.last_message}</div>}
-            {job.business_last_ok === false && job.business_last_error && <div className="mt-2 break-words rounded-md bg-red-50 px-2 py-1 text-xs text-red-800">{job.business_last_error}</div>}
-          </button>
+            {job.last_status === 'failed' && job.last_message && <div className="mt-2 break-words rounded-md bg-red-50 px-2 py-1 text-xs text-red-800 [overflow-wrap:anywhere]">{job.last_message}</div>}
+            {job.business_last_ok === false && job.business_last_error && <div className="mt-2 break-words rounded-md bg-red-50 px-2 py-1 text-xs text-red-800 [overflow-wrap:anywhere]">{job.business_last_error}</div>}
+          </div>
 
           {open && (
             <div id={panelId} className="space-y-4 border-t border-gray-100 bg-gray-50/60 px-4 py-4">
@@ -88,7 +89,7 @@ function JobCard({ job, nowMs, open, onToggle }) {
               ) : (
                 <p className="text-sm text-gray-500">這個排程尚未補說明（資料庫排程設定：<span className="font-mono">{job.schedule}</span>，UTC）。</p>
               )}
-              <CronRunLog jobname={job.jobname} />
+              <CronRunLog jobname={job.jobname} refreshKey={refreshKey} />
             </div>
           )}
         </div>
@@ -104,12 +105,14 @@ export default function CronHealthPage() {
   const [denied, setDenied] = useState(false)
   const [loading, setLoading] = useState(true)
   const [openJob, setOpenJob] = useState(null)
+  const [refreshKey, setRefreshKey] = useState(0) // 每次載入成功就遞增，讓已展開的執行紀錄一起重抓
 
   const load = useCallback(async () => {
     setLoading(true)
     setError('')
     try {
       setData(await apiFetch('/api/admin/cron-health', { fallbackError: '讀取排程狀態失敗' }))
+      setRefreshKey((k) => k + 1)
     } catch (err) {
       if (err instanceof ApiClientError && (err.status === 401 || err.status === 403)) setDenied(true)
       else setError(err.message)
@@ -158,7 +161,7 @@ export default function CronHealthPage() {
             <div className={`mb-4 flex items-center gap-3 rounded-xl border p-4 ${failing ? 'border-red-300 bg-red-50 text-red-800' : 'border-emerald-300 bg-emerald-50 text-emerald-800'}`}>
               <span className={`h-3 w-3 shrink-0 rounded-full ${failing ? 'bg-red-500' : 'bg-emerald-500'}`} aria-hidden="true" />
               <div>
-                <div className="font-bold">{failing ? `有 ${failing} 個排程最近一次執行失敗` : '所有排程最近一次執行都成功'}</div>
+                <div className="font-bold">{failing ? `有 ${failing} 個排程最近一次執行失敗` : 'pg_cron 記錄的最近一次執行都成功'}</div>
                 <div className="text-xs opacity-80">資料時間：{fmt(data.now)}（台灣時間）</div>
               </div>
             </div>
@@ -194,13 +197,13 @@ export default function CronHealthPage() {
                   </h2>
                   <div className="space-y-3">
                     {g.jobs.map((j) => (
-                      <JobCard key={j.jobid} job={j} nowMs={nowMs} open={openJob === j.jobname} onToggle={() => setOpenJob(openJob === j.jobname ? null : j.jobname)} />
+                      <JobCard key={j.jobid} job={j} nowMs={nowMs} open={openJob === j.jobname} refreshKey={refreshKey} onToggle={() => setOpenJob(openJob === j.jobname ? null : j.jobname)} />
                     ))}
                   </div>
                 </section>
               ))}
             </div>
-            <p className="mt-6 text-xs text-gray-500">對戰換日排程的內部錯誤也會記錄並顯示；HTTP 回打錯誤依 pg_net 保留的紀錄統計。</p>
+            <p className="mt-6 text-xs text-gray-500">「成功」是指 pg_cron 沒有收到例外。只有對戰換日排程會回報函式內部的錯誤；其他排程若把錯誤吞在函式裡（例如 waiver、交易、選秀、排名刷新），這裡仍可能顯示成功。HTTP 回打錯誤依 pg_net 保留的紀錄統計。</p>
           </>
         )}
       </div>
