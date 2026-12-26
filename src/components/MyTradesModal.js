@@ -6,6 +6,7 @@ import { useState, useEffect } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import PlayerAvatar from '@/components/PlayerAvatar';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat';
+import { expectedTradeExecution, formatTaiwanDateTime } from '@/lib/shared/tradeExecTime';
 import { notify } from '@/lib/client/notice';
 import { isForeigner } from '@/lib/shared/playerStatus'
 
@@ -416,7 +417,11 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                                     {trade.status === 'accepted' && tradeReviewSetting !== 'No review' && (
                                         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-white/5">
                                             <div className="text-xs text-slate-500 dark:text-slate-400">
-                                                若否決票數不足，預計在 {new Date(new Date(trade.accepted_at).getTime() + 48 * 60 * 60 * 1000).toLocaleString('zh-TW', { hour12: false })} 執行
+                                                {(() => {
+                                                    // 預計執行時間以交易紀錄的 process_at 為準（接受時間＋聯盟設定的否決期限），不是固定 48 小時
+                                                    const execAt = expectedTradeExecution({ status: trade.status, tradeReview: tradeReviewSetting, processAt: trade.process_at, acceptedAt: trade.accepted_at });
+                                                    return execAt ? `若否決票數不足，預計在 ${formatTaiwanDateTime(execAt)} 執行` : '審核期結束後執行';
+                                                })()}
                                             </div>
                                             {(() => {
                                                 const hasVoted = (trade.veto_votes || []).includes(managerId);
