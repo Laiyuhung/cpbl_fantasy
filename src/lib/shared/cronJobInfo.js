@@ -96,6 +96,11 @@ export const CRON_JOB_INFO = {
     what: '刪除 400 天前的 Scrape.do 用量紀錄。',
     ifFails: '紀錄多留一天，沒有其他影響。',
   },
+  'purge-unverified-accounts': {
+    group: 'cleanup', title: '清除未驗證的帳號', when: '每天 03:55',
+    what: '刪除「註冊後超過 30 天仍未驗證 email、最近 30 天也沒重寄過驗證信」而且沒有任何資料關聯（聯盟成員、邀請、額度、交易、選秀等）的帳號；有任何關聯的一律跳過。刪掉的信箱可以重新註冊。每次最多刪 500 個，結果記在 cron_business_runs。',
+    ifFails: '未驗證的帳號多留一天，沒有其他影響；失敗時這個排程會顯示為失敗，可到 SQL Editor 先用 select public.purge_unverified_accounts(30, true) 預覽。',
+  },
   'purge-cron-run-history': {
     group: 'cleanup', title: '清除排程執行紀錄', when: '每天 03:20',
     what: '刪除 3 天前的 pg_cron 執行紀錄，所以這個頁面的「最近執行紀錄」最多只看得到 3 天。',

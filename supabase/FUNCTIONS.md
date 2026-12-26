@@ -1,11 +1,11 @@
 # Supabase 函式索引
 
-> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程）。新增或移除函式、排程時請順手更新這份。
+> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程；已含 #417 的 purge_unverified_accounts 與 purge-unverified-accounts，在正式庫套用 migration 20270163 前實際是 138＋0 個，套用後為 140 個函式、19 個排程）。新增或移除函式、排程時請順手更新這份。
 > 分類是「這個函式屬於哪個功能」，「誰在呼叫」欄是從資料庫實際查出來的：**排程**＝pg_cron、**觸發器**＝掛在哪張表、**程式**＝網站用 `.rpc()` 呼叫、**函式**＝被哪些函式呼叫；都沒有就是**手動**。
 
 ## 排程一覽
 
-> 目前正式庫共 18 個 pg_cron 排程（盤點日 2026-12-26）。每個排程的白話說明、時間（台灣時間）與失敗時的影響，**以 `src/lib/shared/cronJobInfo.js` 為準**（後台「排程健康」頁顯示的就是它），這裡只列資料庫實際的設定，避免兩處分叉。
+> 目前正式庫共 18 個 pg_cron 排程（盤點日 2026-12-26；下表已含 #417 新增的 purge-unverified-accounts，套用 migration 20270163 後為 19 個）。每個排程的白話說明、時間（台灣時間）與失敗時的影響，**以 `src/lib/shared/cronJobInfo.js` 為準**（後台「排程健康」頁顯示的就是它），這裡只列資料庫實際的設定，避免兩處分叉。
 
 | 排程 | 時間（UTC，台灣＝+8） | 執行 |
 |---|---|---|
@@ -21,6 +21,7 @@
 | notify-push | `* * * * *` | `select public.notify_push_tick()` |
 | playoff-cycle | `5 */2 * * *` | `select public.run_playoff_cycle();` |
 | purge-cron-run-history | `20 19 * * *` | `DELETE FROM cron.job_run_details WHERE end_time < now() - interval '3 days'` |
+| purge-unverified-accounts | `55 19 * * *` | `select public.purge_unverified_accounts();` |
 | refresh-league-standings | `10,25,40,55 * * * *` | `select public.refresh_league_standings();` |
 | scrape-do-usage-purge | `45 19 * * *` | `delete from public.scrape_do_usage where used_at < now() - interval '400 days'` |
 | trade-cycle | `*/5 * * * *` | `select public.run_trade_cycle();` |
@@ -197,6 +198,7 @@
 | `login_rate_fail` | 登入失敗計次：視窗內超過上限就鎖定，回傳是否剛好進入鎖定 | 程式 |
 | `login_rate_status` | 查一組登入鍵（帳號／IP）目前是否被鎖定，回傳最晚的解鎖時間 | 程式 |
 | `login_rate_clear` | 登入成功後清除該鍵的失敗紀錄 | 程式 |
+| `purge_unverified_accounts` | 刪除「email 未驗證超過 N 天（預設 30）、最近 N 天沒重寄驗證信、沒有任何參照資料」的帳號；`p_dry_run` 只預覽；結果寫進 cron_business_runs | 排程 purge-unverified-accounts |
 | `login_unlock_set` | 被鎖定時寄解鎖信：記下解鎖 token 的雜湊與到期時間（已有未過期的就不重複產生） | 程式 |
 | `login_unlock_use` | 使用解鎖連結：token 雜湊對得上且未過期就刪除鎖定紀錄 | 程式 |
 | `password_hash` | 用 bcrypt（cost 10）雜湊密碼 | 程式 |
