@@ -33,7 +33,7 @@
     "dotenv": "^17.3.1",
     "lucide-react": "^0.487.0",
     "next": "^15.5.31",
-    "nodemailer": "^7.0.13",
+    "nodemailer": "^11.4.0",
     "radix-ui": "^1.4.3",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
