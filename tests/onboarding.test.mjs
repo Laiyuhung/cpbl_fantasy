@@ -125,15 +125,12 @@ test('POST /api/user/onboarding：沒登入 401、不碰資料庫；登入後用
   } finally { _auth.getSessionUserId = realGet }
 })
 
-test('migration 20270164：只有「這次才建立欄位」時才回填；回填在建欄位之後、同一個區塊內；登記 schema_migrations', async () => {
+test('migration 20270164：只加欄位、不回填（現有帳號和新帳號一樣是 NULL，都會看到一次引導）；可重複執行；登記 schema_migrations', async () => {
   const { readFileSync } = await import('node:fs')
   const sql = readFileSync(new URL('../supabase/migrations/20270164_onboarding_seen.sql', import.meta.url), 'utf8').replace(/\r\n/g, '\n').replace(/--[^\n]*/g, '')
-  const add = sql.indexOf('add column onboarding_seen_at timestamptz')
-  const upd = sql.indexOf('update public.managers set onboarding_seen_at = now()')
-  const guard = sql.indexOf('if not exists')
-  assert.ok(guard >= 0 && guard < add && add < upd, '先檢查欄位不存在 → 建欄位 → 回填')
-  assert.equal((sql.match(/update public\.managers/g) || []).length, 1, '只有一個回填')
-  assert.ok(upd < sql.indexOf('end if;'), '回填在 if 區塊裡（重複執行不會把新帳號也回填掉）')
+  assert.match(sql, /alter table public\.managers add column if not exists onboarding_seen_at timestamptz/, '可重複執行：add column if not exists')
+  assert.doesNotMatch(sql, /\bupdate\s+public\.managers/i, '不回填：現有帳號保持 NULL')
+  assert.doesNotMatch(sql, /\b(delete|truncate)\b/i, '不動任何資料')
   assert.match(sql, /insert into public\.schema_migrations \(version\) values \('20270164_onboarding_seen'\) on conflict do nothing/)
   const rollback = readFileSync(new URL('../supabase/rollbacks/rollback_onboarding_seen.sql', import.meta.url), 'utf8')
   assert.match(rollback, /drop column if exists onboarding_seen_at/)
