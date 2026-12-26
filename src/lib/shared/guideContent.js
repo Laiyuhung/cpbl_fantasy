@@ -21,6 +21,7 @@ import { SCORING_TYPE_INFO, SCORING_COMMON_RULES } from './scoringTypes.js'
 import { ROLE_LABELS, ROLE_DESCRIPTIONS } from './roles.js'
 import { START_OPTION_WEEKS } from './startScoringOptions.js'
 import { LEGEND_TEXT } from './legendTerms.js'
+import { GUIDE_CHAPTERS_P2, GUIDE_UPCOMING_AFTER_P2 } from './guideContentPhase2.js'
 
 // 只存在伺服器程式裡的規則數字。tests/guide-content.test.mjs 會對照原始碼確認沒有漂移。
 export const GUIDE_FACTS = {
@@ -657,20 +658,13 @@ export const GUIDE_CHAPTERS = [
       },
     ],
   },
+
+  // 第 2 期（章節 7–10）：內容在 guideContentPhase2.js
+  ...GUIDE_CHAPTERS_P2,
 ]
 
-// 還沒寫的章節（第 2、3 期），目錄頁只列標題當「即將推出」
-export const GUIDE_UPCOMING = [
-  'Waiver 與自由球員',
-  '交易',
-  '對戰與計分',
-  '排名與同分判定',
-  '季後賽',
-  '歷史賽季與紀錄',
-  '通知',
-  '常見問題 FAQ',
-  '聯盟經理專區',
-]
+// 還沒寫的章節（第 3 期），目錄頁只列標題當「即將推出」
+export const GUIDE_UPCOMING = GUIDE_UPCOMING_AFTER_P2
 
 export const guideSlugs = () => GUIDE_CHAPTERS.map((c) => c.slug)
 export const getGuideChapter = (slug) => GUIDE_CHAPTERS.find((c) => c.slug === slug) || null

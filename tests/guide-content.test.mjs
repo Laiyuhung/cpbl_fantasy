@@ -249,7 +249,7 @@ test('Start Active 的格位偏好：先放球員目前所在的格位，其次�
 //   · 4 個字以上：整份原始碼裡有出現就算（不太會剛好撞到別處）
 //   · 3 個字以下（例如「＋」「Drop」）：整份原始碼 includes 太容易剛好出現在別處，所以要求它是「獨立的字串」——
 //     前後緊鄰引號或標籤（'Drop'、"申請"、>加入<），不是某個詞的一部分
-//   · 教學自己的檔案（guideContent.js、components/guide、app/guide、legendTerms.js）不算原始碼，免得教學引用自己
+//   · 教學自己的檔案（guideContent*.js 含各期章節檔如 guideContentPhase2.js、components/guide、app/guide、legendTerms.js）不算原始碼，免得教學引用自己
 function* sourceFiles(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -257,7 +257,7 @@ function* sourceFiles(dir) {
     else if (/\.js$/.test(name)) yield p
   }
 }
-const GUIDE_OWN_FILES = /[\\/](guideContent|legendTerms)\.js$|[\\/]components[\\/]guide[\\/]|[\\/]app[\\/]guide[\\/]/
+const GUIDE_OWN_FILES = /[\\/](guideContent[^\\/]*|legendTerms)\.js$|[\\/]components[\\/]guide[\\/]|[\\/]app[\\/]guide[\\/]/
 // 加上選秀的資料庫函式：「還沒輪到你選秀」這類訊息是資料庫回的
 const ALL_SOURCE = [...sourceFiles(join(ROOT, 'src'))]
   .filter((p) => !GUIDE_OWN_FILES.test(p))

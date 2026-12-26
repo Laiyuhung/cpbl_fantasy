@@ -6,26 +6,9 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import PlayerLink from '@/components/PlayerLink';
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
 import { tieNoteItems } from '@/lib/shared/tieNoteText'
+import { tieBreakSteps, TIE_RECURSION } from '@/lib/shared/tieBreakSteps'
 import TieNotePopover from './TieNotePopover'
 import { SURFACE, SectionHeading, TeamAvatar, RankBadge, StreakChip, LoadingBlock, EmptyState } from './shared'
-
-// 同分時依序比較的三點（和資料庫的排名函式一致：同分隊伍彼此之間的對戰 → 上一週淨分 → 抽籤）。
-// 三種計分方式只有用詞不同：類別制比的是「類別」的勝敗；單勝制、積分制比的是「整場對戰」的勝敗；淨分在積分制是 fantasy 積分差。
-function tieBreakSteps(scoringType) {
-  const fantasy = scoringType === 'Head-to-Head Fantasy Points'
-  const category = scoringType !== 'Head-to-Head One Win' && !fantasy
-  return [
-    {
-      text: category
-        ? '同分的球隊彼此之間，例行賽對戰的淨勝（類別勝 − 類別敗）較高者在前。'
-        : '同分的球隊彼此之間，例行賽對戰的淨勝（勝場 − 敗場）較高者在前。',
-      // 資料庫實際比的是「對戰勝率」；兩隊同分時等同比淨勝，三隊以上且各隊交手次數不同時才可能不同
-      note: '（三隊以上同分且彼此交手次數不同時，以對戰勝率（平手算半勝）為準）',
-    },
-    { text: `若仍同分，比上一週的淨分（自己${fantasy ? ' fantasy 積分' : '得分'} − 對手${fantasy ? ' fantasy 積分' : '得分'}），較高者在前。` },
-    { text: '若仍同分，以隨機抽籤決定（每位成員有固定的籤號，不會因重新計算而跳動）。' },
-  ]
-}
 
 function TieBreakModal({ scoringType, onClose }) {
   const steps = tieBreakSteps(scoringType)
@@ -51,8 +34,8 @@ function TieBreakModal({ scoringType, onClose }) {
           ))}
         </ol>
         <p data-testid="tie-recursion-note" className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:bg-amber-400/10 dark:text-slate-200">
-          <b className="font-black text-amber-600 dark:text-amber-300">每用其中一點分出先後之後，仍然同分的那一小組會從第 1 點重新比起</b>，不是接著往下一點。
-          例如 A、B、C 三隊同分：第 1 點分出 A 在前，B、C 仍同分 → B、C 再從第 1 點開始比（只看 B 與 C 彼此之間的對戰）。
+          <b className="font-black text-amber-600 dark:text-amber-300">{TIE_RECURSION.lead}</b>{TIE_RECURSION.rest}{' '}
+          {TIE_RECURSION.example}
         </p>
         <div className="mt-6 flex justify-end">
           <button onClick={onClose} className="px-5 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold transition-colors">知道了</button>
