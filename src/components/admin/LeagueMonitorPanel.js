@@ -54,7 +54,7 @@ export default function LeagueMonitorPanel() {
                 setLoading(false);
             }
         }
-    }, [router]);
+    }, []);
 
     useEffect(() => {
         fetchData();

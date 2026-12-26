@@ -33,6 +33,7 @@ export default function AmericanDatePicker({ value, onChange, minDate, maxDate, 
             // Calculate popup position (fixed positioning uses viewport coordinates)
             updatePosition();
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在開啟日曆時依當下的日期值設定檢視月份，之後使用者翻月不應被重設
     }, [show]);
 
     // Recalculate position on scroll/resize so popup stays anchored to the input

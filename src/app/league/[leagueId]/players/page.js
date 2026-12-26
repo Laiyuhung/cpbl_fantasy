@@ -374,6 +374,7 @@ export default function PlayersPage() {
 
     fetchAcquisitions();
     fetchActiveTrades();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchAcquisitions／fetchActiveTrades 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
   }, [leagueId, myManagerId, bootstrapReady]);
 
   useEffect(() => {
@@ -443,6 +444,7 @@ export default function PlayersPage() {
     }
 
     fetchWatchedPlayers();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchWatchedPlayers 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
   }, [leagueId, myManagerId, bootstrapReady]);
 
   // Toggle watch status (optimistic update)
@@ -521,7 +523,7 @@ export default function PlayersPage() {
     };
 
     fetchPlayerStats();
-  }, [timeWindow, filterType, bootstrapReady]);
+  }, [leagueId, timeWindow, filterType, bootstrapReady]);
 
   // Fetch Rankings
   useEffect(() => {
@@ -770,6 +772,7 @@ export default function PlayersPage() {
     }
 
     return result;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 排序／篩選用的輔助函式每次 render 都會重建；相依列的是它們讀取的資料
   }, [players, searchTerm, filterType, filterIdentity, filterOwnership, filterTeam, filterPosition, filterStartOnly, sortConfig, playerStats, playerRankings, ownerships, myManagerId, watchedPlayerIds, startingStatus]);
 
   useEffect(() => {
@@ -858,6 +861,7 @@ export default function PlayersPage() {
     });
 
     return rankings;
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 排名用的常數集合與函式每次 render 都會重建；相依列的是實際讀取的資料
   }, [playerStats, filterType, batterStatCategories, pitcherStatCategories]);
 
   const getTeamAbbr = (team) => {

@@ -111,7 +111,7 @@ export default function BoxGamesPanel() {
   }, [ready, loadIngest])
   useVisiblePolling(loadIngest, 30000, ready) // 分頁在背景時暫停輪詢，回到前景立刻補抓
 
-  const games = data?.games || []
+  const games = useMemo(() => data?.games || [], [data])
   const pages = Math.max(1, Math.ceil(games.length / PAGE_SIZE))
   const shown = useMemo(() => games.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), [games, page])
   const sc = data?.counts?.bySeason || {}

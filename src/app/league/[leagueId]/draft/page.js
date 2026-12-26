@@ -705,7 +705,7 @@ export default function DraftPage() {
         const foreignerCount = managerForeignerCounts[String(myManagerId)] || 0;
 
         return { takenIds: taken, recentPicks: recent, myTeam: mine, upcomingPicks: upcoming, viewingTeam, foreignerCount, managerForeignerCounts };
-    }, [draftState, myManagerId, viewingManagerId, foreignerLimit]);
+    }, [draftState, myManagerId, viewingManagerId]);
 
     const handlePick = async (playerId) => {
         if (pickSubmitting || pickingId) return;
@@ -804,6 +804,7 @@ export default function DraftPage() {
             });
         }
         return result;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 排序／篩選用的輔助函式每次 render 都會重建；相依列的是它們讀取的資料
     }, [players, takenIds, searchTerm, filterType, filterPos, filterTeam, filterIdentity, sortConfig, playerStats, playerRankings]);
 
     // Ordinal suffix helper: 1 -> "1st", 2 -> "2nd", 3 -> "3rd", etc.
@@ -872,6 +873,7 @@ export default function DraftPage() {
         });
 
         return rankings;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- 排名用的常數集合與函式每次 render 都會重建；相依列的是實際讀取的資料
     }, [playerStats, filterType, batterStatCategories, pitcherStatCategories]);
 
     if (loading) return <PageLoader fullScreen text="載入選秀室中…" />;

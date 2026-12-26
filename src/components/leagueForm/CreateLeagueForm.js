@@ -216,6 +216,7 @@ function SchedulePreview({ settings, onValidationChange, onScheduleChange }) {
     setFilteredSchedule(scheduleWithTypes);
     if (onScheduleChange) onScheduleChange(scheduleWithTypes);
 
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- onScheduleChange 是父層每次 render 重建的函式；只在排程資料或設定改變時重算
   }, [allScheduleData, settings, onValidationChange]);
 
   if (loading) return <SchedulePreviewCard state="loading" />;

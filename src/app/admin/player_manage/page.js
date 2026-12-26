@@ -87,6 +87,7 @@ export default function PlayerManagePage() {
 
   useEffect(() => {
     checkAdminStatus()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- 只在載入時檢查一次管理員身分
   }, [])
 
   // 只在初始載入時請求 API
@@ -101,6 +102,7 @@ export default function PlayerManagePage() {
   // 在前端進行篩選和排序
   useEffect(() => {
     filterAndSortPlayers()
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- filterAndSortPlayers 每次 render 都會重建；相依列的是它讀取的所有狀態
   }, [allPlayers, search, teamFilter, typeFilter, identityFilter, availableFilter, registrationFilter, majorFilter, sort, registeredPlayerIds, majorPlayerIds])
 
   const checkAdminStatus = async () => {

@@ -109,12 +109,14 @@ export default function StartingLineupPage() {
     useEffect(() => {
         if (!isAdmin || !selectedPitcherDate) return
         fetchPitchers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPitchers 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [isAdmin, selectedPitcherDate])
 
     // Fetch lineup data when lineup date changes
     useEffect(() => {
         if (!isAdmin || !selectedLineupDate) return
         fetchLineups()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchLineups 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [isAdmin, selectedLineupDate, selectedGame])
 
     // 換日期：場次重新選
@@ -123,11 +125,13 @@ export default function StartingLineupPage() {
     useEffect(() => {
         if (!isAdmin) return
         fetchPendingTeams()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPendingTeams 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [isAdmin])
 
     useEffect(() => {
         if (!isAdmin) return
         fetchPlayers()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchPlayers 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [isAdmin, selectedLineupDate, selectedPitcherDate])
 
     const normalize = (v) => String(v || '').trim().toLowerCase()

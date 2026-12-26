@@ -102,6 +102,7 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
         }
 
         fetchGames(currentDate);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchGames 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [currentDate, initialDate, initialGames]);
 
     // Close date picker when clicking outside (supports both mouse and touch)

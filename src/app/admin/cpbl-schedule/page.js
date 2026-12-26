@@ -82,6 +82,7 @@ export default function CpblScheduleAdmin() {
         } finally {
             setLoading(false);
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- range 是每次 render 重建的物件，只在 from／to 改變時重新載入
     }, [range.from, range.to]);
 
     useEffect(() => { load(); }, [load]);
@@ -460,13 +461,14 @@ function RangeModal({ dates, defaults, onClose, onSaved }) {
     const years = [...new Set(chosen.map((d) => d.slice(0, 4)))];
 
     // 起始場次編號：該年度、該軍別、該階段的下一號（跨年度時以第一年為準）
+    const firstDate = dates[0];
     useEffect(() => {
-        const year = dates[0].slice(0, 4);
+        const year = firstDate.slice(0, 4);
         let cancelled = false;
         api.getNextGameNo({ year, major: form.major_game, stage: form.stage })
             .then((d) => { if (!cancelled) { set('startNo', d.next_no); setUsed(new Set(d.used || [])); } }).catch(() => { });
         return () => { cancelled = true; };
-    }, [form.major_game, form.stage, dates[0]]);
+    }, [form.major_game, form.stage, firstDate]);
 
     // 每一天的場次編號：自動 = 起始編號 + 第幾場 × 每場加幾；手動 = 使用者自己填的（沒填的用自動值）
     // 第一場用「起始編號」，之後每場加「每場加幾」；遇到已經用過的編號就繼續往後跳，不會跟既有賽事重號
@@ -731,14 +733,15 @@ function BatchPanel({ onDone, onError }) {
     const setC = (k, v) => setConfig((p) => ({ ...p, [k]: v }));
 
     // 開始日期、軍別、階段改變時，帶入下一個場次編號
+    const startYear = config.startDate.slice(0, 4);
     useEffect(() => {
-        const year = config.startDate.slice(0, 4);
+        const year = startYear;
         if (!/^\d{4}$/.test(year)) return;
         let cancelled = false;
         api.getNextGameNo({ year, major: config.majorGame, stage: config.stage })
             .then((d) => { if (!cancelled) { setC('startGameNo', d.next_no); setUsedNos(new Set(d.used || [])); } }).catch(() => { });
         return () => { cancelled = true; };
-    }, [config.startDate.slice(0, 4), config.majorGame, config.stage]);
+    }, [startYear, config.majorGame, config.stage]);
 
     const generate = (e) => {
         e.preventDefault();

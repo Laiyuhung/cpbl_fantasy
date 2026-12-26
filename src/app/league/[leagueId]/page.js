@@ -409,6 +409,7 @@ export default function LeaguePage() {
     };
 
     fetchLeagueData();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchMatchups 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
   }, [leagueId, reloadTick]);
 
   // 季後賽＋排名賽對戰圖（資料庫函式 playoff_plan：就算還沒開打也有完整賽程；函式還沒建立或失敗就不畫對戰圖；舊版對戰圖已移除，要看舊聯盟的季後賽請走歷史賽季頁）
@@ -528,6 +529,7 @@ export default function LeaguePage() {
     if (leagueStatus === 'finished' && leagueId) {
       fetchFinalStandings();
     }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchFinalStandings 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
   }, [leagueId, leagueStatus]);
 
   // No separate fetch needed - liveStandings loaded from bootstrap

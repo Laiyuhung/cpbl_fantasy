@@ -99,6 +99,7 @@ export default function CpblTransactionsPage() {
 
     useEffect(() => {
         fetchDailyTransactions()
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchDailyTransactions 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [fallbackDate])
 
     // 解析預覽（與後端邏輯一致）
