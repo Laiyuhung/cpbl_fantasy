@@ -1021,7 +1021,6 @@ export default function RosterPage() {
                 availableSlots.push({ id: `${position}-${index}`, position });
             }
         });
-        
 
         const candidates = rosterPlayers
             .filter(player => !fixedPlayerIds.has(player.player_id))

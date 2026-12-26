@@ -385,7 +385,6 @@ const EditLeagueSettingsPage = () => {
 
           // 檢查日期是否有效
           if (!isNaN(scoringDate.getTime())) {
-
             const today = new Date();
             today.setHours(0, 0, 0, 0);
 
@@ -405,13 +404,11 @@ const EditLeagueSettingsPage = () => {
 
     // Check if Live Draft Time is at least 2 days before Start Scoring On (Taiwan time)
     if (liveDraftTime && startScoringOn && settings.general['Draft Type'] === 'Live Draft') {
-
       // Parse Live Draft Time (local datetime-local input, treat as Taiwan time)
       const draftDateTime = new Date(liveDraftTime);
 
       // 檢查 draftDateTime 是否有效
       if (!isNaN(draftDateTime.getTime())) {
-
         // 檢查 1: Live Draft Time 必須至少是明天 0:00
         // 距離現在至少 48 小時；沒有改動的時間不檢查（已經很接近的選秀，改其他設定時不會被卡住）
         if (liveDraftTime !== originalDraftTime && liveDraftTime < minDraftTimeLocal()) {

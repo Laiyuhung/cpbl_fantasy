@@ -105,7 +105,7 @@ const eslintConfig = [
       // 用到沒 import 的名稱（例如重構時漏補 import）要在 lint 就擋下，不能等到執行時才 ReferenceError（add-drop 曾因此回 500）
       "no-undef": "error",
       // 不要把除錯用的 console.log 留在正式程式碼（使用者的瀏覽器開發者工具看得到）；console.error／warn 可以。真的需要的診斷請用只在開發環境輸出的 debugLog
-      "no-console": ["warn", { allow: ["error", "warn"] }],
+      "no-console": ["error", { allow: ["error", "warn"] }],
       // effect／memo 的相依陣列少列變數會用到舊值或漏更新（#408 已清到 0 個）。刻意不列的要用 eslint-disable-next-line 並寫明原因
       "react-hooks/exhaustive-deps": "error",
       "no-restricted-imports": ["error", {

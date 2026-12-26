@@ -11,8 +11,7 @@ import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/s
 import { loadLeagueScoring } from '@/lib/server/leagueScoring'
 import { taiwanToday } from '@/lib/shared/taiwanDate'
 
-// 除錯 log 只在開發環境輸出（Workers 上 log 有 CPU 與記錄量成本）
-// 只在開發環境輸出的除錯 log（正式環境是空函式）
+// 除錯 log 只在開發環境輸出（Workers 上 log 有 CPU 與記錄量成本；正式環境是空函式）
 // eslint-disable-next-line no-console
 const debugLog = process.env.NODE_ENV === 'production' ? () => {} : (...args) => console.log(...args)
 

@@ -29,7 +29,7 @@ const TOP_DOMAIN = {
   history: 'standings', schedule: 'schedule', 'schedule-dates': 'schedule', 'cpbl-schedule': 'schedule',
   'league-settings': 'leagueSettings', 'public-leagues': 'leagueRead', managers: 'membership', invites: 'membership', 'transfer-requests': 'membership',
   login: 'account', logout: 'account', 'logout-all': 'account', register: 'account', 'forgot-password': 'account', 'reset-password': 'account',
-  'verify-email': 'account', 'resend-verification': 'account', 'change-password': 'account', user: 'account', username: 'account',
+  'verify-email': 'account', 'resend-verification': 'account', user: 'account', username: 'account',
   navbar: 'home', home: 'home', announcements: 'home', feedback: 'home', notifications: 'notifications', 'system-settings': 'home',
   cron: 'cron', health: 'cron', create_league_quota: 'membership', 'batting-insert': 'adminCpbl', 'pitching-insert': 'adminCpbl', cpbl: 'adminCpbl',
 }
