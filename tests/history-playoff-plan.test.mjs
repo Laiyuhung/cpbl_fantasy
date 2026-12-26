@@ -10,13 +10,16 @@ after(() => db.restore())
 const { historyPlayoffPlan } = await import('../src/lib/shared/historyPlayoffPlan.js')
 const { getHistoryLeagueSummary } = await import('../src/lib/server/domains/standings/index.js')
 
-const M = (key, round, extra = {}) => ({ key, round, kind: 'match', label: '4強賽', a: { sd: 1 }, b: { sd: 4 }, ...extra })
+// 節點形狀貼近真實 playoff_plan：trk 'P' 是季後賽賽道、'C' 是排名賽賽道
+const M = (key, round, extra = {}) => ({ key, round, kind: 'match', trk: 'P', week: 17 + round, label: '4強賽', a: { sd: 1 }, b: { sd: 4 }, phase: 'ended', ...extra })
+const BYE = (key, round, extra = {}) => ({ key, round, kind: 'bye', trk: 'P', week: 17 + round, label: '輪空', a: { sd: 1 }, ...extra })
 const planOf = (nodes, extra = {}) => ({ enabled: true, legacy: true, status: 'finished', projected: false, seeds: [], nodes, ...extra })
 
 test('historyPlayoffPlan：舊聯盟只留有對應真實對戰的場次與輪空，推算出來的排名賽拿掉', () => {
   const out = historyPlayoffPlan(planOf([
     M('R1G1N1', 1, { matchup_id: 'm1' }),
-    { key: 'B1', round: 1, kind: 'bye', a: { sd: 1 } },
+    BYE('B1', 1),
+    BYE('B2', 1, { trk: 'C', a: { sd: 5 } }), // 排名賽賽道推算出來的輪空，沒有真實對應
     M('R1G2N1', 1, { label: '排名賽 · 第5、6名' }), // 沒打過
     M('R2G1N1', 2, { matchup_id: 'm2', label: '冠軍賽' }),
     M('R2G2N1', 2, { label: '排名賽 · 季軍賽（第3、4名）' }), // 沒打過
@@ -25,8 +28,18 @@ test('historyPlayoffPlan：舊聯盟只留有對應真實對戰的場次與輪�
   assert.equal(out.legacy, true)
 })
 
-test('historyPlayoffPlan：新版引擎的聯盟原樣呈現（排名賽也是真的）', () => {
-  const nodes = [M('R1G1N1', 1, { matchup_id: 'm1' }), M('R1G2N1', 1, { label: '排名賽 · 第5、6名' })]
+test('historyPlayoffPlan：舊聯盟留下的輪空只有季後賽賽道（trk P）的', () => {
+  const out = historyPlayoffPlan(planOf([
+    M('R1G1N1', 1, { matchup_id: 'm1' }),
+    BYE('BP', 1),
+    BYE('BC1', 1, { trk: 'C', a: { sd: 5 } }),
+    BYE('BC2', 1, { trk: 'C', a: { sd: 6 } }),
+  ]))
+  assert.deepEqual(out.nodes.filter((n) => n.kind === 'bye').map((n) => n.key), ['BP'])
+})
+
+test('historyPlayoffPlan：新版引擎的聯盟原樣呈現（排名賽與排名賽賽道的輪空也是真的）', () => {
+  const nodes = [M('R1G1N1', 1, { matchup_id: 'm1' }), M('R1G2N1', 1, { trk: 'C', label: '排名賽 · 第5、6名' }), BYE('BC', 1, { trk: 'C', a: { sd: 5 } })]
   assert.deepEqual(historyPlayoffPlan(planOf(nodes, { legacy: false })).nodes, nodes)
 })
 
