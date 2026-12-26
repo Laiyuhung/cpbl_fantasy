@@ -9,7 +9,7 @@
     "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint src tests scripts --max-warnings 154",
+    "lint": "eslint src tests scripts --max-warnings 118",
     "cpbl:ingest": "node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
