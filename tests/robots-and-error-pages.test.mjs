@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
+import * as espree from 'espree'
 
 // #411：robots.txt 規則、中文 404／錯誤頁、metadata 描述。
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
@@ -22,6 +23,16 @@ test('robots：公開頁可抓，後台、API、登入後的路徑不能抓', ()
   for (const p of ['/admin', '/admin/cron-health', '/api/login', '/league/abc/roster', '/home', '/profile', '/create_league']) assert.equal(allowed(p), false, p)
 })
 
+test('robots：公開的 /notifications/guide 可抓（比 /notifications 更具體的 Allow 要贏）；帶一次性 token 的頁面與維護頁不能抓', () => {
+  assert.equal(allowed('/notifications'), false)
+  assert.equal(allowed('/notifications/guide'), true)
+  for (const p of ['/reset-password', '/verify-email', '/unlock-login', '/maintenance']) assert.equal(allowed(p), false, p)
+})
+
+test('robots：沒有「Allow 和 Disallow 完全相同」的矛盾規則', () => {
+  for (const r of ROBOTS_ALLOW) assert.equal(ROBOTS_DISALLOW.includes(r), false, r)
+})
+
 test('robots：回傳格式（單一 * 規則，allow／disallow 就是共用清單）', () => {
   const { rules } = robots()
   assert.equal(rules.length, 1)
@@ -41,8 +52,81 @@ test('metadata 描述是中文，並和 manifest 一致', () => {
   assert.equal(JSON.parse(read('public/manifest.webmanifest')).description, '中華職棒 Fantasy 棒球')
 })
 
-test('中間件不攔 /robots.txt（維護模式時搜尋引擎也拿得到）', () => {
-  assert.match(read('src/middleware.js'), /manifest\.webmanifest\|robots\.txt\|icons\//)
+test('中間件只精確放行 /robots.txt（維護模式時搜尋引擎也拿得到；/robots.txt.bak 之類不跳過中間件）', () => {
+  const src = read('src/middleware.js')
+  const m = /matcher:\s*\['([^']+)'\]/.exec(src)
+  assert.ok(m, '找不到 matcher')
+  // 檔案裡的字串字面值要先還原跳脫（'\\.' → '\.'），再用和 Next 相同的方式包成 regex 比對
+  const inner = m[1].replace(/\\\\/g, '\\')
+  const re = new RegExp(`^${inner}$`)
+  for (const p of ['/robots.txt', '/favicon.ico', '/sw.js', '/manifest.webmanifest']) assert.equal(re.test(p), false, `${p} 不該經過中間件`)
+  for (const p of ['/robots.txt.bak', '/robots.txt/x', '/robots-txt', '/xrobots.txt', '/home', '/maintenance', '/api/login']) assert.equal(re.test(p), true, `${p} 要經過中間件`)
+})
+
+// 錯誤頁會不會把錯誤內容印給使用者：用 AST 檢查，不靠字串比對（改變數名稱、用 props.error 都躲不掉）。
+// 規則：頁面元件（default export）的參數裡，除了 reset 以外的東西都視為「錯誤內容」；它們不能出現在回傳的 JSX 裡。
+//   · ({ error, reset })、({ reset, err })、({ error: e })  → 除了 reset 的綁定名稱都不能在 JSX 裡被引用
+//   · (props)  → JSX 裡只能用 props.reset，其他（props.error…）不行
+export function leaksErrorDetails(source) {
+  const ast = espree.parse(source, { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } })
+  const decl = ast.body.find((n) => n.type === 'ExportDefaultDeclaration')
+  if (!decl) throw new Error('找不到 default export')
+  const fn = decl.declaration
+  const param = fn.params[0]
+  const unsafe = new Set()
+  let isProps = false
+  if (param?.type === 'Identifier') { unsafe.add(param.name); isProps = true }
+  else if (param?.type === 'ObjectPattern') {
+    for (const prop of param.properties) {
+      if (prop.type === 'RestElement') { unsafe.add(prop.argument.name); continue }
+      const key = prop.key?.name ?? prop.key?.value
+      if (key === 'reset') continue
+      const v = prop.value.type === 'AssignmentPattern' ? prop.value.left : prop.value
+      if (v.type === 'Identifier') unsafe.add(v.name)
+    }
+  }
+  if (unsafe.size === 0) return false
+  let leaked = false
+  const visit = (node, inJsx, parent, key) => {
+    if (!node || typeof node.type !== 'string' || leaked) return
+    const nowJsx = inJsx || node.type === 'JSXElement' || node.type === 'JSXFragment'
+    if (nowJsx && node.type === 'Identifier' && unsafe.has(node.name)) {
+      const isMemberProp = parent?.type === 'MemberExpression' && key === 'property' && !parent.computed
+      const isObjKey = parent?.type === 'Property' && key === 'key' && !parent.computed
+      const isResetOnProps = isProps && parent?.type === 'MemberExpression' && key === 'object' && parent.property?.name === 'reset' && !parent.computed
+      if (!isMemberProp && !isObjKey && !isResetOnProps) leaked = true
+    }
+    for (const k of Object.keys(node)) {
+      const v = node[k]
+      if (Array.isArray(v)) v.forEach((c) => visit(c, nowJsx, node, k))
+      else if (v && typeof v.type === 'string') visit(v, nowJsx, node, k)
+    }
+  }
+  visit(fn.body, false, fn, 'body')
+  return leaked
+}
+
+test('leaksErrorDetails：各種寫法都抓得到（改名、props、字串化），沒用到錯誤內容的不誤判', () => {
+  const wrap = (params, jsx) => `export default function P(${params}) { return (<div>${jsx}</div>) }`
+  const leaks = [
+    ['{ error, reset }', '{error.message}'],
+    ['{ error, reset }', '{String(error)}'],
+    ['{ error, reset }', '<p title={error.digest}>x</p>'],
+    ['{ reset, err }', '{err.message}'],
+    ['{ error: e, reset }', '{e.stack}'],
+    ['{ error = {}, reset }', '{error.message}'],
+    ['props', '{props.error.message}'],
+    ['props', '{JSON.stringify(props)}'],
+    ['{ reset, ...rest }', '{rest.error.message}'],
+  ]
+  for (const [params, jsx] of leaks) assert.equal(leaksErrorDetails(wrap(params, jsx)), true, `${params} / ${jsx}`)
+  const safe = [
+    ['{ reset }', '<button onClick={() => reset()}>x</button>'],
+    ['{ error, reset }', '<button onClick={() => reset()}>x</button>'],
+    ['props', '<button onClick={() => props.reset()}>x</button>'],
+    ['', '<p>x</p>'],
+  ]
+  for (const [params, jsx] of safe) assert.equal(leaksErrorDetails(wrap(params, jsx)), false, `${params} / ${jsx}`)
 })
 
 test('404／錯誤頁：中文、有回首頁，不顯示錯誤的技術細節', () => {
@@ -54,7 +138,7 @@ test('404／錯誤頁：中文、有回首頁，不顯示錯誤的技術細節',
     assert.match(src, /^'use client'/, `${f} 必須是 client component`)
     assert.match(src, /重新整理/)
     assert.match(src, /href="\/home"/)
-    assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /error\.(message|stack|digest)|\{\s*error\b|\(\s*\{\s*error/, `${f} 不能把錯誤內容印給使用者`)
+    assert.equal(leaksErrorDetails(src), false, `${f} 不能把錯誤內容印給使用者`)
   }
   assert.match(read('src/app/global-error.js'), /<html[\s\S]*<body/, 'global-error 要自己輸出 html／body')
 })
