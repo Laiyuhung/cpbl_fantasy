@@ -124,17 +124,6 @@ export default function MoveModal({
             return isActivePos(projectedPos);
         }).length;
 
-        console.log('[MoveModal] Validating Active Limit:', {
-            currentPos,
-            targetPos,
-            swapPlayerId,
-            activeLimit,
-            projectedActiveCount,
-            projectedActiveForeignerCount,
-            limitCheck: projectedActiveCount > activeLimit ? 'FAIL' : 'PASS',
-            rosterConfig: rosterPositionsConfig
-        });
-
         if (projectedActiveCount > activeLimit) {
             return { isValid: false, message: `超過 Active 名單人數上限（${activeLimit}）` };
         }

@@ -1067,7 +1067,6 @@ async function insertStatRecords(kind, body) {
     const { data: existed } = await repo.findTeamStatsRow(targetTable, tag.game_uuid, tag.team)
     if (existed && existed.length > 0) throw new ApiError(409, dupMessage)
   }
-  console.log(`🟡 Inserting ${records.length} ${log} into ${targetTable}`)
   const { error } = await repo.insertStats(targetTable, records)
   if (error) {
     console.error('❌ Supabase insert 錯誤:', error)
@@ -1136,7 +1135,6 @@ function parsePitchingLine(line, index, date, isMajor) {
     game_date: date,
     is_major: isMajor,
   }
-  console.log(`✅ 第 ${index + 1} 筆解析結果:`, parsed)
   return parsed
 }
 
@@ -1147,7 +1145,6 @@ export async function insertPitchingStats(body) {
   const { text, date, isMajor } = body
   if (!text || !date || typeof isMajor !== 'boolean') throw new ApiError(400, '缺少必要欄位')
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line)
-  console.log('🟡 接收到資料筆數:', lines.length)
   const records = lines.map((line, i) => parsePitchingLine(line, i, date, isMajor))
   const { error } = await repo.insertStats('pitching_stats', records)
   if (error) {

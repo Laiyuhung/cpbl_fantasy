@@ -1003,31 +1003,7 @@ export default function RosterPage() {
     };
 
     const buildAutoStartPlan = (rosterForDate, gameDate) => {
-        console.log(`\n📋 Building auto start plan for ${gameDate}`);
-        
         const rosterPlayers = rosterForDate.filter(player => !player.isEmpty && player.player_id !== 'empty');
-        console.log(`📊 Total players in roster: ${rosterPlayers.length}`);
-        
-        // Analyze all players with games today
-        const todayStr = getTodayTW();
-        if (gameDate === todayStr) {
-            const playersWithGames = rosterPlayers.filter(p => p.game_info && !p.game_info.is_postponed);
-            console.log(`\n⏰ Game time status (${playersWithGames.length} players with games today):`);
-            
-            playersWithGames.forEach(p => {
-                const started = getGameStartedInfo(p, gameDate);
-                if (started) {
-                    console.log(`  🎮 STARTED: ${p.name} (${p.position}) - 已開賽 ${started.minutesElapsed} 分鐘 | ${p.game_info.is_home ? 'vs' : '@'} ${p.game_info.opponent}`);
-                } else if (p.game_info.time) {
-                    try {
-                        const gameTime = new Date(p.game_info.time).toLocaleTimeString([], {hour: '2-digit', minute: '2-digit', hour12: false});
-                        console.log(`  ⏳ UPCOMING: ${p.name} (${p.position}) - ${gameTime} | ${p.game_info.is_home ? 'vs' : '@'} ${p.game_info.opponent}`);
-                    } catch (e) {
-                        console.log(`  ⏳ UPCOMING: ${p.name} (${p.position}) - TBD | ${p.game_info.is_home ? 'vs' : '@'} ${p.game_info.opponent}`);
-                    }
-                }
-            });
-        }
         
         // Identify locked players (active starters that cannot move)
         const fixedPlayerIds = new Set(
@@ -1036,20 +1012,6 @@ export default function RosterPage() {
                 .map(player => player.player_id)
         );
         
-        if (fixedPlayerIds.size > 0) {
-            console.log(`\n🔒 Locked active starters (cannot move to bench):`);
-            rosterPlayers
-                .filter(p => fixedPlayerIds.has(p.player_id))
-                .forEach(p => {
-                    const started = getGameStartedInfo(p, gameDate);
-                    if (started) {
-                        console.log(`  🚫 ${p.name} (${p.position}) - 已開賽 ${started.minutesElapsed} 分鐘`);
-                    } else {
-                        console.log(`  🚫 ${p.name} (${p.position})`);
-                    }
-                });
-        }
-
         const availableSlots = [];
         ACTIVE_POSITIONS_ORDER.forEach(position => {
             const total = parseInt(rosterPositionsConfig[position], 10) || 0;
@@ -1060,7 +1022,6 @@ export default function RosterPage() {
             }
         });
         
-        console.log(`📌 Available slots: ${ACTIVE_POSITIONS_ORDER.map(pos => `${pos}:${availableSlots.filter(s => s.position === pos).length}`).join(', ')}`);
 
         const candidates = rosterPlayers
             .filter(player => !fixedPlayerIds.has(player.player_id))
@@ -1069,8 +1030,6 @@ export default function RosterPage() {
             // 🔴 CRITICAL: Exclude already-started players - they cannot move to active slots
             .filter(player => {
                 if (isGameStartedForPlayer(player, gameDate)) {
-                    const started = getGameStartedInfo(player, gameDate);
-                    console.log(`🚫 EXCLUDE: ${player.name} (${player.position}) - 已開賽 ${started.minutesElapsed} 分鐘，不能激活`);
                     return false;
                 }
                 return true;
@@ -1103,8 +1062,6 @@ export default function RosterPage() {
                 }
                 return left.player.name.localeCompare(right.player.name);
             });
-
-        console.log(`🔍 Candidates for assignment (${candidates.length}):`, candidates.map(c => `${c.player.name}(${c.player.position}→${c.eligibleSlots.map(s => s.position).join(',')})`).join(', '));
 
         const candidateById = new Map(candidates.map(entry => [entry.player.player_id, entry]));
         const slotMatches = new Map();
@@ -1183,36 +1140,6 @@ export default function RosterPage() {
             }
         });
 
-        // Log final plan
-        console.log(`\n✅ Final desired positions:`);
-        
-        // Count changes
-        let benches = 0;
-        let activations = 0;
-        const excludedStarted = rosterPlayers.filter(p => isGameStartedForPlayer(p, gameDate) && ACTIVE_POSITIONS_ORDER.includes(p.position));
-        
-        rosterPlayers.forEach(player => {
-            const desired = desiredPositions.get(player.player_id);
-            if (desired !== player.position) {
-                if (desired === 'BN') {
-                    benches++;
-                } else if (ACTIVE_POSITIONS_ORDER.includes(desired)) {
-                    activations++;
-                }
-                console.log(`  ${player.name}: ${player.position} → ${desired}`);
-            }
-        });
-
-        if (excludedStarted.length > 0) {
-            console.log(`\n🚫 Excluded from activation (已開賽球員): ${excludedStarted.length}`);
-            excludedStarted.forEach(p => {
-                const started = getGameStartedInfo(p, gameDate);
-                console.log(`  ${p.name} (${p.position}) - 已開賽 ${started.minutesElapsed} 分鐘`);
-            });
-        }
-        
-        console.log(`\n📊 Summary: ${benches} bench moves, ${activations} activations, ${excludedStarted.length} excluded (started)`);
-
         return { desiredPositions, fixedPlayerIds };
     };
 
@@ -1233,8 +1160,6 @@ export default function RosterPage() {
     };
 
     const executeStartActiveForDate = async (gameDate) => {
-        console.log(`🔄 Executing Start Active for ${gameDate}`);
-        
         try {
             const data = await getRoster(leagueId, myManagerId, gameDate);
 
@@ -1245,11 +1170,9 @@ export default function RosterPage() {
 
             // Build locked positions map from fixedPlayerIds
             const lockedByPosition = new Map();
-            const lockedPlayers = [];
             rosterPlayers.forEach(player => {
                 if (fixedPlayerIds.has(player.player_id) && ACTIVE_POSITIONS_ORDER.includes(player.position)) {
                     lockedByPosition.set(player.position, { name: player.name, player_id: player.player_id });
-                    lockedPlayers.push(player);
                 }
             });
 
@@ -1258,18 +1181,6 @@ export default function RosterPage() {
                 .filter(player => !fixedPlayerIds.has(player.player_id))
                 .filter(player => desiredPositions.get(player.player_id) !== player.position)
                 .sort((left, right) => ACTIVE_POSITIONS_ORDER.indexOf(left.position) - ACTIVE_POSITIONS_ORDER.indexOf(right.position));
-
-            console.log(`\n🔐 Protected from benching (${lockedPlayers.length}):`);
-            lockedPlayers.forEach(p => {
-                const started = getGameStartedInfo(p, gameDate);
-                if (started) {
-                    console.log(`  🚫 ${p.name} (${p.position}) - 已開賽 ${started.minutesElapsed} 分鐘 | ${p.game_info?.is_home ? 'vs' : '@'} ${p.game_info?.opponent}`);
-                } else {
-                    console.log(`  🚫 ${p.name} (${p.position}) - 保護中`);
-                }
-            });
-
-            console.log(`\n📥 Will bench (${playersToBench.length}):`, playersToBench.map(p => `${p.name}(${p.position})`).join(', ') || 'none');
 
             // Filter playersToActivate: exclude those whose target position is occupied by a locked player
             const playersToActivate = rosterPlayers
@@ -1286,34 +1197,19 @@ export default function RosterPage() {
                     return leftTarget - rightTarget;
                 });
 
-            console.log(`📊 Plan: bench ${playersToBench.length}, activate ${playersToActivate.length}`);
-
-            console.log(`\n📋 Activation targets (${playersToActivate.length}):`);
-            playersToActivate.forEach(p => {
-                const targetPos = desiredPositions.get(p.player_id);
-                console.log(`  ✅ ${p.name} (${p.position}) → ${targetPos}`);
-            });
-
             const moveDetails = [];
 
             // Bench moves first
-            console.log(`\n⏳ Executing bench moves...`);
-            let benchCount = 0;
             for (const player of playersToBench) {
                 const currentPosition = currentPositions.get(player.player_id);
                 if (currentPosition === 'BN') continue;
 
-                console.log(`  ▶️ ${player.name}: ${currentPosition} → BN`);
                 await applyRosterMove(player.player_id, currentPosition, 'BN', gameDate);
                 currentPositions.set(player.player_id, 'BN');
                 moveDetails.push({ name: player.name, from: currentPosition, to: 'BN' });
-                benchCount++;
             }
-            console.log(`  ✅ Benched: ${benchCount}`);
 
             // Activate moves
-            console.log(`\n⏳ Executing activation moves...`);
-            let activateCount = 0;
             for (const player of playersToActivate) {
                 const targetPosition = desiredPositions.get(player.player_id);
                 const currentPosition = currentPositions.get(player.player_id);
@@ -1322,19 +1218,14 @@ export default function RosterPage() {
 
                 // Double-check target position not occupied by a locked player
                 if (lockedByPosition.has(targetPosition)) {
-                    console.log(`  ⚠️  ${player.name}: target ${targetPosition} locked, skip`);
                     continue;
                 }
 
-                console.log(`  ▶️ ${player.name}: ${currentPosition} → ${targetPosition}`);
                 await applyRosterMove(player.player_id, currentPosition, targetPosition, gameDate);
                 currentPositions.set(player.player_id, targetPosition);
                 moveDetails.push({ name: player.name, from: currentPosition, to: targetPosition });
-                activateCount++;
             }
-            console.log(`  ✅ Activated: ${activateCount}`);
 
-            console.log(`\n📊 Total: ${moveDetails.length} moves completed\n`);
             return moveDetails;
         } catch (error) {
             console.error(`❌ executeStartActiveForDate error: ${error.message}`);
