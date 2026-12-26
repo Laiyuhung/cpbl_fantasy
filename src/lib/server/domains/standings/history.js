@@ -10,6 +10,7 @@ import * as repo from './repo'
 import { addPlayoffTieReasons } from './tieNotes'
 import { isSettledTiedMatchup } from '@/lib/shared/tieNoteText'
 import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
+import { historyPlayoffPlan } from '@/lib/shared/historyPlayoffPlan'
 
 const isMissingTable = (error) => error && (error.code === '42P01' || error.code === 'PGRST205' || /does not exist|Could not find the table/i.test(error.message || ''))
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i // 網址上的聯盟 ID 不是這個格式就一律當成「找不到」，不要丟給資料庫
@@ -244,6 +245,17 @@ export async function getHistoryLeagueSummary(leagueId, userId) {
   const tieReasons = Object.fromEntries((await addPlayoffTieReasons(leagueId, tieNodes)).filter((n) => n.tb_reason)
     .map((n) => [n.key, { ...n.tb_reason, winner_manager_id: n.tb_reason.winner_sd != null ? (mgrOfSeed[n.tb_reason.winner_sd] || null) : null }]))
 
+  // 新版對戰圖（和聯盟總覽同一個元件）用的資料；讀不到就不附（歷史頁退回原本的對戰圖，不影響整頁）
+  let plan = null
+  try {
+    const { data, error } = await repo.playoffPlan(leagueId)
+    if (error) throw error
+    if (data && Array.isArray(data.nodes)) data.nodes = await addPlayoffTieReasons(leagueId, data.nodes)
+    plan = historyPlayoffPlan(data)
+  } catch (e) {
+    console.error('[history] playoff_plan failed:', e)
+  }
+
   return {
     league: { league_id: leagueId, season: access.season, is_test: access.isTest, name: settings.league_name, settings, weights: weightsRes.data || [] },
     members,
@@ -251,7 +263,7 @@ export async function getHistoryLeagueSummary(leagueId, userId) {
     final_ranks: finals,
     champion_id: championId,
     schedule: scheduleRes.data || [],
-    playoffs: { seeds: seedsRes.data || [], bracket, matchups: playoffMatchups, eliminated: eliminatedRes.data || [], tie_reasons: tieReasons },
+    playoffs: { seeds: seedsRes.data || [], bracket, matchups: playoffMatchups, eliminated: eliminatedRes.data || [], tie_reasons: tieReasons, plan },
     counts: { transactions: txCount.count || 0, picks: pickCount.count || 0 },
     me: { manager_id: access.userId, is_site_admin: access.isSiteAdmin, in_league: members.some((m) => m.manager_id === access.userId) },
   }

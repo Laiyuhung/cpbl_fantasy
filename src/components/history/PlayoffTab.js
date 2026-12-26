@@ -1,9 +1,11 @@
 'use client'
 import { translateWeekLabel } from '@/components/overview/shared'
+import PlayoffBracket from '@/components/overview/PlayoffBracket'
 import { playoffTieText } from '@/lib/shared/tieNoteText'
 import { Empty, Panel, managerLabel, rankText } from './ui'
 
-// 季後賽：種子排名與對戰圖（依輪次排列），贏的一方標示出來。
+// 季後賽：對戰圖與種子排名。對戰圖用和聯盟總覽同一個新版元件（PlayoffBracket，資料 playoffs.plan 由伺服器附上、只含真正打過的場次）；
+// 讀不到 plan 時退回下面原本的依輪次排列（贏的一方標示出來）。
 export default function PlayoffTab({ data }) {
   const { playoffs, members, final_ranks: finals, champion_id: championId } = data
   const memberBy = Object.fromEntries(members.map((m) => [m.manager_id, m]))
@@ -12,6 +14,7 @@ export default function PlayoffTab({ data }) {
   const matchBy = Object.fromEntries((playoffs.matchups || []).map((m) => [m.id, m]))
   const eliminated = new Set((playoffs.eliminated || []).filter((e) => e.eliminated).map((e) => e.manager_id))
   const bracket = playoffs.bracket || []
+  const plan = playoffs.plan || null
   if (!bracket.length && !(playoffs.seeds || []).length) return <Empty title="這個聯盟沒有季後賽" text={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} />
 
   const rounds = [...new Set(bracket.map((b) => b.round_number))].sort((a, b) => a - b)
@@ -33,34 +36,38 @@ export default function PlayoffTab({ data }) {
 
   return (
     <div className="space-y-4">
-      <Panel title="季後賽對戰圖" description={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} testid="playoff-bracket">
-        <div className="overflow-x-auto p-4 sm:p-6">
-          <div className="flex min-w-max gap-6">
-            {rounds.map((r) => (
-              <div key={r} className="flex w-64 flex-col justify-around gap-3">
-                <div className="text-center text-xs font-black tracking-widest text-slate-500 dark:text-slate-400">{translateWeekLabel(bracket.find((b) => b.round_number === r)?.bracket_label) || `第 ${r} 輪`}</div>
-                {bracket.filter((b) => b.round_number === r).map((b) => {
-                  const m = matchBy[b.matchup_id]
-                  const bye = b.bracket_type === 'bye' || !b.manager_b_seed
-                  const aId = m?.manager_id_a, bId = m?.manager_id_b
-                  return (
-                    <div key={b.matchup_id || `${r}-${b.manager_a_seed}`} data-testid="bracket-match" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-800/60">
-                      {side(b.manager_a_seed, aId, m?.score_a, !!aId && winnerOf(m) === aId, !!aId && !m?.winner_manager_id && winnerOf(m) === aId)}
-                      <div className="border-t border-slate-100 dark:border-white/5" />
-                      {bye ? <div className="px-3 py-2 text-xs font-bold text-slate-400">輪空（直接晉級）</div> : side(b.manager_b_seed, bId, m?.score_b, !!bId && winnerOf(m) === bId, !!bId && !m?.winner_manager_id && winnerOf(m) === bId)}
-                      {m && tieReasons[m.id] && (
-                        <div data-testid="playoff-tie-reason" className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold leading-snug text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
-                          平手判定：{playoffTieText(tieReasons[m.id])}
-                        </div>
-                      )}
-                    </div>
-                  )
-                })}
-              </div>
-            ))}
+      {plan ? (
+        <PlayoffBracket plan={plan} myManagerId={data.me?.manager_id} className="" />
+      ) : (
+        <Panel title="季後賽對戰圖" description={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} testid="playoff-bracket">
+          <div className="overflow-x-auto p-4 sm:p-6">
+            <div className="flex min-w-max gap-6">
+              {rounds.map((r) => (
+                <div key={r} className="flex w-64 flex-col justify-around gap-3">
+                  <div className="text-center text-xs font-black tracking-widest text-slate-500 dark:text-slate-400">{translateWeekLabel(bracket.find((b) => b.round_number === r)?.bracket_label) || `第 ${r} 輪`}</div>
+                  {bracket.filter((b) => b.round_number === r).map((b) => {
+                    const m = matchBy[b.matchup_id]
+                    const bye = b.bracket_type === 'bye' || !b.manager_b_seed
+                    const aId = m?.manager_id_a, bId = m?.manager_id_b
+                    return (
+                      <div key={b.matchup_id || `${r}-${b.manager_a_seed}`} data-testid="bracket-match" className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-800/60">
+                        {side(b.manager_a_seed, aId, m?.score_a, !!aId && winnerOf(m) === aId, !!aId && !m?.winner_manager_id && winnerOf(m) === aId)}
+                        <div className="border-t border-slate-100 dark:border-white/5" />
+                        {bye ? <div className="px-3 py-2 text-xs font-bold text-slate-400">輪空（直接晉級）</div> : side(b.manager_b_seed, bId, m?.score_b, !!bId && winnerOf(m) === bId, !!bId && !m?.winner_manager_id && winnerOf(m) === bId)}
+                        {m && tieReasons[m.id] && (
+                          <div data-testid="playoff-tie-reason" className="border-t border-amber-200 bg-amber-50 px-3 py-1.5 text-[11px] font-semibold leading-snug text-amber-800 dark:border-amber-400/20 dark:bg-amber-500/10 dark:text-amber-200">
+                            平手判定：{playoffTieText(tieReasons[m.id])}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                </div>
+              ))}
+            </div>
           </div>
-        </div>
-      </Panel>
+        </Panel>
+      )}
 
       <Panel title="季後賽種子與最終名次">
         <ul className="divide-y divide-slate-100 dark:divide-white/5">
