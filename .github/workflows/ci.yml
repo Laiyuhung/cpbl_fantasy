@@ -12,15 +12,15 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: npm
       - run: npm ci
       - name: 單元測試
         run: npm test
       - name: API 契約測試（隔離的假資料庫：#352 球員資料表、#354 待選清單重複回 409）
         run: npm run test:contracts
-      - name: Lint（只擋錯誤，警告不擋）
-        run: npx next lint --max-warnings 1000
+      - name: Lint（錯誤與「警告超過現況數字」都會擋；警告變少時請一併調低 package.json 的 --max-warnings）
+        run: npm run lint
       - name: Build ＋ Cloudflare Worker 打包（用假的環境變數，不連任何真實資料庫）
         # opennextjs-cloudflare build 會先跑 npm run build（next build），再打包成 .open-next/worker.js；
         # 打包失敗或 Workers 相容性問題在這裡就會擋下，不用等到手動部署。

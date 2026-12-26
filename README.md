@@ -46,11 +46,11 @@ docs/             文件
 
 ## 本機開發
 
-需要 Node.js 22+。
+需要 Node.js 22.19 以上（`package.json` 的 `engines`；版本也寫在 `.nvmrc`，用 nvm／fnm 的話直接 `nvm use`）。
 
 ```bash
 npm install
-cp .env.example .env.local   # 沒有 .env.example 時，依下表自己建立 .env.local
+cp .env.example .env.local   # 依 .env.example 的說明填值（哪些必填、哪些只有腳本用）
 npm run dev                  # http://localhost:3000
 ```
 
