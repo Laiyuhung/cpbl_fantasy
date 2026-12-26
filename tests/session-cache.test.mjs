@@ -94,13 +94,26 @@ test('重查時資料庫失敗：當 unavailable，不沿用舊版本判成 inva
   })
 })
 
+// 130 個沒快取過的使用者、帳號不存在（資料庫回空）：額度內的查到「沒有這個帳號」＝invalid，超過額度的查不了＝unavailable
+async function runQuotaLoop() {
+  return withDb(() => null, async (calls) => {
+    const out = []
+    for (let i = 0; i < 130; i++) out.push((await inspectSession(uuid(1000 + i), `v2.${Math.floor(Date.now() / 1000)}.${'b'.repeat(64)}`)).state)
+    return { queries: calls.length, invalid: out.filter((s) => s === 'invalid').length, unavailable: out.filter((s) => s === 'unavailable').length }
+  })
+}
+
 test('沒快取過的使用者查詢有每秒額度：超過的當成暫時查不到（unavailable），不是 invalid', async (t) => {
   // 額度是以「牆上時鐘的秒」計算：迴圈剛好跨過整秒就會重新計數（約 1% 機率讓 CI 偶爾失敗）。把 Date 固定在一個時間點
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 12, 0, 0, 500) })
-  await withDb(() => null, async (calls) => {
-    const out = []
-    for (let i = 0; i < 130; i++) out.push((await inspectSession(uuid(1000 + i), `v2.${Math.floor(Date.now() / 1000)}.${'b'.repeat(64)}`)).state)
-    assert.ok(calls.length <= 100, `查了 ${calls.length} 次`)
-    assert.ok(out.includes('unavailable'))
-  })
+  // 精確值：額度被改小（例如 100 → 50）或被拿掉都會失敗
+  assert.deepEqual(await runQuotaLoop(), { queries: 100, invalid: 100, unavailable: 30 })
+})
+
+test('_resetSessionCaches 也重置額度：同一個進程、同一個固定秒連跑兩次，兩次都是 100 次查詢', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 12, 0, 0, 500) })
+  const first = await runQuotaLoop()
+  const second = await runQuotaLoop() // withDb 開頭會呼叫 _resetSessionCaches
+  assert.deepEqual(second, first)
+  assert.equal(second.queries, 100)
 })
