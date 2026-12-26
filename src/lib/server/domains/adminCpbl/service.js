@@ -1050,14 +1050,14 @@ export async function getStatsEntryLog(date) {
 }
 
 const STAT_TABLES = {
-  batting: { tables: ['batting_stats', 'batting_stats_2025'], dupMessage: '這場比賽這一隊的打擊數據已經登錄過了', log: 'batting records' },
-  pitching: { tables: ['pitching_stats', 'pitching_stats_2025'], dupMessage: '這場比賽這一隊的投球數據已經登錄過了', log: 'records' },
+  batting: { tables: ['batting_stats', 'batting_stats_2025'], dupMessage: '這場比賽這一隊的打擊數據已經登錄過了' },
+  pitching: { tables: ['pitching_stats', 'pitching_stats_2025'], dupMessage: '這場比賽這一隊的投球數據已經登錄過了' },
 }
 
 // 預先解析好的數據（records 陣列）寫進打擊／投球表。回傳 { count }；不是 records 格式回 null（由呼叫端決定）。
 async function insertStatRecords(kind, body) {
   if (!body.records || !Array.isArray(body.records)) return null
-  const { tables, dupMessage, log } = STAT_TABLES[kind]
+  const { tables, dupMessage } = STAT_TABLES[kind]
   const { records, table } = body
   const targetTable = table || tables[0]
   if (!tables.includes(targetTable)) throw new ApiError(400, '無效的資料表名稱') // 資料表名稱只能是白名單裡的
@@ -1097,7 +1097,7 @@ function parseInnings(str) {
   return parseFloat(str) || 0
 }
 
-function parsePitchingLine(line, index, date, isMajor) {
+function parsePitchingLine(line, date, isMajor) {
   const parts = line.trim().split(/\s+/)
   const sequence = parseInt(parts[0]) || 0
   const name = parts[1] || ''
@@ -1145,7 +1145,7 @@ export async function insertPitchingStats(body) {
   const { text, date, isMajor } = body
   if (!text || !date || typeof isMajor !== 'boolean') throw new ApiError(400, '缺少必要欄位')
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line)
-  const records = lines.map((line, i) => parsePitchingLine(line, i, date, isMajor))
+  const records = lines.map((line) => parsePitchingLine(line, date, isMajor))
   const { error } = await repo.insertStats('pitching_stats', records)
   if (error) {
     console.error('❌ Supabase insert 錯誤:', error)

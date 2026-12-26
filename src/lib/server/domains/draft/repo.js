@@ -6,7 +6,7 @@ import { validateDraftTime, loadDraftSchedule } from '@/lib/shared/draftSlots'
 // 選秀順序、選秀進行、待選清單的資料表／函式操作。回傳 { data, error }，由 service 決定怎麼處理錯誤。
 const PLAYER_COLS = 'name, team, batter_or_pitcher, identity, original_name'
 
-// ── 設定頁用 ──
+// ── 選秀順位與球員 ──
 export const listPicksWithPlayers = (leagueId) => supabase.from('draft_picks')
   .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
   .eq('league_id', leagueId).order('pick_number', { ascending: true })

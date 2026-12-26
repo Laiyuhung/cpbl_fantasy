@@ -88,8 +88,6 @@ export default function MoveModal({
         const limit = parseInt(foreignerActiveLimit, 10);
         if (isNaN(limit)) return { isValid: true };
 
-        const currentPos = player.position;
-
         const swapPlayer = swapPlayerId ? roster.find(p => p.player_id === swapPlayerId) : null;
         const projectedPositions = new Map(
             roster
