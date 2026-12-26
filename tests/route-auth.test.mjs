@@ -30,7 +30,6 @@ const PUBLIC_HANDLERS = {
   'announcements/route.js#GET': '公告（維護模式下也要能讀）',
   'public-leagues/route.js#GET': '公開聯盟列表',
   'cpbl-schedule/route.js#GET': '中職公開賽程',
-  'schedule/route.js#POST': '中職公開賽程',
   'schedule-dates/route.js#GET': '賽程日期（公開）',
   'starting-status/route.js#GET': '先發名單（公開的比賽資訊）',
   'league-settings/start-dates/route.js#GET': '開季日期選項（不涉及任何聯盟的資料，建立聯盟表單用）',

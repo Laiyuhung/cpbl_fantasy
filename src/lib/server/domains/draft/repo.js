@@ -7,9 +7,6 @@ import { validateDraftTime, loadDraftSchedule } from '@/lib/shared/draftSlots'
 const PLAYER_COLS = 'name, team, batter_or_pitcher, identity, original_name'
 
 // ── 設定頁用 ──
-export const hasPickedPlayer = (leagueId) => supabase.from('draft_picks').select('pick_number').eq('league_id', leagueId).not('player_id', 'is', null).limit(1)
-export const listFirstRound = (leagueId) => supabase.from('draft_picks').select('pick_number, manager_id').eq('league_id', leagueId).eq('round_number', 1).order('pick_number', { ascending: true })
-export const listNicknames = (leagueId, managerIds) => supabase.from('league_members').select('manager_id, nickname').eq('league_id', leagueId).in('manager_id', managerIds)
 export const listPicksWithPlayers = (leagueId) => supabase.from('draft_picks')
   .select('pick_number, round_number, manager_id, player_id, picked_at, player:player_list (player_id, name, team, batter_or_pitcher, identity, original_name)')
   .eq('league_id', leagueId).order('pick_number', { ascending: true })

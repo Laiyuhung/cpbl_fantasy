@@ -1,9 +1,9 @@
 # API 一覽表
 
-> 由 `node scripts/gen-api-list.mjs` 自動產生（共 152 支），請不要手動修改。
+> 由 `node scripts/gen-api-list.mjs` 自動產生（共 151 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
-## /api/admin（40）
+## /api/admin（41）
 
 | 網址 | 方法 |
 |---|---|
@@ -60,12 +60,6 @@
 | 網址 | 方法 |
 |---|---|
 | `/api/batting-insert` | POST |
-
-## /api/change-password（1）
-
-| 網址 | 方法 |
-|---|---|
-| `/api/change-password` | POST |
 
 ## /api/cpbl-schedule（1）
 
@@ -150,14 +144,13 @@
 | `/api/league-settings/start-dates` | GET |
 | `/api/league-settings/weights` | GET, POST, DELETE |
 
-## /api/league（44）
+## /api/league（43）
 
 | 網址 | 方法 |
 |---|---|
 | `/api/league/[leagueId]` | GET, DELETE |
 | `/api/league/[leagueId]/acquisitions` | GET |
 | `/api/league/[leagueId]/acquisitions/bulk` | POST |
-| `/api/league/[leagueId]/draft-order` | GET |
 | `/api/league/[leagueId]/draft-picks` | GET |
 | `/api/league/[leagueId]/draft-reset` | GET, POST |
 | `/api/league/[leagueId]/draft/init` | POST |
@@ -295,12 +288,6 @@
 |---|---|
 | `/api/reset-password` | POST |
 
-## /api/schedule（1）
-
-| 網址 | 方法 |
-|---|---|
-| `/api/schedule` | POST |
-
 ## /api/schedule-dates（1）
 
 | 網址 | 方法 |
@@ -328,6 +315,12 @@
 | `/api/trade/pending` | GET, POST |
 | `/api/trade/respond` | POST |
 | `/api/trade/veto` | POST |
+
+## /api/transfer-requests（1）
+
+| 網址 | 方法 |
+|---|---|
+| `/api/transfer-requests/[requestId]` | GET, POST |
 
 ## /api/user（2）
 

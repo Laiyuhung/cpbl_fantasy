@@ -9,7 +9,7 @@ const apiRoot = path.resolve('src/app/api')
 
 // ── 領域對照 ──（url 以 /api/ 之後的部分比對；league/[leagueId]/ 前綴先拿掉）
 const LEAGUE_DOMAIN = {
-  draft: ['draft', 'draft-order', 'draft-picks', 'draft-reset'],
+  draft: ['draft', 'draft-picks', 'draft-reset'],
   roster: ['ownership', 'transaction', 'roster', 'acquisitions', 'transactions', 'weekly-ip'],
   matchup: ['matchups'],
   standings: ['standings', 'rankings', 'team-rankings', 'final-standings', 'record-book', 'playoff-matchups', 'playoff-plan', 'finalized'],

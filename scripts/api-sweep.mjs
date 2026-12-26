@@ -54,7 +54,7 @@ const routes = []
   }
 })(root)
 routes.sort()
-const PARAMS = { '/api/cpbl-schedule': '?date=2026-12-12', '/api/schedule/daily': '?date=2026-12-12' }
+const PARAMS = { '/api/cpbl-schedule': '?date=2026-12-12' }
 
 const keysOf = (j) => (j && typeof j === 'object' && !Array.isArray(j)) ? Object.keys(j).sort().join(',') : Array.isArray(j) ? 'array' : typeof j
 const results = {}
