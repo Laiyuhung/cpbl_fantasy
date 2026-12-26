@@ -153,14 +153,103 @@ test('選秀規則的數字與程式一致', () => {
 
 test('守位資格的數字與資料庫視圖、陣容頁說明一致', () => {
   const sql = read('supabase/migrations/20261207_position_eligibility_2026_2027.sql')
-  assert.match(sql, new RegExp(`games >= ${GUIDE_FACTS.batterPositionGames}`))
-  assert.match(sql, new RegExp(`${GUIDE_FACTS.spStarts}`))
-  assert.match(sql, new RegExp(`${GUIDE_FACTS.rpAppearances}`))
+  // 比對「帶著上下文」的條件式，不是單獨一個數字（數字本身幾乎任何 SQL 都有）：
+  //   打者：counts.games >= 8（C／1B／…／OF／CI／MI 共用同一個門檻）；先發投手：sp.g >= 3；後援投手：rp.g >= 5
+  const batterGates = sql.match(/counts\.games >= (\d+)/g) || []
+  assert.ok(batterGates.length >= 4, '打者守位門檻的條件式（單一守位、OF、CI、MI 各一條）')
+  for (const g of batterGates) assert.equal(Number(g.match(/\d+/)[0]), GUIDE_FACTS.batterPositionGames, g)
+  assert.match(sql, new RegExp(`FROM sp WHERE sp\\.g >= ${GUIDE_FACTS.spStarts}\\b`), 'SP 的先發登板門檻')
+  assert.match(sql, new RegExp(`FROM rp WHERE rp\\.g >= ${GUIDE_FACTS.rpAppearances}\\b`), 'RP 的後援登板門檻')
   const page = read('src/app/league/[leagueId]/roster/page.js')
   for (const n of [GUIDE_FACTS.batterPositionGames, GUIDE_FACTS.spStarts, GUIDE_FACTS.rpAppearances]) assert.match(page, new RegExp(`${n} 場（含）以上`))
 })
 
+test('守位資格排除春訓：視圖有排除春訓日期，而且春訓日期還是「預設值」（教學才寫「以實際公告為準」）', () => {
+  const sql = read('supabase/migrations/20261207_position_eligibility_2026_2027.sql')
+  assert.match(sql, /NOT \(b\.game_date BETWEEN '2027-02-15'::date AND '2027-03-25'::date\)/, '打者排除 2027 春訓')
+  assert.match(sql, /NOT \(s\.game_date BETWEEN '2027-02-15'::date AND '2027-03-25'::date\)/, '投手排除 2027 春訓')
+  assert.match(sql, /預設日期/, '春訓日期在 migration 註解裡標明是預設日期')
+  const text = JSON.stringify(getGuideChapter('roster').sections)
+  assert.match(text, /春訓不算；春訓的起訖日期以實際公告為準/)
+})
+
+// ── #447：直接寫在教學文字裡的數字與規則，逐一對照原始碼（數字改了、規則變了，測試就會失敗）──
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+test('選秀自動產生與排程：12 小時視窗、依加入順序、需已鎖定；每 30 分鐘檢查；選秀室輪詢 5 秒', () => {
+  // auto_generate_draft_picks 的「最新一版」定義：migrations 依檔名排序，取最後一個重新定義它的檔案
+  const dir = join(ROOT, 'supabase/migrations')
+  const defining = readdirSync(dir).sort().filter((f) => /CREATE OR REPLACE FUNCTION public\.auto_generate_draft_picks\(/i.test(readFileSync(join(dir, f), 'utf8')))
+  assert.ok(defining.length > 0, '找不到 auto_generate_draft_picks 的 migration 定義')
+  const src = readFileSync(join(dir, defining.at(-1)), 'utf8')
+  const body = src.slice(src.search(/CREATE OR REPLACE FUNCTION public\.auto_generate_draft_picks\(/i)).slice(0, 4000)
+  assert.match(body, new RegExp(`live_draft_time <= \\(NOW\\(\\) \\+ INTERVAL '${GUIDE_FACTS.draftAutoGenerateHours} hours'\\)`), '選秀開始前 N 小時內才產生')
+  assert.match(body, /JOIN league_finalized_status/, '只替已鎖定隊伍的聯盟產生')
+  assert.match(body, /ORDER BY joined_at ASC/, '自動產生是依加入聯盟的先後排列，不是隨機')
+
+  // 排程 draft-maintenance：最後一次排它的 migration 是 20261214（之後沒有人改過），cronJobInfo 的說明也要一致
+  const scheduling = readdirSync(dir).sort().filter((f) => readFileSync(join(dir, f), 'utf8').includes("'draft-maintenance'"))
+  assert.equal(scheduling.at(-1), '20261214_consolidate_cron_jobs.sql', `有新的 migration 動過 draft-maintenance 排程：${scheduling.at(-1)}，請更新這個測試與教學`)
+  assert.match(read(`supabase/migrations/${scheduling.at(-1)}`), new RegExp(`cron\\.schedule\\('draft-maintenance', '\\*/${GUIDE_FACTS.draftMaintenanceMinutes} \\* \\* \\* \\*'`))
+  assert.match(read('src/lib/shared/cronJobInfo.js'), new RegExp(`'draft-maintenance': \\{[^}]*when: '每 ${GUIDE_FACTS.draftMaintenanceMinutes} 分鐘'`))
+
+  // 選秀室：即時推送連著時 60 秒、沒連著（中斷）時 N 秒輪詢
+  assert.match(read('src/app/league/[leagueId]/draft/page.js'), new RegExp(`realtimeLiveRef\\.current \\? 60000 : ${GUIDE_FACTS.draftPollSeconds * 1000}\\b`))
+})
+
+test('選秀時間比開季早 2 天：建立與編輯聯盟的驗證、欄位提示都一致', () => {
+  const n = GUIDE_FACTS.draftDaysBeforeSeason
+  assert.match(read('src/components/leagueForm/labels.js'), new RegExp(`'Live Draft Time': \\{[^}]*比開季早 ${n} 天以上`))
+  for (const f of ['src/components/leagueForm/CreateLeagueForm.js', 'src/app/league/[leagueId]/edit_league_settings/page.js']) {
+    assert.match(read(f), new RegExp(`latestDraftDate\\.setDate\\(latestDraftDate\\.getDate\\(\\) - ${n}\\)`), f)
+  }
+})
+
+test('積分制權重：範圍、小數位數、預設值與表單驗證一致', () => {
+  const { weightMin: lo, weightMax: hi, weightDefault: def } = GUIDE_FACTS
+  for (const f of ['src/components/leagueForm/CreateLeagueForm.js', 'src/app/league/[leagueId]/edit_league_settings/page.js']) {
+    const src = read(f)
+    assert.match(src, new RegExp(`num < ${lo} \\|\\| num > ${hi}`), `${f} 權重範圍`)
+    assert.match(src, /decimalPart && decimalPart\.length > 1/, `${f} 權重最多小數一位`)
+  }
+  assert.match(read('src/components/leagueForm/LeagueSettingsSections.js'), new RegExp(`\\] : ${escapeRe(def)}\\b`), '權重欄位的預設顯示值')
+  assert.match(JSON.stringify(getGuideChapter('create-league').sections), new RegExp(`${lo} 到 ${hi}，最多小數一位，預設 ${escapeRe(def)}`))
+})
+
+test('登入鎖定解鎖信：同一時間最多一個有效 token、60 分鐘有效，所以教學才說「每個帳號每小時最多一封」', () => {
+  assert.equal(GUIDE_FACTS.unlockLinkMinutes, 60, '「每小時最多一封」建立在連結 60 分鐘有效上；改了有效時間，教學的說法要一起改')
+  assert.match(read('supabase/migrations/20261227_login_unlock.sql'), /每個信箱同一時間最多一個有效的解鎖 token/)
+  assert.match(read('src/lib/server/loginRateLimit.js'), /已經有未過期的 token（上一封解鎖信還有效）就回 null，不再寄第二封/)
+  assert.match(JSON.stringify(getGuideChapter('account').sections), /每個帳號每小時最多一封/)
+})
+
+test('公開聯盟頁的篩選：還在選秀前、有空位、已鎖定隊伍名單的不列出', () => {
+  const svc = read('src/lib/server/domains/leagueRead/service.js')
+  assert.match(svc, /if \(!preDraftLeagueIds\.has\(league\.league_id\)\) return false/)
+  assert.match(svc, /if \(finalizedLeagueIds\.has\(league\.league_id\)\) return false/)
+  assert.match(svc, />= league\.max_teams\) return false/)
+  assert.match(JSON.stringify(getGuideChapter('join-league').sections), /已經鎖定隊伍名單的聯盟，即使還有空位也不會列出/)
+})
+
+test('Start Active 的格位偏好：先放球員目前所在的格位，其次依 ACTIVE_POSITIONS_ORDER（專屬守位 → CI／MI／OF → Util／P）', () => {
+  const page = read('src/app/league/[leagueId]/roster/page.js')
+  assert.match(page, /if \(left\.position === player\.position && right\.position !== player\.position\) return -1/, '目前所在的格位排最前面')
+  assert.match(page, /if \(right\.position === player\.position && left\.position !== player\.position\) return 1/)
+  assert.match(page, /return ACTIVE_POSITIONS_ORDER\.indexOf\(left\.position\) - ACTIVE_POSITIONS_ORDER\.indexOf\(right\.position\)/, '其次依固定順序')
+  const order = [...page.match(/const ACTIVE_POSITIONS_ORDER = \[([^\]]+)\]/)[1].matchAll(/'([^']+)'/g)].map((m) => m[1])
+  const at = (p) => order.indexOf(p)
+  for (const p of ['C', '1B', '2B', '3B', 'SS', 'LF', 'CF', 'RF']) assert.ok(at(p) >= 0 && at(p) < at('OF'), `${p} 應在 OF 之前`)
+  assert.ok(at('1B') < at('CI') && at('SS') < at('MI') && at('MI') < at('OF'), '專屬守位 → CI／MI → OF')
+  assert.ok(at('OF') < at('Util'), 'OF → Util')
+  assert.ok(at('SP') < at('P') && at('RP') < at('P'), 'SP／RP 在 P 之前')
+  assert.match(JSON.stringify(getGuideChapter('roster').sections), /先考慮他目前所在的格位，其次才依專屬守位 → CI／MI／OF → Util／P/)
+})
+
 // ── 教學引用的畫面文字：每一個「」裡的字，都必須真的出現在網站的原始碼裡（避免教學寫了畫面上根本沒有的按鈕）──
+//   · 4 個字以上：整份原始碼裡有出現就算（不太會剛好撞到別處）
+//   · 3 個字以下（例如「＋」「Drop」）：整份原始碼 includes 太容易剛好出現在別處，所以要求它是「獨立的字串」——
+//     前後緊鄰引號或標籤（'Drop'、"申請"、>加入<），不是某個詞的一部分
+//   · 教學自己的檔案（guideContent.js、components/guide、app/guide、legendTerms.js）不算原始碼，免得教學引用自己
 function* sourceFiles(dir) {
   for (const name of readdirSync(dir)) {
     const p = join(dir, name)
@@ -168,17 +257,29 @@ function* sourceFiles(dir) {
     else if (/\.js$/.test(name)) yield p
   }
 }
+const GUIDE_OWN_FILES = /[\\/](guideContent|legendTerms)\.js$|[\\/]components[\\/]guide[\\/]|[\\/]app[\\/]guide[\\/]/
 // 加上選秀的資料庫函式：「還沒輪到你選秀」這類訊息是資料庫回的
 const ALL_SOURCE = [...sourceFiles(join(ROOT, 'src'))]
-  .filter((p) => !p.endsWith('guideContent.js'))
+  .filter((p) => !GUIDE_OWN_FILES.test(p))
   .map((p) => readFileSync(p, 'utf8'))
   .concat(read('supabase/migrations/20270126_draft_functions.sql'))
   .join('\n')
 
-// 這幾句是「說明某個畫面的概念」，不是畫面上的原文
-const QUOTE_EXEMPT = new Set([
-  '需要先更換密碼', // 帳號旗標 must_change_password 的白話說法
+const MIN_STRICT_QUOTE_LENGTH = 4
+const quoteExists = (q) => (q.length >= MIN_STRICT_QUOTE_LENGTH
+  ? ALL_SOURCE.includes(q)
+  : new RegExp(`['"\`>]\\s*${escapeRe(q)}\\s*['"\`<]`).test(ALL_SOURCE))
+
+// 這幾句用「」是在強調一個概念或片語，不是畫面上獨立的原文（每一項都要寫理由，新增前先想想能不能改教學的寫法）。
+// 教學自己的章節名稱（例如「排陣容」）也算，見下面 CHAPTER_TITLES。
+const QUOTE_EXEMPT = new Map([
+  ['需要先更換密碼', '帳號旗標 must_change_password 的白話說法'],
+  ['某一天', '概念用語：名單「每一天各有一份」，不是畫面文字'],
+  ['有比賽', '概念用語：Start Active 排序看球員今天「有沒有比賽」，不是畫面文字'],
+  ['有空位', '片語：公開聯盟頁副標題「這些聯盟還在選秀前，而且有空位，…」（src/app/public_league/page.js）'],
+  ['輪到你', '片語：畫面訊息「還沒輪到你選秀」「下一位就輪到你」的共同部分'],
 ])
+const CHAPTER_TITLES = new Set(GUIDE_CHAPTERS.map((c) => c.title))
 
 test('教學引用的「畫面文字」都存在於原始碼', () => {
   const missing = []
@@ -188,9 +289,9 @@ test('教學引用的「畫面文字」都存在於原始碼', () => {
       for (const text of textsOf(b)) {
         for (const m of text.matchAll(/「([^」]+)」/g)) {
           const q = m[1].replace(/[。，、；：！？]+$/u, '')
-          if (seen.has(q) || QUOTE_EXEMPT.has(q)) continue
+          if (seen.has(q) || QUOTE_EXEMPT.has(q) || CHAPTER_TITLES.has(q)) continue
           seen.add(q)
-          if (!ALL_SOURCE.includes(q)) missing.push(`${c.slug}：「${q}」`)
+          if (!quoteExists(q)) missing.push(`${c.slug}：「${q}」`)
         }
       }
     }

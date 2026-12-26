@@ -27,7 +27,7 @@ export const GUIDE_FACTS = {
   minPasswordLength: 6, // src/lib/server/password.js MIN_PASSWORD_LENGTH
   verifyLinkHours: 24, // src/app/api/register/route.js（驗證連結有效時間）
   resetLinkMinutes: 60, // src/app/api/forgot-password/route.js RESET_TTL_MINUTES
-  unlockLinkMinutes: 60, // src/lib/server/loginRateLimit.js UNLOCK_TTL_MIN
+  unlockLinkMinutes: 60, // src/lib/server/loginRateLimit.js UNLOCK_TTL_MIN；教學寫的「每個帳號每小時最多一封」＝同一時間最多一個有效 token（login_unlock_set）× 60 分鐘有效
   loginEmailMaxFails: 5, // loginRateLimit.js EMAIL_RULE.max
   loginWindowMinutes: 15, // EMAIL_RULE.windowMin
   loginLockMinutes: 15, // EMAIL_RULE.lockMin
@@ -37,7 +37,13 @@ export const GUIDE_FACTS = {
   dailyEmails: 5, // src/lib/server/emailRateLimit.js MAX_DAILY_EMAILS
   sessionDays: 180, // src/lib/shared/session.js SESSION_MAX_AGE_SEC
   draftBufferSeconds: 10, // draft_pick_duration_seconds：設定的時間 +10 秒
-  draftAutoGenerateHours: 12, // auto_generate_draft_picks：選秀開始前 12 小時內
+  draftAutoGenerateHours: 12, // auto_generate_draft_picks：live_draft_time <= now() + interval '12 hours'（20261116_na_slot_and_roster_slim.sql）
+  draftMaintenanceMinutes: 30, // 排程 draft-maintenance 每 30 分鐘跑一次（20261214_consolidate_cron_jobs.sql、cronJobInfo.js）
+  draftPollSeconds: 5, // 選秀室即時推送中斷時的輪詢間隔（draft/page.js 的 POLL_MS）
+  draftDaysBeforeSeason: 2, // 選秀時間必須比開季日早 2 天以上（labels.js 的提示、CreateLeagueForm.js 的驗證）
+  weightMin: -10, // 積分制的項目權重下限（CreateLeagueForm.js／edit_league_settings 的 validateWeight）
+  weightMax: 10,
+  weightDefault: '1.0', // 勾選項目時畫面上預設的權重（LeagueSettingsSections.js）
   draftRoomOpenHint: '選秀開始前約 1 小時', // draft/page.js 的提示文字
   batterPositionGames: 8, // supabase/migrations/20261207_position_eligibility_2026_2027.sql
   spStarts: 3,
@@ -296,7 +302,7 @@ export const GUIDE_CHAPTERS = [
         blocks: [
           {
             t: 'p',
-            text: '公開聯盟頁只會列出「還在選秀前」而且「有空位」的公開聯盟（管理員在聯盟設定開啟「公開聯盟」的才會出現）。可以依計分方式、選秀時間篩選。',
+            text: '公開聯盟頁只會列出「還在選秀前」而且「有空位」的公開聯盟（管理員在聯盟設定開啟「公開聯盟」的才會出現）。管理員已經鎖定隊伍名單的聯盟，即使還有空位也不會列出。可以依計分方式、選秀時間篩選。',
           },
           {
             t: 'list',
@@ -365,7 +371,7 @@ export const GUIDE_CHAPTERS = [
             items: [
               '從左側選單「我的聯盟」旁的「＋」（滑過會顯示「建立新聯盟」）開啟建立聯盟頁。',
               '依序填寫下面八個區塊的設定（每個欄位旁都有說明）；多數欄位已經有建議的預設值。',
-              '計分方式選「積分制」時，要替每個計分項目設定權重（-10 到 10，最多小數一位，預設 1.0）。',
+              `計分方式選「積分制」時，要替每個計分項目設定權重（${F.weightMin} 到 ${F.weightMax}，最多小數一位，預設 ${F.weightDefault}）。`,
               '頁面下方會預覽整季的對戰週次；確認沒有紅字錯誤後按「建立聯盟」（想重填可以按「重設」）。',
               '建立完成後進入聯盟總覽，接著邀請成員（見「加入聯盟」一章）。',
             ],
@@ -387,7 +393,7 @@ export const GUIDE_CHAPTERS = [
           {
             t: 'list',
             items: [
-              `選秀時間：必須距離現在至少 ${MIN_LEAD_HOURS} 小時，而且比開季日早 2 天以上；只能選整點或半點；同一個時段最多 ${MAX_LEAGUES_PER_SLOT} 個聯盟選秀。選到客滿的時段會被要求改選其他時間。`,
+              `選秀時間：必須距離現在至少 ${MIN_LEAD_HOURS} 小時，而且比開季日早 ${F.draftDaysBeforeSeason} 天以上；只能選整點或半點；同一個時段最多 ${MAX_LEAGUES_PER_SLOT} 個聯盟選秀。選到客滿的時段會被要求改選其他時間。`,
               `開始計分日：只能從賽季前 ${START_OPTION_WEEKS} 週的第一天中選一個，而且必須是未來的日期。`,
               '積分制不能選比率型的數據（例如 AVG、ERA、WHIP、K/9）；從別種計分方式切換成積分制時，已選的比率型項目會自動移除。',
               '打者與投手的計分項目都至少要選一項；季後賽晉級隊數不能超過隊伍數；外籍球員 Active 上限不能大於名單上限。',
@@ -441,7 +447,7 @@ export const GUIDE_CHAPTERS = [
           {
             t: 'note',
             tone: 'info',
-            text: `如果管理員沒有自己產生順序：在選秀開始前 ${F.draftAutoGenerateHours} 小時內，系統會替已鎖定隊伍、還沒有順序的聯盟自動產生（每 30 分鐘檢查一次）。自動產生的順位是依加入聯盟的先後排列，不是隨機。想要隨機順位，請在這之前自己按「產生選秀順序」。`,
+            text: `如果管理員沒有自己產生順序：在選秀開始前 ${F.draftAutoGenerateHours} 小時內，系統會替已鎖定隊伍、還沒有順序的聯盟自動產生（每 ${F.draftMaintenanceMinutes} 分鐘檢查一次）。自動產生的順位是依加入聯盟的先後排列，不是隨機。想要隨機順位，請在這之前自己按「產生選秀順序」。`,
           },
           { t: 'note', tone: 'warn', text: '隊伍沒有鎖定就按「產生選秀順序」，會顯示「請先鎖定隊伍」。' },
         ],
@@ -455,7 +461,7 @@ export const GUIDE_CHAPTERS = [
             items: [
               `選秀室在${F.draftRoomOpenHint}自動開放；在那之前打開，畫面會顯示「選秀室尚未開放」。`,
               '選秀室裡可以看到：倒數計時、目前輪到誰、近期與後續順位、可選的球員清單（可搜尋，也能依位置、球隊、本土／外籍、數據區間篩選與排序）、你的隊伍、所有人的陣容與選秀紀錄。',
-              '選秀室採即時推送；連線中斷時畫面會提示並自動改用每 5 秒輪詢。',
+              `選秀室採即時推送；連線中斷時畫面會提示並自動改用每 ${F.draftPollSeconds} 秒輪詢。`,
             ],
           },
         ],
@@ -595,7 +601,7 @@ export const GUIDE_CHAPTERS = [
         id: 'eligibility',
         heading: '守位資格怎麼來',
         blocks: [
-          { t: 'p', text: '守位資格看 2026 與 2027 兩個球季的例行賽（一軍、二軍都算，春訓不算）：' },
+          { t: 'p', text: '守位資格看 2026 與 2027 兩個球季的例行賽（一軍、二軍都算，春訓不算；春訓的起訖日期以實際公告為準，確定後才會調整計算範圍）：' },
           {
             t: 'table',
             head: ['格位', '資格條件'],
@@ -639,7 +645,7 @@ export const GUIDE_CHAPTERS = [
           {
             t: 'list',
             items: [
-              '用守位資格做配對，盡量讓最多的球員排在先發格位；同一位球員優先放他的專屬守位，其次 CI／MI／OF，最後才是 Util／P。',
+              '用守位資格做配對，盡量讓最多的球員排在先發格位；同一位球員會先考慮他目前所在的格位，其次才依專屬守位 → CI／MI／OF → Util／P 的順序挑格位（為了讓最多人先發，必要時仍會調整他的格位）。',
               '誰優先先發：先看有比賽而且確定先發的（投手在今日先發名單、打者在今日打序裡），其次是「有比賽」的，再其次是球隊已公布先發但他不在名單裡的打者，沒比賽的最後。',
               '已經開打而被鎖定的先發球員不會被動到；NA 格的球員不會被排上來。',
               '排完會顯示「已排出今日最佳陣容」；本來就是最佳陣容時顯示「已經是最佳陣容」。',
