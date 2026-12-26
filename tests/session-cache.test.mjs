@@ -94,7 +94,9 @@ test('重查時資料庫失敗：當 unavailable，不沿用舊版本判成 inva
   })
 })
 
-test('沒快取過的使用者查詢有每秒額度：超過的當成暫時查不到（unavailable），不是 invalid', async () => {
+test('沒快取過的使用者查詢有每秒額度：超過的當成暫時查不到（unavailable），不是 invalid', async (t) => {
+  // 額度是以「牆上時鐘的秒」計算：迴圈剛好跨過整秒就會重新計數（約 1% 機率讓 CI 偶爾失敗）。把 Date 固定在一個時間點
+  t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 26, 12, 0, 0, 500) })
   await withDb(() => null, async (calls) => {
     const out = []
     for (let i = 0; i < 130; i++) out.push((await inspectSession(uuid(1000 + i), `v2.${Math.floor(Date.now() / 1000)}.${'b'.repeat(64)}`)).state)
