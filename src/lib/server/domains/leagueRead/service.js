@@ -60,11 +60,23 @@ export async function getHomeBootstrap(userId) {
   }
   if (!userId) return payload
 
-  const viewer = await loadViewer(userId, {
-    columns: 'name, email_verified',
-    extra: (m) => ({ name: m.name, email_verified: m.email_verified }),
-  })
-  return { ...payload, ...viewer }
+  const [viewer, onboardingRes] = await Promise.all([
+    loadViewer(userId, {
+      columns: 'name, email_verified',
+      extra: (m) => ({ name: m.name, email_verified: m.email_verified }),
+    }),
+    repo.findOnboardingSeenAt(userId),
+  ])
+  // 新手引導的「看過了沒」：true／false；查不到（欄位還沒建、查詢失敗）給 null，前端當作不顯示，不讓首頁因此載不出來
+  const onboardingSeen = onboardingRes.error || !onboardingRes.data ? null : Boolean(onboardingRes.data.onboarding_seen_at)
+  return { ...payload, ...viewer, user: { ...viewer.user, onboarding_seen: onboardingSeen } }
+}
+
+// 記錄「這個帳號看過新手引導了」。冪等：已經看過就什麼都不改；回傳 { ok: true }。
+export async function markOnboardingSeen(userId) {
+  const { error } = await repo.markOnboardingSeenAt(userId, new Date().toISOString())
+  if (error) throw dbFail(error)
+  return { ok: true }
 }
 
 export async function getNavbarBootstrap(userId) {

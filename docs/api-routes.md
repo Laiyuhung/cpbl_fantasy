@@ -1,6 +1,6 @@
 # API 一覽表
 
-> 由 `node scripts/gen-api-list.mjs` 自動產生（共 151 支），請不要手動修改。
+> 由 `node scripts/gen-api-list.mjs` 自動產生（共 152 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
 ## /api/admin（41）
@@ -322,10 +322,11 @@
 |---|---|
 | `/api/transfer-requests/[requestId]` | GET, POST |
 
-## /api/user（2）
+## /api/user（3）
 
 | 網址 | 方法 |
 |---|---|
+| `/api/user/onboarding` | POST |
 | `/api/user/password` | PUT |
 | `/api/user/profile` | GET, PUT |
 

@@ -1,16 +1,16 @@
 # API route 對領域的對照表
 
-> 由 `node scripts/gen-route-map.mjs` 自動產生（共 151 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
+> 由 `node scripts/gen-route-map.mjs` 自動產生（共 152 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：126 / 151**
+**withApi 已套用：127 / 152**
 
 ## 各領域支數
 
 | 領域 | 支數 | 已用 withApi |
 |---|---|---|
-| account | 12 | 2 |
+| account | 13 | 3 |
 | adminContent | 3 | 2 |
 | adminCpbl | 24 | 24 |
 | adminLeague | 10 | 10 |
@@ -29,7 +29,7 @@
 | standings | 16 | 16 |
 | trade | 5 | 5 |
 
-## account（12）
+## account（13）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
@@ -41,6 +41,7 @@
 | `/api/register` | POST | 公開 |  | 1 |
 | `/api/resend-verification` | POST | 公開 |  | 2 |
 | `/api/reset-password` | POST | 公開 |  | 1 |
+| `/api/user/onboarding` | POST | 登入 | ✓ | 1 |
 | `/api/user/password` | PUT | 登入 | ✓ | 2 |
 | `/api/user/profile` | GET, PUT | 登入 |  | 1 |
 | `/api/username` | GET, POST | 登入 |  | 4 |

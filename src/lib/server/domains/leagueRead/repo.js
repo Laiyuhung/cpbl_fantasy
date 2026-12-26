@@ -26,6 +26,16 @@ export function findManagerProfile(userId, columns) {
   return supabase.from('managers').select(columns).eq('manager_id', userId).single()
 }
 
+// 新手引導：看過的時間（欄位由 20270164 建立；欄位還沒建時 error 有值，呼叫端當作「不知道」）
+export function findOnboardingSeenAt(userId) {
+  return supabase.from('managers').select('onboarding_seen_at').eq('manager_id', userId).maybeSingle()
+}
+
+// 只在還是 NULL 時才寫（冪等：重複呼叫不會改掉第一次看過的時間）
+export function markOnboardingSeenAt(userId, at) {
+  return supabase.from('managers').update({ onboarding_seen_at: at }).eq('manager_id', userId).is('onboarding_seen_at', null).select('manager_id')
+}
+
 export function leaguesOfManager(userId, opts) {
   return getManagerLeagues(supabase, userId, opts)
 }
