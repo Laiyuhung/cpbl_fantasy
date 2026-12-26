@@ -96,7 +96,7 @@ test('交易：期限、否決門檻、可見時間、取消原因和程式、�
   assert.match(sql, /IF _trade\.trade_review = 'League votes' THEN[\s\S]{0,400}_total_members \* \(NULLIF/)
   assert.match(sql, /IF _veto_count >= _reject_threshold THEN[\s\S]{0,120}status = 'vetoed'/)
   // 交易的雙方不能否決自己的交易；管理員審核時只有管理員看得到否決鈕
-  assert.match(svc, /交易的雙方不能否決自己的交易/)
+  assert.match(read('src/lib/shared/tradeVeto.js'), /交易的雙方不能否決自己的交易/) // #452：否決規則搬到 tradeVeto.js
   assert.match(read('src/components/MyTradesModal.js'), /tradeReviewSetting === 'Commissioner reviews'\) \{\s*canVote = viewerRole === 'Commissioner'/)
   // 取消原因：畫面上的每一種「已取消：…」都要在教學的表格裡，資料庫也真的會寫這些狀態
   const modal = read('src/components/MyTradesModal.js')
@@ -107,6 +107,31 @@ test('交易：期限、否決門檻、可見時間、取消原因和程式、�
   for (const st of ['cancelled - ownership changed', 'cancelled - Major on NA', 'cancelled - roster limit exceeded', 'auto canceled - deadline past', 'vetoed', 'processed']) {
     assert.ok(sql.includes(`'${st}'`), `process_accepted_trades 沒有 ${st}`)
   }
+})
+
+test('交易：管理員審核的否決規則（只有 Commissioner、立即取消、沒否決照常成立）和程式、資料庫函式一致（#452）', async () => {
+  const { VETO_ROLES_BY_RULE, vetoPlan } = await import('../src/lib/shared/tradeVeto.js')
+  // 只有 Commissioner 可否決，不含共同管理員；聯盟投票沒有角色限制
+  assert.deepEqual(VETO_ROLES_BY_RULE['Commissioner reviews'], ['Commissioner'])
+  assert.equal(VETO_ROLES_BY_RULE['League votes'], undefined)
+  const base = { reviewRule: 'Commissioner reviews', userId: 'u', initiatorId: 'a', recipientId: 'b', votes: [] }
+  assert.equal(vetoPlan({ ...base, role: 'Commissioner' }).mode, 'commissioner', '管理員否決＝立即取消')
+  assert.equal(vetoPlan({ ...base, role: 'Co-Commissioner' }).error?.status, 403)
+  assert.equal(vetoPlan({ ...base, reviewRule: 'League votes', role: 'Manager' }).mode, 'vote', '聯盟投票＝投一票等排程結算')
+  assert.equal(vetoPlan({ ...base, reviewRule: 'No review', role: 'Commissioner' }).error?.status, 400, '不審核沒有否決功能')
+  // 立即否決：條件式把 accepted 改成 vetoed；資料庫排程履行前會鎖住並重新確認仍是 accepted
+  const repo = read('src/lib/server/domains/trade/repo.js')
+  assert.match(repo, /status: 'vetoed'[\s\S]{0,200}\.eq\('status', 'accepted'\)/)
+  assert.match(read('supabase/migrations/20270165_commissioner_veto.sql'), /status = 'accepted' FOR UPDATE/)
+  // 畫面：管理員審核的確認視窗文字、否決鈕只給 Commissioner 看
+  const modal = read('src/components/MyTradesModal.js')
+  assert.ok(modal.includes('管理員否決後，這筆交易會立即取消。'))
+  assert.ok(modal.includes("'確認否決'") && modal.includes("'投否決票'"))
+  // 教學的說法
+  const text = allText('trades')
+  assert.ok(text.includes('不含共同管理員') && text.includes('立即取消') && text.includes('管理員沒有否決的話，審核期結束後的下一輪排程會照常成立'))
+  assert.ok(text.includes('預計執行時間'), '預計執行時間是最早的時間')
+  assert.ok(text.includes('管理員按了否決'), '已否決的兩種來源')
 })
 
 test('對戰與計分：排程時間、即時數據的更新頻率、權重範圍和來源一致', () => {
