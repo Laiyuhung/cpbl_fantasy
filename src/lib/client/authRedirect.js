@@ -13,10 +13,11 @@ const PUBLIC_PAGES = new Set([
   '/unlock-login',
   '/maintenance',
   '/notifications/guide',
+  '/guide', // 使用教學：目錄頁與各章節（/guide/<slug>）都不用登入
 ])
 
 export function isPublicPath(pathname) {
-  return PUBLIC_PAGES.has(pathname) || /^\/league\/[^/]+\/join$/.test(pathname || '')
+  return PUBLIC_PAGES.has(pathname) || /^\/guide\/[^/]+$/.test(pathname || '') || /^\/league\/[^/]+\/join$/.test(pathname || '')
 }
 
 /** 登入頁網址，登入後回到 path（登入頁自己會檢查只接受站內路徑） */

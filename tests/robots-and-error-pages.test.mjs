@@ -19,7 +19,7 @@ function allowed(path) {
 }
 
 test('robots：公開頁可抓，後台、API、登入後的路徑不能抓', () => {
-  for (const p of ['/', '/public_league', '/public_league/abc', '/announcements']) assert.equal(allowed(p), true, p)
+  for (const p of ['/', '/public_league', '/public_league/abc', '/announcements', '/guide', '/guide/account']) assert.equal(allowed(p), true, p)
   for (const p of ['/admin', '/admin/cron-health', '/api/login', '/league/abc/roster', '/home', '/profile', '/create_league']) assert.equal(allowed(p), false, p)
 })
 
