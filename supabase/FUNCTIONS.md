@@ -109,7 +109,7 @@
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
 | `run_trade_cycle` | 合併：先取消過期交易，再履行已接受的交易（排程 trade-cycle，每 5 分鐘） | 排程 trade-cycle |
-| `process_accepted_trades` | 履行已接受的交易（驗證陣容、交換球員、記錄） | 函式 run_trade_cycle（排程 trade-cycle） |
+| `process_accepted_trades` | 履行已接受的交易（履行前先鎖住並重新確認仍是 accepted——管理員可能剛否決；再驗證陣容、交換球員、記錄） | 函式 run_trade_cycle（排程 trade-cycle） |
 | `auto_cancel_expired_trades` | 超過交易大限、或賽季結束隔天，自動取消待處理／已接受的交易 | 函式 run_trade_cycle（排程 trade-cycle） |
 | `trade_deadline_date` | 把交易截止日設定轉成日期 | 函式 auto_cancel_expired_trades、trade_deadline_passed |
 | `trade_deadline_passed` | 這個聯盟的交易截止日過了沒 | 函式 process_accepted_trades |

@@ -1,11 +1,12 @@
 import 'server-only'
-import { assertLeagueMember, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
+import { assertLeagueMember } from '@/lib/server/auth'
 import { checkEliminatedStatus } from '@/lib/server/domains/standings'
 import { defaultPositionList } from '@/lib/server/playerPositions'
 import { ApiError } from '@/lib/shared/apiError'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 import { isTradeDeadlinePassed, TRADE_DEADLINE_PASSED_MESSAGE } from '@/lib/shared/tradeDeadline'
 import { validateTradeShape, validateTradeParties } from '@/lib/shared/tradeValidation'
+import { vetoPlan } from '@/lib/shared/tradeVeto'
 import * as repo from './repo'
 
 // 交易的業務規則。身分（userId）由 route 的 withApi／requireSelf 確認後傳進來；
@@ -126,7 +127,7 @@ export async function respondToTrade(userId, { tradeId, action }) {
 
 /** 否決一筆已接受的交易 */
 export async function vetoTrade(userId, { tradeId }) {
-  const { data: trade, error: fetchError } = await repo.getTrade(tradeId, 'league_id, status, veto_votes, initiator_manager_id, recipient_manager_id')
+  const { data: trade, error: fetchError } = await repo.getTrade(tradeId, 'league_id, status, veto_votes, initiator_manager_id, recipient_manager_id, trade_review')
   if (fetchError || !trade) throw new ApiError(404, '找不到這筆交易')
   if (trade.status !== 'accepted') throw new ApiError(400, '這筆交易目前不是已接受狀態')
 
@@ -135,24 +136,27 @@ export async function vetoTrade(userId, { tradeId }) {
   // 截止日過了，這筆已接受的交易不會再履行（資料庫會自動取消），否決已經沒有意義
   if (settings && isTradeDeadlinePassed(settings.trade_end_date)) throw new ApiError(400, TRADE_DEADLINE_PASSED_MESSAGE)
 
-  const reviewRule = settings?.trade_review || 'League votes'
+  // 以交易被接受當下記下的審核方式為準（排程履行時用的也是這一個）；舊資料沒有才退回聯盟現在的設定
+  const reviewRule = trade.trade_review || settings?.trade_review || 'League votes'
   if (reviewRule === 'No review') throw new ApiError(400, '這個聯盟沒有開啟否決功能')
 
   // 必須是這個聯盟的成員（查不到成員不再預設當成一般成員，直接拒絕）
   const { role } = await assertLeagueMember(userId, trade.league_id)
 
-  // 交易的當事人（發起人與接收人）不能否決自己的交易
-  if (userId === trade.initiator_manager_id || userId === trade.recipient_manager_id) {
-    throw new ApiError(403, '交易的雙方不能否決自己的交易')
-  }
-
-  // 「由管理員審核」時，Commissioner 與 Co-Commissioner 都可以（與其他地方的角色判斷一致）
-  if (reviewRule === 'Commissioner reviews' && !LEAGUE_ADMIN_ROLES.includes(role)) {
-    throw new ApiError(403, '只有管理員可以否決交易')
-  }
-
+  // 誰可以否決：當事人不行；「管理員審核」只有 Commissioner（不含 Co-Commissioner）；已投過不能再投
   const currentVotes = trade.veto_votes || []
-  if (currentVotes.includes(userId)) throw new ApiError(400, '你已經投過票了')
+  const plan = vetoPlan({
+    reviewRule, role, userId, votes: currentVotes,
+    initiatorId: trade.initiator_manager_id, recipientId: trade.recipient_manager_id,
+  })
+  if (plan.error) throw new ApiError(plan.error.status, plan.error.message)
+
+  // 「管理員審核」：管理員一否決就立即取消這筆交易（不等審核期結束）；沒否決的交易由排程在審核期結束時照常履行
+  if (plan.mode === 'commissioner') {
+    const done = await repo.commissionerVeto(tradeId, userId, currentVotes)
+    if (!done) throw new ApiError(409, '這筆交易的狀態已經改變（可能已經成立或被取消），無法否決')
+    return { status: 'vetoed', veto_votes: [...new Set([...currentVotes, userId])], message: '已否決，這筆交易已取消' }
+  }
 
   // 資料庫一次寫入（兩個人同時投票不會互相覆蓋）。
   // 只有這一條路徑：函式出錯（含權限或設定錯誤）一律往上丟成 500 留下 log，不退回「讀出再寫回」的舊做法（#207）。
