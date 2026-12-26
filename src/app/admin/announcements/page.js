@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import useConfirm from '@/lib/client/useConfirm';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import { useRouter } from '@/lib/client/navigation';
 import { getUsernameInfo } from '@/lib/client/usernameClient'
@@ -10,6 +11,7 @@ const MAX_CONTENT = 5000;
 
 export default function AdminAnnouncementsPage() {
   const router = useRouter();
+  const { askConfirm, dialog } = useConfirm();
   const [isAdmin, setIsAdmin] = useState(false);
   const [loading, setLoading] = useState(true);
   const [announcements, setAnnouncements] = useState([]);
@@ -83,7 +85,7 @@ export default function AdminAnnouncementsPage() {
     if (formData.content.trim().length > MAX_CONTENT) { setError(`內容最多 ${MAX_CONTENT} 字`); return; }
     // 新發佈（新公告直接發佈，或草稿改成發佈）會通知所有使用者
     const willNotify = formData.is_active && !editingWasActive;
-    if (willNotify && !window.confirm('發佈後會對【所有使用者】發送站內通知與推播，確定要發佈嗎？')) return;
+    if (willNotify && !(await askConfirm({ title: '發佈公告', message: '發佈後會對【所有使用者】發送站內通知與推播，確定要發佈嗎？', confirmText: '發佈' }))) return;
     setSaving(true);
     setMessage('');
     setError('');
@@ -134,7 +136,7 @@ export default function AdminAnnouncementsPage() {
   };
 
   const handleDelete = async (id) => {
-    if (!confirm('確定要刪除這個公告嗎？')) return;
+    if (!(await askConfirm({ title: '刪除公告', message: '確定要刪除這個公告嗎？', confirmText: '刪除', tone: 'danger' }))) return;
 
     setDeleting(id);
     setMessage('');
@@ -189,6 +191,7 @@ export default function AdminAnnouncementsPage() {
 
   return (
     <div className="p-8">
+      {dialog}
       <div className="max-w-4xl mx-auto">
         {/* Back Button */}
         <div className="mb-8">

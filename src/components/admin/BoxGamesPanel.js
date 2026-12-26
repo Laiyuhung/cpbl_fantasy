@@ -4,6 +4,7 @@
 //   · 「查看數據」直接在這裡看官網的逐局比分與打擊／投球成績（走 /api/cpbl/live）
 //   · 官網還沒建立的賽季（例如 2027）、延賽、還沒開打的比賽不會給官網連結，改成顯示原因，不讓人點進去只看到「不存在」
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
+import useConfirm from '@/lib/client/useConfirm'
 import Dropdown from '@/components/Dropdown'
 import { CpblGameDetail } from '@/components/CpblBoxView'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
@@ -37,6 +38,7 @@ const timeOf = (iso) => (iso ? new Date(iso).toLocaleTimeString('en-GB', { hour:
 const dateLabel = (d) => `${d.slice(5).replace('-', '/')}（${WEEK[new Date(`${d}T00:00:00+08:00`).getDay()]}）`
 
 export default function BoxGamesPanel() {
+  const { askConfirm, dialog } = useConfirm()
   const router = useRouter()
   const [ready, setReady] = useState(false)
   const [denied, setDenied] = useState(false)
@@ -99,11 +101,11 @@ export default function BoxGamesPanel() {
       j = await settle(manualIngest(body))
     } catch { j = { success: false, outcome: 'error', message: '連線失敗，請稍後再試' } }
     if (j.outcome === 'paused' && !body.force) {
-      if (window.confirm(`${j.message}\n\n仍要強制嘗試嗎？`)) return runManual({ ...body, force: true })
+      if (await askConfirm({ title: '官網暫停中', message: `${j.message}\n\n仍要強制嘗試嗎？`, confirmText: '強制嘗試', tone: 'danger' })) return runManual({ ...body, force: true })
     }
     setManual({ busy: false, result: j })
     loadIngest(); loadList(false)
-  }, [loadIngest, loadList])
+  }, [loadIngest, loadList, askConfirm])
 
   useEffect(() => {
     if (!ready) return
@@ -121,6 +123,7 @@ export default function BoxGamesPanel() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8">
+      {dialog}
       <FormHero eyebrow="CPBL" title="官網比賽數據" subtitle="cpbl_schedule 的全部比賽。點「查看數據」看官網的逐局比分與打擊／投球成績。" />
 
       <IngestPanel s={ingest} busy={ingestBusy} at={ingestAt} onRefresh={loadIngest} manual={manual} onManual={runManual} seasons={data?.seasons || [2026]} />

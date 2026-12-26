@@ -1,5 +1,6 @@
 'use client'
 import { useState, useEffect } from 'react';
+import useConfirm from '@/lib/client/useConfirm';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import Link from 'next/link';
 import { useRouter } from '@/lib/client/navigation';
@@ -60,6 +61,7 @@ function strengthOf(pw) {
 const STRENGTH = [null, ['弱', 'bg-red-500', 'text-red-500'], ['普通', 'bg-amber-500', 'text-amber-500'], ['不錯', 'bg-cyan-500', 'text-cyan-500'], ['很強', 'bg-emerald-500', 'text-emerald-500']];
 
 export default function ProfilePage() {
+    const { askConfirm, dialog } = useConfirm();
     const router = useRouter();
     const [user, setUser] = useState(null);
     const [myId, setMyId] = useState('');
@@ -239,7 +241,7 @@ export default function ProfilePage() {
 
     // 登出其他所有裝置（#132）：這個裝置維持登入，其他裝置（包含被複製出去的 cookie）立刻失效
     const handleLogoutOthers = async () => {
-        if (!window.confirm('確定要登出其他所有裝置嗎？這個裝置會維持登入，其他裝置需要重新登入。')) return;
+        if (!(await askConfirm({ title: '登出其他所有裝置', message: '確定要登出其他所有裝置嗎？這個裝置會維持登入，其他裝置需要重新登入。', confirmText: '登出其他裝置', tone: 'danger' }))) return;
         setLoggingOutOthers(true);
         setMessage({ type: '', text: '' });
         try {
@@ -270,6 +272,7 @@ export default function ProfilePage() {
 
     return (
         <div className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+            {dialog}
             {/* 提示訊息 */}
             {message.text && (
                 <div className="pointer-events-none fixed inset-x-0 top-4 z-[9999] flex justify-center px-4">

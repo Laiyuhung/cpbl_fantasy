@@ -2,6 +2,7 @@
 // 接手隊伍請求頁（#175）：聯盟管理員想把某支隊伍交給你，只有你（被請求的人）打得開。
 // 按「接受」才會真的移轉；按「婉拒」就結束。別人、沒登入的人都看不到內容。
 import { useCallback, useEffect, useState } from 'react'
+import useConfirm from '@/lib/client/useConfirm'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useRouter } from '@/lib/client/navigation'
@@ -20,6 +21,7 @@ const CLOSED_TEXT = {
 }
 
 export default function TransferRequestPage() {
+  const { askConfirm, dialog } = useConfirm()
   const { requestId } = useParams()
   const router = useRouter()
   const [state, setState] = useState({ loading: true, data: null, error: '' })
@@ -38,8 +40,8 @@ export default function TransferRequestPage() {
   useEffect(() => { load() }, [load])
 
   const act = async (action) => {
-    if (action === 'accept' && !window.confirm('確定要接手這支隊伍嗎？接手後名單、戰績與交易紀錄都會交給你管理。')) return
-    if (action === 'decline' && !window.confirm('確定要婉拒嗎？聯盟管理員會收到通知。')) return
+    if (action === 'accept' && !(await askConfirm({ title: '接手隊伍', message: '確定要接手這支隊伍嗎？接手後名單、戰績與交易紀錄都會交給你管理。', confirmText: '接手' }))) return
+    if (action === 'decline' && !(await askConfirm({ title: '婉拒接手', message: '確定要婉拒嗎？聯盟管理員會收到通知。', confirmText: '婉拒', tone: 'danger' }))) return
     setBusy(action); setMessage('')
     try {
       const j = await respondTransferRequest(requestId, action)
@@ -84,6 +86,7 @@ export default function TransferRequestPage() {
 
   return (
     <div data-testid="transfer-page" className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+      {dialog}
       <FormHero eyebrow="接手隊伍" title={name} subtitle={`${requester || '聯盟管理員'} 想把「${team}」交給你管理。`}>
         <Chip tone="cyan">隊伍：{team}</Chip>
         <Chip tone="amber">{fmt(request.expires_at)} 前有效</Chip>
