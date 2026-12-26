@@ -142,5 +142,5 @@ export async function middleware(request) {
 export const config = {
   // 所有頁面與 API 都要經過 session 檢查；跳過 Next.js 的靜態資源與球員照片（/photo/）。
   // 照片隱私：網站已不再顯示球員照片（頭像改用球衣／球隊色，見 components/PlayerAvatar.js），所以不需要在這裡攔截照片請求。
-  matcher: ['/((?!_next/static|_next/image|favicon.ico|photo/|sw.js|manifest.webmanifest|icons/).*)'],
+  matcher: ['/((?!_next/static|_next/image|favicon.ico|photo/|sw.js|manifest.webmanifest|robots.txt|icons/).*)'],
 }

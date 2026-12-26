@@ -7,7 +7,7 @@ import NavProgress from '@/components/NavProgress'
 
 export const metadata = {
   title: 'CPBL Fantasy',
-  description: 'Fantasy baseball game for CPBL',
+  description: '中華職棒 Fantasy 棒球',
   manifest: '/manifest.webmanifest',
   applicationName: 'CPBL Fantasy',
   appleWebApp: { capable: true, title: 'CPBL Fantasy', statusBarStyle: 'black-translucent' },
