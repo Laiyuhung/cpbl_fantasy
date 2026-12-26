@@ -6,7 +6,9 @@ import Link from 'next/link';
 
 import CpblScheduleWidget from '@/components/CpblScheduleWidget';
 import { AnnouncementBanner } from '@/components/AnnouncementBanner';
-import { getHomeBootstrap } from '@/lib/client/api/leagueRead';
+import { getHomeBootstrap, markOnboardingSeen } from '@/lib/client/api/leagueRead';
+import OnboardingModal from '@/components/OnboardingModal';
+import { onboardingPlan } from '@/lib/shared/onboarding';
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
 import { fetchManagerLeagues } from '@/lib/client/api/membership';
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';
@@ -284,6 +286,8 @@ export default function HomePage() {
   const [announcements, setAnnouncements] = useState(null)
   const [scheduleDate, setScheduleDate] = useState(null)
   const [scheduleGames, setScheduleGames] = useState(null)
+  const [onboardingSeen, setOnboardingSeen] = useState(null) // true／false／null（不知道：舊版 API、欄位還沒建）
+  const [onboardingDismissed, setOnboardingDismissed] = useState(false) // 這次先關掉（沒按「開始使用」，下次還會出現）
 
   useEffect(() => {
     const loadLegacyHomeData = async () => {
@@ -315,6 +319,7 @@ export default function HomePage() {
         setAnnouncements(data.announcements || []);
         setScheduleDate(data.scheduleDate || null);
         setScheduleGames(data.scheduleGames || []);
+        setOnboardingSeen(typeof data.user?.onboarding_seen === 'boolean' ? data.user.onboarding_seen : null);
       } catch (error) {
         await loadLegacyHomeData();
       } finally {
@@ -326,6 +331,13 @@ export default function HomePage() {
   }, []);
 
   const canCreateLeague = !createLeagueDisabled && !isGuest;
+
+  // 第一次登入的新手引導：按「開始使用」或點進教學才記錄為看過；記錄失敗靜默重試一次，不擋使用
+  const onboarding = onboardingPlan({ isGuest, onboardingSeen, leagueCount: leagues.length });
+  const handleOnboardingSeen = () => {
+    setOnboardingSeen(true);
+    markOnboardingSeen().catch(() => markOnboardingSeen().catch(() => {}));
+  };
   const creationOpen = true // 建立／加入截止日已暫時取消（原本是 2026-04-16）;
 
   // 主視覺的個人數據
@@ -343,6 +355,9 @@ export default function HomePage() {
 
   return (
     <div className="relative min-h-screen bg-slate-100 dark:bg-slate-950 transition-colors">
+      {!loading && onboarding.show && !onboardingDismissed && (
+        <OnboardingModal steps={onboarding.steps} joined={onboarding.joined} onSeen={handleOnboardingSeen} onDismiss={() => setOnboardingDismissed(true)} />
+      )}
       {/* 背景格線 */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#b39f7425_1px,transparent_1px),linear-gradient(to_bottom,#b39f7425_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 

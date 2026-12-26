@@ -29,6 +29,12 @@ export async function getHomeBootstrap({ forceRefresh = false } = {}) {
   return homeBootstrapPromise;
 }
 
+// 記錄「看過新手引導了」（失敗不影響使用：呼叫端自己決定要不要重試）。同時更新首頁快取，回到首頁不會再跳出引導。
+export async function markOnboardingSeen() {
+  await apiFetch('/api/user/onboarding', { method: 'POST', body: {}, fallbackError: '記錄失敗' });
+  if (homeBootstrapCache?.user) homeBootstrapCache = { ...homeBootstrapCache, user: { ...homeBootstrapCache.user, onboarding_seen: true } };
+}
+
 export function clearHomeBootstrapCache() {
   homeBootstrapCache = null;
   homeBootstrapPromise = null;
