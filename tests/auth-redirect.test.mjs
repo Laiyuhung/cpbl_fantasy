@@ -16,10 +16,10 @@ function setup({ pathname = '/league/L/roster', search = '', cookie = false } = 
 }
 
 test('公開頁面清單與 guard 原本相同', () => {
-  for (const p of ['/home', '/login', '/register', '/forgot-password', '/verify-email', '/reset-password', '/unlock-login', '/maintenance', '/notifications/guide', '/league/abc/join']) {
+  for (const p of ['/home', '/login', '/register', '/forgot-password', '/verify-email', '/reset-password', '/unlock-login', '/maintenance', '/notifications/guide', '/guide', '/guide/account', '/league/abc/join']) {
     assert.equal(isPublicPath(p), true, p)
   }
-  for (const p of ['/', '/profile', '/league/abc', '/league/abc/join/x', '/invite/x', '/change-password']) {
+  for (const p of ['/', '/profile', '/league/abc', '/league/abc/join/x', '/invite/x', '/change-password', '/guide/a/b', '/guidex']) {
     assert.equal(isPublicPath(p), false, p)
   }
 })

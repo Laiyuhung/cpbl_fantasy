@@ -188,6 +188,11 @@ export default function LoginPage() {
         <Link href="/register" className={authLinkClass}>
           立即註冊
         </Link>
+        <span className="mx-2 opacity-40" aria-hidden>·</span>
+        第一次使用？
+        <Link href="/guide" className={authLinkClass}>
+          看使用教學
+        </Link>
       </div>
     </AuthShell>
   )

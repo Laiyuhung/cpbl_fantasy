@@ -1,7 +1,7 @@
 'use client'
 // 圖例：說明系統裡各種標籤、縮寫與數據格式的意思。
 import ModalShell, { MODAL_PRIMARY_BTN } from '@/components/ModalShell'
-import { NA_SLOT_DESCRIPTION } from '@/lib/shared/rosterSlots'
+import { LEGEND_TEXT } from '@/lib/shared/legendTerms'
 import { statZhName } from '@/lib/shared/statNames'
 
 // "Stat Name (Abbr)" -> { name, abbr }
@@ -78,70 +78,70 @@ export default function LegendModal({ isOpen, onClose, batterStats = [], pitcher
                 <div className="space-y-6">
                     <Section title="球員狀態">
                         <Row badge={<span className={`${chip} bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300`}>FA</span>}>
-                            自由球員，可以直接 Add
+                            {LEGEND_TEXT.fa}
                         </Row>
                         <Row badge={<span className={`${chip} bg-amber-100 text-amber-700 dark:bg-amber-500/15 dark:text-amber-300`}>Waiver 10/25</span>}>
-                            Waiver 中，可以申請到該日期為止
+                            {LEGEND_TEXT.waiver}
                         </Row>
                         <Row badge={<span className={`${chip} bg-sky-100 text-sky-700 dark:bg-sky-500/15 dark:text-sky-300`}>玩家暱稱</span>}>
-                            已經在某位玩家的名單上
+                            {LEGEND_TEXT.owned}
                         </Row>
                         <Row badge={<span className={`${chip} bg-cyan-100 text-cyan-700 dark:bg-cyan-500/15 dark:text-cyan-300`}>我的球員</span>}>
-                            在你自己的名單上
+                            {LEGEND_TEXT.mine}
                         </Row>
                     </Section>
 
                     <Section title="特殊標籤">
                         <Row badge={<span className="flex h-6 w-6 items-center justify-center rounded-full border border-cyan-500/30 bg-cyan-500/20 text-xs font-bold text-cyan-600 dark:text-cyan-300">F</span>}>
-                            外籍球員（Foreigner）
+                            {LEGEND_TEXT.foreigner}
                         </Row>
                         <Row badge={<span className={`${chip} border border-yellow-500/30 bg-yellow-500/20 text-yellow-700 dark:text-yellow-300`}>NA</span>}>
-                            非一軍（二軍）
+                            {LEGEND_TEXT.nonMajor}
                         </Row>
                         <Row badge={<span className={`${chip} border border-red-500/30 bg-red-500/20 text-red-700 dark:text-red-300`}>DR</span>}>
-                            註銷（Deregistered）
+                            {LEGEND_TEXT.deregistered}
                         </Row>
                         <Row badge={<span className={`${chip} border border-red-500/30 bg-red-500/20 text-red-700 dark:text-red-300`}>NR</span>}>
-                            未註冊（Unregistered）
+                            {LEGEND_TEXT.unregistered}
                         </Row>
                     </Section>
 
                     <Section title="今日先發標示">
                         <Row badge={<span className={`${chip} bg-green-600 text-white`}>3</span>}>
-                            在今日先發名單中，數字是打序
+                            {LEGEND_TEXT.lineupNumber}
                         </Row>
                         <Row badge={<span className={`${chip} bg-red-600 text-white`}>X</span>}>
-                            球隊已公布先發，但他不在名單裡
+                            {LEGEND_TEXT.lineupAbsent}
                         </Row>
                         <Row badge={<span className={`${chip} bg-green-600 text-white`}>V</span>}>
-                            今日先發投手
+                            {LEGEND_TEXT.startingPitcher}
                         </Row>
                     </Section>
 
                     <Section title="陣容格位">
                         <Row badge={<span className={`${chip} border border-cyan-500/30 bg-cyan-500/15 text-cyan-700 dark:text-cyan-300`}>C、1B、SS…</span>}>
-                            先發守位，計入當天成績
+                            {LEGEND_TEXT.slotActive}
                         </Row>
                         <Row badge={<span className={`${chip} border border-slate-300 bg-slate-200 text-slate-700 dark:border-slate-600 dark:bg-slate-700/60 dark:text-slate-300`}>BN</span>}>
-                            板凳，不計入當天成績
+                            {LEGEND_TEXT.slotBench}
                         </Row>
                         <Row badge={<span className={`${chip} border border-amber-500/30 bg-amber-500/15 text-amber-700 dark:text-amber-300`}>NA</span>}>
-                            {NA_SLOT_DESCRIPTION}
+                            {LEGEND_TEXT.slotNa}
                         </Row>
                         <Row badge={<span className={`${chip} border border-dashed border-slate-400 text-slate-500`}>Empty</span>}>
-                            這個先發格目前沒有放人
+                            {LEGEND_TEXT.slotEmpty}
                         </Row>
                     </Section>
 
                     <Section title="比賽資訊">
                         <Row badge={<span className="font-mono text-xs font-bold text-cyan-700 dark:text-cyan-300">18:35 vs UL</span>}>
-                            預定開賽時間；vs 是主場、@ 是客場
+                            {LEGEND_TEXT.gameTime}
                         </Row>
                         <Row badge={<span className="font-mono text-xs font-bold"><span className="text-green-600 dark:text-green-400">6:3 W</span> @ FG</span>}>
-                            已結束：比分與勝負（W 勝、L 敗、T 和）
+                            {LEGEND_TEXT.gameFinal}
                         </Row>
                         <Row badge={<span className="font-mono text-xs font-bold text-red-500">PPD</span>}>
-                            延賽（Postponed）
+                            {LEGEND_TEXT.gamePostponed}
                         </Row>
                     </Section>
                 </div>

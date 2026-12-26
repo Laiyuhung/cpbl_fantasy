@@ -369,7 +369,7 @@ export default function ProfilePage() {
 
                         {!emailVerified && (
                             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-amber-300/60 bg-amber-50 px-4 py-3 dark:border-amber-400/20 dark:bg-amber-500/10 sm:px-6">
-                                <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">信箱還沒驗證，部分功能（例如忘記密碼）可能無法使用。</p>
+                                <p className="text-xs font-semibold text-amber-800 dark:text-amber-200">信箱還沒驗證，請到信箱點開驗證信完成驗證。</p>
                                 <button type="button" onClick={handleResendVerification} disabled={isResending} className={`${GHOST_BTN} !px-4 !py-1.5 text-xs`}>
                                     {isResending ? '寄送中…' : '重新寄送驗證信'}
                                 </button>
@@ -398,7 +398,7 @@ export default function ProfilePage() {
                             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-red-500/15 text-red-600 dark:text-red-300"><Icon d={ICONS.lock} /></span>
                             <div>
                                 <h2 className="text-base font-black text-slate-900 dark:text-white">變更密碼</h2>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">變更後所有裝置都會登出</p>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">變更後其他裝置都會登出</p>
                             </div>
                         </header>
                         <form onSubmit={handlePasswordChange} className="space-y-4 p-4 sm:p-6">
@@ -430,7 +430,7 @@ export default function ProfilePage() {
                             <button type="submit" disabled={passwordSaving || !!mismatch} className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-6 py-2.5 text-sm font-bold text-white transition-colors hover:bg-red-500 disabled:cursor-not-allowed disabled:opacity-50">
                                 {passwordSaving ? <><Spinner />更新中…</> : '變更密碼'}
                             </button>
-                            <p className="text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置會登出，請用新密碼重新登入（其他裝置已登入的狀態也會一併登出）。</p>
+                            <p className="text-center text-xs text-slate-500 dark:text-slate-400">變更密碼後，這個裝置維持登入，其他裝置需要用新密碼重新登入。</p>
                         </form>
                     </Panel>
                     <div className="mt-5">
