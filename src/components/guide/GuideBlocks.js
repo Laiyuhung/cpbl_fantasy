@@ -86,7 +86,7 @@ function ScoringTypes() {
         return (
           <section key={key} className={`${card} p-4`}>
             <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-base font-black text-slate-900 dark:text-white">{info.short}</h4>
+              <h3 className="text-base font-black text-slate-900 dark:text-white">{info.short}</h3>
               <span className="text-xs text-slate-400">{key}</span>
             </div>
             <p className="mt-1 text-sm font-semibold text-cyan-700 dark:text-cyan-300">{info.tagline}</p>
@@ -157,7 +157,7 @@ function Settings({ sections }) {
         return (
           <section key={sectionKey} className={card}>
             <header className="border-b border-slate-200 px-4 py-3 dark:border-white/10">
-              <h4 className="text-sm font-black text-slate-900 dark:text-white">{meta.title}</h4>
+              <h3 className="text-sm font-black text-slate-900 dark:text-white">{meta.title}</h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">{meta.desc}</p>
             </header>
             <div className="divide-y divide-slate-100 dark:divide-white/5">
