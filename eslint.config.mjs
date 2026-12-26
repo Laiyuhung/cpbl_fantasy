@@ -94,8 +94,8 @@ const clientFetchDomains = {
 };
 
 const eslintConfig = [
-  // 建置輸出與暫存驗證用的打包檔不是原始碼，不要掃（否則 `eslint .` 會出現數百筆來自 .next／demo-media 的訊息）
-  { ignores: [".next/**", ".open-next/**", "demo-media/**", "node_modules/**"] },
+  // 建置輸出與暫存驗證用的打包檔不是原始碼，不要掃（否則 `eslint .` 會出現數百筆來自 .next／demo-media 的訊息）；.wt_* 是開發時放在專案內的 git worktree（各有自己的一份 src）
+  { ignores: [".next/**", ".open-next/**", "demo-media/**", "node_modules/**", ".wt_*/**"] },
   ...compat.extends("next/core-web-vitals"),
   {
     // 伺服器端一律用 '@/lib/server/supabaseAdmin'，前端用 '@/lib/client/supabase'，不要在其他檔案自己 createClient
