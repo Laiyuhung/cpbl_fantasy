@@ -46,7 +46,7 @@ docs/             文件
 
 ## 本機開發
 
-需要 Node.js 22.19 以上（`package.json` 的 `engines`；版本也寫在 `.nvmrc`，用 nvm／fnm 的話直接 `nvm use`）。
+需要 Node.js 22.19 以上（`package.json` 的 `engines`）。`.nvmrc` 寫 `22`（CI 的 `setup-node` 會裝最新的 22.x，自動拿到安全更新；本機用 nvm／fnm 的話請確認裝的是 22.19 以上，`nvm install 22 && nvm use`）。
 
 ```bash
 npm install
