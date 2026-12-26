@@ -89,7 +89,7 @@
 | `apply_league_schedule_delay` | 賽程順延：刪掉被用掉的那一週，把後面的週次依對照表改編號與日期（該週已有對戰資料就拒絕） | 程式 |
 | `replace_league_schedule` | 整份取代聯盟賽程（最多 60 週，一個交易內完成） | 程式 |
 | `replace_league_weights` | 整份取代聯盟的得分權重（Fantasy Points 聯盟，最多 200 項） | 程式 |
-| `get_roster_percentages` | 全站球員持有率：只算已開打的非測試聯盟，球員被多少比例的聯盟持有 | 程式 |
+| `get_roster_percentages` | 全站球員持有率：分母是狀態不是選秀前（pre-draft）也不是選秀中（drafting now）的非測試聯盟數；分子是所有非測試聯盟中「On Team」持有該球員的聯盟數（不限已開打的聯盟）；回傳百分比（四捨五入的整數） | 程式 |
 
 ## Waiver
 
@@ -129,9 +129,9 @@
 
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
-| `join_league` | 加入聯盟：鎖定該聯盟，檢查狀態（選秀前）、人數上限、重複加入，建立成員資料 | 程式 |
+| `join_league` | 加入聯盟：鎖定該聯盟，檢查狀態（選秀前）、隊伍名單是否已鎖定（已鎖定回 403）、重複加入、人數上限（別人尚未回覆的待處理邀請也占名額），建立成員資料 | 程式 |
 | `remove_league_member` | 退出／移除成員：隊伍名單已鎖定時不行，不能移除管理員本人 | 程式 |
-| `finalize_league_teams` | 鎖定或解除鎖定隊伍名單（只有選秀前可以）；鎖定後成員不能再退出 | 程式 |
+| `finalize_league_teams` | 鎖定隊伍名單（只有選秀前可以；成員人數必須是偶數）；已鎖定時直接回傳 alreadyFinalized，這個函式不會解除鎖定；鎖定後新成員不能加入、成員不能退出 | 程式 |
 | `transfer_league_manager` | 把某位成員的隊伍整個轉給另一位玩家（對戰、陣容、選秀順位、交易等相關資料的擁有者逐表改成新玩家）；管理員不能被移轉、新玩家不能已在聯盟內或在相關資料表已有資料，回傳各表更新結果 | 函式 accept_league_transfer_request；程式 |
 | `accept_league_transfer_request` | 接受「隊伍移轉請求」：驗證請求仍有效、未過期、是被指定的新玩家，再呼叫 transfer_league_manager | 程式 |
 
@@ -153,7 +153,7 @@
 | `auto_apply_season_major` | 觸發器：寫入開季一軍名單時自動記錄異動 | 觸發器 season_start_major |
 | `auto_handle_season_registration_sync` | 觸發器：寫入季初登錄名單時自動記錄異動 | 觸發器 season_start_registration |
 | `cpbl_backfill_tick` | 中職官網比賽數據補抓（由 20261205 設定的臨時排程使用，補完會自己停止） | 手動 |
-| `release_player` | 【後台】球員釋出成自由球員：在指定生效日結束目前的球隊紀錄（寫入轉隊歷史），並把球員的球隊清成空 | 程式 |
+| `release_player` | 【後台】球員釋出成自由球員：把現有的轉隊紀錄結束（end_date 設為生效日前一天，不是新增一筆）；只有生效日 ≤ 今天才把 player_list.team 清成空，未來日期要等排程 apply-player-transfers | 程式 |
 | `player_ownership_periods` | 球員在某聯盟例行賽期間的持有區間（含無人持有的市場區間），球員詳細視窗「持有區間」分頁使用 | 程式 |
 
 ## 中職即時資料
@@ -184,9 +184,9 @@
 | `trg_notify_announcement` | 觸發器：公告啟用時通知所有玩家 | 觸發器 announcements |
 | `trg_notify_feedback_new` | 觸發器：收到新的意見反映時通知所有管理員 | 觸發器 feedback_tickets |
 | `trg_notify_feedback_reply` | 觸發器：管理員回覆意見反映時通知提出的人 | 觸發器 feedback_tickets |
-| `trg_notify_invite` | 觸發器：聯盟邀請建立／狀態變更時通知被邀請的人或邀請者 | 觸發器 league_invites |
+| `trg_notify_invite` | 觸發器：邀請建立時通知被邀請的人；撤銷（cancelled）時刪除對方尚未讀的邀請通知；接受／婉拒時通知聯盟的管理員與副管理員 | 觸發器 league_invites |
 | `trg_notify_join_request` | 觸發器：有人申請加入聯盟時通知管理員；申請被處理時通知申請人 | 觸發器 league_join_requests |
-| `trg_notify_trade` | 觸發器：交易提案、接受、拒絕、撤回、被否決、自動取消（陣容超限／球員異動／過截止日）時，通知發起人或收件人 | 觸發器 pending_trade |
+| `trg_notify_trade` | 觸發器：交易提案、接受、拒絕、撤回、被否決、自動取消（陣容超限／球員異動／過截止日）時，通知發起人或收件人；交易成立（processed）時通知雙方，並通知聯盟其他成員（種類 move） | 觸發器 pending_trade |
 | `trg_notify_transaction` | 觸發器：加退球員（ADD／DROP／WAIVER）時通知聯盟其他成員 | 觸發器 transactions |
 | `trg_notify_waiver` | 觸發器：Waiver 申請成功或失敗時通知申請人 | 觸發器 waiver_claims |
 
@@ -202,7 +202,7 @@
 | `password_hash` | 用 bcrypt（cost 10）雜湊密碼 | 程式 |
 | `password_verify` | 驗證密碼；雜湊格式不對時也做一次假運算，避免用時間差判斷帳號是否存在 | 程式 |
 | `bump_session_epoch` | 把玩家的 session 世代 +1，讓所有裝置上的登入失效（登出所有裝置） | 程式 |
-| `claim_daily_email_quota` | 驗證信每日寄送額度：以台灣日期計次，超過上限回傳 false | 程式 |
+| `claim_daily_email_quota` | 驗證信每日寄送額度：以台灣日期計次，回傳 integer（當天第幾封）；超過上限回傳 NULL | 程式 |
 | `trg_feedback_daily_limit` | 觸發器：意見反映每人每天（台灣日期）最多 5 則 | 觸發器 feedback_tickets |
 
 ## 額度（建立聯盟）

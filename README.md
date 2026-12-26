@@ -69,7 +69,7 @@ npm run dev                  # http://localhost:3000
 | `SCRAPE_DO_TOKEN`、`CPBL_FETCH_VIA` | 代抓中職官網的服務與模式 | 前者**機密** |
 | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`、`VAPID_PUBLIC_KEY`、`VAPID_SUBJECT` | 網頁推播（公開部分） | 是 |
 | `VAPID_PRIVATE_KEY` | 網頁推播私鑰 | **機密** |
-| 選用：`MAINTENANCE_BYPASS`、`ENABLE_SIM_DATES`、`SCRAPE_DO_TOKEN_TTL_MS` | 維護模式略過、模擬賽季日期、token 快取秒數 | — |
+| 選用：`MAINTENANCE_BYPASS`、`ENABLE_SIM_DATES`、`SCRAPE_DO_TOKEN_TTL_MS` | 維護模式略過、模擬賽季日期、token 快取毫秒數（預設 2700000＝45 分鐘） | — |
 
 `.env.local` 與 `.dev.vars`（Cloudflare 本機預覽 `npm run preview` 才需要，自己建立，沒有範例檔）不可提交（已在 `.gitignore`）。
 
