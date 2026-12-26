@@ -8,6 +8,7 @@ import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import { restDayInfo } from '@/lib/shared/twHolidays';
+import { taiwanToday } from '@/lib/shared/taiwanDate';
 import * as api from '@/lib/client/api/adminCpbl';
 
 const TEAMS = ['統一獅', '中信兄弟', '樂天桃猿', '富邦悍將', '味全龍', '台鋼雄鷹'];
@@ -25,7 +26,7 @@ const INPUT = 'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text
 const LABEL = 'mb-1 block text-xs font-bold text-slate-500 dark:text-slate-400';
 
 const pad = (n) => String(n).padStart(2, '0');
-const todayTW = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+const todayTW = () => taiwanToday();
 const timeOf = (g) => (g.time ? new Date(g.time).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Taipei' }) : '');
 
 // 該月的月曆格（週一開頭），含前後月份補滿的日子

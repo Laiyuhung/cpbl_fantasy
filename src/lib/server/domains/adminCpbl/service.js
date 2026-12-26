@@ -792,7 +792,7 @@ export async function createAdminPlayer(body) {
     ...(englishLastName ? { english_last_name: englishLastName } : {}),
     batter_or_pitcher,
     identity: identity || 'local',
-    add_date: new Date().toISOString().split('T')[0],
+    add_date: getTaiwanDateString(),
     available: true,
   })
   if (error) throw dbFail(error)

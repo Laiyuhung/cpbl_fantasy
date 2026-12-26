@@ -21,7 +21,7 @@ import { isWaiverClosed, WAIVER_CLOSED_TEXT } from '@/lib/shared/waiver';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
-import { shiftToTaiwan, taiwanNow } from '@/lib/shared/taiwanDate'
+import { shiftToTaiwan, taiwanNow, taiwanToday, addTaiwanDays } from '@/lib/shared/taiwanDate'
 import { isForeigner } from '@/lib/shared/playerStatus'
 
 function getTodayTW() {
@@ -580,7 +580,7 @@ export default function PlayersPage() {
   useEffect(() => {
     if (timeWindow !== 'Today' && timeWindow !== 'Yesterday') { setDnpIds(new Set()); setMinorIds(new Set()); return; }
     let cancelled = false;
-    const day = new Date(Date.now() + 8 * 3600 * 1000 + (timeWindow === 'Yesterday' ? -86400000 : 0)).toISOString().slice(0, 10);
+    const day = timeWindow === 'Yesterday' ? addTaiwanDays(taiwanToday(), -1) : taiwanToday();
     fetch(`/api/playerStats/game-day-status?date=${day}`)
       .then((r) => r.json())
       .then((d) => { if (!cancelled) { setDnpIds(new Set((d?.dnp_player_ids || []).map(String))); setMinorIds(new Set((d?.minor_player_ids || []).map(String))); } })

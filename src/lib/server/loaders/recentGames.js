@@ -9,6 +9,7 @@ import { FANTASY_POINTS_SCORING_TYPE, calculateFantasyPoints } from '@/lib/share
 import { friendlyError, ApiError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimStats, withoutSimSchedule } from '@/lib/server/testData';
 import { loadLeagueScoring } from '@/lib/server/leagueScoring'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // 除錯 log 只在開發環境輸出（Workers 上 log 有 CPU 與記錄量成本）
 const debugLog = process.env.NODE_ENV === 'production' ? () => {} : (...args) => console.log(...args)
@@ -162,8 +163,8 @@ export async function loadRecentGames({ playerId, rawTeam, type, leagueId }) {
             }));
         };
 
-        const today = new Date().toISOString().split('T')[0];
-        debugLog('[Recent Games] today (UTC):', today, '| Now ISO:', new Date().toISOString());
+        const today = taiwanToday();
+        debugLog('[Recent Games] today (TW):', today, '| Now ISO:', new Date().toISOString());
 
         // 球員自己的賽程：轉過隊的球員，每一段只看「那段期間那支球隊」的比賽（生效日前後各用各的球隊）。
         // 沒有轉隊紀錄就是 team 參數那一支。
