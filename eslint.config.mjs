@@ -56,7 +56,7 @@ const CLIENT_API_DOMAINS = {
     /^\/api\/(?:waiver_claims|watched)(?:[/?]|$)/,
   ],
   draft: [
-    /^\/api\/league\/[^/?]+\/(?:draft|draft-order|draft-picks|draft-reset)(?:[/?]|$)/,
+    /^\/api\/league\/[^/?]+\/(?:draft|draft-picks|draft-reset)(?:[/?]|$)/,
     /^\/api\/draft-timeline(?:[/?]|$)/,
   ],
   matchup: [/^\/api\/league\/[^/?]+\/matchups(?:[/?]|$)/],

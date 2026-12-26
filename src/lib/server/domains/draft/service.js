@@ -84,20 +84,6 @@ export function buildDraftTimeline(schedule, { proposedTime, excludeLeagueId, no
   }
 }
 
-// ───────────── 編輯聯盟設定頁用 ─────────────
-// 選秀是否已開始、第 1 輪的選秀順序（含暱稱）
-export async function getDraftOrder(leagueId) {
-  const [{ data: used }, { data: firstRound, error }] = await Promise.all([repo.hasPickedPlayer(leagueId), repo.listFirstRound(leagueId)])
-  if (error) throw dbFail(error)
-  const managerIds = [...new Set((firstRound || []).map((p) => p.manager_id))]
-  const { data: members } = managerIds.length ? await repo.listNicknames(leagueId, managerIds) : { data: [] }
-  const nick = Object.fromEntries((members || []).map((m) => [m.manager_id, m.nickname]))
-  return {
-    hasDraftStarted: Boolean(used && used.length > 0),
-    draftOrder: (firstRound || []).map((p) => ({ pick_number: p.pick_number, manager_id: p.manager_id, nickname: nick[p.manager_id] || '未知玩家' })),
-  }
-}
-
 // 所有選秀順位（含已選出的球員）與球員可守位置
 export async function getDraftPicks(leagueId) {
   const { data: picks, error } = await repo.listPicksWithPlayers(leagueId)

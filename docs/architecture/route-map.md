@@ -1,22 +1,22 @@
 # API route 對領域的對照表
 
-> 由 `node scripts/gen-route-map.mjs` 自動產生（共 154 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
+> 由 `node scripts/gen-route-map.mjs` 自動產生（共 151 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：128 / 154**
+**withApi 已套用：126 / 151**
 
 ## 各領域支數
 
 | 領域 | 支數 | 已用 withApi |
 |---|---|---|
-| account | 13 | 3 |
+| account | 12 | 2 |
 | adminContent | 3 | 2 |
 | adminCpbl | 24 | 24 |
 | adminLeague | 10 | 10 |
 | adminSystem | 9 | 9 |
 | cron | 3 | 0 |
-| draft | 9 | 9 |
+| draft | 8 | 8 |
 | home | 5 | 3 |
 | leagueRead | 6 | 6 |
 | leagueSettings | 3 | 0 |
@@ -25,15 +25,14 @@
 | notifications | 4 | 0 |
 | player | 13 | 13 |
 | roster | 11 | 11 |
-| schedule | 3 | 0 |
+| schedule | 2 | 0 |
 | standings | 16 | 16 |
 | trade | 5 | 5 |
 
-## account（13）
+## account（12）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/change-password` | POST | 登入 | ✓ | 0 |
 | `/api/forgot-password` | POST | 公開 |  | 1 |
 | `/api/login` | POST | 公開 |  | 2 |
 | `/api/login/unlock` | POST | 公開 |  | 1 |
@@ -121,12 +120,11 @@
 | `/api/cron/notify-push` | GET | 排程 |  | 0 |
 | `/api/health` | GET | 公開 |  | 0 |
 
-## draft（9）
+## draft（8）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
 | `/api/draft-timeline` | GET | 登入 | ✓ | 1 |
-| `/api/league/[leagueId]/draft-order` | GET | 聯盟成員 | ✓ | 0 |
 | `/api/league/[leagueId]/draft-picks` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft-reset` | GET, POST | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/init` | POST | 聯盟管理員 | ✓ | 1 |
@@ -234,12 +232,11 @@
 | `/api/waiver_claims/manage` | GET, PUT, DELETE | 聯盟成員 | ✓ | 1 |
 | `/api/watched` | GET, POST, DELETE | 聯盟成員 | ✓ | 1 |
 
-## schedule（3）
+## schedule（2）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
 | `/api/cpbl-schedule` | GET | 公開 |  | 1 |
-| `/api/schedule` | POST | 公開 |  | 0 |
 | `/api/schedule-dates` | GET | 公開 |  | 2 |
 
 ## standings（16）
