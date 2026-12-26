@@ -13,10 +13,11 @@ import { formatWeekRange } from '@/components/overview/shared';
 import PlayoffBracket from '@/components/overview/PlayoffBracket';
 import PlayoffStageChip, { stageLabelMap } from '@/components/overview/PlayoffStageChip';
 import useBoxPolling from '@/hooks/useBoxPolling';
+import { taiwanToday } from '@/lib/shared/taiwanDate';
 import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/shared/matchupBoxDelta';
 
-const twToday = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().slice(0, 10);
+const twToday = () => taiwanToday();
 
 const WEEK_TYPE_LABELS = {
     regular_season: { label: '例行賽', cls: 'bg-sky-500/15 text-sky-600 dark:text-sky-300' },

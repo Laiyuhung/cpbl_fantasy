@@ -1,5 +1,6 @@
 import { isIsoDate, dateRangeError } from '@/lib/shared/queryInput';
 import { NextResponse } from 'next/server';
+import { taiwanToday } from '@/lib/shared/taiwanDate';
 import supabaseAdmin from '@/lib/server/supabaseAdmin';
 import { friendlyError } from '@/lib/shared/apiError'
 import { viewerSeesTestData, withoutSimSchedule } from '@/lib/server/testData'
@@ -34,7 +35,7 @@ export async function GET(request) {
             // Actually, returning "upcoming" games might be nice?
             // Let's stick to explicit date requests for the widget to keep it simple.
             // If no date, return today.
-            const today = new Date().toISOString().split('T')[0];
+            const today = taiwanToday();
             query = query.eq('date', today);
         }
 
