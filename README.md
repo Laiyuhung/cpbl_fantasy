@@ -9,7 +9,7 @@
 | 前端／後端 | Next.js 15（App Router）、React 19、Tailwind CSS；API 都在 `src/app/api` |
 | 資料庫 | Supabase（PostgreSQL）：資料表、檢視表、函式、RLS，排程用 `pg_cron`，選秀室用 Realtime |
 | 資料來源 | 中職官網（經 Scrape.do 代抓，見 `src/lib/server/domains/adminCpbl/cpblLive.js`） |
-| 部署 | **目標：Cloudflare Workers（OpenNext）**；切換完成前正式站仍在 Vercel |
+| 部署 | Cloudflare Workers（OpenNext，`@opennextjs/cloudflare`）；CI 會跑 `opennextjs-cloudflare build` 驗證能打包 |
 
 ```mermaid
 flowchart LR
@@ -71,7 +71,7 @@ npm run dev                  # http://localhost:3000
 | `VAPID_PRIVATE_KEY` | 網頁推播私鑰 | **機密** |
 | 選用：`MAINTENANCE_BYPASS`、`ENABLE_SIM_DATES`、`SCRAPE_DO_TOKEN_TTL_MS` | 維護模式略過、模擬賽季日期、token 快取秒數 | — |
 
-`.env.local` 與 `.dev.vars` 不可提交（已在 `.gitignore`）。
+`.env.local` 與 `.dev.vars`（Cloudflare 本機預覽 `npm run preview` 才需要，自己建立，沒有範例檔）不可提交（已在 `.gitignore`）。
 
 ### 常用指令
 
@@ -81,18 +81,20 @@ npm run dev                  # http://localhost:3000
 | `npm run build` / `npm start` | 正式建置與啟動 |
 | `npm run lint` | ESLint（目前 0 錯誤、有警告） |
 | `npm test` | 單元測試（`tests/`） |
+| `npm run test:contracts` | API 契約測試（隔離的假資料庫，不連真實服務） |
+| `npm run test:atomicity` / `npm run test:push-instant` | 加退人、Waiver 等流程的原子性測試／即時推播測試（腳本在 `scripts/atomicity-382/`、`scripts/push-instant-387/`） |
 | `npm run api:sweep -- snapshot <檔案>` / `compare <檔案>` | API 契約掃描：重構前存基準、重構後比對（需設定 `SWEEP_MANAGER_NAME`，只打 GET） |
 | `node --no-warnings --conditions=react-server scripts/test-live-sync.mjs` | 即時同步測試（記憶體假資料庫，不碰正式資料庫） |
 | `npm run cpbl:ingest -- --dry-run` | 列出會抓哪些比賽（不打官網） |
 | `node scripts/gen-api-list.mjs` | 重新產生 [docs/api-routes.md](docs/api-routes.md) |
+| `node scripts/gen-route-map.mjs` | 重新產生 [docs/architecture/route-map.md](docs/architecture/route-map.md)（API route 與領域的對照，有測試檢查是否過期） |
 | `npm run preview` / `npm run deploy` | Cloudflare 本機預覽／部署（需要 Cloudflare 帳號；Windows 上 OpenNext 不完全相容，建議用 WSL 或交給 Cloudflare Workers Builds 在 Linux 上建置） |
 
 > 載入了 `server-only` 模組的 Node 腳本需要 `--conditions=react-server`。
 
 ## 部署
 
-- **目前正式站**：Vercel（`vercel.json` 只有函式逾時設定）。
-- **遷移目標**：Cloudflare Workers，使用 `@opennextjs/cloudflare`（`wrangler.jsonc`、`open-next.config.ts`）。
+- **正式站**：Cloudflare Workers，使用 `@opennextjs/cloudflare`（`wrangler.jsonc`、`open-next.config.ts`；網址見 `wrangler.jsonc` 的 `NEXT_PUBLIC_BASE_URL`）。repo 內已沒有 `vercel.json`，早期的 Vercel 部署與相關設定已不使用。
   - 公開變數寫在 `wrangler.jsonc` 的 `vars`（`keep_vars: true`），**機密變數用 Secret 設定**，不要寫進檔案。
   - 部署會清掉儀表板上「Variable」類型的變數，只有 Secret 會保留。
 - 資料庫變更：`supabase/migrations/*.sql` 要手動執行；執行前請先備份並先在測試環境驗證。
