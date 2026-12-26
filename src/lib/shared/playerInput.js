@@ -1,5 +1,6 @@
 import { ApiError } from './apiError.js'
 import { cleanOriginalName } from './playerNames.js'
+import { getTaiwanDateString } from './taiwanDate.js'
 
 // playerslist 的舊欄位名稱仍可輸入；寫入時一律轉為 player_list 的欄位。
 export function playerInsertRow(body) {
@@ -20,6 +21,6 @@ export function playerInsertRow(body) {
     batter_or_pitcher: batterOrPitcher,
     identity,
     available,
-    add_date: body.add_date || new Date().toISOString().slice(0, 10),
+    add_date: body.add_date || getTaiwanDateString(),
   }
 }

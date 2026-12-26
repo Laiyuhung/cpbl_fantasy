@@ -14,6 +14,7 @@ import PlayerAvatar from '@/components/PlayerAvatar';
 import ScrollStrip from '@/components/ScrollStrip';
 import Dropdown from '@/components/Dropdown';
 import { isForeigner } from '@/lib/shared/playerStatus'
+import { taiwanToday } from '@/lib/shared/taiwanDate'
 
 // 打者／投手合計：上面一條色塊標題（打者＝粉紅、投手＝橘）加人數說明，下面是每項合計的小方塊（橫跨整個寬度），和球員的數據方塊同樣的樣式；
 // 項目多時可以橫向捲動（右邊淡出提示還有更多）。
@@ -1202,7 +1203,7 @@ export default function LeagueDailyRoster({
                                             const dateStr = `${viewDate.getFullYear()}-${String(viewDate.getMonth() + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
                                             const isAvailable = availableDates.includes(dateStr);
                                             const isSelected = selectedDate === dateStr;
-                                            const todayStr = new Date(new Date().getTime() + 8 * 3600000).toISOString().split('T')[0];
+                                            const todayStr = taiwanToday();
                                             const isToday = dateStr === todayStr;
                                             return (
                                                 <button key={dateStr}

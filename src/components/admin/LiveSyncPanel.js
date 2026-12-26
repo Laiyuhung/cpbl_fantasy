@@ -13,6 +13,7 @@ import { errMsg } from '@/lib/client/clientError'
 import { getLiveSync, liveSyncAction, saveLiveSyncConfig, getScrapeCredits, settle } from '@/lib/client/api/adminCpbl'
 import useVisiblePolling from '@/hooks/useVisiblePolling'
 import { SCRAPE_DO_SOURCES as SOURCE_LABEL } from '@/lib/shared/scrapeDoSources'
+import { taiwanDateOfMs } from '@/lib/shared/taiwanDate'
 
 const CARD = 'rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 dark:border-white/10 dark:bg-slate-900'
 const INPUT = 'w-24 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:ring-2 focus:ring-cyan-500/60 dark:border-slate-700 dark:bg-slate-800 dark:text-white'
@@ -141,7 +142,7 @@ export default function LiveSyncPanel() {
     : st.blocked ? ['官網擋住・暫停中', 'bg-rose-500/15 text-rose-700 dark:text-rose-300']
     : (cap > 0 && u.monthCredits >= cap) || lowRem ? ['額度保護中・已停止', 'bg-amber-500/15 text-amber-700 dark:text-amber-300']
     : ['運作中', 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300']
-  const todays = st.games.filter((g) => !['done', 'waiting'].includes(g.phase) || g.start?.slice(0, 10) === new Date(tick + 8 * 3600e3).toISOString().slice(0, 10))
+  const todays = st.games.filter((g) => !['done', 'waiting'].includes(g.phase) || g.start?.slice(0, 10) === taiwanDateOfMs(tick))
 
   return (
     <div className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:py-8" data-testid="live-sync">
