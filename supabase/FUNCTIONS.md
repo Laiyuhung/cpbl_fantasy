@@ -1,23 +1,32 @@
 # Supabase 函式索引
 
-> 依資料庫即時盤點產生（含呼叫關係）。新增或移除函式時請順手更新這份。
+> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程）。新增或移除函式、排程時請順手更新這份。
 > 分類是「這個函式屬於哪個功能」，「誰在呼叫」欄是從資料庫實際查出來的：**排程**＝pg_cron、**觸發器**＝掛在哪張表、**程式**＝網站用 `.rpc()` 呼叫、**函式**＝被哪些函式呼叫；都沒有就是**手動**。
 
 ## 排程一覽
 
+> 目前正式庫共 18 個 pg_cron 排程（盤點日 2026-12-26）。每個排程的白話說明、時間（台灣時間）與失敗時的影響，**以 `src/lib/shared/cronJobInfo.js` 為準**（後台「排程健康」頁顯示的就是它），這裡只列資料庫實際的設定，避免兩處分叉。
+
 | 排程 | 時間（UTC，台灣＝+8） | 執行 |
 |---|---|---|
-| update-matchup-scores-job | `0 * * * *` | `SELECT update_matchup_scores();` |
-| daily-standings-and-eligibility-refresh | `30 16 * * *` | `SELECT public.refresh_standings_and_eligibility();` |
-| draft-tick | `10 seconds` | `select public.draft_tick_all()` |
-| purge-cron-run-history | `20 19 * * *` | `DELETE FROM cron.job_run_details WHERE end_time < now() - interval '3 days'` |
 | apply-player-transfers | `5 16 * * *` | `select public.apply_due_player_transfers()` |
-| update-league-status-every-15-mins | `*/15 * * * *` | `select update_league_lifecycle();` |
-| waiver-cycle | `*/10 * * * *` | `select public.run_waiver_cycle();` |
-| refresh-league-standings | `10,25,40,55 * * * *` | `select public.refresh_league_standings();` |
-| playoff-cycle | `5 */2 * * *` | `select public.run_playoff_cycle();` |
+| cpbl-live-runs-purge | `40 19 * * *` | `delete from public.cpbl_live_runs where ran_at < now() - interval '45 days'` |
+| cpbl-live-tick | `* * * * *` | `select public.cpbl_live_tick()` |
+| cpbl-trans-tick | `* * * * *` | `select public.cpbl_trans_tick()` |
+| daily-standings-and-eligibility-refresh | `30 16 * * *` | `SELECT public.refresh_standings_and_eligibility();` |
 | draft-maintenance | `*/30 * * * *` | `select public.run_draft_maintenance();` |
+| draft-tick | `10 seconds` | `select public.draft_tick_all()` |
+| matchup-rollover | `2 16 * * *` | `select public.run_matchup_refresh_logged();` |
+| notifications-purge | `50 19 * * *` | `delete from public.notifications where created_at < now() - interval '60 days'` |
+| notify-push | `* * * * *` | `select public.notify_push_tick()` |
+| playoff-cycle | `5 */2 * * *` | `select public.run_playoff_cycle();` |
+| purge-cron-run-history | `20 19 * * *` | `DELETE FROM cron.job_run_details WHERE end_time < now() - interval '3 days'` |
+| refresh-league-standings | `10,25,40,55 * * * *` | `select public.refresh_league_standings();` |
+| scrape-do-usage-purge | `45 19 * * *` | `delete from public.scrape_do_usage where used_at < now() - interval '400 days'` |
 | trade-cycle | `*/5 * * * *` | `select public.run_trade_cycle();` |
+| update-league-status-every-15-mins | `*/15 * * * *` | `select update_league_lifecycle();` |
+| update-matchup-scores-job | `0 * * * *` | `SELECT update_matchup_scores();` |
+| waiver-cycle | `*/10 * * * *` | `select public.run_waiver_cycle();` |
 
 ## 選秀
 
@@ -38,6 +47,17 @@
 | `trg_draft_reschedule_slots_slot` | 觸發器：改期時段寫入前檢查 | 觸發器 draft_reschedule_slots |
 | `trg_league_settings_draft_slot` | 觸發器：聯盟設定改選秀時間時檢查 | 觸發器 league_settings |
 | `update_draft_roster_updated_at` | 觸發器：draft_roster_assignments 更新時間 | 觸發器 draft_roster_assignments |
+| `draft_init` | 產生選秀順序：依傳入的隊伍順序與輪數寫入 draft_picks（snake），並設定開始時間；已經產生過就拒絕（DRAFT_EXISTS） | 程式 |
+| `draft_make_pick` | 玩家在選秀室選人：鎖定該聯盟、驗證輪到誰／球員還沒被選／洋將上限，寫入選秀結果並推進到下一順位 | 程式 |
+| `reorder_draft_queue` | 重新排列自己的選秀待選清單（一次最多 500 筆） | 程式 |
+| `draft_broadcast` | 用 Supabase Realtime 對 draft-room-<聯盟> 頻道廣播「選秀有變動」，選秀室收到後重新讀取；失敗只記警告 | 函式 trg_draft_picks_broadcast_del、trg_draft_picks_broadcast_ins、trg_draft_picks_broadcast_row、trg_league_statuses_broadcast |
+| `draft_notify_progress` | 選秀進度通知：輪到你、快輪到你（含選秀開始）時發通知給對應玩家 | 函式 trg_draft_notify_pick、trg_draft_notify_start |
+| `trg_draft_notify_pick` | 觸發器：選秀順位被選走後，呼叫 draft_notify_progress | 觸發器 draft_picks |
+| `trg_draft_notify_start` | 觸發器：聯盟狀態改成選秀中時，呼叫 draft_notify_progress | 觸發器 league_statuses |
+| `trg_draft_picks_broadcast_del` | 觸發器：刪除選秀順位後（整批）廣播 draft_broadcast | 觸發器 draft_picks |
+| `trg_draft_picks_broadcast_ins` | 觸發器：新增選秀順位後（整批）廣播 draft_broadcast | 觸發器 draft_picks |
+| `trg_draft_picks_broadcast_row` | 觸發器：更新單筆選秀順位後廣播 draft_broadcast | 觸發器 draft_picks |
+| `trg_league_statuses_broadcast` | 觸發器：聯盟狀態改變時廣播（帶新狀態） | 觸發器 league_statuses |
 
 ## 聯盟生命週期、對戰、賽季
 
@@ -60,6 +80,16 @@
 | `update_league_final_standings_updated_at` | 觸發器：最終排名更新時間 | 觸發器 league_final_standings |
 | `refresh_standings_and_eligibility` | 每天 00:30（台灣）刷新守位視圖與聯盟排名 | 排程 daily-standings-and-eligibility-refresh |
 | `refresh_league_standings` | 合併：刷新排名與即時排名兩個物化視圖（排程 refresh-league-standings，每 15 分鐘） | 排程 refresh-league-standings |
+| `run_matchup_refresh` | 依序更新對戰比分、刷新排名與即時排名視圖；每一步失敗各自記錄，回傳 { ok, errors } | 函式 run_matchup_refresh_logged；程式 |
+| `run_matchup_refresh_logged` | 排程 matchup-rollover 的入口：呼叫 run_matchup_refresh，並把結果寫進 cron_business_runs（函式回報 ok:false 時 pg_cron 仍顯示成功，靠這張表才看得出失敗） | 排程 matchup-rollover |
+| `standings_tb_resolve` | 同分排序（遞迴）：依序用對戰、共同對手等規則拆開同分的隊伍（規則見 standings_tb_split） | 函式 standings_tb_split、standings_tiebreak_ranks |
+| `standings_tb_sides` | 同分排序用：列出聯盟已定案對戰的兩邊成績（H2H 逐項或勝負） | 函式 standings_tb_resolve、standings_tiebreak_ranks |
+| `standings_tb_split` | 同分排序用：依一組數值把同分的隊伍分成較高／較低的小組，全部相同則回傳 null（無法拆開） | 函式 standings_tb_resolve |
+| `standings_tiebreak_ranks` | 算出整個聯盟的同分排序名次（網站排名頁與 tie-break 說明使用） | 手動 |
+| `apply_league_schedule_delay` | 賽程順延：刪掉被用掉的那一週，把後面的週次依對照表改編號與日期（該週已有對戰資料就拒絕） | 程式 |
+| `replace_league_schedule` | 整份取代聯盟賽程（最多 60 週，一個交易內完成） | 程式 |
+| `replace_league_weights` | 整份取代聯盟的得分權重（Fantasy Points 聯盟，最多 200 項） | 程式 |
+| `get_roster_percentages` | 全站球員持有率：分母是狀態不是選秀前（pre-draft）也不是選秀中（drafting now）的非測試聯盟數；分子是所有非測試聯盟中「On Team」持有該球員的聯盟數（不限已開打的聯盟）；回傳百分比（四捨五入的整數） | 程式 |
 
 ## Waiver
 
@@ -68,6 +98,10 @@
 | `run_waiver_cycle` | 合併：一次呼叫跑完所有輪次，01:00（台灣）後再清理（排程 waiver-cycle，每 10 分鐘） | 排程 waiver-cycle |
 | `process_daily_waivers` | 一輪 Waiver 處理（每位玩家最多成功一筆，依優先順位輪流） | 函式 run_waiver_cycle |
 | `clear_unclaimed_waivers_to_fa` | 把到期且沒有申請的 Waiver 球員轉成自由球員 | 函式 run_waiver_cycle |
+| `add_waiver_claim` | 提出 Waiver 申請：鎖定該玩家、檢查球員持有狀態與（可選的）要丟的球員，排進申請順序 | 程式 |
+| `remove_waiver_claim` | 取消「待處理」的 Waiver 申請；已處理完畢（Success／Fail）的是歷史紀錄，不能取消 | 程式 |
+| `reorder_waiver_claims` | 重新排列自己的 Waiver 申請順序（一次最多 100 筆，編號不可重複） | 程式 |
+| `acquisition_window` | 查某一天所在的「異動週」區間（schedule_week 的 add 週），Waiver 與加退每週上限用 | 函式 process_daily_waivers；程式 |
 
 ## 交易
 
@@ -80,6 +114,26 @@
 | `trade_deadline_passed` | 這個聯盟的交易截止日過了沒 | 函式 process_accepted_trades |
 | `fn_sync_roster_after_trade` | 交易成立後同步陣容 | 函式 process_accepted_trades |
 | `fn_validate_trade_roster` | 交易後的陣容是否合規 | 函式 process_accepted_trades |
+| `trade_add_veto` | 對已接受（待執行）的交易投否決票（同一個人只能投一次），回傳目前的否決票名單 | 程式 |
+
+## 陣容與異動
+
+| 函式 | 做什麼 | 誰呼叫 |
+|---|---|---|
+| `add_drop_player` | 加人（可同時丟人）：鎖定該玩家的陣容，驗證名單上限／洋將／每週異動次數等限制，寫入持有、異動紀錄並把陣容往後同步 | 程式 |
+| `drop_player` | 丟人：直接釋出或進 Waiver（依 drop_mode），寫入異動紀錄並同步後續日期的陣容；以 request_id 避免重複送出 | 程式 |
+| `roster_move` | 調整先發／板凳位置（一次最多 10 筆）：驗證各位置人數與洋將上限後更新當天陣容，並往後同步 | 程式 |
+| `sync_roster_forward` | 把某天的陣容複製到之後尚未手動調整的日期（加退人、換位後呼叫） | 函式 add_drop_player、drop_player、roster_move；程式 |
+
+## 聯盟成員、隊伍名單
+
+| 函式 | 做什麼 | 誰呼叫 |
+|---|---|---|
+| `join_league` | 加入聯盟：鎖定該聯盟，檢查狀態（選秀前）、隊伍名單是否已鎖定（已鎖定回 403）、重複加入、人數上限（別人尚未回覆的待處理邀請也占名額），建立成員資料 | 程式 |
+| `remove_league_member` | 退出／移除成員：隊伍名單已鎖定時不行，不能移除管理員本人 | 程式 |
+| `finalize_league_teams` | 鎖定隊伍名單（只有選秀前可以；成員人數必須是偶數）；已鎖定時直接回傳 alreadyFinalized，這個函式不會解除鎖定；鎖定後新成員不能加入、成員不能退出 | 程式 |
+| `transfer_league_manager` | 把某位成員的隊伍整個轉給另一位玩家（對戰、陣容、選秀順位、交易等相關資料的擁有者逐表改成新玩家）；管理員不能被移轉、新玩家不能已在聯盟內或在相關資料表已有資料，回傳各表更新結果 | 函式 accept_league_transfer_request；程式 |
+| `accept_league_transfer_request` | 接受「隊伍移轉請求」：驗證請求仍有效、未過期、是被指定的新玩家，再呼叫 transfer_league_manager | 程式 |
 
 ## 球員、中職異動
 
@@ -99,6 +153,57 @@
 | `auto_apply_season_major` | 觸發器：寫入開季一軍名單時自動記錄異動 | 觸發器 season_start_major |
 | `auto_handle_season_registration_sync` | 觸發器：寫入季初登錄名單時自動記錄異動 | 觸發器 season_start_registration |
 | `cpbl_backfill_tick` | 中職官網比賽數據補抓（由 20261205 設定的臨時排程使用，補完會自己停止） | 手動 |
+| `release_player` | 【後台】球員釋出成自由球員：把現有的轉隊紀錄結束（end_date 設為生效日前一天，不是新增一筆）；只有生效日 ≤ 今天才把 player_list.team 清成空，未來日期要等排程 apply-player-transfers | 程式 |
+| `player_ownership_periods` | 球員在某聯盟例行賽期間的持有區間（含無人持有的市場區間），球員詳細視窗「持有區間」分頁使用 | 程式 |
+
+## 中職即時資料
+
+| 函式 | 做什麼 | 誰呼叫 |
+|---|---|---|
+| `cpbl_live_tick` | 排程 cpbl-live-tick 的入口：判斷此刻有沒有比賽進行／即將開打（含賽後 30 分鐘更正窗口），有才經 pg_net 呼叫網站抓即時比數與 box score；開關關閉或官網擋住時不呼叫 | 排程 cpbl-live-tick |
+| `cpbl_trans_tick` | 排程 cpbl-trans-tick 的入口：在開賽前窗口內依設定間隔呼叫網站抓中職升降登錄；system_settings.cpbl_trans_auto 關閉時不呼叫 | 排程 cpbl-trans-tick |
+| `replace_real_life_transactions` | 後台匯入升降登錄：依日期取代（或只新增）真實異動資料，回傳刪除／新增／略過筆數 | 程式 |
+| `replace_starting_lineup` | 取代某天某隊（某場）的先發名單（manual 手動或 auto 自動來源） | 程式 |
+| `replace_starting_pitchers` | 取代某天的先發投手預告 | 程式 |
+| `scrape_do_usage_summary` | 後台用：Scrape.do 本月／今日已用額度、執行次數、最後一次剩餘額度（依來源統計） | 程式 |
+
+## 通知
+
+| 函式 | 做什麼 | 誰呼叫 |
+|---|---|---|
+| `notify_one` | 寫一筆通知給單一玩家：尊重總開關（notifications_enabled）與個人偏好、靜音聯盟；邀請類不看偏好；同一 dedupe_key 不重複 | 函式 draft_notify_progress、trg_notify_feedback_new、trg_notify_feedback_reply、trg_notify_invite、trg_notify_join_request、trg_notify_trade、trg_notify_waiver；程式 |
+| `notify_many` | 一次寫入多筆通知（最多 5000 筆，整批只查一次總開關） | 程式 |
+| `notify_league_members` | 通知聯盟所有成員（可排除某人），逐人檢查偏好 | 函式 trg_notify_transaction |
+| `notify_pref_allows` | 這位玩家對這個類型的通知有沒有開、這個聯盟有沒有被靜音 | 函式 notify_league_members、notify_many、notify_one、trg_notify_announcement |
+| `notify_league_name` | 取聯盟名稱（沒有就用「聯盟」），組通知文字用 | 函式 draft_notify_progress、trg_notify_invite、trg_notify_join_request、trg_notify_trade、trg_notify_transaction、trg_notify_waiver |
+| `notify_nick` | 取某位玩家在聯盟裡的暱稱（沒有就用玩家名稱），組通知文字用 | 函式 trg_notify_trade、trg_notify_transaction |
+| `notify_players` | 把一串球員編號轉成「、」分隔的球員名稱，交易通知用 | 函式 trg_notify_trade |
+| `claim_pending_pushes` | 推播工作領取：把最近 1 天尚未推播且收件人有訂閱的通知標為已推播並回傳；沒有訂閱或關閉推播的直接標記略過 | 程式 |
+| `notify_push_tick` | 排程 notify-push 的入口（每分鐘）：有待推播通知才經 pg_net 呼叫網站的推播 flush；通知總開關關閉時不推播 | 排程 notify-push |
+| `notify_push_wake` | 觸發器：新通知寫入後立刻喚起推播 flush（同一交易只喚起一次；push_instant_enabled 關閉時不喚起），讓推播不用等排程 | 觸發器 notifications |
+| `trg_notify_announcement` | 觸發器：公告啟用時通知所有玩家 | 觸發器 announcements |
+| `trg_notify_feedback_new` | 觸發器：收到新的意見反映時通知所有管理員 | 觸發器 feedback_tickets |
+| `trg_notify_feedback_reply` | 觸發器：管理員回覆意見反映時通知提出的人 | 觸發器 feedback_tickets |
+| `trg_notify_invite` | 觸發器：邀請建立時通知被邀請的人；撤銷（cancelled）時刪除對方尚未讀的邀請通知；接受／婉拒時通知聯盟的管理員與副管理員 | 觸發器 league_invites |
+| `trg_notify_join_request` | 觸發器：有人申請加入聯盟時通知管理員；申請被處理時通知申請人 | 觸發器 league_join_requests |
+| `trg_notify_trade` | 觸發器：交易提案、接受、拒絕、撤回、被否決、自動取消（陣容超限／球員異動／過截止日）時，通知發起人或收件人；交易成立（processed）時通知雙方，並通知聯盟其他成員（種類 move） | 觸發器 pending_trade |
+| `trg_notify_transaction` | 觸發器：加退球員（ADD／DROP／WAIVER）時通知聯盟其他成員 | 觸發器 transactions |
+| `trg_notify_waiver` | 觸發器：Waiver 申請成功或失敗時通知申請人 | 觸發器 waiver_claims |
+
+## 帳號、登入、意見反映
+
+| 函式 | 做什麼 | 誰呼叫 |
+|---|---|---|
+| `login_rate_fail` | 登入失敗計次：視窗內超過上限就鎖定，回傳是否剛好進入鎖定 | 程式 |
+| `login_rate_status` | 查一組登入鍵（帳號／IP）目前是否被鎖定，回傳最晚的解鎖時間 | 程式 |
+| `login_rate_clear` | 登入成功後清除該鍵的失敗紀錄 | 程式 |
+| `login_unlock_set` | 被鎖定時寄解鎖信：記下解鎖 token 的雜湊與到期時間（已有未過期的就不重複產生） | 程式 |
+| `login_unlock_use` | 使用解鎖連結：token 雜湊對得上且未過期就刪除鎖定紀錄 | 程式 |
+| `password_hash` | 用 bcrypt（cost 10）雜湊密碼 | 程式 |
+| `password_verify` | 驗證密碼；雜湊格式不對時也做一次假運算，避免用時間差判斷帳號是否存在 | 程式 |
+| `bump_session_epoch` | 把玩家的 session 世代 +1，讓所有裝置上的登入失效（登出所有裝置） | 程式 |
+| `claim_daily_email_quota` | 驗證信每日寄送額度：以台灣日期計次，回傳 integer（當天第幾封）；超過上限回傳 NULL | 程式 |
+| `trg_feedback_daily_limit` | 觸發器：意見反映每人每天（台灣日期）最多 5 則 | 觸發器 feedback_tickets |
 
 ## 額度（建立聯盟）
 
@@ -115,13 +220,9 @@
 | `set_updated_at` | 觸發器：寫入更新時間（共用） | 觸發器 announcements、draft_reschedule_slots、system_settings |
 | `update_updated_at_column` | 觸發器：寫入更新時間（共用，掛在最多張表） | 觸發器 league_matchups、league_playoff_eliminated、league_playoff_seeds、league_roster_positions、league_settings、league_stat_category_weights、league_statuses、storage.objects、waiver_claims、waiver_priority |
 | `sim_season_advance` | 【測試工具】模擬賽季：把已過的模擬比賽補上比分並產生假數據（配合 supabase/sim/） | 手動 |
-
-## 已無人使用（可用 20261215 清掉）
-
-| 函式 | 做什麼 | 誰呼叫 |
-|---|---|---|
-| `auto_apply_promotion` | 舊的「升一軍」觸發器函式，沒有觸發器掛它 | 手動 |
-| `auto_apply_season_registration` | 舊的「新註冊」觸發器函式，沒有觸發器掛它 | 手動 |
-| `refresh_position_eligibility` | 只刷新守位視圖，refresh_standings_and_eligibility 已經包含 | 手動 |
-| `refresh_v_league_standings` | 聯盟管理員手動刷新排名，程式沒有呼叫 | 手動 |
-
+| `cron_recent_runs` | 單一排程最近幾次的執行紀錄（pg_cron，保留 3 天），給後台排程健康頁用 | 程式 |
+| `taiwan_today` | 台灣日期的「今天」（Asia/Taipei），給觸發器與函式共用 | 函式 auto_apply_season_major、auto_handle_season_registration_sync、sync_cpbl_player_status |
+| `sim_boxscores_atbats` | 【測試工具】為模擬賽季的 box score 補上逐打席紀錄 | 手動 |
+| `sim_boxscores_fill` | 【測試工具】為模擬賽季已有成績的比賽產生 box score | 手動 |
+| `sim_fill_atbats` | 【測試工具】依打者與投手的成績推算逐打席內容（sim_boxscores_* 內部用） | 函式 sim_boxscores_atbats、sim_boxscores_fill |
+| `sim_game_stats` | 【測試工具】依模擬賽程的比分產生假打擊／投球成績（可先重設） | 手動 |
