@@ -1,4 +1,4 @@
-import test from 'node:test'
+import test, { mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { playerInsertRow } from '../src/lib/shared/playerInput.js'
 
@@ -18,4 +18,12 @@ test('目前欄位與無效資料', () => {
   assert.throws(() => playerInsertRow({ name: 'A', batter_or_pitcher: 'other' }), (e) => e.status === 400)
   assert.throws(() => playerInsertRow({ name: 'A', batter_or_pitcher: 'batter', Available: 'X' }), (e) => e.status === 400)
   assert.throws(() => playerInsertRow({ name: 'A', batter_or_pitcher: 'batter', identity: 'other' }), (e) => e.status === 400)
+})
+
+test('沒帶 add_date：用台灣今天（UTC 12/24 18:30 ＝ 台灣 12/25 02:30）；有帶就用帶的', () => {
+  mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 24, 18, 30) })
+  try {
+    assert.equal(playerInsertRow({ name: 'A', batter_or_pitcher: 'batter' }).add_date, '2026-12-25')
+    assert.equal(playerInsertRow({ name: 'A', batter_or_pitcher: 'batter', add_date: '2026-01-02' }).add_date, '2026-01-02')
+  } finally { mock.timers.reset() }
 })
