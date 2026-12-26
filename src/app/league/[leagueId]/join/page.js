@@ -1,5 +1,6 @@
 'use client';
 import PageLoader from '@/components/PageLoader';
+import useConfirm from '@/lib/client/useConfirm';
 import { getMyManagerId } from '@/lib/client/currentUser';
 import { getJoinStatus, joinLeague } from '@/lib/client/api/membership';
 import { responseOf } from '@/lib/client/apiFetch';
@@ -16,6 +17,7 @@ import LeagueRulesSections from '@/components/league/LeagueRulesSections';
 const show = (key, value) => (value === null || value === undefined || value === '' ? '—' : optionLabel(key, value));
 
 export default function JoinLeaguePage() {
+  const { askConfirm, dialog } = useConfirm();
   const params = useParams();
   const router = useRouter();
   const leagueId = params.leagueId;
@@ -122,7 +124,7 @@ export default function JoinLeaguePage() {
   }, [leagueId]);
 
   const handleDecline = async () => {
-    if (!window.confirm('確定要婉拒這個邀請嗎？')) return;
+    if (!(await askConfirm({ title: '婉拒邀請', message: '確定要婉拒這個邀請嗎？', confirmText: '婉拒', tone: 'danger' }))) return;
     setDeclining(true);
     try {
       const managerId = getMyManagerId() || undefined;
@@ -219,6 +221,7 @@ export default function JoinLeaguePage() {
 
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-8">
+      {dialog}
       <div className={`transition-all duration-300 ${joinBlockedReason ? 'pointer-events-none blur-sm' : ''}`}>
         <button
           onClick={() => router.back()}

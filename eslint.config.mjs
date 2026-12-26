@@ -108,6 +108,8 @@ const eslintConfig = [
       "no-console": ["warn", { allow: ["error", "warn"] }],
       // effect／memo 的相依陣列少列變數會用到舊值或漏更新（#408 已清到 0 個）。刻意不列的要用 eslint-disable-next-line 並寫明原因
       "react-hooks/exhaustive-deps": "error",
+      // 不要用瀏覽器內建的 alert／confirm（手機 PWA 上樣式不一致、長文字被截斷、不能套用主題）：要確認用 useConfirm（@/lib/client/useConfirm），提示用 notify（@/lib/client/notice）
+      "no-alert": "error",
       "no-restricted-imports": ["error", {
         paths: [{
           name: "@supabase/supabase-js",

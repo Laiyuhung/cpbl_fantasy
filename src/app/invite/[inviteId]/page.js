@@ -1,6 +1,7 @@
 'use client'
 // 專屬邀請頁：只有被邀請的那個人打得開（別人、沒登入的人都看不到內容）。接受／婉拒都在這裡；已經在聯盟裡就直接顯示「前往聯盟」。
 import { useCallback, useEffect, useState } from 'react'
+import useConfirm from '@/lib/client/useConfirm'
 import Link from 'next/link'
 import { useParams } from 'next/navigation'
 import { useRouter } from '@/lib/client/navigation'
@@ -14,6 +15,7 @@ import { responseOf } from '@/lib/client/apiFetch'
 const fmt = (iso) => (iso ? new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '—')
 
 export default function InvitePage() {
+  const { askConfirm, dialog } = useConfirm()
   const { inviteId } = useParams()
   const router = useRouter()
   const [state, setState] = useState({ loading: true, data: null, error: '' })
@@ -55,7 +57,7 @@ export default function InvitePage() {
   }, [leagueId, pendingNow])
 
   const act = async (action) => {
-    if (action === 'decline' && !window.confirm('確定要婉拒這個邀請嗎？管理員會收到通知。')) return
+    if (action === 'decline' && !(await askConfirm({ title: '婉拒邀請', message: '確定要婉拒這個邀請嗎？管理員會收到通知。', confirmText: '婉拒', tone: 'danger' }))) return
     setBusy(action); setMessage('')
     try {
       const j = await responseOf(respondToInvite(inviteId, action))
@@ -105,6 +107,7 @@ export default function InvitePage() {
 
   return (
     <div data-testid="invite-page" className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
+      {dialog}
       <FormHero eyebrow="聯盟邀請" title={name} subtitle={`${inviter || '管理員'} 邀請你加入這個聯盟。你的名額已經保留。`}>
         <Chip tone="cyan">隊伍 {league?.member_count ?? '—'} / {league?.max_teams ?? '—'}</Chip>
         {league?.scoring_type && <Chip>{optionLabel('Scoring Type', league.scoring_type)}</Chip>}

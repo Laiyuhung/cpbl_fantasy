@@ -933,13 +933,13 @@ export default function LeaguePage() {
   const copyInviteLink = async () => {
     try {
       const data = await getInviteLink(leagueId);
-      if (!data.path) { alert('取得邀請連結失敗'); return; }
+      if (!data.path) { notify({ type: 'error', title: '取得邀請連結失敗' }); return; }
       await navigator.clipboard.writeText(`${window.location.origin}${data.path}`);
       setShowCopied(true);
       setTimeout(() => setShowCopied(false), 2000);
     } catch (e) {
       // 伺服器回的錯誤照原樣顯示；連不上或複製失敗維持原本的提示
-      alert(e?.data ? e.message : '取得邀請連結失敗，請稍後再試');
+      notify({ type: 'error', title: '取得邀請連結失敗', message: e?.data ? e.message : '請稍後再試' });
     }
   };
 

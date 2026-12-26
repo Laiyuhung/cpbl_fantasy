@@ -6,6 +6,7 @@
 //   · 「從賽程產生初稿」：對戰週依該賽季例行賽的第一天／最後一天切成週一到週日；異動週依對戰週每 7 天切一段。
 //   · 產生初稿與編輯都只改畫面上的草稿，按「儲存」才會寫入資料庫。
 import Dropdown from '@/components/Dropdown'
+import useConfirm from '@/lib/client/useConfirm';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
 import { errMsg } from '@/lib/client/clientError'
@@ -30,6 +31,7 @@ const wd = (d) => (isRealDate(d) ? WD[new Date(`${d}T00:00:00Z`).getUTCDay()] : 
 const byStart = (a, b) => (a.week_start || '').localeCompare(b.week_start || '');
 
 export default function ScheduleWeeksAdmin() {
+    const { askConfirm, dialog } = useConfirm();
     const [season, setSeason] = useState(SEASONS.includes(CURRENT_SEASON) ? CURRENT_SEASON : SEASONS[0]);
     const [saved, setSaved] = useState({ matchup: [], add: [] });
     const [range, setRange] = useState(null);
@@ -58,13 +60,14 @@ export default function ScheduleWeeksAdmin() {
     useEffect(() => { load(); }, [load]);
 
     const setKindDirty = useCallback((kind, v) => setDirty((d) => (d[kind] === v ? d : { ...d, [kind]: v })), []);
-    const switchSeason = (s) => {
-        if ((dirty.matchup || dirty.add) && !window.confirm('有還沒儲存的修改，切換賽季會放棄它們。要切換嗎？')) return;
+    const switchSeason = async (s) => {
+        if ((dirty.matchup || dirty.add) && !(await askConfirm({ title: '切換賽季', message: '有還沒儲存的修改，切換賽季會放棄它們。要切換嗎？', confirmText: '切換', tone: 'danger' }))) return;
         setSeason(s);
     };
 
     return (
         <div className="p-4 md:p-8">
+            {dialog}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-3xl font-bold text-cyan-600 dark:text-cyan-400">週次管理</h1>
                 <div className="flex items-center gap-2">
@@ -107,6 +110,7 @@ function leagueSummary(results) {
 }
 
 function WeekSection({ kind, season, saved, matchupSaved, range, version, loading, onDirty, notify, onSaved, anyDirty = false, reload = () => {} }) {
+    const { askConfirm, dialog } = useConfirm();
     const [rows, setRowsRaw] = useState([]);
     const [saving, setSaving] = useState(false);
     const [serverRowErrors, setServerRowErrors] = useState({});
@@ -134,14 +138,14 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
         return [...rs, withKey({ week_id: id, week_start: start, week_end: addDays(start, 6), label: '', matchup_week_id: null })];
     });
 
-    const generate = () => {
+    const generate = async () => {
         if (kind === 'matchup') {
             if (!range?.first || !range?.last) { notify(`${season} 賽季的 cpbl_schedule 裡還沒有例行賽，無法產生初稿`, 'err'); return; }
-            if (rows.length > 0 && !window.confirm('這會用初稿取代目前畫面上的對戰週（還沒儲存，可以按「放棄修改」回復）。要繼續嗎？')) return;
+            if (rows.length > 0 && !(await askConfirm({ title: '產生初稿', message: '這會用初稿取代目前畫面上的對戰週（還沒儲存，可以按「放棄修改」回復）。要繼續嗎？', confirmText: '繼續' }))) return;
             setRows(suggestMatchupWeeks(range.first, range.last).map(withKey));
         } else {
             if (matchupSaved.length === 0) { notify('請先在上面的「對戰週」建立並儲存，才能依對戰週產生異動週', 'err'); return; }
-            if (rows.length > 0 && !window.confirm('這會用初稿取代目前畫面上的異動週（還沒儲存，可以按「放棄修改」回復）。要繼續嗎？')) return;
+            if (rows.length > 0 && !(await askConfirm({ title: '產生初稿', message: '這會用初稿取代目前畫面上的異動週（還沒儲存，可以按「放棄修改」回復）。要繼續嗎？', confirmText: '繼續' }))) return;
             setRows(suggestAddWeeks(matchupSaved).map(withKey));
         }
     };
@@ -217,6 +221,7 @@ function WeekSection({ kind, season, saved, matchupSaved, range, version, loadin
 
     return (
         <section data-testid={`section-${kind}`}>
+            {dialog}
             <div className="mb-2 flex flex-wrap items-center gap-2">
                 <h2 className="text-xl font-bold text-slate-800 dark:text-slate-100">{label}<span className="ml-2 text-sm font-medium text-slate-400">{rows.length} 週{dirty && <span className="ml-1 text-amber-500" title="有還沒儲存的修改">● 未儲存</span>}</span></h2>
             </div>

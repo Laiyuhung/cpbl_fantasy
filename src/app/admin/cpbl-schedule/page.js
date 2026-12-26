@@ -7,6 +7,7 @@
 import Dropdown from '@/components/Dropdown'
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import ModalShell, { MODAL_PRIMARY_BTN, MODAL_GHOST_BTN } from '@/components/ModalShell';
+import useConfirm from '@/lib/client/useConfirm';
 import { restDayInfo } from '@/lib/shared/twHolidays';
 import { taiwanToday } from '@/lib/shared/taiwanDate';
 import * as api from '@/lib/client/api/adminCpbl';
@@ -47,6 +48,7 @@ const isSpring = (g) => g.stage === 'spring_training';
 const sameSeries = (a, b) => a.game_no === b.game_no && a.home === b.home && a.away === b.away && isMajor(a) === isMajor(b) && isSpring(a) === isSpring(b);
 
 export default function CpblScheduleAdmin() {
+    const { askConfirm, dialog } = useConfirm();
     const today = todayTW();
     const [ym, setYm] = useState({ y: Number(today.slice(0, 4)), m: Number(today.slice(5, 7)) });
     const [games, setGames] = useState([]);
@@ -133,7 +135,7 @@ export default function CpblScheduleAdmin() {
     const bulkDelete = async () => {
         const list = [...sel.values()].sort((a, b) => a.date.localeCompare(b.date) || a.game_no - b.game_no);
         const preview = list.slice(0, 5).map((g) => `${g.date.slice(5)} #${g.game_no} ${g.away}@${g.home}`).join('\n');
-        if (!window.confirm(`確定要刪除選取的 ${list.length} 場賽事嗎？此動作無法復原。\n\n${preview}${list.length > 5 ? `\n…還有 ${list.length - 5} 場` : ''}`)) return;
+        if (!(await askConfirm({ title: '刪除賽事', message: `確定要刪除選取的 ${list.length} 場賽事嗎？此動作無法復原。\n\n${preview}${list.length > 5 ? `\n…還有 ${list.length - 5} 場` : ''}`, confirmText: '刪除', tone: 'danger' }))) return;
         try {
             const data = await api.bulkSchedule({ action: 'delete', uuids: list.map((g) => g.uuid) });
             setSel(new Map()); notify(`已刪除 ${data.count} 場賽事`); load();
@@ -150,6 +152,7 @@ export default function CpblScheduleAdmin() {
 
     return (
         <div className="p-4 md:p-8">
+            {dialog}
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                 <h1 className="text-3xl font-bold text-cyan-600 dark:text-cyan-400">中職賽程</h1>
                 <div className="flex flex-wrap gap-2">
@@ -335,6 +338,7 @@ function TeamSelect({ value, onChange, testid, disabled = false }) {
 
 // ── 編輯賽事（含延賽、補賽、刪除）────────────────────────────
 function EditModal({ game, onClose, onSaved }) {
+    const { askConfirm, dialog } = useConfirm();
     const [form, setForm] = useState({
         game_no: game.game_no, date: game.date, time: timeOf(game), away: game.away, home: game.home,
         stadium: game.stadium || '', major_game: isMajor(game), stage: game.stage || 'regular_season',
@@ -376,7 +380,7 @@ function EditModal({ game, onClose, onSaved }) {
     };
 
     const remove = async () => {
-        if (!window.confirm(`確定要刪除 #${game.game_no}（${game.away} @ ${game.home}，${game.date}）嗎？`)) return;
+        if (!(await askConfirm({ title: '刪除賽事', message: `確定要刪除 #${game.game_no}（${game.away} @ ${game.home}，${game.date}）嗎？`, confirmText: '刪除', tone: 'danger' }))) return;
         const data = await call(() => api.deleteScheduleGame(game.uuid));
         if (data) onSaved('已刪除賽事');
     };
@@ -398,6 +402,7 @@ function EditModal({ game, onClose, onSaved }) {
                 </div>
             )}
         >
+            {dialog}
             <div data-testid="edit-modal" className="space-y-4">
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                     <Field label="場次" className="col-span-2 sm:col-span-1"><input type="number" min="1" value={form.game_no} onChange={(e) => set('game_no', e.target.value)} className={INPUT} /></Field>

@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, useRef } from 'react'
+import useConfirm from '@/lib/client/useConfirm'
 import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import { useRouter } from '@/lib/client/navigation'
 import { formatStatDisplayValue } from '@/lib/shared/statDisplayFormat'
@@ -12,6 +13,7 @@ import { createTrailingRunner } from '@/lib/shared/trailingRunner'
 
 export default function StatsEntryPage() {
   const router = useRouter()
+  const { askConfirm, dialog } = useConfirm()
 
   // Get Taiwan today's date
   const getTaiwanToday = taiwanToday
@@ -721,7 +723,7 @@ export default function StatsEntryPage() {
 
   // Manually trigger matchup score settlement
   const handleSettleMatchupScores = async () => {
-    const confirmed = window.confirm('確定要手動更新對戰比分與排名嗎？（每場數據登錄成功後會自動執行，這是補救用）')
+    const confirmed = await askConfirm({ title: '更新對戰比分與排名', message: '確定要手動更新對戰比分與排名嗎？（每場數據登錄成功後會自動執行，這是補救用）', confirmText: '更新' })
     if (!confirmed) return
 
     setSettlingScores(true)
@@ -846,6 +848,7 @@ export default function StatsEntryPage() {
 
   return (
     <div className="min-h-screen p-8">
+      {dialog}
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8 bg-white/90 dark:bg-slate-900/70 backdrop-blur border border-slate-200 dark:border-slate-800 rounded-2xl p-8 shadow-sm">
