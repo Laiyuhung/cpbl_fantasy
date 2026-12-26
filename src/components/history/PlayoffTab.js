@@ -1,6 +1,7 @@
 'use client'
 import { translateWeekLabel } from '@/components/overview/shared'
 import PlayoffBracket from '@/components/overview/PlayoffBracket'
+import { playoffViewMode } from '@/lib/shared/historyPlayoffPlan'
 import { playoffTieText } from '@/lib/shared/tieNoteText'
 import { playoffConfigText } from '@/lib/shared/playoffConfigText'
 import { Empty, Panel, managerLabel, rankText } from './ui'
@@ -15,7 +16,7 @@ export default function PlayoffTab({ data }) {
   const matchBy = Object.fromEntries((playoffs.matchups || []).map((m) => [m.id, m]))
   const eliminated = new Set((playoffs.eliminated || []).filter((e) => e.eliminated).map((e) => e.manager_id))
   const bracket = playoffs.bracket || []
-  const plan = playoffs.plan || null
+  const viewMode = playoffViewMode(playoffs)
   if (!bracket.length && !(playoffs.seeds || []).length) return <Empty title="這個聯盟沒有季後賽" text={data.league.settings.playoffs ? `設定：${playoffConfigText(data.league.settings.playoffs)}` : null} />
 
   const rounds = [...new Set(bracket.map((b) => b.round_number))].sort((a, b) => a - b)
@@ -37,8 +38,8 @@ export default function PlayoffTab({ data }) {
 
   return (
     <div className="space-y-4">
-      {plan ? (
-        <PlayoffBracket plan={plan} myManagerId={data.me?.manager_id} className="" />
+      {viewMode === 'bracket' ? (
+        <PlayoffBracket plan={playoffs.plan} myManagerId={data.me?.manager_id} className="" />
       ) : (
         <Panel title="季後賽對戰圖" description={data.league.settings.playoffs ? `設定：${playoffConfigText(data.league.settings.playoffs)}` : null} testid="playoff-bracket">
           <div className="overflow-x-auto p-4 sm:p-6">

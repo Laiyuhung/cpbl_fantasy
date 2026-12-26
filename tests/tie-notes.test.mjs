@@ -300,8 +300,8 @@ test('TieNotePopover：Esc 在捕獲階段處理（手機版外層 span 會 stop
   const { readFileSync } = await import('node:fs')
   const src = stripComments(readFileSync(new URL('../src/components/overview/TieNotePopover.js', import.meta.url), 'utf8'))
   assert.match(src, /key !== 'Escape'/, '有 Esc 關閉')
-  assert.match(src, /if \(focusIsHere\) btn\.current\?\.focus\(\)/, 'Esc 只有在焦點於面板內或「!」上時才把焦點還給「!」（別處的輸入框不被搶焦點）')
-  assert.match(src, /onKeyDown=\{onPanelKeyDown\}/, '面板有 Tab 焦點陷阱')
+  // 焦點決策（Esc 要不要還焦點、Tab 陷阱往哪走）在 lib/client/popoverFocus.js，行為由 tests/popover-focus.test.mjs 直接測；這裡只確認元件有用它
+  assert.match(src, /shouldRestoreFocus\(/); assert.match(src, /nextTrapTarget\(/)
   assert.match(src, /addEventListener\('keydown', onKey, true\)/, 'keydown 要用捕獲階段（冒泡階段會被外層 stopPropagation 擋掉）')
   assert.match(src, /removeEventListener\('keydown', onKey, true\)/, '清除也要用同樣的捕獲階段參數')
   assert.match(src, /panel\.current\.contains\(e\.target\)\) return/, '面板自己的捲動不關閉面板')

@@ -7,7 +7,7 @@ import { installFakeDb, quiet } from './fake-postgrest.mjs'
 // 伺服器在歷史聯盟概況附上 playoffs.plan；舊聯盟（legacy）只留真正打過的場次。
 const db = installFakeDb()
 after(() => db.restore())
-const { historyPlayoffPlan } = await import('../src/lib/shared/historyPlayoffPlan.js')
+const { historyPlayoffPlan, playoffViewMode } = await import('../src/lib/shared/historyPlayoffPlan.js')
 const { getHistoryLeagueSummary } = await import('../src/lib/server/domains/standings/index.js')
 
 // 節點形狀貼近真實 playoff_plan：trk 'P' 是季後賽賽道、'C' 是排名賽賽道
@@ -76,8 +76,16 @@ test('getHistoryLeagueSummary：playoff_plan 失敗不影響整頁，plan 為 nu
   assert.equal(out.league.name, 'X')
 })
 
-test('歷史賽季頁的季後賽分頁用新版 PlayoffBracket，沒有 plan 才退回原本的對戰圖', () => {
+test('playoffViewMode：有可用的 plan → bracket；沒有、nodes 不是陣列或為空、playoffs 本身是空的 → legacy', () => {
+  const node = { key: 'R1G1N1', round: 1, kind: 'match', trk: 'P', a: { sd: 1 }, b: { sd: 4 }, matchup_id: 'm1' }
+  assert.equal(playoffViewMode({ plan: planOf([node]) }), 'bracket')
+  for (const playoffs of [{ plan: null }, { plan: undefined }, {}, { plan: { nodes: 'x' } }, { plan: { nodes: {} } }, { plan: { nodes: [] } }, null, undefined]) {
+    assert.equal(playoffViewMode(playoffs), 'legacy', JSON.stringify(playoffs))
+  }
+})
+
+test('歷史賽季頁的季後賽分頁有 import 新版 PlayoffBracket，並用 playoffViewMode 決定畫哪個', () => {
   const src = readFileSync(new URL('../src/components/history/PlayoffTab.js', import.meta.url), 'utf8')
   assert.match(src, /import PlayoffBracket from '@\/components\/overview\/PlayoffBracket'/)
-  assert.match(src, /plan \? \(\s*<PlayoffBracket plan=\{plan\} myManagerId=\{data\.me\?\.manager_id\}/)
+  assert.match(src, /playoffViewMode\(playoffs\)/)
 })
