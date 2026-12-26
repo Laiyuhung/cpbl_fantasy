@@ -263,4 +263,4 @@ export async function verifySession(userId, value) {
 }
 
 // 測試用：清掉記憶體裡的驗證結果與密碼版本
-export function _resetSessionCaches() { checked.clear(); lastVersion.clear(); mismatchRefetch.clear() }
+export function _resetSessionCaches() { checked.clear(); lastVersion.clear(); mismatchRefetch.clear(); budgetWindow = 0; budgetUsed = 0 }
