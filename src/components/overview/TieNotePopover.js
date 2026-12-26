@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { standingsTieDetail } from '@/lib/shared/tieNoteText'
 import { placePopover } from '@/lib/client/popoverPlacement'
+import { shouldRestoreFocus, nextTrapTarget } from '@/lib/client/popoverFocus'
 
 // 戰績表同分說明：隊名後面一個黃色「!」，點開才看「誰前誰後、為什麼」。
 // 視窗用 portal 掛在 body、依按鈕位置定位（表格外層有 overflow，不用 portal 會被切掉）；
@@ -39,10 +40,9 @@ export default function TieNotePopover({ items, teamName }) {
     // React 的 stopPropagation 會連原生事件一起擋在根容器，冒泡階段的 document 監聽就收不到 Esc
     const onKey = (e) => {
       if (e.key !== 'Escape') return
-      const active = document.activeElement
-      const focusIsHere = !!active && (btn.current === active || !!panel.current?.contains(active))
+      const restore = shouldRestoreFocus({ active: document.activeElement, button: btn.current, panel: panel.current })
       setOpen(false)
-      if (focusIsHere) btn.current?.focus()
+      if (restore) btn.current?.focus()
     }
     document.addEventListener('pointerdown', onDown)
     document.addEventListener('keydown', onKey, true)
@@ -61,12 +61,11 @@ export default function TieNotePopover({ items, teamName }) {
   const onPanelKeyDown = (e) => {
     if (e.key !== 'Tab' || !panel.current) return
     const focusables = panel.current.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')
-    const active = document.activeElement
-    if (focusables.length === 0) { e.preventDefault(); panel.current.focus(); return }
-    const first = focusables[0]
-    const last = focusables[focusables.length - 1]
-    if (e.shiftKey && (active === first || active === panel.current)) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+    const target = nextTrapTarget({
+      shift: e.shiftKey, active: document.activeElement, first: focusables[0], last: focusables[focusables.length - 1],
+      panel: panel.current, count: focusables.length,
+    })
+    if (target) { e.preventDefault(); target.focus() }
   }
 
   useEffect(() => { if (open && pos) panel.current?.focus({ preventScroll: true }) }, [open, !!pos]) // eslint-disable-line react-hooks/exhaustive-deps

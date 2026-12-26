@@ -11,3 +11,9 @@ export function historyPlayoffPlan(plan) {
   if (!nodes.some((n) => n.kind === 'match')) return null
   return { ...plan, nodes }
 }
+
+/** 歷史頁季後賽分頁怎麼畫：有可用的 plan（nodes 是非空陣列）→ 'bracket'（新版對戰圖）；否則 'legacy'（退回原本的對戰圖）。 */
+export function playoffViewMode(playoffs) {
+  const nodes = playoffs?.plan?.nodes
+  return Array.isArray(nodes) && nodes.length > 0 ? 'bracket' : 'legacy'
+}
