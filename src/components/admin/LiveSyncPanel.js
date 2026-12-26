@@ -100,8 +100,8 @@ export default function LiveSyncPanel() {
   }, [ready, load, loadSd])
   useVisiblePolling(load, 15000, ready) // 分頁在背景時暫停輪詢，回到前景立刻補抓
 
-  const post = async (action, confirmText) => {
-    if (confirmText && !(await askConfirm({ message: confirmText }))) return
+  const post = async (action, confirmText, opts) => {
+    if (confirmText && !(await askConfirm({ ...opts, message: confirmText }))) return
     setBusy(action); setMsg(null)
     try {
       const j = await settle(liveSyncAction(action))
@@ -163,13 +163,13 @@ export default function LiveSyncPanel() {
           </div>
           <div className="ml-auto flex flex-wrap gap-2">
             <button data-testid="dry" disabled={!!busy} onClick={() => post('dry')} className={`${BTN} border border-slate-300 text-slate-700 dark:border-slate-600 dark:text-slate-200`}>試算（不扣額度）</button>
-            <button data-testid="run" disabled={!!busy} onClick={() => post('run', '立刻向官網抓一輪到期的比賽，會扣 Scrape.do credits。要執行嗎？')} className={`${BTN} bg-cyan-500 text-slate-950 hover:bg-cyan-400`}>{busy === 'run' ? '執行中…' : '立即執行一輪'}</button>
+            <button data-testid="run" disabled={!!busy} onClick={() => post('run', '立刻向官網抓一輪到期的比賽，會扣 Scrape.do credits。要執行嗎？', { title: '立刻執行', confirmText: '執行' })} className={`${BTN} bg-cyan-500 text-slate-950 hover:bg-cyan-400`}>{busy === 'run' ? '執行中…' : '立即執行一輪'}</button>
           </div>
         </div>
         {st.blocked && (
           <div data-testid="blocked" className="mt-4 flex flex-wrap items-center gap-3 rounded-xl border border-rose-300 bg-rose-50 p-3 text-sm text-rose-700 dark:border-rose-500/30 dark:bg-rose-500/10 dark:text-rose-300">
             官網把我們擋住了，暫停到 {mdhm(st.blocked.until)}，期間一個請求都不會送。
-            <button disabled={!!busy} onClick={() => post('clear_block', '確定要提前解除斷路器嗎？如果官網仍在擋，再抓一次可能讓暫停延長。')} className="ml-auto rounded-lg border border-rose-400 px-3 py-1.5 text-xs font-bold">提前解除</button>
+            <button disabled={!!busy} onClick={() => post('clear_block', '確定要提前解除斷路器嗎？如果官網仍在擋，再抓一次可能讓暫停延長。', { title: '解除斷路器', confirmText: '解除', tone: 'danger' })} className="ml-auto rounded-lg border border-rose-400 px-3 py-1.5 text-xs font-bold">提前解除</button>
           </div>
         )}
       </section>
