@@ -1,6 +1,7 @@
 'use client'
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { playoffTieText } from '@/lib/shared/tieNoteText'
+import { playoffConfigText } from '@/lib/shared/playoffConfigText'
 
 // 季後賽＋排名賽對戰圖（樹狀）：資料來自資料庫函式 playoff_plan（就算還沒開打也有完整賽程，種子沒定案時用即時排名預測）。
 // 每個場次的兩邊：已確定 → 種子＋名稱；還沒確定 → 「G3 的勝者」「組內第 1 高種子」之類的來源說明。
@@ -237,7 +238,7 @@ export default function PlayoffBracket({ plan, myManagerId, className = 'mt-10' 
         <h2 className="text-xl font-black tracking-widest text-slate-900 dark:text-white">季後賽對戰圖</h2>
         <span className="rounded-full border border-sky-300/50 bg-sky-500/10 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-sky-700 dark:text-sky-200">{plan.reseed ? '重新排種' : '固定種子'}</span>
         {projected && <span className="rounded-full border border-amber-300/60 bg-amber-500/10 px-2.5 py-0.5 text-[10px] font-black tracking-widest text-amber-700 dark:text-amber-300">預測種子（依即時戰績，例行賽結束後定案）</span>}
-        <span className="ml-auto text-xs font-bold text-slate-400">{plan.config}</span>
+        <span title={plan.config || undefined} className="ml-auto text-xs font-bold text-slate-400">{playoffConfigText(plan.config)}</span>
       </div>
 
       {nodes.length === 0 ? (
