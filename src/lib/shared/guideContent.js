@@ -21,7 +21,8 @@ import { SCORING_TYPE_INFO, SCORING_COMMON_RULES } from './scoringTypes.js'
 import { ROLE_LABELS, ROLE_DESCRIPTIONS } from './roles.js'
 import { START_OPTION_WEEKS } from './startScoringOptions.js'
 import { LEGEND_TEXT } from './legendTerms.js'
-import { GUIDE_CHAPTERS_P2, GUIDE_UPCOMING_AFTER_P2 } from './guideContentPhase2.js'
+import { GUIDE_CHAPTERS_P2 } from './guideContentPhase2.js'
+import { GUIDE_CHAPTERS_P3, GUIDE_UPCOMING_AFTER_P3 } from './guideContentPhase3.js'
 
 // 只存在伺服器程式裡的規則數字。tests/guide-content.test.mjs 會對照原始碼確認沒有漂移。
 export const GUIDE_FACTS = {
@@ -661,10 +662,13 @@ export const GUIDE_CHAPTERS = [
 
   // 第 2 期（章節 7–10）：內容在 guideContentPhase2.js
   ...GUIDE_CHAPTERS_P2,
+
+  // 第 3 期（章節 11–15）：內容在 guideContentPhase3.js
+  ...GUIDE_CHAPTERS_P3,
 ]
 
-// 還沒寫的章節（第 3 期），目錄頁只列標題當「即將推出」
-export const GUIDE_UPCOMING = GUIDE_UPCOMING_AFTER_P2
+// 還沒寫的章節，目錄頁只列標題當「即將推出」（目前十五章都寫完了，是空陣列；有新章節規劃時再放標題進來）
+export const GUIDE_UPCOMING = GUIDE_UPCOMING_AFTER_P3
 
 export const guideSlugs = () => GUIDE_CHAPTERS.map((c) => c.slug)
 export const getGuideChapter = (slug) => GUIDE_CHAPTERS.find((c) => c.slug === slug) || null

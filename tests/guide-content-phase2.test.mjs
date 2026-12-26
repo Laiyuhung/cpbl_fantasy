@@ -35,12 +35,12 @@ function* texts(chapter) {
 }
 const allText = (slug) => [...texts(getGuideChapter(slug))].join('\n')
 
-test('第 2 期四章接在第 1 期之後，目錄的「即將推出」只剩第 3 期的主題', () => {
+test('第 2 期四章接在第 1 期之後，目錄的「即將推出」不再列已經寫完的主題', () => {
   const slugs = GUIDE_CHAPTERS.map((c) => c.slug)
-  assert.deepEqual(slugs.slice(-4), P2_SLUGS)
+  assert.deepEqual(slugs.slice(6, 10), P2_SLUGS)
   assert.deepEqual(slugs.slice(0, 6), ['account', 'glossary', 'join-league', 'create-league', 'draft', 'roster'])
   assert.ok(!GUIDE_UPCOMING.some((t) => /Waiver|交易|對戰|排名/.test(t)), '已寫的主題不該還列在「即將推出」')
-  assert.ok(GUIDE_UPCOMING.includes('季後賽'))
+  assert.ok(!GUIDE_UPCOMING.includes('季後賽'), '第 3 期的章節寫完後，也不該還列在「即將推出」')
 })
 
 test('Waiver：時間與天數的規則和排程、資料庫函式、伺服器程式一致', () => {

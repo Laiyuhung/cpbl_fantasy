@@ -33,10 +33,12 @@ export default function GuideIndexPage() {
         ))}
       </ol>
 
-      <section className="mt-8 rounded-2xl border border-dashed border-slate-300 p-4 dark:border-white/15">
-        <h2 className="text-sm font-black text-slate-700 dark:text-slate-200">即將推出</h2>
-        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{GUIDE_UPCOMING.join('、')}。</p>
-      </section>
+      {GUIDE_UPCOMING.length > 0 && (
+        <section className="mt-8 rounded-2xl border border-dashed border-slate-300 p-4 dark:border-white/15">
+          <h2 className="text-sm font-black text-slate-700 dark:text-slate-200">即將推出</h2>
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">{GUIDE_UPCOMING.join('、')}。</p>
+        </section>
+      )}
 
       <p className="mt-6 text-sm text-slate-500 dark:text-slate-400">
         推播通知與加到手機主畫面的教學在 <Link href="/notifications/guide" className="font-semibold text-cyan-700 hover:underline dark:text-cyan-300">通知教學</Link>。教學有寫錯或想看別的主題，歡迎用
