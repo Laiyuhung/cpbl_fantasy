@@ -474,7 +474,7 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
             <ModalShell
                 isOpen={Boolean(vetoConfirmId)}
                 onClose={() => setVetoConfirmId(null)}
-                title="確認投否決票"
+                title={tradeReviewSetting === 'Commissioner reviews' ? '確認否決交易' : '確認投否決票'}
                 maxWidth="max-w-sm"
                 zIndex="z-[100060]"
                 footer={
@@ -489,8 +489,17 @@ export default function MyTradesModal({ isOpen, onClose, leagueId, managerId, me
                 <div className="text-center">
                     <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-red-500/10 text-3xl">🗳️</div>
                     <p className="text-sm leading-relaxed text-slate-600 dark:text-slate-300">
-                        確定要對這筆交易投<span className="font-bold text-red-600 dark:text-red-400">否決票</span>嗎？
-                        <br />當否決票數達到門檻，這筆交易就會被取消。
+                        {tradeReviewSetting === 'Commissioner reviews' ? (
+                            <>
+                                確定要<span className="font-bold text-red-600 dark:text-red-400">否決</span>這筆交易嗎？
+                                <br />管理員否決後，這筆交易會立即取消。
+                            </>
+                        ) : (
+                            <>
+                                確定要對這筆交易投<span className="font-bold text-red-600 dark:text-red-400">否決票</span>嗎？
+                                <br />當否決票數達到門檻，這筆交易就會被取消。
+                            </>
+                        )}
                     </p>
                 </div>
             </ModalShell>

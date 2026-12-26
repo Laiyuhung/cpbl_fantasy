@@ -40,6 +40,22 @@ export function addVeto(tradeId, managerId) {
   return supabase.rpc('trade_add_veto', { p_trade: tradeId, p_manager: managerId })
 }
 
+/**
+ * 管理員立即否決（#452）：只有「還是 accepted」的交易才改成 vetoed，同時記下管理員的否決票。
+ * 回傳 true＝否決成功；false＝狀態已經改變（已成立、已被取消或已被別人否決）。
+ * 排程履行交易時（資料庫 process_accepted_trades）會先鎖住這筆交易並重新確認狀態，所以兩邊不會同時生效。
+ */
+export async function commissionerVeto(tradeId, managerId, votes = [], { client = supabase, now = () => new Date() } = {}) {
+  const { data: rows, error } = await client
+    .from('pending_trade')
+    .update({ status: 'vetoed', veto_votes: [...new Set([...votes, managerId])], updated_at: now() })
+    .eq('id', tradeId)
+    .eq('status', 'accepted')
+    .select('id')
+  if (error) throw error
+  return Boolean(rows && rows.length > 0)
+}
+
 /** 這位經理人在這個聯盟「進行中」（pending／accepted）的交易，只含球員清單等必要欄位 */
 export function listActiveTradesFor(leagueId, managerId) {
   return supabase

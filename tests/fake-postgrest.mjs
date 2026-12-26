@@ -94,7 +94,8 @@ export function installFakeDb() {
       if (out && out.__error) return json(out.__error, out.status || 400)
       return json(out)
     }
-    if (method !== 'GET' && method !== 'HEAD') return json([])
+    // db.writeRows[table]：寫入（POST／PATCH／DELETE）要回傳的列；沒設定就是空陣列（代表沒有列被改到）
+    if (method !== 'GET' && method !== 'HEAD') return json(db.writeRows?.[table] ?? [])
 
     let rows = Array.isArray(source) ? source.slice() : []
     let order = null, offset = 0, limit = null, select = null
