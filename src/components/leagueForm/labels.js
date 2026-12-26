@@ -2,6 +2,7 @@
 // 只影響畫面：存進資料庫的永遠是原本的英文鍵與值（例如 'Live Draft'、'August 7, 2026'）。
 
 import { SCORING_TYPE_INFO } from '@/lib/shared/scoringTypes'
+import { parsePlayoffConfig } from '@/lib/shared/playoffConfigText'
 
 export const SECTION_META = {
   general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },
@@ -86,7 +87,8 @@ export function optionLabel(key, value) {
   if ((m = v.match(/^(\d+) days?$/))) return `${m[1]} 天`
   if ((m = v.match(/^([A-Za-z]+) (\d+), (\d{4})$/)) && MONTHS[m[1]]) return `${m[3]}/${MONTHS[m[1]]}/${m[2]}`
   if ((m = v.match(/^(\d{4})\.(\d+)\.(\d+)$/))) return `${m[1]}/${m[2]}/${m[3]}`
-  if ((m = v.match(/^(\d+) teams - (\d+) weeks?$/))) return `${m[1]} 隊・${m[2]} 週`
+  const playoffCfg = parsePlayoffConfig(v)
+  if (playoffCfg) return `${playoffCfg.teams} 隊・${playoffCfg.weeks} 週`
   return v
 }
 

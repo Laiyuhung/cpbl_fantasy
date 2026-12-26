@@ -2,6 +2,7 @@
 import { translateWeekLabel } from '@/components/overview/shared'
 import PlayoffBracket from '@/components/overview/PlayoffBracket'
 import { playoffTieText } from '@/lib/shared/tieNoteText'
+import { playoffConfigText } from '@/lib/shared/playoffConfigText'
 import { Empty, Panel, managerLabel, rankText } from './ui'
 
 // 季後賽：對戰圖與種子排名。對戰圖用和聯盟總覽同一個新版元件（PlayoffBracket，資料 playoffs.plan 由伺服器附上、只含真正打過的場次）；
@@ -15,7 +16,7 @@ export default function PlayoffTab({ data }) {
   const eliminated = new Set((playoffs.eliminated || []).filter((e) => e.eliminated).map((e) => e.manager_id))
   const bracket = playoffs.bracket || []
   const plan = playoffs.plan || null
-  if (!bracket.length && !(playoffs.seeds || []).length) return <Empty title="這個聯盟沒有季後賽" text={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} />
+  if (!bracket.length && !(playoffs.seeds || []).length) return <Empty title="這個聯盟沒有季後賽" text={data.league.settings.playoffs ? `設定：${playoffConfigText(data.league.settings.playoffs)}` : null} />
 
   const rounds = [...new Set(bracket.map((b) => b.round_number))].sort((a, b) => a - b)
   // 平手的場次：winner_manager_id 會是空的，勝者記在 tiebreak_winner_id（依聯盟設定的平手判定）
@@ -39,7 +40,7 @@ export default function PlayoffTab({ data }) {
       {plan ? (
         <PlayoffBracket plan={plan} myManagerId={data.me?.manager_id} className="" />
       ) : (
-        <Panel title="季後賽對戰圖" description={data.league.settings.playoffs ? `設定：${data.league.settings.playoffs}` : null} testid="playoff-bracket">
+        <Panel title="季後賽對戰圖" description={data.league.settings.playoffs ? `設定：${playoffConfigText(data.league.settings.playoffs)}` : null} testid="playoff-bracket">
           <div className="overflow-x-auto p-4 sm:p-6">
             <div className="flex min-w-max gap-6">
               {rounds.map((r) => (
