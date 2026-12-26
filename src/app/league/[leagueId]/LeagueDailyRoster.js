@@ -444,7 +444,7 @@ export default function LeagueDailyRoster({
             }
         };
         fetchStats();
-    }, [selectedManagerId, selectedDate]);
+    }, [leagueId, selectedManagerId, selectedDate]);
 
     useEffect(() => {
         if (!selectedDate) return;

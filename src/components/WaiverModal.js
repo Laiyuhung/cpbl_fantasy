@@ -18,6 +18,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
         if (isOpen && leagueId && managerId) {
             fetchClaims();
         }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchClaims 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
     }, [isOpen, leagueId, managerId]);
 
     // silent=true：背景更新，不顯示整頁載入中（移動順序、取消後用），畫面維持原樣

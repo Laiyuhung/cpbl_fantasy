@@ -219,7 +219,7 @@ export default function AdminLeagueRostersPage() {
             }
         };
         fetchStats();
-    }, [selectedManagerId, selectedDate]);
+    }, [leagueId, selectedManagerId, selectedDate]);
 
     const handleDateChange = (days) => {
         const currentIdx = availableDates.indexOf(selectedDate);

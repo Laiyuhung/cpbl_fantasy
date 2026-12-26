@@ -454,6 +454,7 @@ export default function StatsEntryPage() {
   // Update preview when text changes
   useEffect(() => {
     parseStatsText(statsText)
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- parseStatsText 每次 render 都會重建；只在文字、球員對照、當天賽程改變時重新解析
   }, [statsText, playerMap, gamesForDate])
 
   // Get is_major from selected game or detected minor league

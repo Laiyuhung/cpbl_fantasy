@@ -52,6 +52,7 @@ export default function DraftTimelineInline({
 
   useEffect(() => {
     fetchTimeline();
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- fetchTimeline 每次 render 都會重建，effect 只在列出的條件改變時才重抓（不要把它加進相依，否則每次 render 都會重複請求）
   }, [proposedTime, excludeLeagueId]);
 
   if (!timelineData) {
