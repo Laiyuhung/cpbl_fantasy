@@ -506,10 +506,8 @@ export default function PlayersPage() {
           // 轉換為 player_id => stats 的對照表
           const statsMap = {};
           data.stats.forEach(stat => {
-            // console.log('Player stat:', stat.player_id, stat);
             statsMap[stat.player_id] = stat;
           });
-          // console.log('Stats map:', statsMap);
           setPlayerStats(statsMap);
         } else {
           setPlayerStats({}); // 抓失敗就清掉，不要拿別的區間的舊數據冒充

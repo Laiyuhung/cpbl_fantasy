@@ -606,17 +606,6 @@ export default function LeaguePage() {
   };
 
   const openOverviewPlayerModal = (player) => {
-    const ownership = getPlayerOwnership(player);
-    console.log('[LeagueOverview] open player modal', {
-      playerId: player?.player_id,
-      name: player?.name,
-      ownershipStatus: ownership?.status || null,
-      ownershipManagerId: ownership?.manager_id || null,
-      isOwned: Boolean(ownership),
-      hasAdd: typeof handleAddPlayer === 'function',
-      hasDrop: typeof handleDropPlayer === 'function',
-      hasTrade: typeof handleOpenTrade === 'function',
-    });
     setSelectedPlayerModal(player);
     // 聯盟動態裡的球員物件只有名字、球隊等少數欄位（沒有今日賽事、持有率、守位），開啟後向伺服器補齊
     if (player?.player_id && leagueId) {

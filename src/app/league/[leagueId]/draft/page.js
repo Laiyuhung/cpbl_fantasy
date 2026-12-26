@@ -391,26 +391,16 @@ export default function DraftPage() {
                 if (data.serverTime) {
                     const now = new Date(data.serverTime).getTime();
                     let diff = 0;
-                    let logCalc = false;
 
                     // Check if pick changed or first load
                     const currentId = data.currentPick?.pick_id;
                     if (currentId !== prevPickIdRef.current) {
-                        logCalc = true;
                         prevPickIdRef.current = currentId;
                     }
 
                     if (data.status === 'pre-draft' && data.startTime) {
                         const start = new Date(data.startTime).getTime();
                         diff = Math.floor((start - now) / 1000);
-                        if (logCalc) {
-                            console.log('%c[Timer Calc] Pre-Draft', 'color: cyan; font-weight: bold;', {
-                                serverTime: data.serverTime,
-                                startTime: data.startTime,
-                                calculation: `${new Date(data.startTime).toLocaleTimeString()} - ${new Date(data.serverTime).toLocaleTimeString()}`,
-                                secondsRemaining: diff
-                            });
-                        }
                         // Smooth Update
                         setTimeLeft(prev => {
                             const newTime = diff > 0 ? diff : 0;
@@ -421,15 +411,6 @@ export default function DraftPage() {
                         const deadline = new Date(data.currentPick.deadline).getTime();
                         diff = Math.floor((deadline - now) / 1000);
 
-                        if (logCalc || !prevPickIdRef.current) {
-                            console.log('%c[Timer Calc] Active Pick', 'color: lime; font-weight: bold;', {
-                                pickInfo: `Pick ${data.currentPick.pick_number} (Rd ${data.currentPick.round_number})`,
-                                nowTime: data.serverTime,
-                                deadline: data.currentPick.deadline,
-                                diff: `${diff} s`
-                            });
-                        }
-
                         setTimeLeft(prev => {
                             const newTime = diff > 0 ? diff : 0;
                             if (prev === -1 && newTime === 0) return -1;
@@ -437,8 +418,6 @@ export default function DraftPage() {
                             return newTime;
                         });
 
-                    } else {
-                        if (logCalc) console.log('[Timer Calc] No active timer', { status: data.status });
                     }
                 }
             } catch (e) {
