@@ -35,7 +35,7 @@
 | `draft_tick_all` | 每 10 秒掃描所有進行中的選秀，逐一呼叫 draft_tick_league | 排程 draft-tick |
 | `draft_tick_league` | 單一聯盟的選秀「滴答」：時間到就自動選人、推進輪次（也是網站在選秀室會呼叫的入口） | 程式；函式 draft_tick_all |
 | `draft_choose_player` | 自動選秀要選誰：先取願望清單，再依 2026 球季 Z 分數排名，並遵守洋將上限 | 函式 draft_tick_league |
-| `draft_pick_duration_seconds` | 把「每次選秀時限」設定文字轉成秒數 | 函式 draft_tick_league |
+| `draft_pick_duration_seconds` | 把「每次選秀時限」設定文字轉成秒數 | 函式 draft_init、draft_make_pick、draft_notify_progress、draft_tick_league |
 | `draft_roster_layout` | 選秀結束後，依守位資格把每隊球員自動排進先發／板凳 | 函式 repair_draft_roster_positions、update_league_lifecycle |
 | `_draft_match_try` | draft_roster_layout 內部用的二分圖配對（遞迴） | 函式 draft_roster_layout |
 | `repair_draft_roster_positions` | 【手動工具】對已經選完的聯盟重跑一次陣容排位 | 手動 |
@@ -64,17 +64,17 @@
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
 | `update_league_lifecycle` | 每 15 分鐘檢查聯盟狀態轉換（選秀前→選秀中→季前→賽季中…），選秀結束後排位 | 排程 update-league-status-every-15-mins |
-| `update_matchup_scores` | 每小時重算所有對戰比分與勝負（排程 update-matchup-scores-job；網站也會呼叫） | 排程 update-matchup-scores-job；程式 |
+| `update_matchup_scores` | 每小時重算所有對戰比分與勝負（排程 update-matchup-scores-job；網站也會呼叫） | 排程 update-matchup-scores-job；程式；函式 run_matchup_refresh |
 | `fn_compare_category_scores` | 比較單一項目的兩邊數值，決定得分或平手（update_matchup_scores／archive_matchup_categories 共用） | 函式 archive_matchup_categories、update_matchup_scores |
 | `archive_matchup_categories` | 賽季結束時把各項目的勝負封存 | 函式 archive_season |
-| `archive_season` | 封存整個賽季（由 archived_leagues 的觸發器呼叫） | 函式 trg_archived_leagues_series |
+| `archive_season` | 封存整個賽季（參數是賽季年份）：把已結束、還沒封存的聯盟寫進 archived_leagues，並把週數據、最終排名、各項目勝負寫成固定資料。觸發器 trg_archived_leagues_series 只負責串歷史系列，不會呼叫它 | 手動（資料庫與程式內都沒有呼叫端；賽季全部結束後在 SQL Editor 執行 `select public.archive_season(年份)`，見 CHECKLIST.md） |
 | `trg_archived_leagues_series` | 觸發器：封存聯盟時串起歷史賽季系列 | 觸發器 archived_leagues |
 | `link_league_series` | 【手動工具】把多個聯盟連成同一個歷史系列 | 手動 |
 | `import_season_rankings` | 【手動工具】匯入歷史賽季排名 | 手動 |
 | `run_playoff_cycle` | 掃賽季中／季後賽中的聯盟：有季後賽的呼叫 playoff_cycle_league，「無季後賽」的呼叫 playoff_finish_no_playoffs（排程 playoff-cycle，每 2 小時的 :05） | 排程 playoff-cycle |
 | `playoff_finish_no_playoffs` | 「無季後賽」聯盟收尾：例行賽定案後以例行賽排名寫最終排名、全員記淘汰、狀態改 finished（不排任何排名賽） | 函式 run_playoff_cycle |
 | `playoff_cycle_league` | 單一聯盟：例行賽定案後定種子 → 排下一輪（季後賽＋排名賽）→ 寫平手勝者 → 寫淘汰名單 → 全部確定後寫最終排名 | 函式 run_playoff_cycle |
-| `playoff_engine` | 季後賽＋排名賽的賽制引擎：給種子與對戰結果，推算整張對戰圖（含尚未打的場次）與已確定的名次 | 函式 playoff_plan、playoff_cycle_league |
+| `playoff_engine` | 季後賽＋排名賽的賽制引擎：給種子與對戰結果，推算整張對戰圖（含尚未打的場次）與已確定的名次 | 函式 playoff_plan |
 | `playoff_plan` | 對戰圖資料（沒有種子時用即時排名預測）；網站經 /api/league/[id]/playoff-plan 呼叫 | 程式；函式 playoff_cycle_league |
 | `playoff_std_order` | 標準對戰順序（1v8、4v5、2v7、3v6 …） | 函式 playoff_engine |
 | `update_league_final_standings_updated_at` | 觸發器：最終排名更新時間 | 觸發器 league_final_standings |
@@ -101,7 +101,7 @@
 | `add_waiver_claim` | 提出 Waiver 申請：鎖定該玩家、檢查球員持有狀態與（可選的）要丟的球員，排進申請順序 | 程式 |
 | `remove_waiver_claim` | 取消「待處理」的 Waiver 申請；已處理完畢（Success／Fail）的是歷史紀錄，不能取消 | 程式 |
 | `reorder_waiver_claims` | 重新排列自己的 Waiver 申請順序（一次最多 100 筆，編號不可重複） | 程式 |
-| `acquisition_window` | 查某一天所在的「異動週」區間（schedule_week 的 add 週），Waiver 與加退每週上限用 | 函式 process_daily_waivers；程式 |
+| `acquisition_window` | 查某一天所在的「異動週」區間（schedule_week 的 add 週），Waiver 與加退每週上限用 | 函式 process_daily_waivers（網站不直接呼叫；`src/lib/server/addWindow.js` 另寫一份相同邏輯，兩邊要一致） |
 
 ## 交易
 
@@ -123,7 +123,7 @@
 | `add_drop_player` | 加人（可同時丟人）：鎖定該玩家的陣容，驗證名單上限／洋將／每週異動次數等限制，寫入持有、異動紀錄並把陣容往後同步 | 程式 |
 | `drop_player` | 丟人：直接釋出或進 Waiver（依 drop_mode），寫入異動紀錄並同步後續日期的陣容；以 request_id 避免重複送出 | 程式 |
 | `roster_move` | 調整先發／板凳位置（一次最多 10 筆）：驗證各位置人數與洋將上限後更新當天陣容，並往後同步 | 程式 |
-| `sync_roster_forward` | 把某天的陣容複製到之後尚未手動調整的日期（加退人、換位後呼叫） | 函式 add_drop_player、drop_player、roster_move；程式 |
+| `sync_roster_forward` | 把某天的陣容位置往後複製（加退人、換位後呼叫）：之後所有「位置和來源日不同」的日期都會被改成來源日的位置，不在來源日名單的球員改成 BN（不會判斷哪些日期是手動調整過的）；來源日沒有陣容時，改用之後最近一天當來源 | 函式 add_drop_player、drop_player、roster_move（網站不直接呼叫；`scripts/atomicity-382` 測試腳本會直接呼叫） |
 
 ## 聯盟成員、隊伍名單
 
@@ -139,7 +139,7 @@
 
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
-| `apply_due_player_transfers` | 每天套用「到期的球員轉隊」 | 排程 apply-player-transfers；程式；函式 record_player_transfer |
+| `apply_due_player_transfers` | 每天套用「到期的球員轉隊」 | 排程 apply-player-transfers；程式 |
 | `record_player_transfer` | 登記球員轉隊（排定生效日） | 程式 |
 | `cancel_player_transfer` | 取消尚未生效的轉隊 | 程式 |
 | `set_player_initial_team` | 設定球員的初始球隊 | 程式 |
