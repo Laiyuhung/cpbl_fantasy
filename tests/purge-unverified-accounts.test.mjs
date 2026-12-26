@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs'
 // 函式本體在資料庫（plpgsql），repo 的測試沒有資料庫可跑；這裡固定 migration 的關鍵保護條件，避免日後被改弱。
 // 實際行為已用唯讀連線對正式庫逐項驗證（PR 描述有數字）。
 const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
-const sql = read('supabase/migrations/20270162_purge_unverified_accounts.sql')
+const sql = read('supabase/migrations/20270163_purge_unverified_accounts.sql')
 
 test('只刪未驗證、超過天數、最近沒重寄驗證信的帳號，刪除時再確認一次未驗證', () => {
   assert.match(sql, /not m\.email_verified and m\.created_at < \$1 and coalesce\(m\.last_verification_email_sent_at, m\.created_at\) < \$1/)
@@ -41,7 +41,7 @@ test('權限與排程：SECURITY DEFINER、固定 search_path、anon／authentic
   assert.doesNotMatch(sql, /grant execute on function public\.purge_unverified_accounts/)
   assert.match(sql, /cron\.schedule\('purge-unverified-accounts', '55 19 \* \* \*', 'select public\.purge_unverified_accounts\(\);'\)/)
   assert.match(sql, /perform cron\.unschedule\('purge-unverified-accounts'\)/, '可重複執行')
-  assert.match(sql, /insert into public\.schema_migrations \(version\) values \('20270162_purge_unverified_accounts'\) on conflict do nothing/)
+  assert.match(sql, /insert into public\.schema_migrations \(version\) values \('20270163_purge_unverified_accounts'\) on conflict do nothing/)
 })
 
 test('rollback 檔：取消排程、刪函式、拿掉 detail 欄、取消登記', () => {
@@ -49,7 +49,7 @@ test('rollback 檔：取消排程、刪函式、拿掉 detail 欄、取消登記
   assert.match(rb, /perform cron\.unschedule\('purge-unverified-accounts'\)/)
   assert.match(rb, /drop function if exists public\.purge_unverified_accounts\(int, boolean, int\)/)
   assert.match(rb, /drop column if exists detail/)
-  assert.match(rb, /delete from public\.schema_migrations where version = '20270162_purge_unverified_accounts'/)
+  assert.match(rb, /delete from public\.schema_migrations where version = '20270163_purge_unverified_accounts'/)
 })
 
 test('文件：FUNCTIONS.md 有這支函式與排程；排程說明有登記（cron-health 測試也會檢查）', async () => {

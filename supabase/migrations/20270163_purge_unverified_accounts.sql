@@ -139,4 +139,4 @@ begin
 end $$;
 
 -- 登記為已執行（需要先套用 20270121_schema_migrations.sql）
-insert into public.schema_migrations (version) values ('20270162_purge_unverified_accounts') on conflict do nothing;
+insert into public.schema_migrations (version) values ('20270163_purge_unverified_accounts') on conflict do nothing;
