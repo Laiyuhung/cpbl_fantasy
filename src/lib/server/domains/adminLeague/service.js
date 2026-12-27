@@ -6,7 +6,7 @@ import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 import { clearTestLeagueCache } from '@/lib/server/testData'
 import { adjustQuota, getQuotaBalance, getQuotaHistory, isQuotaUuid, listQuotaManagers, parseAdjustment, MAX_QUOTA_ADJUST, QUOTA_REASON_LABEL } from '@/lib/server/domains/membership'
 import { getFinalStandings as readFinalStandings, replaceFinalStandings } from '@/lib/server/domains/standings'
-import { transferLeagueManager, findTransferTarget, listTransferRequests, createTransferRequest, cancelTransferRequest, cancelTeamTransferRequests } from '@/lib/server/domains/membership'
+import { transferLeagueManager, findTransferTarget, listTransferRequests, createTransferRequest, cancelTransferRequest, cancelTeamTransferRequests, getTransferAvailability } from '@/lib/server/domains/membership'
 import { isSiteAdminFresh, LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import * as repo from './repo'
 
@@ -454,8 +454,10 @@ export async function previewTransfer(leagueId, rawActor, query = {}) {
   const actor = await transferActor(rawActor)
   const oldManagerId = oldTargetOf(query)
   const newIdentifier = newTargetOf(query)
+  // 選秀進行中不能移轉（#477）：一併回傳，畫面可以提前停用入口並顯示原因；真正的檢查在送出／接受／直接移轉時再做一次
+  const availability = await getTransferAvailability(leagueId)
   if (!oldManagerId && !newIdentifier) {
-    return { ...(await listTransferRequests(leagueId)), can_direct: actor.isSiteAdmin }
+    return { ...(await listTransferRequests(leagueId)), can_direct: actor.isSiteAdmin, ...availability }
   }
   const { oldMember, target } = await loadPair(leagueId, actor, oldManagerId, newIdentifier)
   const { requests } = await listTransferRequests(leagueId)
@@ -468,6 +470,7 @@ export async function previewTransfer(leagueId, rawActor, query = {}) {
     old_member_role: oldMember.role,
     new_manager_name: target.name || target.manager_id,
     can_direct: actor.isSiteAdmin,
+    ...availability,
     pending_request: pending && { id: pending.id, new_manager_name: pending.new_manager_name, expires_at: pending.expires_at },
   }
 }

@@ -61,6 +61,7 @@ function seed() {
     league_invites: [],
     league_join_requests: [],
     league_transfer_requests: [],
+    league_statuses: [{ league_id: L, status: 'in season' }], // 選秀進行中不能移轉（#477）：移轉類測試用允許的狀態
     notifications: [],
     admin: [],
   }
@@ -110,11 +111,11 @@ const send = (body) => call(transferRoute.POST, post(`/api/admin/leagues/${L}/tr
 
 test('transfer-manager GET：用使用者 ID 或註冊信箱預覽兩邊的名稱；一般聯盟管理員不能直接移轉', async () => {
   asLeagueRole('Commissioner')
-  const want = { success: true, league_id: L, old_manager_id: MEM, new_manager_id: NEW, old_manager_name: 'Mem Name', old_member_role: 'member', new_manager_name: 'Newbie', can_direct: false, pending_request: null }
+  const want = { success: true, league_id: L, old_manager_id: MEM, new_manager_id: NEW, old_manager_name: 'Mem Name', old_member_role: 'member', new_manager_name: 'Newbie', can_direct: false, can_transfer: true, blocked_reason: null, pending_request: null }
   assert.deepEqual(await preview(`old_manager_id=${MEM}&new_identifier=${NEW}`), { status: 200, body: want })
   assert.deepEqual(await preview(`old_manager_id=${MEM}&new_identifier=NEW@example.com`), { status: 200, body: want })
   assert.deepEqual(await preview(`old_manager_id=${MEM}&new_manager_id=${NEW}`), { status: 200, body: want }) // 舊參數名稱
-  assert.deepEqual(await preview(), { status: 200, body: { success: true, requests: [], can_direct: false } })
+  assert.deepEqual(await preview(), { status: 200, body: { success: true, requests: [], can_direct: false, can_transfer: true, blocked_reason: null } })
   assert.ok(!db.calls.some((c) => c.rpc || (c.method && c.method !== 'GET')), '預覽不寫入')
 })
 
@@ -201,7 +202,7 @@ test('#175 取消請求：別的聯盟的請求 404、已處理過 409；未讀�
 test('#175 資料表還沒建（SQL 未執行）：列表當作沒有請求，送出回 503 提示', async () => {
   asLeagueRole('Commissioner')
   db.fail.league_transfer_requests = { code: '42P01', message: 'relation "public.league_transfer_requests" does not exist' }
-  assert.deepEqual((await preview()).body, { success: true, requests: [], unavailable: true, can_direct: false })
+  assert.deepEqual((await preview()).body, { success: true, requests: [], unavailable: true, can_direct: false, can_transfer: true, blocked_reason: null })
   db.fail.league_transfer_requests = { code: '42P01', message: 'relation "public.league_transfer_requests" does not exist' }
   const r = await send({ old_manager_id: MEM, new_manager_id: NEW })
   assert.equal(r.status, 503)
@@ -278,7 +279,7 @@ test('#175 接手頁：對象看得到聯盟、隊伍、送出的人；過期的
   assert.deepEqual({ ...r.body, request: { ...r.body.request, created_at: undefined, expires_at: undefined } }, {
     success: true,
     request: { id, status: 'pending', created_at: undefined, expires_at: undefined, responded_at: null, failure_reason: null },
-    league: { league_id: L, league_name: 'L1' }, team_name: 'Mem', old_manager_name: 'Mem Name', requester_name: 'Boss Name',
+    league: { league_id: L, league_name: 'L1' }, team_name: 'Mem', old_manager_name: 'Mem Name', requester_name: 'Boss Name', accept_blocked_reason: null,
   })
   db.tables.league_transfer_requests[0].expires_at = new Date(Date.now() - 1000).toISOString()
   assert.equal((await readReq(id)).body.request.status, 'expired')

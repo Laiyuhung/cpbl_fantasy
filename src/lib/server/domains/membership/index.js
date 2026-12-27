@@ -6,7 +6,7 @@ export {
   removeMember, updateNickname, assertRoleChangeInput, changeMemberRole,
   getRenewInfo, getCreateLeagueQuota, listMyLeagues, getManagerLeagueHistory, transferLeagueManager,
   findTransferTarget, listTransferRequests, createTransferRequest, cancelTransferRequest, cancelTeamTransferRequests,
-  getMyTransferRequest, respondToMyTransferRequest, TRANSFER_REQUEST_DAYS,
+  getMyTransferRequest, respondToMyTransferRequest, TRANSFER_REQUEST_DAYS, getTransferAvailability,
 } from './service'
 // 加入、續開、建立聯盟額度的共用函式：還沒遷移的 league-settings route 與後台（adminLeague）額度管理用
 export { loadReservedIds } from './join'

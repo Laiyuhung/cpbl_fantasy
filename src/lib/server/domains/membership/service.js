@@ -9,6 +9,7 @@ import { isTestLeague } from '@/lib/server/testData'
 import { notify } from '@/lib/server/notify'
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
 import { memberRemovalBlock } from '@/lib/shared/memberRemoval'
+import { transferBlock } from '@/lib/shared/teamTransfer'
 import * as repo from './repo'
 
 // 成員、邀請、加入申請、續約資訊、建立聯盟額度。
@@ -609,6 +610,7 @@ export async function getManagerLeagueHistory(managerId, { userId, isSiteAdmin: 
 // 與所有寫入都在資料庫函式 transfer_league_manager 的同一個交易內；誰能做（角色規則）由呼叫端先檢查。
 // 失敗時丟 ApiError（函式回的狀態碼與訊息，衝突的表放在 conflictedTables）；資料庫連線錯誤原樣丟出。
 export async function transferLeagueManager(leagueId, oldManagerId, newManagerId) {
+  await assertTransferAllowed(leagueId)
   const { data: result, error } = await repo.transferLeagueManagerRpc(leagueId, oldManagerId, newManagerId)
   if (error) throw error
   if (!result?.ok) {
@@ -621,6 +623,26 @@ export async function transferLeagueManager(leagueId, oldManagerId, newManagerId
 // 聯盟管理員不能再直接把隊伍塞給別人：先送出請求，對方登入後在 /transfer/<請求編號> 接受，移轉才發生。
 // 接受時的檢查與寫入都在資料庫函式 accept_league_transfer_request（同一個交易內呼叫 transfer_league_manager）。
 export const TRANSFER_REQUEST_DAYS = 7
+
+// 選秀進行中不能移轉（#477）。送出請求、接受請求、網站管理員直接移轉三個入口共用；查不到狀態也擋，查詢出錯回 500、不寫入。
+// 回傳聯盟狀態字串；被擋時丟 ApiError（接受端用接手者看得懂的訊息）。
+async function loadTransferBlock(leagueId, { forRecipient = false } = {}) {
+  const { data: leagueStatus, error } = await repo.findLeagueStatus(leagueId)
+  if (error) {
+    console.error('[transfer] 讀取聯盟狀態失敗:', error)
+    throw new ApiError(500, '讀取聯盟狀態失敗，請稍後再試')
+  }
+  return transferBlock({ leagueStatus, forRecipient })
+}
+async function assertTransferAllowed(leagueId, opts) {
+  const block = await loadTransferBlock(leagueId, opts)
+  if (block) throw new ApiError(block.status, block.error)
+}
+/** 預覽／畫面用：這個聯盟現在能不能移轉？→ { can_transfer, blocked_reason } */
+export async function getTransferAvailability(leagueId) {
+  const block = await loadTransferBlock(leagueId)
+  return { can_transfer: !block, blocked_reason: block?.error || null }
+}
 const TRANSFER_SQL_HINT = '接手隊伍請求的資料表還沒建立：請網站管理員先在 Supabase 執行 20270155_league_transfer_requests.sql'
 const TRANSFER_NOT_FOUND = '找不到這個移轉請求（可能不是給你的）'
 const transferLink = (id) => `/transfer/${id}`
@@ -697,6 +719,7 @@ export async function listTransferRequests(leagueId) {
  * 新玩家會收到站內通知；回傳的 link 也可以讓管理員自己傳給對方。
  */
 export async function createTransferRequest(leagueId, { oldManagerId, newManagerId, requestedBy }) {
+  await assertTransferAllowed(leagueId)
   const { data: pending, error: listError } = await repo.listPendingTransferRequests(leagueId)
   if (listError) throw missingTransferSchema(listError) ? new ApiError(503, TRANSFER_SQL_HINT) : listError
   const now = Date.now()
@@ -761,12 +784,21 @@ async function loadMyTransferRequest(requestId, userId) {
 export async function getMyTransferRequest(requestId, userId) {
   const r = await loadMyTransferRequest(requestId, userId)
   const names = await transferNames(r.league_id, [r])
+  // 還在等待的請求才需要知道現在能不能接受（選秀進行中不能接手，#477）；查不到狀態時不擋畫面，按下接受時伺服器會再檢查
+  let acceptBlockedReason = null
+  if (r.status === 'pending') {
+    try {
+      const { data: leagueStatus, error: statusError } = await repo.findLeagueStatus(r.league_id)
+      if (!statusError) acceptBlockedReason = transferBlock({ leagueStatus, forRecipient: true, strict: false })?.error || null
+    } catch (e) { console.error('[transfer] 讀取聯盟狀態失敗:', e) }
+  }
   return {
     request: { id: r.id, status: r.status, created_at: r.created_at, expires_at: r.expires_at, responded_at: r.responded_at ?? null, failure_reason: r.failure_reason || null },
     league: { league_id: r.league_id, league_name: names.leagueName },
     team_name: names.team(r.old_manager_id),
     old_manager_name: names.name(r.old_manager_id),
     requester_name: names.name(r.requested_by),
+    accept_blocked_reason: acceptBlockedReason,
   }
 }
 
@@ -798,6 +830,8 @@ export async function respondToMyTransferRequest(requestId, userId, action) {
     return { declined: true }
   }
 
+  // 請求可能在選秀前送出、選秀進行中才接受：接受時重新檢查聯盟狀態（#477）。婉拒不受影響。
+  await assertTransferAllowed(r.league_id, { forRecipient: true })
   const { data: result, error } = await repo.acceptTransferRequestRpc(r.id, userId)
   if (error) throw missingTransferSchema(error) ? new ApiError(503, TRANSFER_SQL_HINT) : error
   if (!result?.ok) {
