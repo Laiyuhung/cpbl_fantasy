@@ -23,6 +23,7 @@ import NoticeToast from '@/components/NoticeToast';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { shiftToTaiwan, taiwanNow, taiwanToday, addTaiwanDays } from '@/lib/shared/taiwanDate'
 import { isForeigner } from '@/lib/shared/playerStatus'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 function getTodayTW() {
   const parts = new Intl.DateTimeFormat('en-US', {
@@ -1695,6 +1696,7 @@ export default function PlayersPage() {
         >
           守位資格
         </button>
+        <GuideHelpLink topic="players" />
         {acquisitionData && (
           <div className={`${chipBtn} ${acquisitionData.limit !== 'No Maximum' && acquisitionData.usage >= acquisitionData.limit
             ? 'border-red-300 bg-red-50 text-red-700 dark:border-red-400/30 dark:bg-red-500/10 dark:text-red-300'

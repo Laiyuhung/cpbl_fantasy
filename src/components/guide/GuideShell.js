@@ -3,6 +3,7 @@
 // 右側的連結由 AuthAwareLinks 在掛載後依登入狀態決定（已登入不顯示「登入」）。
 import Link from 'next/link'
 import AuthAwareLinks from '@/components/AuthAwareLinks'
+import ScrollToHash from '@/components/guide/ScrollToHash'
 
 export default function GuideShell({ children, crumb = null }) {
   return (
@@ -19,6 +20,7 @@ export default function GuideShell({ children, crumb = null }) {
         </div>
         <AuthAwareLinks variant="guide" />
       </nav>
+      <ScrollToHash />
       {children}
     </div>
   )

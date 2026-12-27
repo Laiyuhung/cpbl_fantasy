@@ -29,10 +29,14 @@ export default function OnboardingModal({ steps, joined, onSeen, onDismiss }) {
             <div className="min-w-0">
               <div className="font-bold text-slate-900 dark:text-white">{step.title}</div>
               <p className="mt-0.5 text-sm leading-relaxed text-slate-600 dark:text-slate-300">{step.body}</p>
-              {step.guideSlug && (
-                <Link href={guideHref(step.guideSlug)} onClick={onSeen} className={`${MODAL_GHOST_BTN} mt-2 !px-3 !py-1 text-xs`}>
-                  看教學
-                </Link>
+              {step.guides?.length > 0 && (
+                <div className="mt-2 flex flex-wrap gap-2">
+                  {step.guides.map((g) => (
+                    <Link key={g.slug} href={guideHref(g.slug)} onClick={onSeen} data-testid={`onboarding-guide-${g.slug}`} className={`${MODAL_GHOST_BTN} !px-3 !py-1 text-xs`}>
+                      {g.label}
+                    </Link>
+                  ))}
+                </div>
               )}
             </div>
           </li>

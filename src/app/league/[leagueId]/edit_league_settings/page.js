@@ -16,6 +16,7 @@ import {
 import { getLeagueSettingsBootstrap } from '@/lib/client/api/leagueRead';
 import { isSettingLocked } from '@/lib/shared/leagueSettingsLock';
 import { errMsg } from '@/lib/client/clientError'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
@@ -930,7 +931,7 @@ const EditLeagueSettingsPage = () => {
       {showSuccessAnimation && <SuccessOverlay title="聯盟設定已更新！" text="正在回到聯盟頁面…" />}
 
       <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
-        <FormHero eyebrow="聯盟設定" title="編輯聯盟設定" subtitle="調整這個聯盟的規則。標示「已鎖定」的項目在目前階段不能再修改。">
+        <FormHero eyebrow="聯盟設定" title="編輯聯盟設定" subtitle="調整這個聯盟的規則。標示「已鎖定」的項目在目前階段不能再修改。" help={<GuideHelpLink topic="editLeagueSettings" />}>
           <Chip tone="cyan">目前階段：{STATUS_LABELS[status] || status || '未知'}</Chip>
           {hasDraftOrder && <Chip tone="amber">選秀順序已產生</Chip>}
         </FormHero>
