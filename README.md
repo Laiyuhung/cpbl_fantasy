@@ -98,6 +98,11 @@ npm run dev                  # http://localhost:3000
   - 公開變數寫在 `wrangler.jsonc` 的 `vars`（`keep_vars: true`），**機密變數用 Secret 設定**，不要寫進檔案。
   - 部署會清掉儀表板上「Variable」類型的變數，只有 Secret 會保留。
 - 資料庫變更：`supabase/migrations/*.sql` 要手動執行；執行前請先備份並先在測試環境驗證。
+- **部署後 smoke test（使用教學）**：正式站沒有設 incremental cache，建置時預先產生的動態路由頁在 Worker 上讀不到（曾讓 `/guide/<章節>` 全部 404，#479）。部署後請逐章確認：
+  ```bash
+  node scripts/guide-smoke.mjs https://<正式站網址>
+  ```
+  會檢查 `/guide` 與每個章節都回 200、不存在的章節回 404（只打 GET，不需要登入）。全部符合預期時結束代碼為 0。`tests/guide-deploy-safe.test.mjs` 也會擋掉 `dynamicParams = false` 與沒說明理由的 `generateStaticParams`。
 
 ## 文件
 
