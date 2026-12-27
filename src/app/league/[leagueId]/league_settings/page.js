@@ -21,6 +21,7 @@ import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api
 import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
+import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE } from '@/lib/shared/memberRemoval'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -1571,12 +1572,10 @@ export default function LeagueSettingsPage() {
             </div>
             <p className="mb-1 text-sm font-medium">這個動作會：</p>
             <ul className="list-inside list-disc space-y-1 text-sm">
-              <li>立刻把成員移出聯盟</li>
-              <li>刪除他的隊伍與相關資料</li>
-              <li>從所有賽程與對戰中移除</li>
+              {REMOVE_MEMBER_CONSEQUENCES.map((text) => <li key={text}>{text}</li>)}
             </ul>
           </div>
-          <Notice tone="warn" className="mb-5"><strong>注意：</strong>如果再次受邀，這位成員可以重新加入聯盟。</Notice>
+          <Notice tone="warn" className="mb-5"><strong>注意：</strong>{REMOVE_MEMBER_REINVITE_NOTE}</Notice>
           <div className="flex gap-3">
             <button onClick={() => { setShowDeleteMemberModal(false); setMemberToDelete(null); }} disabled={deletingMember} className={`${GHOST_BTN} flex-1`}>取消</button>
             <button onClick={handleConfirmDeleteMember} disabled={deletingMember} className={`${DANGER_BTN} flex-1`}>
