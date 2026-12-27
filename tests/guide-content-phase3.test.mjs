@@ -94,7 +94,7 @@ test('季後賽：種子檢查頻率與排程一致（playoff-cycle 每 2 小時
   assert.equal(CRON_JOB_INFO['playoff-cycle'].when, `每 ${F.playoffCycleHours} 小時（:05）`)
 })
 
-test('季後賽：淘汰鎖定的說明和程式一致（Add／Drop、Waiver、交易回應會被擋；提案與換陣容不擋）', () => {
+test('季後賽：淘汰鎖定的說明和程式一致（Add／Drop、Waiver、提出與回應交易會被擋；換陣容不擋）', () => {
   const standings = read('src/lib/server/domains/standings/service.js')
   assert.match(standings, /這支隊伍已被淘汰，不能進行異動/)
   const addDrop = read('src/lib/server/domains/roster/addDrop.js')
@@ -104,9 +104,18 @@ test('季後賽：淘汰鎖定的說明和程式一致（Add／Drop、Waiver、�
   const trade = read('src/lib/server/domains/trade/service.js')
   assert.match(trade, /交易發起人的隊伍已被淘汰/)
   assert.match(trade, /交易對象的隊伍已被淘汰/)
-  // 提案（proposeTrade）與陣容換位（moveRoster）不檢查淘汰——教學沒有說它們會被擋
+  // 提案（proposeTrade）與回應（respondToTrade）都檢查淘汰（教學：提出與回應交易都會被擋）；陣容換位（moveRoster）不檢查
   const propose = trade.slice(trade.indexOf('export async function proposeTrade'), trade.indexOf('export async function respondToTrade'))
-  assert.doesNotMatch(propose, /checkEliminatedStatus/)
+  assert.match(propose, /checkEliminatedStatus\(leagueId, userId\)/)
+  assert.match(propose, /checkEliminatedStatus\(leagueId, recipientId\)/)
+  assert.match(propose, /交易發起人的隊伍已被淘汰/)
+  assert.match(propose, /交易對象的隊伍已被淘汰/)
+  const ch = getGuideChapter('playoffs')
+  const text = JSON.stringify(ch)
+  assert.match(text, /提出交易、回應交易（接受、拒絕、取消）也都會被擋下/)
+  assert.match(text, /換先發、板凳（移動陣容）不受影響/)
+  assert.match(read('src/components/leagueForm/labels.js'), /'Lock Eliminated Teams': \{[^}]*Add、Drop、申請 Waiver，也不能提出或回應交易/)
+  assert.doesNotMatch(read('src/components/leagueForm/labels.js'), /被淘汰的隊伍不能再異動陣容/)
   const move = rosterSvc.slice(rosterSvc.indexOf('export async function moveRoster'), rosterSvc.indexOf('export async function dropPlayer'))
   assert.doesNotMatch(move, /checkEliminatedStatus/)
   assert.match(read('src/lib/shared/waiver.js'), /Fail \(Eliminated\)/)

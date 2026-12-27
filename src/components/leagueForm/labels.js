@@ -44,7 +44,7 @@ export const FIELD_META = {
   'Playoffs start': { label: '季後賽開始日' },
   'Playoff/ranking Tie-Breaker': { label: '同分排名規則', hint: '只有季後賽會使用；例行賽有和局，不套用這個規則' },
   'Playoff Reseeding': { label: '季後賽重新排種', hint: '開啟後，每一輪結束都會依種子重新配對' },
-  'Lock Eliminated Teams': { label: '鎖定已淘汰隊伍', hint: '被淘汰的隊伍不能再異動陣容' },
+  'Lock Eliminated Teams': { label: '鎖定已淘汰隊伍', hint: '被淘汰的隊伍不能再 Add、Drop、申請 Waiver，也不能提出或回應交易（換先發、板凳不受影響）' },
   'Make League Publicly Viewable': { label: '公開聯盟', hint: '開啟後，任何人都能在公開聯盟頁看到並加入這個聯盟' },
   'Public Join Approval': { label: '加入需管理員審核', hint: '只對「從公開聯盟頁加入」的人有效：開啟後，要等聯盟管理員或共同管理員核准才會成為成員；用邀請連結加入的人不需要審核（待審名單在聯盟首頁的「加入審核」）' },
   'Invite Permissions': { label: '邀請權限', hint: '邀請連結裡的邀請碼每天（台灣日期）自動更新一次，過期的舊連結不能用；公開加入不受影響' },
