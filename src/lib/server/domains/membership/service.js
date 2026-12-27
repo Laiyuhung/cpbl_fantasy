@@ -395,8 +395,8 @@ export async function removeMember(leagueId, managerId, { actorId, actorRole: ca
   const removingOther = String(managerId) !== actorId
   if (removingOther && !LEAGUE_ADMIN_ROLES.includes(callerRole)) throw new ApiError(403, '只有聯盟的管理員或共同管理員可以執行這個操作')
   const actorRole = removingOther ? callerRole : null
-  // #468：移出別人只能在選秀前（畫面也只在選秀前顯示移出鈕）。查不到狀態就擋，不要誤放行
-  if (removingOther) {
+  // #468、#474：移出別人與自己退出都只能在選秀前（畫面也只在選秀前顯示移出鈕與退出鈕）。查不到狀態就擋，不要誤放行
+  {
     const { data: leagueStatus, error: statusError } = await repo.findLeagueStatus(leagueId)
     if (statusError) {
       console.error('Error fetching league status:', statusError)

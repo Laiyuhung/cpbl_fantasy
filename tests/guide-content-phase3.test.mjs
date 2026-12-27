@@ -199,7 +199,8 @@ test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則�
   const settingsPage = read('src/app/league/[leagueId]/league_settings/page.js')
   assert.match(settingsPage, /成員人數需要是偶數才能鎖定/)
   assert.match(settingsPage, /leagueStatus === 'pre-draft' && !hasDraftOrder/, '鎖定隊伍按鈕只在選秀前、而且還沒產生選秀順序時出現')
-  assert.match(settingsPage, /leagueStatus === 'pre-draft' && !isFinalized/, '刪除／退出聯盟按鈕只在選秀前且未鎖定時出現')
+  assert.match(settingsPage, /canLeaveLeague\(\{ leagueStatus, isFinalized \}\) && \(/, '刪除／退出聯盟按鈕的條件與伺服器共用 memberRemoval.js 的 canLeaveLeague（選秀前且未鎖定，#474）')
+  assert.match(settingsPage, /showLeaveLeagueHint\(\{ leagueStatus, isFinalized, role: currentUserRole \}\)/, '選秀後非管理員看到「不能退出」說明，而不是找不到按鈕')
   assert.match(settingsPage, /setShowDeleteMemberModal/)
   for (const t of ['管理權限', '鎖定隊伍', '產生選秀順序', '編輯設定', '將成員移出聯盟']) assert.ok(settingsPage.includes(t), `聯盟設定頁要有「${t}」`)
   // 確認視窗的說明來自共用字串（memberRemoval.js）；不要再寫回「刪除隊伍與相關資料」這類實際不會發生的後果（#460）
@@ -212,6 +213,28 @@ test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則�
   const guide = read('src/lib/shared/guideContentPhase3.js')
   assert.ok(!/移出會立刻刪除他的隊伍|把他從所有賽程與對戰中移除/.test(guide), '教學不能再說移出會刪除隊伍或賽程')
   assert.ok(guide.includes('只有選秀前、而且隊伍名單還沒鎖定時') && guide.includes('只會移除他的成員資格'), '教學要說明移出只限選秀前且只移除成員資格')
+  assert.ok(guide.includes('選秀開始以後，不論是自己退出或被移出成員都不行') && guide.includes('只能請管理員把他的隊伍移轉給別人'), '教學要說明選秀後不能退出也不能移出，離開只能靠隊伍移轉（#474）')
+  // 「隊伍移轉」段：規則對照原始碼（選秀後離開聯盟的唯一途徑，#474）
+  const commissioner = getGuideChapter('commissioner')
+  assert.ok(commissioner.sections.some((x) => x.id === 'transfer'), '聯盟經理專區要有 transfer 段（畫面的說明連結 /guide/commissioner#transfer 指向它）')
+  assert.match(settingsPage, /href=\{LEAVE_LEAGUE_GUIDE_HREF\}/, '選秀後的說明連結要用 LEAVE_LEAGUE_GUIDE_HREF')
+  assert.ok(removal.includes("'/guide/commissioner#transfer'"), '選秀後的說明要連到教學的隊伍移轉段')
+  const transferText = commissioner.sections.find((x) => x.id === 'transfer').blocks.flatMap((b) => b.items || [b.text]).join('\n')
+  const adminLeague = read('src/lib/server/domains/adminLeague/service.js')
+  assert.ok(adminLeague.includes('只有聯盟的管理員或共同管理員可以執行這個操作') && transferText.includes('聯盟管理員與共同管理員'), '誰能移轉：聯盟管理員與共同管理員')
+  assert.ok(adminLeague.includes('管理員不能被移轉') && transferText.includes('管理員自己的隊伍不能移轉'), '管理員自己的隊伍不能移轉')
+  assert.ok(adminLeague.includes('只有聯盟管理員可以移轉副管理員的隊伍') && transferText.includes('共同管理員的隊伍只有管理員能移轉'), '共同管理員的隊伍只有管理員能移轉')
+  assert.ok(adminLeague.includes('新玩家已經是這個聯盟的成員') && transferText.includes('不是這個聯盟的成員'), '接手者不能已是成員')
+  assert.match(read('src/lib/server/domains/membership/service.js'), /export const TRANSFER_REQUEST_DAYS = 7\b/)
+  assert.ok(transferText.includes('7 天內有效'), '請求有效天數要和 TRANSFER_REQUEST_DAYS 一致')
+  for (const label of ['送出接手請求', '接受並接手隊伍', '婉拒']) assert.ok(settingsPage.includes(label) || read('src/app/transfer/[requestId]/page.js').includes(label), `畫面要有「${label}」`)
+  // 移轉沒有聯盟狀態限制：應用層與兩個資料庫函式都不看 league_statuses（維護者要求教學如實寫「選秀進行中也可以」）
+  const transferFn = adminLeague.slice(adminLeague.indexOf('export async function transferManager'))
+  assert.ok(!/league_statuses|leagueStatus|findLeagueStatus/.test(transferFn), '應用層的移轉不看聯盟狀態')
+  for (const f of ['supabase/migrations/20270127_transfer_league_manager.sql', 'supabase/migrations/20270155_league_transfer_requests.sql']) {
+    assert.ok(!/league_statuses/.test(read(f)), `${f} 不看聯盟狀態`)
+  }
+  assert.ok(transferText.includes('沒有聯盟狀態的限制'), '教學要如實寫移轉沒有聯盟狀態的限制')
   const m = read('src/lib/server/domains/membership/service.js')
   assert.match(m, /只有管理員可以移除共同管理員/)
   assert.match(m, /管理員不能退出聯盟，如要結束請刪除整個聯盟/)
