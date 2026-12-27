@@ -2,6 +2,7 @@ import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
 import { getTaiwanDateString, taiwanToday } from '@/lib/shared/taiwanDate'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
+import { hasDraftOrderFromPicks } from '@/lib/shared/leagueSettingsLock'
 import { DEFAULT_TIME_WINDOW } from '@/lib/shared/season'
 import { getCurrentWeekFromSchedule } from '@/lib/shared/getCurrentWeekFromSchedule'
 import { isSiteAdmin } from '@/lib/server/auth'
@@ -139,7 +140,7 @@ export async function getSettingsBootstrap(leagueId, userId) {
   }
 
   const draftPicks = draftPicksRes.data || []
-  const hasDraftOrder = draftPicks.some((pick) => pick.player_id != null)
+  const hasDraftOrder = hasDraftOrderFromPicks(draftPicks) // 與儲存設定時伺服器的檢查共用同一個定義
   const draftOrder = []
   if (draftPicks.length > 0) {
     const managerIds = [...new Set(draftPicks.map((pick) => pick.manager_id).filter(Boolean))]

@@ -9,6 +9,7 @@ import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } fro
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
 import { formToRow, toTaiwanIso } from '@/lib/shared/leagueSettingsSchema'
+import { POST_DRAFT_STATUSES, hasDraftOrderFromPicks, lockedSettingViolations, lockedViolationMessage } from '@/lib/shared/leagueSettingsLock'
 import { ApiError } from '@/lib/shared/apiError'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
 import { normalizeSchedule, generateLeagueSchedule } from '@/lib/shared/leagueSchedule'
@@ -311,6 +312,45 @@ export async function PUT(request) {
         }
       }
       return NextResponse.json({ success: true, league_id, onlyNameUpdated: true });
+    }
+
+    // 選秀進行中、選秀後・開季前：被鎖定的欄位不能改；選秀順序已產生後：選秀時間與每次選秀時限不能改。
+    // 只有「值真的被改動」的欄位才算違規（編輯頁會把整份設定送回來，沒動的欄位不能擋）。規則與編輯頁共用 shared/leagueSettingsLock.js。
+    {
+      const { data: pickRows, error: pickError } = await supabase
+        .from('draft_picks')
+        .select('player_id')
+        .eq('league_id', league_id)
+        .not('player_id', 'is', null)
+        .limit(1);
+      if (pickError) {
+        console.error('Failed to read draft picks for lock check:', pickError);
+        return NextResponse.json({ success: false, error: '讀取選秀資料失敗，請稍後再試' }, { status: 500 });
+      }
+      const hasDraftOrder = hasDraftOrderFromPicks(pickRows);
+      if (POST_DRAFT_STATUSES.includes(statusRow?.status) || hasDraftOrder) {
+        const { data: lockOldRow, error: lockOldError } = await supabase
+          .from('league_settings')
+          .select('*')
+          .eq('league_id', league_id)
+          .maybeSingle();
+        if (lockOldError || !lockOldRow) {
+          console.error('Failed to read league settings for lock check:', lockOldError);
+          return NextResponse.json({ success: false, error: '讀取聯盟設定失敗，請稍後再試' }, { status: 500 });
+        }
+        let violations;
+        try {
+          violations = lockedSettingViolations({ status: statusRow?.status, hasDraftOrder, oldRow: lockOldRow, newSettings: settings });
+        } catch (e) {
+          return NextResponse.json({ success: false, error: '設定內容格式不正確' }, { status: 400 });
+        }
+        if (violations.length > 0) {
+          return NextResponse.json(
+            { success: false, error: lockedViolationMessage(violations), lockedFields: violations.map((v) => v.key) },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     // 前端帶來的賽程先驗證格式（空的＝由伺服器依設定重新產生）
