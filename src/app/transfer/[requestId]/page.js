@@ -64,7 +64,7 @@ export default function TransferRequestPage() {
     return <StateScreen tone="red" title="這個請求無法開啟" text={state.error} actionLabel="回首頁" onAction={() => router.push('/home')} />
   }
 
-  const { request, league, team_name: team, old_manager_name: oldName, requester_name: requester } = state.data
+  const { request, league, team_name: team, old_manager_name: oldName, requester_name: requester, accept_blocked_reason: acceptBlocked } = state.data
   const name = league?.league_name || '聯盟'
 
   if (request.status !== 'pending') {
@@ -100,9 +100,10 @@ export default function TransferRequestPage() {
         </div>
 
         {message && <Notice tone="error">{message}</Notice>}
+        {acceptBlocked && <div data-testid="transfer-blocked"><Notice tone="warn">{acceptBlocked}</Notice></div>}
 
         <div className="flex flex-wrap gap-3">
-          <button data-testid="transfer-accept" disabled={Boolean(busy)} onClick={() => act('accept')} className={PRIMARY_BTN}>{busy === 'accept' ? '移轉中…' : '接受並接手隊伍'}</button>
+          <button data-testid="transfer-accept" disabled={Boolean(busy) || Boolean(acceptBlocked)} onClick={() => act('accept')} className={PRIMARY_BTN}>{busy === 'accept' ? '移轉中…' : '接受並接手隊伍'}</button>
           <button data-testid="transfer-decline" disabled={Boolean(busy)} onClick={() => act('decline')} className={GHOST_BTN}>{busy === 'decline' ? '處理中…' : '婉拒'}</button>
         </div>
       </div>

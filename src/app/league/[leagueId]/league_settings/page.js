@@ -23,6 +23,7 @@ import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRe
 import { isForeigner } from '@/lib/shared/playerStatus'
 import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, canRemoveMember as canRemoveMemberNow } from '@/lib/shared/memberRemoval'
 import GuideHelpLink from '@/components/GuideHelpLink'
+import { transferBlockedReason } from '@/lib/shared/teamTransfer'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -444,7 +445,11 @@ export default function LeagueSettingsPage() {
     }
   };
 
+  // 選秀進行中不能移轉隊伍（#477）：入口停用並顯示原因；真正的檢查在伺服器（送出、接受、直接移轉）
+  const transferBlockedMsg = transferBlockedReason(leagueStatus);
+
   const handleOpenTransferModal = () => {
+    if (transferBlockedMsg) return;
     const defaultOldManager = members.find((m) => m.role !== 'Commissioner')?.manager_id || '';
     setTransferStep(1);
     setTransferOldManagerId(defaultOldManager);
@@ -478,7 +483,12 @@ export default function LeagueSettingsPage() {
 
     setValidatingTransfer(true);
     try {
-      setTransferPreview(await previewTransfer(leagueId, transferOldManagerId, nextIdentifier));
+      const preview = await previewTransfer(leagueId, transferOldManagerId, nextIdentifier);
+      if (preview?.can_transfer === false) {
+        setTransferError(preview.blocked_reason || '目前不能移轉隊伍，請稍後再試。');
+        return;
+      }
+      setTransferPreview(preview);
       setTransferStep(2);
     } catch (err) {
       console.error('Transfer preview error:', err);
@@ -885,7 +895,7 @@ export default function LeagueSettingsPage() {
       {/* 操作列 */}
       <div className="flex flex-wrap gap-2 sm:gap-3">
         {currentUserRole === 'site-admin' && (
-          <button onClick={handleOpenTransferModal} className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400`}>
+          <button onClick={handleOpenTransferModal} disabled={Boolean(transferBlockedMsg)} title={transferBlockedMsg || ''} data-testid="transfer-open-site-admin" className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50`}>
             移轉隊伍（網站管理員協助）
           </button>
         )}
@@ -1217,7 +1227,7 @@ export default function LeagueSettingsPage() {
 
           <div className="mb-4">
             <div className="flex items-center gap-2">
-              <button onClick={handleOpenTransferModal} disabled={updatingPermissions} className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400`}>
+              <button onClick={handleOpenTransferModal} disabled={updatingPermissions || Boolean(transferBlockedMsg)} title={transferBlockedMsg || ''} data-testid="transfer-open" className={`${actionBtn} bg-orange-500 text-white hover:bg-orange-400 disabled:cursor-not-allowed disabled:opacity-50`}>
                 移轉隊伍
               </button>
               <button
@@ -1231,6 +1241,9 @@ export default function LeagueSettingsPage() {
                 i
               </button>
             </div>
+            {transferBlockedMsg && (
+              <p data-testid="transfer-blocked" className="mt-2 rounded-lg bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">{transferBlockedMsg}</p>
+            )}
             {showTransferInfo && (
               <p data-testid="transfer-info" className="mt-2 rounded-lg bg-orange-500/10 px-3 py-2 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
                 把某位成員的隊伍（名單、戰績、交易紀錄等）完整移交給另一位玩家，原本的成員會失去這支隊伍。
