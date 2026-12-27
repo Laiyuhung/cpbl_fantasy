@@ -66,11 +66,26 @@ function SectionHeading({ children, count }) {
   );
 }
 
-function StatTile({ label, value, hint }) {
+// 手機版（< sm）總戰績的字級：每個字約 0.6em 寬；三個標籤方塊各保留 58px，扣掉頁面與主視覺的左右邊距、
+// 間隙與這格自己的內距後，剩下的寬度除以字數就是最大字級（最大 20px）。字數多或螢幕窄時字會縮小，
+// 縮到放不下（< 360px 且 ≥ 6 個字）就改成獨立一整列（見 wideRecord），不省略數字、不裁切。
+const RECORD_CHAR_EM = 0.6;
+function recordFontStyle(text) {
+  const chars = Math.max(String(text).length, 1);
+  return { '--rf': `min(20px, calc((100vw - 286px) / ${(chars * RECORD_CHAR_EM).toFixed(1)}))` };
+}
+
+// 桌機（sm 以上）四等分的方塊裡，24px 最多放得下 7 個字元；更長（≥ 8，例如 1000-1000）才略縮字級，其餘維持原樣。
+function recordSmClass(text) {
+  const n = String(text).length;
+  return n >= 9 ? 'sm:text-lg' : n >= 8 ? 'sm:text-xl' : 'sm:text-2xl';
+}
+
+function StatTile({ label, value, hint, valueClass = 'text-xl', smValueClass = 'sm:text-2xl', valueStyle, tileClass = '', wideOnTiny = false }) {
   return (
-    <div className="rounded-xl bg-white/60 border border-beige-300 px-2 py-2 text-center backdrop-blur sm:px-4 sm:py-3 sm:text-left dark:bg-white/5 dark:border-white/10">
+    <div className={`rounded-xl bg-white/60 border border-beige-300 px-2 py-2 text-center backdrop-blur sm:px-4 sm:py-3 sm:text-left dark:bg-white/5 dark:border-white/10 ${wideOnTiny ? 'max-[359px]:col-span-3 max-[359px]:flex max-[359px]:items-baseline max-[359px]:justify-between max-[359px]:px-3 max-[359px]:text-left' : ''} ${tileClass}`}>
       <div className="text-[10px] font-bold tracking-wider text-cyan-800/80 sm:text-[11px] dark:text-cyan-200/70">{label}</div>
-      <div className="mt-1 text-xl font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap sm:text-2xl">{value}</div>
+      <div style={valueStyle} className={`mt-1 ${valueClass} font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap ${smValueClass} ${wideOnTiny ? 'max-[359px]:mt-0 max-[359px]:text-xl' : ''}`}>{value}</div>
       {hint && <div className="mt-1 hidden text-[11px] text-slate-500 sm:block dark:text-white/50">{hint}</div>}
     </div>
   );
@@ -350,6 +365,9 @@ export default function HomePage() {
     ties: acc.ties + (l.stats?.ties || 0),
   }), { wins: 0, losses: 0, ties: 0 });
 
+  const recordText = `${totals.wins}-${totals.losses}`;
+  const wideRecord = recordText.length >= 6; // 極窄螢幕（< 360px）放不下時，總戰績獨立一列
+
   const today = new Date();
   const todayLabel = `${today.getMonth() + 1}月${today.getDate()}日 週${WEEKDAYS[today.getDay()]}`;
 
@@ -424,12 +442,12 @@ export default function HomePage() {
                           href={canCreateLeague ? '/create_league' : '#'}
                           onClick={(e) => { if (!canCreateLeague) e.preventDefault(); }}
                           title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : ''}
-                          className={`flex shrink-0 items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all ${canCreateLeague ? primaryButtonClass : disabledButtonClass}`}
+                          className={`flex min-h-10 shrink-0 items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all sm:min-h-0 ${canCreateLeague ? primaryButtonClass : disabledButtonClass}`}
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" /></svg>
                           建立新聯盟
                         </Link>
-                        <Link href="/public_league" className="flex shrink-0 items-center gap-2 font-bold py-1.5 px-3 rounded-xl text-xs sm:py-2 sm:px-4 sm:text-sm transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
+                        <Link href="/public_league" className="flex min-h-10 shrink-0 items-center gap-2 font-bold py-2 px-3 rounded-xl text-xs sm:min-h-0 sm:py-2 sm:px-4 sm:text-sm transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
                           加入公開聯盟
                         </Link>
                       </>
@@ -439,11 +457,11 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 sm:gap-3 lg:w-[520px] shrink-0">
+                <div className={`grid grid-cols-[repeat(3,minmax(0,1fr))_auto] ${wideRecord ? 'max-[359px]:grid-cols-3' : ''} gap-2 sm:grid-cols-4 sm:gap-3 lg:w-[520px] shrink-0`}>
                   <StatTile label="我的聯盟" value={leagues.length} />
                   <StatTile label="進行中" value={activeCount} />
-                  <StatTile label="最佳名次" value={bestRank ? `第 ${bestRank}` : '—'} />
-                  <StatTile label="總戰績" value={`${totals.wins}-${totals.losses}`} hint={totals.ties ? `${totals.ties} 和` : '勝-敗'} />
+                  <StatTile label="最佳名次" value={bestRank ? `第 ${bestRank}` : '—'} valueClass="text-base" />
+                  <StatTile label="總戰績" value={recordText} hint={totals.ties ? `${totals.ties} 和` : '勝-敗'} valueClass="text-[length:var(--rf)]" valueStyle={recordFontStyle(recordText)} smValueClass={recordSmClass(recordText)} wideOnTiny={wideRecord} />
                 </div>
               </div>
             )}
