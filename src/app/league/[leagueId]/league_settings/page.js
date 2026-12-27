@@ -21,7 +21,7 @@ import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api
 import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
-import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, canRemoveMember as canRemoveMemberNow } from '@/lib/shared/memberRemoval'
+import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, LEAVE_LEAGUE_AFTER_DRAFT_HINT, LEAVE_LEAGUE_GUIDE_HREF, canRemoveMember as canRemoveMemberNow, canLeaveLeague, showLeaveLeagueHint } from '@/lib/shared/memberRemoval'
 import GuideHelpLink from '@/components/GuideHelpLink'
 
 export default function LeagueSettingsPage() {
@@ -910,10 +910,16 @@ export default function LeagueSettingsPage() {
         <button onClick={handleEditNickname} className={`${actionBtn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:bg-white/5 dark:text-slate-200 dark:hover:bg-white/10`}>
           修改暱稱
         </button>
-        {leagueStatus === 'pre-draft' && !isFinalized && (
+        {canLeaveLeague({ leagueStatus, isFinalized }) && (
           <button onClick={handleDeleteClick} disabled={deleting} className={`${actionBtn} bg-red-500 text-white hover:bg-red-400`}>
             {deleting ? '處理中…' : (currentUserRole === 'Commissioner' ? '刪除聯盟' : '退出聯盟')}
           </button>
+        )}
+        {showLeaveLeagueHint({ leagueStatus, isFinalized, role: currentUserRole }) && (
+          <p data-testid="leave-league-hint" className="basis-full text-xs text-slate-500 dark:text-slate-400">
+            {LEAVE_LEAGUE_AFTER_DRAFT_HINT}{' '}
+            <a href={LEAVE_LEAGUE_GUIDE_HREF} target="_blank" rel="noopener noreferrer" className="font-bold text-cyan-700 underline dark:text-cyan-300">了解隊伍移轉</a>
+          </p>
         )}
       </div>
 
