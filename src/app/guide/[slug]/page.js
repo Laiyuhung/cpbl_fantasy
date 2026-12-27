@@ -4,11 +4,14 @@ import GuideShell from '@/components/guide/GuideShell'
 import GuideSections from '@/components/guide/GuideBlocks'
 import { GUIDE_CHAPTERS, getGuideChapter, guideNeighbors } from '@/lib/shared/guideContent'
 
-// 章節都是固定的：建置時就產生，不存在的章節一律 404
-export const dynamicParams = false
-export function generateStaticParams() {
-  return GUIDE_CHAPTERS.map((c) => ({ slug: c.slug }))
-}
+// 章節內容是固定的靜態資料（沒有資料庫查詢），不存在的章節由 getGuideChapter → notFound() 回 404。
+// 這頁刻意「不預先產生」（沒有 generateStaticParams、也沒有 dynamicParams = false）：
+//   · 正式站是 Cloudflare Workers（OpenNext），沒有設 incremental cache，建置時預先產生的動態路由頁在 Worker 上讀不到；
+//     若再加上 dynamicParams = false（不允許即時產生），所有章節頁都會變成 404（#479）。
+//   · 反過來，保留 generateStaticParams 但允許即時產生時，未知的 slug 會走預先產生的快取路徑，
+//     notFound() 的畫面會被當成「可快取的 200」（soft 404，還帶 s-maxage），所以也不能這樣寫。
+// 不預先產生時，每個請求都在伺服器端渲染，notFound() 才會是真正的 404。成本很低（內容是記憶體內的靜態資料）。
+// 防呆：tests/guide-deploy-safe.test.mjs 會擋掉這兩種寫法。
 
 export async function generateMetadata({ params }) {
   const chapter = getGuideChapter((await params).slug)
