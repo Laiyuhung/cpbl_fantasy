@@ -12,6 +12,7 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 
 const { GUIDE_CHAPTERS, GUIDE_UPCOMING, getGuideChapter } = await import('../src/lib/shared/guideContent.js')
 const { GUIDE_FACTS_P3, POST_DRAFT_LOCKED_FIELDS } = await import('../src/lib/shared/guideContentPhase3.js')
+const { DRAFT_ORDER_LOCKED_KEYS } = await import('../src/lib/shared/leagueSettingsLock.js')
 const { NOTIFICATION_KINDS } = await import('../src/lib/shared/notificationKinds.js')
 const { SETTING_OPTIONS, defaultSettings } = await import('../src/lib/shared/leagueSettingsSchema.js')
 const { playoffConfigText } = await import('../src/lib/shared/playoffConfigText.js')
@@ -158,25 +159,27 @@ test('常見問題：選秀每 10 秒推進一次，和排程一致', () => {
   assert.ok(read('src/app/league/[leagueId]/draft/page.js').includes('選秀室尚未開放'))
 })
 
-test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、labels.js 一致', () => {
+test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、伺服器共用同一份清單，名稱與 labels.js 一致', () => {
   const page = read('src/app/league/[leagueId]/edit_league_settings/page.js')
-  const arr = page.match(/const postDraftRestrictedFields = \[([\s\S]*?)\];/)?.[1] || ''
-  const keys = [...arr.matchAll(/'([^']+)'/g)].map((m) => m[1])
-  assert.deepEqual(POST_DRAFT_LOCKED_FIELDS.map((f) => f.key), keys, '教學列的已鎖定欄位要和編輯頁的 postDraftRestrictedFields 完全一致')
+  assert.equal(POST_DRAFT_LOCKED_FIELDS.length, 15)
   const labels = read('src/components/leagueForm/labels.js')
   for (const f of POST_DRAFT_LOCKED_FIELDS) {
     const re = new RegExp(`'${f.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': \\{ label: '([^']+)'`)
     assert.equal(labels.match(re)?.[1], f.label, `${f.key} 的畫面名稱`)
   }
-  // 選秀順序一旦產生，選秀時間與每次選秀時限鎖定
-  assert.match(page, /\(key === 'Live Draft Pick Time' \|\| key === 'Live Draft Time'\) && hasDraftOrder/)
+  // 選秀順序一旦產生，選秀時間與每次選秀時限鎖定（規則在共用的 leagueSettingsLock.js）
+  assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Live Draft Pick Time', 'Live Draft Time'])
+  // 編輯頁與伺服器都用 shared/leagueSettingsLock.js 的同一份規則（不再各寫一份）
+  assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, key \}\)/)
+  assert.doesNotMatch(page, /postDraftRestrictedFields/)
   // 賽季中（含季後賽、已結束）只能改名稱，伺服器端也擋
-  assert.match(page, /\['in season', 'in-season', 'playoffs', 'post-season', 'finished'\]\.includes\(status\)/)
   const route = read('src/app/api/league-settings/route.js')
   assert.match(route, /賽季進行中（或已結束）的聯盟只允許修改名稱/)
   assert.match(route, /\['in season', 'in-season', 'playoffs', 'post-season', 'finished'\]\.includes\(statusRow\?\.status\)/)
-  // 這一章講的「選秀後的欄位」只是畫面上鎖定，伺服器沒有逐欄擋（教學沒有說伺服器會擋，見 PR 描述的待確認）
-  assert.doesNotMatch(route, /postDraftRestrictedFields/)
+  // 選秀後與選秀順序產生後的鎖定欄位，伺服器逐欄擋（#459），教學也這麼說
+  assert.match(route, /lockedSettingViolations\(/)
+  const guide = read('src/lib/shared/guideContentPhase3.js')
+  assert.ok(guide.includes('（伺服器也會擋）') && guide.includes('伺服器也會擋（只送出沒改動的值不受影響）'))
 })
 
 test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則和程式一致', () => {

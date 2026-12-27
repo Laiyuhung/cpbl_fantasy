@@ -14,6 +14,7 @@ import {
   FormHero, Chip, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN,
 } from '@/components/leagueForm/ui';
 import { getLeagueSettingsBootstrap } from '@/lib/client/api/leagueRead';
+import { isSettingLocked } from '@/lib/shared/leagueSettingsLock';
 import { errMsg } from '@/lib/client/clientError'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
@@ -468,51 +469,8 @@ const EditLeagueSettingsPage = () => {
   };
 
   const isFieldDisabled = (section, key) => {
-    // League Name can always be edited
-    if (key === 'League Name') {
-      return false;
-    }
-
-    // Lock Live Draft Pick Time and Live Draft Time if draft order has been generated
-    if ((key === 'Live Draft Pick Time' || key === 'Live Draft Time') && hasDraftOrder) {
-      return true;
-    }
-
-    // pre-draft: no restrictions
-    if (status === 'pre-draft') {
-      return false;
-    }
-
-    // post-draft & pre-season: restrict specific fields
-    const postDraftRestrictedFields = [
-      'Draft Type',
-      'Start Scoring On',
-      'Live Draft Pick Time',
-      'Live Draft Time',
-      'Max Teams',
-      'Scoring Type',
-      'Post Draft Waiver Time',
-      'Roster Positions',
-      'Foreigner On Team Limit',
-      'Foreigner Active Limit',
-      'Batter Stat Categories',
-      'Pitcher Stat Categories',
-      'Make League Publicly Viewable',
-      'Public Join Approval',
-      'Invite Permissions',
-    ];
-
-    if (status === 'post-draft & pre-season') {
-      return postDraftRestrictedFields.includes(key);
-    }
-
-    // in-season: restrict all fields except League Name
-    // 資料庫實際存的是 'in season'（有空格），還有 playoffs／post-season／finished，都視為賽季中
-    if (['in season', 'in-season', 'playoffs', 'post-season', 'finished'].includes(status)) {
-      return true;
-    }
-
-    return false;
+    // 哪個階段哪些欄位鎖定：規則在 shared/leagueSettingsLock.js（伺服器儲存時用同一份逐欄檢查）
+    return isSettingLocked({ status, hasDraftOrder, key });
   };
 
   const handleMultiSelectChange = (section, key, option, checked) => {

@@ -5,6 +5,7 @@
 import { SETTING_OPTIONS, defaultSettings } from './leagueSettingsSchema.js'
 import { parsePlayoffConfig, playoffConfigText } from './playoffConfigText.js'
 import { NOTIFICATION_KINDS } from './notificationKinds.js'
+import { POST_DRAFT_LOCKED_FIELDS } from './leagueSettingsLock.js'
 
 const DEFAULTS = defaultSettings()
 const PLAYOFF_SIZES = SETTING_OPTIONS['Playoffs'].map((v) => ({ raw: v, text: playoffConfigText(v), ...parsePlayoffConfig(v) }))
@@ -17,25 +18,9 @@ export const GUIDE_FACTS_P3 = {
 }
 const G = GUIDE_FACTS_P3
 
-// 選秀結束後，編輯聯盟設定頁會標示「已鎖定」的欄位（key 是設定欄位名稱、label 是畫面上的中文名稱）。
-// tests/guide-content-phase3.test.mjs 會對照 edit_league_settings 頁的 postDraftRestrictedFields 與 labels.js。
-export const POST_DRAFT_LOCKED_FIELDS = [
-  { key: 'Draft Type', label: '選秀方式' },
-  { key: 'Start Scoring On', label: '開始計分日' },
-  { key: 'Live Draft Pick Time', label: '每次選秀時限' },
-  { key: 'Live Draft Time', label: '選秀時間' },
-  { key: 'Max Teams', label: '隊伍數' },
-  { key: 'Scoring Type', label: '計分方式' },
-  { key: 'Post Draft Waiver Time', label: '選秀後 Waiver 期間' },
-  { key: 'Roster Positions', label: '陣容守位' },
-  { key: 'Foreigner On Team Limit', label: '外籍球員名單上限' },
-  { key: 'Foreigner Active Limit', label: '外籍球員 Active 上限' },
-  { key: 'Batter Stat Categories', label: '打者數據項目' },
-  { key: 'Pitcher Stat Categories', label: '投手數據項目' },
-  { key: 'Make League Publicly Viewable', label: '公開聯盟' },
-  { key: 'Public Join Approval', label: '加入需管理員審核' },
-  { key: 'Invite Permissions', label: '邀請權限' },
-]
+// 選秀結束後鎖定的欄位清單在 leagueSettingsLock.js（編輯頁、伺服器儲存設定、這裡的教學共用同一份）；
+// tests/guide-content-phase3.test.mjs 會對照畫面名稱 labels.js。
+export { POST_DRAFT_LOCKED_FIELDS }
 
 const notificationRows = NOTIFICATION_KINDS.filter((k) => k.pref).map((k) => [`${k.icon} ${k.label}`, k.guideDesc])
 
@@ -591,14 +576,14 @@ export const GUIDE_CHAPTERS_P3 = [
             t: 'table',
             head: ['階段', '可以修改的項目'],
             rows: [
-              ['選秀前', '所有設定。選秀順序一旦產生，「選秀時間」與「每次選秀時限」也會鎖定。'],
-              ['選秀後・開季前', `下面這些欄位會標示「已鎖定」，其餘仍可修改。`],
+              ['選秀前', '所有設定。選秀順序一旦產生，「選秀時間」與「每次選秀時限」也會鎖定（伺服器也會擋）。'],
+              ['選秀進行中、選秀後・開季前', `下面這些欄位會標示「已鎖定」，伺服器也會擋（只送出沒改動的值不受影響），其餘仍可修改。`],
               ['賽季中、季後賽、已結束', '只能修改聯盟名稱，其他一律不能動（伺服器也會擋）。'],
             ],
           },
           {
             t: 'p',
-            text: '選秀後・開季前已鎖定的欄位：',
+            text: '選秀進行中與選秀後・開季前已鎖定的欄位：',
           },
           { t: 'list', items: POST_DRAFT_LOCKED_FIELDS.map((f) => f.label) },
           {
