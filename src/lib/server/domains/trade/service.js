@@ -40,6 +40,12 @@ export async function proposeTrade(userId, { leagueId, recipientId, initiatorPla
     throw new ApiError(400, '已超過交易截止日，無法再提出交易')
   }
 
+  // 淘汰鎖定（聯盟設定「鎖定已淘汰隊伍」為是）：發起人或對象任何一方已淘汰都不能再提出交易，和回應交易（respondToTrade）一致
+  const initiatorCheck = await checkEliminatedStatus(leagueId, userId)
+  if (initiatorCheck.isEliminated) throw new ApiError(403, '交易發起人的隊伍已被淘汰')
+  const recipientCheck = await checkEliminatedStatus(leagueId, recipientId)
+  if (recipientCheck.isEliminated) throw new ApiError(403, '交易對象的隊伍已被淘汰')
+
   const { error } = await repo.insertPendingTrade({
     league_id: leagueId,
     status: 'pending',
