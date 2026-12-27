@@ -202,7 +202,7 @@ test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則�
   for (const t of ['管理權限', '鎖定隊伍', '產生選秀順序', '編輯設定', '將成員移出聯盟']) assert.ok(settingsPage.includes(t), `聯盟設定頁要有「${t}」`)
   // 確認視窗的說明來自共用字串（memberRemoval.js）；不要再寫回「刪除隊伍與相關資料」這類實際不會發生的後果（#460）
   assert.ok(settingsPage.includes('REMOVE_MEMBER_CONSEQUENCES') && settingsPage.includes('REMOVE_MEMBER_REINVITE_NOTE'))
-  assert.match(settingsPage, /const canRemoveMember = leagueStatus === 'pre-draft' && !isFinalized/, '移出成員鈕只在選秀前且未鎖定時顯示（說明才能寫「選秀前還沒有陣容與對戰資料」）')
+  assert.match(settingsPage, /const canRemoveMember = canRemoveMemberNow\(\{ leagueStatus, isFinalized \}\)/, '移出成員鈕的條件與伺服器共用 memberRemoval.js 的 canRemoveMember（選秀前且未鎖定，說明才能寫「選秀前還沒有陣容與對戰資料」）')
   assert.ok(!/刪除他的隊伍|從所有賽程與對戰中移除/.test(settingsPage), '確認視窗不能再說會刪除隊伍或賽程')
   const removal = read('src/lib/shared/memberRemoval.js')
   assert.ok(removal.includes('立刻把成員移出聯盟') && removal.includes('只移除他的成員資格') && removal.includes('如果再次受邀，這位成員可以重新加入聯盟'))

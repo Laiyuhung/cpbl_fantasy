@@ -21,7 +21,7 @@ import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api
 import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
-import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE } from '@/lib/shared/memberRemoval'
+import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, canRemoveMember as canRemoveMemberNow } from '@/lib/shared/memberRemoval'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -1248,7 +1248,7 @@ export default function LeagueSettingsPage() {
                 const isCommissioner = member.role === 'Commissioner';
                 const isSelf = member.manager_id === currentUserId;
                 const canModify = !isCommissioner && !isSelf;
-                const canRemoveMember = leagueStatus === 'pre-draft' && !isFinalized;
+                const canRemoveMember = canRemoveMemberNow({ leagueStatus, isFinalized });
 
                 return (
                   <div key={member.manager_id} className={`rounded-xl border p-3 sm:p-4 ${isCommissioner ? 'border-amber-400/40 bg-amber-500/5' : 'border-slate-200 dark:border-white/10'}`}>
