@@ -175,7 +175,7 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
         },
     });
 
-    const arrowButtonClass = 'p-2 rounded-md transition-colors touch-manipulation text-slate-500 hover:bg-slate-200 hover:text-slate-900 active:bg-slate-300 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white dark:active:bg-white/20';
+    const arrowButtonClass = 'p-[8px] rounded-md transition-colors touch-manipulation text-slate-500 hover:bg-slate-200 hover:text-slate-900 active:bg-slate-300 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white dark:active:bg-white/20';
 
     return (
         // dark: 樣式只作用在帶有 dark class 的元素「底下」，所以 forceDark 要掛在外層
@@ -185,16 +185,16 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
             <div className="bg-slate-50 border-slate-200 dark:bg-slate-800/40 dark:border-slate-800 p-3 flex items-center justify-between border-b gap-2 relative rounded-t-xl">
 
                 {/* Date Controls */}
-                <div className="flex items-center gap-2 flex-1 justify-between bg-white border-slate-200 dark:bg-slate-800/60 dark:border-white/5 rounded-lg p-1 border" ref={datePickerRef}>
+                <div className="flex items-center gap-[8px] flex-1 min-w-0 justify-between bg-white border-slate-200 dark:bg-slate-800/60 dark:border-white/5 rounded-lg p-1 border" ref={datePickerRef}>
                     <button {...tap(() => changeDate(-1))} className={arrowButtonClass} aria-label="前一天">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-[20px] h-[20px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
                         </svg>
                     </button>
 
                     <button
                         {...tap(toggleDatePicker)}
-                        className="text-slate-900 hover:text-cyan-600 active:text-cyan-700 dark:text-white dark:hover:text-cyan-300 dark:active:text-cyan-400 font-bold text-sm tracking-wide whitespace-nowrap flex items-center gap-2 transition-colors py-2 px-1 touch-manipulation"
+                        className="text-slate-900 hover:text-cyan-600 active:text-cyan-700 dark:text-white dark:hover:text-cyan-300 dark:active:text-cyan-400 font-bold text-sm tracking-wide min-w-0 flex items-center justify-center gap-2 transition-colors py-2 px-1 touch-manipulation"
                     >
                         {displayDate}
                         <svg className={`w-3 h-3 transition-transform ${showDatePicker ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -203,7 +203,7 @@ export default function CpblScheduleWidget({ initialDate = null, initialGames = 
                     </button>
 
                     <button {...tap(() => changeDate(1))} className={arrowButtonClass} aria-label="後一天">
-                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <svg className="w-[20px] h-[20px] shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
                         </svg>
                     </button>

@@ -81,12 +81,12 @@ function recordSmClass(text) {
   return n >= 9 ? 'sm:text-lg' : n >= 8 ? 'sm:text-xl' : 'sm:text-2xl';
 }
 
-function StatTile({ label, value, hint, valueClass = 'text-xl', smValueClass = 'sm:text-2xl', valueStyle, tileClass = '', wideOnTiny = false }) {
+function StatTile({ label, value, hint, hintOnMobile = false, valueClass = 'text-[20px]', smValueClass = 'sm:text-2xl', valueStyle, tileClass = '', wideOnTiny = false }) {
   return (
-    <div className={`rounded-xl bg-white/60 border border-beige-300 px-2 py-2 text-center backdrop-blur sm:px-4 sm:py-3 sm:text-left dark:bg-white/5 dark:border-white/10 ${wideOnTiny ? 'max-[359px]:col-span-3 max-[359px]:flex max-[359px]:items-baseline max-[359px]:justify-between max-[359px]:px-3 max-[359px]:text-left' : ''} ${tileClass}`}>
+    <div className={`rounded-xl bg-white/60 border border-beige-300 px-[8px] py-[8px] text-center backdrop-blur sm:px-4 sm:py-3 sm:text-left dark:bg-white/5 dark:border-white/10 ${wideOnTiny ? 'max-[359px]:col-span-3 max-[359px]:flex max-[359px]:items-baseline max-[359px]:justify-between max-[359px]:px-3 max-[359px]:text-left' : ''} ${tileClass}`}>
       <div className="text-[10px] font-bold tracking-wider text-cyan-800/80 sm:text-[11px] dark:text-cyan-200/70">{label}</div>
-      <div style={valueStyle} className={`mt-1 ${valueClass} font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap ${smValueClass} ${wideOnTiny ? 'max-[359px]:mt-0 max-[359px]:text-xl' : ''}`}>{value}</div>
-      {hint && <div className="mt-1 hidden text-[11px] text-slate-500 sm:block dark:text-white/50">{hint}</div>}
+      <div style={valueStyle} className={`mt-[4px] sm:mt-1 ${valueClass} font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap ${smValueClass} ${wideOnTiny ? 'max-[359px]:mt-0 max-[359px]:text-[20px]' : ''}`}>{value}</div>
+      {hint && <div className={`mt-[2px] text-[10px] text-slate-500 sm:mt-1 sm:block sm:text-[11px] dark:text-white/50 ${hintOnMobile ? 'block max-[359px]:mt-0 max-[359px]:ml-2' : 'hidden'}`}>{hint}</div>}
     </div>
   );
 }
@@ -379,7 +379,7 @@ export default function HomePage() {
       {/* 背景格線 */}
       <div className="pointer-events-none absolute inset-0 bg-[linear-gradient(to_right,#b39f7425_1px,transparent_1px),linear-gradient(to_bottom,#b39f7425_1px,transparent_1px)] dark:bg-[linear-gradient(to_right,#1e293b40_1px,transparent_1px),linear-gradient(to_bottom,#1e293b40_1px,transparent_1px)] bg-[size:40px_40px]"></div>
 
-      <div className="relative max-w-[1500px] mx-auto px-4 sm:px-8 py-5 sm:py-8">
+      <div className="relative max-w-[1500px] mx-auto px-[16px] sm:px-8 py-5 sm:py-8">
         {!loading && <AnnouncementBanner initialAnnouncements={announcements} />}
 
         {/* ── 主視覺：淺色模式是米色、深色模式是深色的「轉播面板」── */}
@@ -387,7 +387,7 @@ export default function HomePage() {
           <div className="pointer-events-none absolute -top-24 -left-16 hidden sm:block w-80 h-80 rounded-full bg-cyan-400/10 dark:bg-cyan-500/20 blur-3xl"></div>
           <DiamondArt />
 
-          <div className="relative p-4 sm:p-9">
+          <div className="relative p-[16px] sm:p-9">
             {loading ? (
               <div className="h-28 flex items-center">
                 <div className="w-8 h-8 border-4 border-cyan-400 border-t-transparent rounded-full animate-spin"></div>
@@ -435,7 +435,7 @@ export default function HomePage() {
                         : '目前沒有進行中的聯盟，下個球季見。'}
                   </p>
 
-                  <div className="mt-3 flex flex-nowrap items-center gap-2 sm:mt-5 sm:flex-wrap sm:gap-2.5">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-2.5">
                     {creationOpen ? (
                       <>
                         <Link
@@ -457,11 +457,11 @@ export default function HomePage() {
                   </div>
                 </div>
 
-                <div className={`grid grid-cols-[repeat(3,minmax(0,1fr))_auto] ${wideRecord ? 'max-[359px]:grid-cols-3' : ''} gap-2 sm:grid-cols-4 sm:gap-3 lg:w-[520px] shrink-0`}>
+                <div className={`grid grid-cols-[repeat(3,minmax(0,1fr))_auto] ${wideRecord ? 'max-[359px]:grid-cols-3' : ''} gap-[8px] sm:grid-cols-4 sm:gap-3 lg:w-[520px] shrink-0`}>
                   <StatTile label="我的聯盟" value={leagues.length} />
                   <StatTile label="進行中" value={activeCount} />
-                  <StatTile label="最佳名次" value={bestRank ? `第 ${bestRank}` : '—'} valueClass="text-base" />
-                  <StatTile label="總戰績" value={recordText} hint={totals.ties ? `${totals.ties} 和` : '勝-敗'} valueClass="text-[length:var(--rf)]" valueStyle={recordFontStyle(recordText)} smValueClass={recordSmClass(recordText)} wideOnTiny={wideRecord} />
+                  <StatTile label="最佳名次" value={bestRank ? `第 ${bestRank}` : '—'} valueClass={bestRank >= 100 ? 'text-[12px]' : 'text-[16px]'} />
+                  <StatTile label="總戰績" value={recordText} hint={totals.ties ? `${totals.ties} 和` : '勝-敗'} hintOnMobile={totals.ties > 0} valueClass="text-[length:var(--rf)]" valueStyle={recordFontStyle(recordText)} smValueClass={recordSmClass(recordText)} wideOnTiny={wideRecord} />
                 </div>
               </div>
             )}
