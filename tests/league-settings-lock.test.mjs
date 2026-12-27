@@ -10,7 +10,7 @@ after(() => db.restore())
 const lock = await import('../src/lib/shared/leagueSettingsLock.js')
 const schema = await import('../src/lib/shared/leagueSettingsSchema.js')
 const { PUT } = await import('../src/app/api/league-settings/route.js')
-const { POST_DRAFT_LOCKED_FIELDS, settingLockReason, lockedSettingViolations, lockedViolationMessage, hasDraftOrderFromPicks } = lock
+const { POST_DRAFT_LOCKED_FIELDS, settingLockReason, lockedSettingViolations, lockedViolationMessage, hasDraftOrderFromPicks, sameValue } = lock
 const { formToRow, rowToForm, defaultSettings } = schema
 
 const L = '00000000-0000-4000-8000-0000000000aa'
@@ -147,15 +147,55 @@ test('中文訊息列出被改的欄位；選秀順序的欄位另外說明', ()
   assert.match(lockedViolationMessage(w), /選秀順序已產生，這些設定不能修改：每次選秀時限/)
 })
 
-test('hasDraftOrderFromPicks：沿用編輯頁原本的定義（有順位已經被選走才算）', () => {
+test('hasDraftOrderFromPicks：籤表有任何一筆就算已產生（剛產生、player_id 全是空的也算；#469）', () => {
   assert.equal(hasDraftOrderFromPicks([]), false)
   assert.equal(hasDraftOrderFromPicks(null), false)
-  assert.equal(hasDraftOrderFromPicks([{ player_id: null }]), false)
+  assert.equal(hasDraftOrderFromPicks(undefined), false)
+  assert.equal(hasDraftOrderFromPicks([{ player_id: null }]), true, '籤表剛產生，還沒有人選')
+  assert.equal(hasDraftOrderFromPicks([{ pick_id: 1 }]), true, '只查 pick_id 也行')
   assert.equal(hasDraftOrderFromPicks([{ player_id: null }, { player_id: 'p1' }]), true)
 })
 
+// ── #470：值的等值比較（sameValue 是 lockedSettingViolations 判斷「有沒有真的改動」的核心） ──
+test('sameValue：選秀時間——同一個時間點的不同寫法算沒改，差一分鐘算改了', () => {
+  const t = 'live_draft_time'
+  assert.equal(sameValue(t, '2027-03-10T12:00:00+00:00', '2027-03-10T12:00:00.000Z'), true, '+00:00 與 Z')
+  assert.equal(sameValue(t, '2027-03-10T12:00:00Z', '2027-03-10T20:00:00+08:00'), true, '台灣時區寫法')
+  assert.equal(sameValue(t, '2027-03-10T12:00:00+00:00', '2027-03-10T12:00:30+00:00'), false, '差 30 秒')
+  assert.equal(sameValue(t, '2027-03-10T12:00:00Z', '2027-03-10T12:01:00Z'), false, '差一分鐘')
+  assert.equal(sameValue(t, null, null), true)
+  assert.equal(sameValue(t, '2027-03-10T12:00:00Z', null), false, '清空選秀時間算改動')
+  assert.equal(sameValue(t, null, '2027-03-10T12:00:00Z'), false)
+})
+
+test('sameValue：守位——換鍵的順序、舊的 NA 鍵 Minor 算沒改；增減一格或改數量算改了', () => {
+  const r = 'roster_positions'
+  const a = { C: 1, '1B': 1, BN: 3, NA: 1 }
+  assert.equal(sameValue(r, a, { NA: 1, BN: 3, '1B': 1, C: 1 }), true, '鍵順序不同')
+  assert.equal(sameValue(r, { C: 1, '1B': 1, BN: 3, Minor: 1 }, a), true, '舊的 Minor 鍵等於 NA')
+  assert.equal(sameValue(r, a, { ...a, C: 2 }), false, '改數量')
+  assert.equal(sameValue(r, a, { ...a, '2B': 1 }), false, '多一個守位')
+  const { C, ...withoutC } = a
+  assert.equal(sameValue(r, a, withoutC), false, '少一個守位')
+  assert.equal(sameValue(r, a, { ...a, NA: 2 }), false, 'NA 格數量不同')
+})
+
+test('lockedSettingViolations：守位與選秀時間的實際流程——原樣送回不算改動，改了才算', () => {
+  const row = baseRow()
+  const legacy = { ...row, roster_positions: { ...row.roster_positions, Minor: 1 }, live_draft_time: '2027-03-10T12:00:00+00:00' }
+  delete legacy.roster_positions.NA
+  const same = formOf(legacy)
+  assert.deepEqual(lockedSettingViolations({ status: 'post-draft & pre-season', hasDraftOrder: true, oldRow: legacy, newSettings: same }), [])
+  const changedPos = formOf(legacy)
+  changedPos.roster['Roster Positions'] = { ...changedPos.roster['Roster Positions'], C: 2 }
+  assert.deepEqual(lockedSettingViolations({ status: 'post-draft & pre-season', oldRow: legacy, newSettings: changedPos }).map((v) => v.key), ['Roster Positions'])
+  const changedTime = formOf(legacy)
+  changedTime.general['Live Draft Time'] = '2027-03-10T20:01'
+  assert.deepEqual(lockedSettingViolations({ status: 'post-draft & pre-season', oldRow: legacy, newSettings: changedTime }).map((v) => v.key), ['Live Draft Time'])
+})
+
 // ── PUT /api/league-settings 整合 ──
-async function put(status, mutate, { picks = [], role = 'Commissioner' } = {}) {
+async function put(status, mutate, { picks = [], role = 'Commissioner', picksError = false } = {}) {
   const row = { league_id: L, ...baseRow() }
   const settings = formOf(row)
   mutate(settings)
@@ -165,7 +205,7 @@ async function put(status, mutate, { picks = [], role = 'Commissioner' } = {}) {
     league_members: [{ league_id: L, manager_id: U, role }],
     league_statuses: [{ league_id: L, status }],
     league_settings: [row],
-    draft_picks: picks.map((p) => ({ league_id: L, ...p })),
+    draft_picks: picksError ? 'ERROR' : picks.map((p, i) => ({ league_id: L, pick_id: i + 1, ...p })),
   }
   const req = new Request('http://x.test/api/league-settings', { method: 'PUT', body: JSON.stringify({ league_id: L, settings }) })
   const cookies = await sessionCookies(U, 'pw')
@@ -208,6 +248,25 @@ test('PUT：選秀順序已產生 → 改選秀時間 403；改其他設定不�
   assert.equal(a.res.status, 403); assert.deepEqual(a.body.lockedFields, ['Live Draft Time'])
   const b = await put('pre-draft', CHANGES['Scoring Type'], { picks })
   assert.notEqual(b.res.status, 403)
+})
+
+test('PUT：籤表剛產生（player_id 全是空的）也算選秀順序已產生 → 改選秀時間 403、每次時限 403；改其他設定不擋（#469）', async () => {
+  const picks = [{ pick_number: 1, round_number: 1, manager_id: U, player_id: null }, { pick_number: 2, round_number: 1, manager_id: U, player_id: null }]
+  const a = await put('pre-draft', CHANGES['Live Draft Time'], { picks })
+  assert.equal(a.res.status, 403); assert.deepEqual(a.body.lockedFields, ['Live Draft Time']); assert.equal(a.wrote, false)
+  const b = await put('pre-draft', CHANGES['Live Draft Pick Time'], { picks })
+  assert.equal(b.res.status, 403); assert.deepEqual(b.body.lockedFields, ['Live Draft Pick Time'])
+  const c = await put('pre-draft', CHANGES['Scoring Type'], { picks })
+  assert.notEqual(c.res.status, 403)
+  const none = await put('pre-draft', CHANGES['Live Draft Time'], { picks: [] })
+  assert.notEqual(none.res.status, 403, '沒有籤表時還可以改選秀時間（例如重設選秀時間之後）')
+})
+
+test('PUT：讀取 draft_picks 失敗 → 500、不寫入（不能因為查不到就放行或誤擋；#470）', async () => {
+  const { res, body, wrote } = await put('pre-draft', CHANGES['Live Draft Time'], { picksError: true })
+  assert.equal(res.status, 500)
+  assert.match(body.error, /讀取選秀資料失敗/)
+  assert.equal(wrote, false)
 })
 
 test('PUT：賽季中仍然只能改名稱（既有規則）', async () => {

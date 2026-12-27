@@ -319,9 +319,8 @@ export async function PUT(request) {
     {
       const { data: pickRows, error: pickError } = await supabase
         .from('draft_picks')
-        .select('player_id')
+        .select('pick_id')
         .eq('league_id', league_id)
-        .not('player_id', 'is', null)
         .limit(1);
       if (pickError) {
         console.error('Failed to read draft picks for lock check:', pickError);
