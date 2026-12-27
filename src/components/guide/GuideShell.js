@@ -1,6 +1,8 @@
 // 使用教學頁面共用的外框：窄欄置中，上方有回目錄與回首頁／登入的連結。
-// 純伺服器元件。免登入也能看（登入判斷與深淺色主題由全站的 guard.js 處理）。
+// 外框是伺服器元件（教學頁維持靜態產生）。免登入也能看（登入判斷與深淺色主題由全站的 guard.js 處理）；
+// 右側的連結由 AuthAwareLinks 在掛載後依登入狀態決定（已登入不顯示「登入」）。
 import Link from 'next/link'
+import AuthAwareLinks from '@/components/AuthAwareLinks'
 
 export default function GuideShell({ children, crumb = null }) {
   return (
@@ -15,10 +17,7 @@ export default function GuideShell({ children, crumb = null }) {
             </>
           )}
         </div>
-        <div className="flex items-center gap-4">
-          <Link href="/home" className="text-slate-600 hover:underline dark:text-slate-300">回首頁</Link>
-          <Link href="/login" className="text-slate-600 hover:underline dark:text-slate-300">登入</Link>
-        </div>
+        <AuthAwareLinks variant="guide" />
       </nav>
       {children}
     </div>
