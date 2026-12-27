@@ -39,10 +39,12 @@ export const POST_DRAFT_STATUSES = ['drafting now', 'post-draft & pre-season']
 
 /**
  * 「選秀順序已產生」的判斷（編輯頁與伺服器共用同一個，兩邊才不會不一致）：
- * 取自 draft_picks 的列（至少要有 player_id 欄位）。沿用編輯頁原本的定義——已經有人被選走的順位才算。
+ * draft_picks 有任何一筆就算（籤表剛產生時 player_id 全是 null，還沒有人選也算已產生；#469）。
+ * 和選秀領域的 initDraft（已有籤表就回 DRAFT_EXISTS）、聯盟設定檢視頁的 hasDraftOrder 是同一個意思。
+ * 重設選秀時間（fn_reset_failed_drafts）會把籤表整個刪掉，之後自然回到 false。
  */
 export function hasDraftOrderFromPicks(picks) {
-  return (picks || []).some((p) => p.player_id != null)
+  return Array.isArray(picks) && picks.length > 0
 }
 
 /**
@@ -67,7 +69,7 @@ function stable(v) {
   if (typeof v === 'object') return `{${Object.keys(v).sort().map((k) => `${k}:${stable(v[k])}`).join(',')}}`
   return String(v)
 }
-function sameValue(column, a, b) {
+export function sameValue(column, a, b) {
   if (column === 'live_draft_time' && !isNil(a) && !isNil(b)) {
     const ta = new Date(a).getTime(), tb = new Date(b).getTime()
     if (!Number.isNaN(ta) && !Number.isNaN(tb)) return ta === tb

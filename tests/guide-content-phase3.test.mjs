@@ -189,6 +189,8 @@ test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、伺服�
   assert.match(route, /lockedSettingViolations\(/)
   const guide = read('src/lib/shared/guideContentPhase3.js')
   assert.ok(guide.includes('（伺服器也會擋）') && guide.includes('伺服器也會擋（只送出沒改動的值不受影響）'))
+  // 籤表剛產生（player_id 還全是空的）就算「選秀順序已產生」（#469），教學也這麼說
+  assert.ok(guide.includes('選秀順序一旦產生（不用等到開始選秀）'))
 })
 
 test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則和程式一致', () => {
