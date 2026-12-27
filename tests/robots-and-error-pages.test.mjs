@@ -132,7 +132,8 @@ test('leaksErrorDetails：各種寫法都抓得到（改名、props、字串化�
 test('404／錯誤頁：中文、有回首頁，不顯示錯誤的技術細節', () => {
   const nf = read('src/app/not-found.js')
   assert.match(nf, /找不到這個頁面/)
-  assert.match(nf, /href="\/home"/)
+  assert.match(nf, /<AuthAwareLinks variant="notfound"/) // 按鈕（含回首頁）由 AuthAwareLinks 依登入狀態決定
+  assert.match(read('src/components/AuthAwareLinks.js'), /href="\/home"/)
   for (const f of ['src/app/error.js', 'src/app/global-error.js']) {
     const src = read(f)
     assert.match(src, /^'use client'/, `${f} 必須是 client component`)
