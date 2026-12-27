@@ -147,3 +147,23 @@ test('首頁有接上引導：用 onboardingPlan 決定顯示、按鈕與教學�
   assert.equal((modal.match(/onClick=\{onSeen\}/g) || []).length >= 3, true, '「開始使用」、整份教學連結、章節教學連結都記錄看過')
   assert.match(modal, /onClose=\{onDismiss\}/, '右上角 X／Esc／點背景只是這次先關掉')
 })
+
+test('每個引導步驟都有教學連結，章節都存在；第一步同時連到加入與建立聯盟', async () => {
+  const { getGuideChapter } = await import('../src/lib/shared/guideContent.js')
+  for (const step of ONBOARDING_STEPS) {
+    assert.ok(step.guides.length >= 1, `${step.key} 沒有教學連結`)
+    for (const g of step.guides) {
+      assert.ok(getGuideChapter(g.slug), `${step.key}：沒有章節 ${g.slug}`)
+      assert.ok(g.label && g.label.length >= 3, `${step.key}：連結要有文字`)
+    }
+  }
+  assert.deepEqual(ONBOARDING_STEPS[0].guides.map((g) => g.slug), ['join-league', 'create-league'])
+  assert.deepEqual(ONBOARDING_STEPS.slice(1).map((s) => s.guides.map((g) => g.slug)), [['draft'], ['roster'], ['matchups']])
+})
+
+test('引導視窗：每個教學連結都是「點了就記錄看過」（onSeen）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const src = readFileSync(new URL('../src/components/OnboardingModal.js', import.meta.url), 'utf8')
+  assert.match(src, /step\.guides\.map\(\(g\) =>/)
+  assert.match(src, /href=\{guideHref\(g\.slug\)\} onClick=\{onSeen\}/)
+})

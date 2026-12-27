@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog'
 import { notify } from '@/lib/client/notice'
 import { NOTIFICATION_KINDS, kindIcon } from '@/lib/shared/notificationKinds'
 import { detectEnv, enablePush, disablePush, currentSubscription, endpointHash } from '@/lib/client/pushClient'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 const KINDS = [{ id: '', label: '全部' }, ...NOTIFICATION_KINDS.filter((k) => k.id !== 'system')]
 const TIME_FMT = { hour12: false, timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' }
@@ -131,7 +132,10 @@ export default function NotificationsPage() {
   return (
     <div className="mx-auto max-w-2xl px-4 py-6 sm:py-8">
       <div className="mb-4 flex items-end justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2">
         <h1 className="text-2xl font-black text-slate-900 dark:text-white">通知{unread > 0 && <span className="ml-2 rounded-full bg-rose-500 px-2 py-0.5 align-middle text-xs font-bold text-white">{unread} 則未讀</span>}</h1>
+        <GuideHelpLink topic="notifications" />
+        </div>
         <Link href="/notifications/guide" className="text-sm font-semibold text-cyan-700 hover:underline dark:text-cyan-300">📱 加到主畫面收通知（教學）</Link>
       </div>
       <div className="mb-4 flex gap-1 rounded-xl border border-slate-200 bg-slate-100 p-1 dark:border-white/10 dark:bg-slate-800/60">

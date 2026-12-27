@@ -18,6 +18,7 @@ import { defaultSettings, buildSettingOptions, isAverageBasedCategory, sortByOpt
 import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
+import GuideHelpLink from '@/components/GuideHelpLink';
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
@@ -766,6 +767,7 @@ export default function CreateLeagueForm({
           subtitle={renew
             ? '規則已經帶入舊聯盟的設定，可以直接調整。新賽季的日期請確認，選秀時間要重新選；最後選擇要邀請誰回來。'
             : '設定聯盟的規則：選秀、陣容、計分與季後賽。建立後，部分設定在選秀後就不能再修改，請先確認。'}
+          help={<GuideHelpLink topic="createLeague" />}
         />
 
         <div className="mt-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">

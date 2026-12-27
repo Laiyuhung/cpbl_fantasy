@@ -16,6 +16,7 @@ import useBoxPolling from '@/hooks/useBoxPolling';
 import { taiwanToday } from '@/lib/shared/taiwanDate';
 import BoxModeBar from '@/components/BoxModeBar';
 import { applyBoxToMatchups, applyBoxToPlayerStats, buildTodayDelta } from '@/lib/shared/matchupBoxDelta';
+import GuideHelpLink from '@/components/GuideHelpLink';
 
 const twToday = () => taiwanToday();
 
@@ -511,6 +512,7 @@ export default function MatchupsPage() {
             <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex items-center gap-3">
                     <h1 className="text-2xl font-black text-slate-900 dark:text-white sm:text-3xl">對戰</h1>
+                    <GuideHelpLink topic="matchups" />
                 </div>
                 <div className="relative flex items-center rounded-full border border-slate-200 bg-white p-1 shadow-sm dark:border-white/10 dark:bg-slate-900">
                     <button onClick={() => goWeek(-1)} disabled={currentWeekIndex <= 0 || loading} className={weekNavBtn} aria-label="上一週">

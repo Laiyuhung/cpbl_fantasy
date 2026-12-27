@@ -23,6 +23,7 @@ import { useMaintenanceStatus } from '../../../../hooks/useMaintenanceStatus';
 import { isNaSlotLabel } from '@/lib/shared/rosterSlots';
 import { notify } from '@/lib/client/notice';
 import { isForeigner } from '@/lib/shared/playerStatus'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 // ── 版面小元件與常數（只管外觀）────────────────────────────────────────
 const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };
@@ -1338,6 +1339,7 @@ export default function DraftPage() {
             <div className="mb-2.5 flex shrink-0 items-center gap-3">
                 <button onClick={() => router.push('/home')} className={`${ICON_BTN} px-3 py-1.5 text-xs font-bold`}>← 回首頁</button>
                 <h1 className="text-base font-black tracking-wide text-slate-900 dark:text-white sm:text-lg">選秀室</h1>
+                <GuideHelpLink topic="draftRoom" />
                 {(() => {
                     const ago = sync.at ? Math.max(0, Math.round((Date.now() - sync.at) / 1000)) : null;
                     let level = 'ok', label = 'Realtime 即時推送';

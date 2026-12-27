@@ -22,6 +22,7 @@ import { responseOf } from '@/lib/client/apiFetch'
 import { listTransferRequests, previewTransfer, submitTransfer, cancelTransferRequest } from '@/lib/client/transferClient'
 import { isForeigner } from '@/lib/shared/playerStatus'
 import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, canRemoveMember as canRemoveMemberNow } from '@/lib/shared/memberRemoval'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -875,7 +876,7 @@ export default function LeagueSettingsPage() {
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:py-8">
-      <FormHero eyebrow="聯盟設定" title={leagueSettings.league_name} subtitle="這個聯盟目前的規則與成員設定。">
+      <FormHero eyebrow="聯盟設定" title={leagueSettings.league_name} subtitle="這個聯盟目前的規則與成員設定。" help={<GuideHelpLink topic="leagueSettings" />}>
         <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-bold ${statusTone}`}>{STATUS_LABELS[leagueStatus] || leagueStatus}</span>
         {currentUserRole && <Chip>我的身分：{getRoleLabel(currentUserRole)}</Chip>}
         {isFinalized && <Chip tone="cyan">已鎖定隊伍</Chip>}

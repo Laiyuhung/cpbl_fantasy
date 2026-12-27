@@ -6,6 +6,7 @@ import { notify } from '@/lib/client/notice';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { errMsg } from '@/lib/client/clientError'
 import { listWaiverClaims, cancelWaiverClaim, reorderWaiverClaims } from '@/lib/client/api/roster'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
     const [claims, setClaims] = useState([]);
@@ -127,7 +128,7 @@ export default function WaiverModal({ isOpen, onClose, leagueId, managerId }) {
             onClose={onClose}
             title="Waiver 申請"
             subtitle="排好同一天的申請優先順序，系統會依序處理"
-            footer={<div className="space-y-1 text-center text-xs text-slate-500 dark:text-slate-400"><p>申請會在解凍日當天台灣時間 00:00 起處理（每 10 分鐘檢查一次）；凌晨 1 點以後，沒有人申請的 Waiver 球員會轉成自由球員（FA）。</p><p className="text-amber-700 dark:text-amber-300">⚠ 執行 Waiver 時，若完成異動後你的陣容不符合規定（例如名單人數、Active 人數或洋將名額超過上限），這筆申請會自動略過並取消，不會中斷其他申請。</p></div>}
+            footer={<div className="space-y-1 text-center text-xs text-slate-500 dark:text-slate-400"><p>申請會在解凍日當天台灣時間 00:00 起處理（每 10 分鐘檢查一次）；凌晨 1 點以後，沒有人申請的 Waiver 球員會轉成自由球員（FA）。</p><p className="text-amber-700 dark:text-amber-300">⚠ 執行 Waiver 時，若完成異動後你的陣容不符合規定（例如名單人數、Active 人數或洋將名額超過上限），這筆申請會自動略過並取消，不會中斷其他申請。</p><p><GuideHelpLink topic="waiverClaims" variant="text" /></p></div>}
         >
             {loading ? (
                 <div className="flex flex-col items-center justify-center gap-3 py-12 text-slate-500 dark:text-slate-400">

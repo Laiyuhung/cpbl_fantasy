@@ -30,6 +30,7 @@ import { STATUS_LABELS } from '@/components/leagueForm/labels';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { errMsg } from '@/lib/client/clientError'
 import { isForeigner } from '@/lib/shared/playerStatus'
+import GuideHelpLink from '@/components/GuideHelpLink'
 
 // 「每日數據」同一天同一聯盟只打一次：Today 區間的數據與「合計」用的是同一份資料，
 // 兩個 effect 同時發出時共用同一個請求（原本會重複打 4 支 API）。
@@ -1956,6 +1957,7 @@ export default function RosterPage() {
                             )}
                             </div>
                             </div>
+                            <GuideHelpLink topic="roster" />
                         </div>
                     </div>
                     {/* 手機版：本週、第 N 週下面一排——NA／BN 在左、即時數據開關在右 */}
