@@ -17,6 +17,7 @@ const { NOTIFICATION_KINDS } = await import('../src/lib/shared/notificationKinds
 const { SETTING_OPTIONS, defaultSettings } = await import('../src/lib/shared/leagueSettingsSchema.js')
 const { playoffConfigText } = await import('../src/lib/shared/playoffConfigText.js')
 const { CRON_JOB_INFO } = await import('../src/lib/shared/cronJobInfo.js')
+const tt = await import('../src/lib/shared/teamTransfer.js')
 
 const P3_SLUGS = ['playoffs', 'history', 'notifications', 'faq', 'commissioner']
 
@@ -228,13 +229,25 @@ test('聯盟經理專區：鎖定隊伍、移出成員、角色調整的規則�
   assert.match(read('src/lib/server/domains/membership/service.js'), /export const TRANSFER_REQUEST_DAYS = 7\b/)
   assert.ok(transferText.includes('7 天內有效'), '請求有效天數要和 TRANSFER_REQUEST_DAYS 一致')
   for (const label of ['送出接手請求', '接受並接手隊伍', '婉拒']) assert.ok(settingsPage.includes(label) || read('src/app/transfer/[requestId]/page.js').includes(label), `畫面要有「${label}」`)
-  // 移轉沒有聯盟狀態限制：應用層與兩個資料庫函式都不看 league_statuses（維護者要求教學如實寫「選秀進行中也可以」）
-  const transferFn = adminLeague.slice(adminLeague.indexOf('export async function transferManager'))
-  assert.ok(!/league_statuses|leagueStatus|findLeagueStatus/.test(transferFn), '應用層的移轉不看聯盟狀態')
+  // 移轉在「選秀進行中」不能做（#477／#478），其他狀態都可以：教學寫的被擋狀態必須等於 teamTransfer.js 實際擋的狀態
+  assert.equal(tt.TRANSFER_BLOCKED_STATUS, 'drafting now')
+  const allStatuses = ['pre-draft', 'drafting now', 'post-draft & pre-season', 'in season', 'playoffs', 'finished']
+  const blocked = allStatuses.filter((st) => tt.transferBlock({ leagueStatus: st }))
+  assert.deepEqual(blocked, ['drafting now'], '只有選秀進行中會被擋（其他狀態都可以移轉）')
+  assert.ok(transferText.includes('選秀進行中不能移轉'), '教學要寫選秀進行中不能移轉')
+  assert.ok(transferText.includes('選秀前、選秀後（開季前）、賽季中、季後賽都可以移轉'), '教學要寫其餘狀態都可以移轉')
+  assert.ok(!transferText.includes('沒有聯盟狀態的限制'), '教學不能再寫移轉沒有聯盟狀態的限制')
+  assert.ok(!/選秀進行中[^。]*都可以。/.test(transferText.replace('選秀前、選秀後（開季前）、賽季中、季後賽都可以移轉', '')), '教學不能再說選秀進行中也可以移轉')
+  // 教學引用的訊息與三個入口：接受端的訊息要真的存在，伺服器三個入口都呼叫同一個檢查
+  assert.ok(transferText.includes(tt.TRANSFER_ACCEPT_DURING_DRAFT_ERROR), '教學引用的接受端訊息要等於 teamTransfer.js 的字串')
+  const membershipSrc = read('src/lib/server/domains/membership/service.js')
+  assert.equal((membershipSrc.match(/await assertTransferAllowed\(/g) || []).length, 3, '送出請求、接受請求、直接移轉三個入口都要檢查')
+  assert.match(membershipSrc, /assertTransferAllowed\(r\.league_id, \{ forRecipient: true \}\)/, '接受請求時要重新檢查，且用接手者看得懂的訊息')
+  assert.ok(read('src/app/transfer/[requestId]/page.js').includes('接受並接手隊伍'), '接手請求頁要有「接受並接手隊伍」')
+  // 資料庫函式本身沒有聯盟狀態檢查（維護者決定先不加；教學不能寫成資料庫也會擋）
   for (const f of ['supabase/migrations/20270127_transfer_league_manager.sql', 'supabase/migrations/20270155_league_transfer_requests.sql']) {
-    assert.ok(!/league_statuses/.test(read(f)), `${f} 不看聯盟狀態`)
+    assert.ok(!/league_statuses/.test(read(f)), `${f} 不看聯盟狀態（檢查在應用層）`)
   }
-  assert.ok(transferText.includes('沒有聯盟狀態的限制'), '教學要如實寫移轉沒有聯盟狀態的限制')
   const m = read('src/lib/server/domains/membership/service.js')
   assert.match(m, /只有管理員可以移除共同管理員/)
   assert.match(m, /管理員不能退出聯盟，如要結束請刪除整個聯盟/)
