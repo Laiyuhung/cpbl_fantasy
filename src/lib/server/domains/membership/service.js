@@ -8,6 +8,7 @@ import { getQuotaBalance, getQuotaHistory } from './quota'
 import { isTestLeague } from '@/lib/server/testData'
 import { notify } from '@/lib/server/notify'
 import { normalizeLeagueSettings } from '@/lib/shared/leagueSettings'
+import { memberRemovalBlock } from '@/lib/shared/memberRemoval'
 import * as repo from './repo'
 
 // 成員、邀請、加入申請、續約資訊、建立聯盟額度。
@@ -394,6 +395,16 @@ export async function removeMember(leagueId, managerId, { actorId, actorRole: ca
   const removingOther = String(managerId) !== actorId
   if (removingOther && !LEAGUE_ADMIN_ROLES.includes(callerRole)) throw new ApiError(403, '只有聯盟的管理員或共同管理員可以執行這個操作')
   const actorRole = removingOther ? callerRole : null
+  // #468：移出別人只能在選秀前（畫面也只在選秀前顯示移出鈕）。查不到狀態就擋，不要誤放行
+  if (removingOther) {
+    const { data: leagueStatus, error: statusError } = await repo.findLeagueStatus(leagueId)
+    if (statusError) {
+      console.error('Error fetching league status:', statusError)
+      throw new ApiError(500, '移除聯盟成員失敗')
+    }
+    const block = memberRemovalBlock({ removingOther, leagueStatus })
+    if (block) throw new ApiError(block.status, block.error)
+  }
   const { data: finalizedStatus, error: finalizedError } = await repo.findFinalized(leagueId)
   if (!finalizedError && finalizedStatus) throw new ApiError(403, '聯盟已鎖定隊伍名單，無法退出，請先請管理員解除鎖定')
 
