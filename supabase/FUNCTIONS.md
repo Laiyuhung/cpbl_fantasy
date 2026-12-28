@@ -94,7 +94,7 @@
 | `get_roster_percentages` | 全站球員持有率：分母是狀態不是選秀前（pre-draft）也不是選秀中（drafting now）的非測試聯盟數；分子是所有非測試聯盟中「On Team」持有該球員的聯盟數（不限已開打的聯盟）；回傳百分比（四捨五入的整數） | 程式 |
 | `rating_settle_tick` | 排程 rating-settle 的入口（每天一次）：經 pg_net 呼叫網站的 /api/cron/rating-settle，由網站整批重放並更新玩家戰績分（開關 rating_enabled 預設關閉） | 排程 rating-settle |
 | `trg_test_league_inherit_renewal` | 觸發器：續開的聯盟若來源聯盟是測試聯盟，新聯盟也標為測試聯盟（#484，積分不計測試聯盟） | 觸發器 league_settings |
-| `rating_apply_replay` | 玩家戰績分的整批重寫：同一個交易內刪除自某結算日起的歷史、寫回、更新 manager_ratings、移除不存在的玩家；advisory lock（同時只有一個結算在寫，拿不到鎖回傳 busy）加讀取指紋（歷史表列數與最大 id 不符回傳 stale，沒有任何改動）；沒有任何 Elo 運算（#491） | 程式（/api/cron/rating-settle） |
+| `rating_apply_replay` | 玩家戰績分的整批重寫：同一個交易內刪除自某結算日起的歷史、寫回、更新 manager_ratings、移除不存在的玩家；advisory lock（同時只有一個結算在寫，拿不到鎖回傳 busy）加讀取指紋（歷史表列數與最大 id 不符回傳 stale，沒有任何改動）；沒有任何 Elo 運算（#491）；讀取指紋是用 offset 分頁讀出來的，不是同一個快照，讀取期間若別的結算改動，只會在鎖內比對不符而回傳 stale，或最多少改寫一次、隔天自動補齊（#495）；migration 20270169 必須在開啟 rating_enabled 之前套用，否則結算會找不到這個函式而失敗（開關預設關閉，只部署網站程式時不受影響） | 程式（/api/cron/rating-settle） |
 
 ## Waiver
 

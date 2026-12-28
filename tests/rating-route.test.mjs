@@ -20,6 +20,9 @@ const reset = (tables = {}) => {
 }
 const writes = (table, method) => db.calls.filter((c) => c.table === table && c.method === method)
 
+// select 欄位清單裡有 id（任何位置、逗號後可有空白；\s 要有反斜線，少了會變成字面的 s）
+const SELECT_HAS_ID = /(^|,\s*)id(,|$)/
+
 test('沒帶密鑰或密鑰錯誤：401，什麼都不查', async () => {
   reset()
   assert.equal((await call()).status, 401)
@@ -102,8 +105,17 @@ test('開啟後：用真的 repo 讀對戰（結束日範圍、排除輪空、�
   assert.deepEqual(args.p_remove, [])
   // 讀取已存的歷史時要帶 id（讀取指紋用）
   const histRead = db.calls.find((c) => c.table === 'manager_rating_history' && c.method === 'GET')
-  assert.match(new URLSearchParams(histRead.params).get('select'), /(^|,s*)id,/)
+  assert.match(new URLSearchParams(histRead.params).get('select'), SELECT_HAS_ID)
   assert.equal(writes('cron_business_runs', 'POST')[0].body.ok, true)
+})
+
+test('SELECT_HAS_ID：不論 id 在欄位清單的哪個位置都抓得到，沒有 id 就不通過', () => {
+  for (const ok of ['id,matchup_id', 'matchup_id,id', 'matchup_id, id, manager_id', 'id', 'a,\tid,b']) {
+    assert.match(ok, SELECT_HAS_ID, ok)
+  }
+  for (const bad of ['matchup_id,manager_id', 'valid,x', 'idx,y', 'matchup_id,bid', '', 'a,paid']) {
+    assert.doesNotMatch(bad, SELECT_HAS_ID, bad)
+  }
 })
 
 test('資料庫回 stale（讀取後資料被別的結算改過）：重新讀取、重放一次；仍 stale 就略過本次，200 且不算失敗', async () => {
