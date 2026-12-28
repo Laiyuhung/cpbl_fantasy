@@ -7,12 +7,14 @@ import supabaseAdmin from '@/lib/server/supabaseAdmin'
 //   maintenance：維護模式，沒有這一列＝關（middleware 在 edge 執行，自己讀同一個 key）
 //   disableCreateLeague：停用建立聯盟，沒有這一列＝不停用
 //   forceDefaultPlayerPhoto：球員照片隱私，沒有這一列＝不強制
+//   rating：玩家積分每日結算（issue #484），沒有這一列＝關（2027 賽季前不結算；啟用時由維護者在資料庫寫入 rating_enabled = true）
 export const FLAGS = {
   notifications: { key: 'notifications_enabled', default: true },
   renew: { key: 'renew_enabled', default: false },
   maintenance: { key: 'under_maintenance', default: false },
   disableCreateLeague: { key: 'disable_create_league', default: false },
   forceDefaultPlayerPhoto: { key: 'force_default_player_photo', default: false },
+  rating: { key: 'rating_enabled', default: false },
 }
 
 function flagOf(name) {

@@ -1,10 +1,10 @@
 # API route 對領域的對照表
 
-> 由 `node scripts/gen-route-map.mjs` 自動產生（共 152 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
+> 由 `node scripts/gen-route-map.mjs` 自動產生（共 153 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：127 / 152**
+**withApi 已套用：127 / 153**
 
 ## 各領域支數
 
@@ -15,7 +15,7 @@
 | adminCpbl | 24 | 24 |
 | adminLeague | 10 | 10 |
 | adminSystem | 9 | 9 |
-| cron | 3 | 0 |
+| cron | 4 | 0 |
 | draft | 8 | 8 |
 | home | 5 | 3 |
 | leagueRead | 6 | 6 |
@@ -113,12 +113,13 @@
 | `/api/admin/season-major` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 | `/api/admin/season-registration` | GET, POST, DELETE | 站台管理員 | ✓ | 1 |
 
-## cron（3）
+## cron（4）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
 | `/api/cron/cpbl-ingest` | GET | 排程 |  | 1 |
 | `/api/cron/notify-push` | GET | 排程 |  | 0 |
+| `/api/cron/rating-settle` | GET | 排程 |  | 0 |
 | `/api/health` | GET | 公開 |  | 0 |
 
 ## draft（8）
