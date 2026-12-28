@@ -2,6 +2,7 @@
 // 介面和 src/lib/server/domains/rating/repo.js 一樣（回傳 { data, error }），資料列用資料庫的欄位名稱（snake_case）。
 // tests/fake-postgrest.mjs 的寫入不會改動資料表，沒辦法驗證「刪掉重寫」，所以結算服務用這個假的 repo 測。
 //   const repo = createFakeRatingRepo({ matchups, scoring: { L1: 'Head-to-Head' }, testLeagues: ['L9'] })
+//   實力分用的資料（#484 PR 4b-2）：weekly（v_weekly_manager_stats 的列）、members（league_members 的列）、rosters（league_id → roster_positions）
 //   repo.failNext('applyReplay')     // 下一次呼叫回傳錯誤（寫入是單一交易：失敗時資料表完全不變）
 //   repo.holdLock()                  // 模擬另一個結算正持有 advisory lock：applyReplay 回傳 busy
 //   repo.beforeApply = async () => {} // applyReplay 讀取指紋比對之前執行（測試用來模擬「讀取之後、寫入之前，別的結算改了資料」）
@@ -9,8 +10,11 @@
 
 const clone = (x) => JSON.parse(JSON.stringify(x))
 
-export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues = [], history = [], ratings = [] } = {}) {
-  const state = { matchups: clone(matchups), scoring: { ...scoring }, testLeagues: [...testLeagues], history: clone(history), ratings: clone(ratings), cronRuns: [], failures: new Set(), calls: [], nextId: 1, locked: false }
+export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues = [], history = [], ratings = [], weekly = [], members = [], rosters = {} } = {}) {
+  const state = {
+    matchups: clone(matchups), scoring: { ...scoring }, testLeagues: [...testLeagues], history: clone(history), ratings: clone(ratings),
+    weekly: clone(weekly), members: clone(members), rosters: clone(rosters), cronRuns: [], failures: new Set(), calls: [], nextId: 1, locked: false,
+  }
   for (const r of state.history) r.id = r.id ?? state.nextId++
   const hKey = (r) => `${r.matchup_id}|${r.manager_id}`
   const maybeFail = (fn, args) => {
@@ -36,10 +40,21 @@ export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues 
       if (fail) return { data: null, ...fail }
       return { data: clone(state.matchups.filter((m) => m.end_date >= fromDate && m.end_date < beforeDate && m.manager_id_b != null)), error: null }
     },
-    async listScoringTypes(leagueIds) {
-      const fail = maybeFail('listScoringTypes', [leagueIds])
+    async listLeagueSettings() {
+      const fail = maybeFail('listLeagueSettings', [])
       if (fail) return { data: null, ...fail }
-      return { data: leagueIds.filter((id) => id in state.scoring).map((id) => ({ league_id: id, scoring_type: state.scoring[id] })), error: null }
+      const ids = [...new Set([...Object.keys(state.scoring), ...Object.keys(state.rosters)])].sort()
+      return { data: ids.map((id) => ({ league_id: id, scoring_type: state.scoring[id] ?? null, roster_positions: state.rosters[id] ?? null })), error: null }
+    },
+    async listWeeklyStats(fromWeekStart) {
+      const fail = maybeFail('listWeeklyStats', [fromWeekStart])
+      if (fail) return { data: null, ...fail }
+      return { data: clone(state.weekly.filter((r) => r.week_start >= fromWeekStart)), error: null }
+    },
+    async listLeagueMembers() {
+      const fail = maybeFail('listLeagueMembers', [])
+      if (fail) return { data: null, ...fail }
+      return { data: clone(state.members), error: null }
     },
     async listTestLeagueIds() {
       return { data: state.testLeagues.map((league_id) => ({ league_id })), error: null }

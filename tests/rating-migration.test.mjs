@@ -10,6 +10,7 @@ const tables = read('supabase/migrations/20270166_rating_tables.sql')
 const inherit = read('supabase/migrations/20270167_test_league_inherit_renewal.sql')
 const schedule = read('supabase/migrations/20270168_rating_settle_schedule.sql')
 const apply = read('supabase/migrations/20270169_rating_apply_replay.sql')
+const skillCols = read('supabase/migrations/20270170_rating_history_skill_columns.sql')
 
 test('資料表：manager_ratings 主鍵是玩家、起點 500；歷史表對 (matchup_id, manager_id) 唯一，結果只能是 win／tie／loss', () => {
   assert.match(tables, /create table if not exists public\.manager_ratings \(\s+manager_id uuid primary key references public\.managers\(manager_id\) on delete cascade,\s+rating double precision not null default 500/)
@@ -32,7 +33,7 @@ test('資料表只有 service_role 能讀寫（RLS 開啟、anon／authenticated
 })
 
 test('授權只能給 service_role：任何 grant 語句都不能出現 anon／authenticated／public（結尾錨定，避免 "to service_role, authenticated" 抵銷前面的 revoke）', () => {
-  for (const [name, sql] of Object.entries({ tables, inherit, schedule, apply })) {
+  for (const [name, sql] of Object.entries({ tables, inherit, schedule, apply, skillCols })) {
     assert.doesNotMatch(sql, /grant[^;]*\bto\b[^;]*\b(anon|authenticated|public)\b/i, name)
     for (const stmt of sql.match(/^\s*grant\b[^;]*;/gim) || []) {
       assert.match(stmt, /\bto service_role;\s*$/i, `${name}：${stmt.trim()}`)
@@ -92,7 +93,7 @@ test('排程入口函式與續聯盟觸發器函式：EXECUTE 只留給擁有者
 })
 
 test('公式只有 src/lib/shared/rating.js 一份：SQL 與結算服務／repo／route 都沒有 Elo 的數學', () => {
-  for (const sql of [tables, inherit, schedule, apply]) {
+  for (const sql of [tables, inherit, schedule, apply, skillCols]) {
     assert.doesNotMatch(sql, /power\(|\^\s*\(/i)
   }
   for (const f of ['src/lib/server/domains/rating/service.js', 'src/lib/server/domains/rating/repo.js', 'src/app/api/cron/rating-settle/route.js']) {
@@ -134,4 +135,53 @@ test('總開關 rating_enabled 預設關閉；排程與函式有登記在文件�
   const { cronJobInfo } = await import('../src/lib/shared/cronJobInfo.js')
   const info = cronJobInfo('rating-settle')
   assert.ok(info?.title && info.what && info.ifFails && info.when, 'rating-settle 要有完整說明')
+})
+
+test('20270170（#484 PR 4b-2）：歷史表加 lsi_multiplier、anchor_pull 兩欄（預設 1／0、不可為 null）；rating_apply_replay 帶這兩欄、舊呼叫端省略時用預設；權限與 20270169 相同', () => {
+  assert.match(skillCols, /add column if not exists lsi_multiplier double precision not null default 1/)
+  assert.match(skillCols, /add column if not exists anchor_pull double precision not null default 0/)
+  // 函式：參數與回傳不變，p_history 的每個元素多兩個可省略的欄位（省略時 1／0）
+  assert.match(skillCols, /create or replace function public\.rating_apply_replay\(\s+p_expected_count bigint,\s+p_expected_max_id bigint,\s+p_from_date date,\s+p_history jsonb,\s+p_upsert jsonb,\s+p_remove jsonb\s+\) returns jsonb\s+language plpgsql\s+security definer\s+set search_path = public, pg_temp/)
+  assert.match(skillCols, /fingerprint text, lsi_multiplier double precision, anchor_pull double precision\s+\)/)
+  assert.match(skillCols, /coalesce\(x\.lsi_multiplier, 1\), coalesce\(x\.anchor_pull, 0\)/)
+  assert.match(skillCols, /fingerprint, lsi_multiplier, anchor_pull\s+\)/)
+  // 保護沒有被改弱：鎖、讀取指紋比對都在任何讀寫之前
+  assert.match(skillCols, /pg_try_advisory_xact_lock\(hashtext\('rating-settle'\)::bigint\)/)
+  assert.match(skillCols, /if v_count <> p_expected_count or v_max <> p_expected_max_id then\s+return jsonb_build_object\('status', 'stale'\)/)
+  assert.ok(skillCols.indexOf('pg_try_advisory_xact_lock') < skillCols.indexOf('delete from public.manager_rating_history'))
+  assert.ok(skillCols.indexOf("'stale'") < skillCols.indexOf('delete from public.manager_rating_history'))
+  assert.match(skillCols, /revoke all on function public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\) from public, anon, authenticated/)
+  assert.match(skillCols, /grant execute on function public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\) to service_role/)
+  assert.match(skillCols, /notify pgrst, 'reload schema';/)
+  assert.match(skillCols, /insert into public\.schema_migrations \(version\) values \('20270170_rating_history_skill_columns'\) on conflict do nothing/)
+  // 不能再收回 service_role 對 rating_apply_replay 的權限，也不能動 20270169 已經收回的兩個函式
+  assert.doesNotMatch(skillCols, /revoke[^;]*rating_apply_replay[^;]*from[^;]*service_role/i)
+})
+
+test('20270170 的 rollback：先把函式還原成 20270169（不帶兩欄）、再刪欄位（順序不能反）；取消登記並重新載入 schema', () => {
+  const r = read('supabase/rollbacks/rollback_rating_history_skill_columns.sql')
+  assert.match(r, /create or replace function public\.rating_apply_replay\(/)
+  assert.doesNotMatch(r.slice(r.indexOf('create or replace function'), r.indexOf('alter table')), /lsi_multiplier|anchor_pull/, '還原的函式不能再碰兩個欄位')
+  assert.ok(r.indexOf('create or replace function') < r.indexOf('drop column if exists lsi_multiplier'), '先還原函式、再刪欄位')
+  assert.match(r, /drop column if exists lsi_multiplier,\s+drop column if exists anchor_pull/)
+  assert.match(r, /delete from public\.schema_migrations where version = '20270170_rating_history_skill_columns'/)
+  assert.match(r, /notify pgrst, 'reload schema';/)
+  assert.match(r, /grant execute on function public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\) to service_role/)
+  // 還原的函式本體與 20270169 完全相同
+  const body = (sql) => sql.slice(sql.indexOf('create or replace function public.rating_apply_replay('), sql.indexOf('revoke all on function public.rating_apply_replay')).trim()
+  assert.equal(body(r), body(apply))
+})
+
+test('結算服務與 repo 讀寫新欄位、實力分資料；實力分的資料讀取只有在開關開啟且有可結算對戰時才發生（讀取欄位來自標準類別，不另寫一份）', () => {
+  const repo = read('src/lib/server/domains/rating/repo.js')
+  assert.match(repo, /fingerprint, lsi_multiplier, anchor_pull'/)
+  assert.match(repo, /from\('v_weekly_manager_stats'\)/)
+  assert.match(repo, /WEEKLY_STAT_COLUMNS/)
+  assert.match(repo, /\.order\('week_start'[\s\S]*\.order\('league_id'[\s\S]*\.order\('manager_id'/)
+  const svc = read('src/lib/server/domains/rating/service.js')
+  assert.match(svc, /lsi_multiplier: r\.lsiMultiplier \?\? 1, anchor_pull: r\.anchorPull \?\? 0/)
+  assert.match(svc, /lsiMultiplier: r\.lsi_multiplier \?\? 1, anchorPull: r\.anchor_pull \?\? 0/)
+  assert.match(svc, /if \(settleable\.length > 0\) \{[\s\S]*repo\.listWeeklyStats\(seasonStart\)[\s\S]*repo\.listLeagueMembers\(\)/)
+  const fn = read('supabase/FUNCTIONS.md')
+  assert.match(fn, /lsi_multiplier/)
 })

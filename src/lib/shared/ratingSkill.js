@@ -20,6 +20,7 @@
 //   - 輸入是呼叫端（PR 4b）能直接從資料庫讀到的形狀，輸出帶出護欄命中的聯盟，方便寫進 cron_business_runs 觀測。
 
 import { RATING_DEFAULTS, skillScore } from './rating.js'
+import { isoWeekStart, addDays } from './ratingDates.js'
 
 // ── 常數 ────────────────────────────────────────────────────
 // 標準類別（#488 依 57 種聯盟類別設定中各類別的使用次數，打擊與投手各取前 5 個；三種計分方式的資料可得率都是 100%）
@@ -188,7 +189,8 @@ const deviationFrom = (value, [lo, hi]) => (value < lo ? lo - value : value > hi
 
 // ── 週表現 P ────────────────────────────────────────────────
 // teamWeeks：每筆代表「一位玩家在一個聯盟某一週的球隊」：
-//   { manager_id, league_id, week_start（YYYY-MM-DD）, week_end（可省略，週結束日；給了才能用 computeSkillScores 的 asOfDate 排除還沒打完的週）,
+//   { manager_id, league_id, week_start（YYYY-MM-DD）, week_end（可省略，週結束日；沒給就用 week_start + 6 天，
+//     所以 computeSkillScores 的 asOfDate 一定能排除還沒打完的週，#499）,
 //     stats（v_weekly_manager_stats 的欄位：b_pa、b_ab、b_hr…、p_outs、p_era…，數字或字串都可），
 //     startingSlots: { bat, pit }（見 startingSlots()），leagueSize（聯盟成員數）, active（可省略，預設由 stats 判定）}
 //   scoringType 可以帶但不使用：三種計分方式放進同一個池（#488：各計分方式的平均 P 差 ≤ 0.02，在雜訊範圍內）。
@@ -298,6 +300,7 @@ export function computeWeeklyP(teamWeeks, opts) {
     // 依 id 排序，擬合與輸入順序無關
     items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
     // 只用「在已觀測範圍內」的球隊擬合直線，外插的球隊不影響別人的校正；全部都在範圍內時與 #488 腳本完全相同。
+    // 邊界行為（#499-4）：範圍內的球隊不足 minPool 時整池中性，連範圍內的球隊也沒有該類別的百分位；正式資料每週池有數百隊，不會發生。
     const fitItems = items.every((it) => it.fit) ? items : items.filter((it) => it.fit)
     if (fitItems.length < o.minPool) {
       smallPools++
@@ -342,7 +345,8 @@ export function computeWeeklyP(teamWeeks, opts) {
     const e = m.get(p.t.week_start) || { sum: 0, teams: 0, end: null }
     e.sum += teamP.get(p.id)
     e.teams++
-    if (p.t.week_end && (e.end === null || p.t.week_end > e.end)) e.end = p.t.week_end
+    const end = p.t.week_end || addDays(p.t.week_start, 6)
+    if (e.end === null || end > e.end) e.end = end
     m.set(p.t.week_start, e)
     byManager.set(p.t.manager_id, m)
   }
@@ -395,6 +399,9 @@ const weeksBetween = (from, to) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`
 //   - seasonStart（可選，YYYY-MM-DD）：週起始日早於它的資料一律不採信，賽季邊界等於重設（跨賽季不沿用上一季的表現）。
 //     預設不啟用；正式接線（PR 4b-2）要傳入該賽季的第一個週起始日。
 //   - asOfDate（可選，YYYY-MM-DD）：有 week_end 的週，週結束日晚於它的（還沒打完）不採信，避免拿打到一半的成績算實力分。
+//     computeWeeklyP 回傳的週一定帶 week_end（沒給就推算 week_start + 6 天，#499）。
+// 「太久沒打」用日曆週（週一起算）的距離比：asOfWeek 與 lastWeek 都先換成所在週的週一再相減。這樣呼叫端不論傳週一（直接呼叫）
+// 還是傳週日（skillProvider 把結算日當 asOfWeek），最後資料週距 8 週整都還算、9 週不算，兩種呼叫方式結果一致（#499）。
 // 回傳 Map(manager_id → { skill, weeks（實際用了幾週）, lastWeek })。
 export function computeSkillScores({ managerWeeks, asOfWeek, asOfDate, seasonStart }, opts) {
   if (!asOfWeek) throw new TypeError('asOfWeek 必填（YYYY-MM-DD）')
@@ -406,7 +413,7 @@ export function computeSkillScores({ managerWeeks, asOfWeek, asOfDate, seasonSta
     )
     if (upTo.length === 0) continue
     const lastWeek = upTo[upTo.length - 1].week_start
-    if (maxStale != null && Number.isFinite(maxStale) && weeksBetween(lastWeek, asOfWeek) > maxStale) continue
+    if (maxStale != null && Number.isFinite(maxStale) && weeksBetween(isoWeekStart(lastWeek), isoWeekStart(asOfWeek)) > maxStale) continue
     const skill = skillScore({ weeklyPercentiles: upTo.map((w) => w.P) }, opts)
     const used = upTo.slice(-(opts?.skillWindow ?? RATING_DEFAULTS.skillWindow))
     out.set(mgr, { skill, weeks: used.length, lastWeek: used[used.length - 1].week_start })
@@ -416,7 +423,8 @@ export function computeSkillScores({ managerWeeks, asOfWeek, asOfDate, seasonSta
 
 // 給 ratingReplay.replay 用的實力分提供者：replay(matchups, { skill: skillProvider(...) })。
 //   at(batchDate)：這個結算日當下每位玩家的實力分 Map(manager_id → 數字)，只列有實力分的人（沒列的人當 500）。
-//     以結算日當作 asOfWeek／asOfDate：只用週起始日 ≤ 結算日、且已打完（有 week_end 時 ≤ 結算日）的週。
+//     以結算日當作 asOfWeek／asOfDate：只用週起始日 ≤ 結算日、且已打完（週結束日 ≤ 結算日）的週；
+//     「太久沒打」以日曆週比較（見 computeSkillScores），結算日是週幾都不影響。
 //   leagueMembers：Map(league_id → [manager_id…])，算 LSI 用（呼叫端負責排除測試盟）。
 // 同一個結算日只算一次。
 export function skillProvider({ managerWeeks, leagueMembers, seasonStart }, opts) {
