@@ -67,6 +67,36 @@ export const METHOD_LABEL = {
   regression: '(3) 迴歸校正（殘差）',
 }
 
+/**
+ * 迴歸殘差的數值容差（相對於該池成績的尺度）。
+ * 為什麼需要：olsResiduals 為了避免奇異矩陣加了 ridge（1e-9），成績「完全」由設定決定時殘差本來該是 0，
+ * 實際會是 ±1e-10 等級的浮點殘差；百分位排名是純比大小，會把這種雜訊放大成 0.21 對 0.79 這樣的明顯差距。
+ * 容差取 1e-6 × max(1, 該池成績的最大絕對值)：遠大於浮點／ridge 雜訊（~1e-10），又遠小於真實資料裡任兩個不同殘差的差距
+ * （累積型成績是整數、打擊率／防禦率／WHIP 的分母至多一百多，不同球隊的成績相差至少 1e-5 的量級）。
+ */
+export const RESIDUAL_REL_TOL = 1e-6
+
+/**
+ * 把彼此差距 ≤ tol 的值視為同一個值（依排序後相鄰差距做單連結分群，群內取平均），保持原順序回傳。
+ * 用在迴歸殘差進百分位排名之前：雜訊等級的差距不應該被排成名次差。
+ */
+export function snapTies(values, tol) {
+  const n = values.length
+  const order = values.map((v, i) => i).sort((a, b) => values[a] - values[b])
+  const out = new Array(n)
+  let i = 0
+  while (i < n) {
+    let j = i
+    while (j + 1 < n && values[order[j + 1]] - values[order[j]] <= tol) j++
+    let sum = 0
+    for (let k = i; k <= j; k++) sum += values[order[k]]
+    const avg = sum / (j - i + 1)
+    for (let k = i; k <= j; k++) out[order[k]] = avg
+    i = j + 1
+  }
+  return out
+}
+
 /** 最小平方法（含截距）。x：每筆的預測變數陣列；回傳每筆的殘差。加一點 ridge 避免奇異。 */
 export function olsResiduals(x, y, ridge = 1e-9) {
   const n = y.length
@@ -134,7 +164,10 @@ export function computeP(teamWeeks, cols, cfgOf, method, qualifies = defaultQual
     if (method === 'regression') {
       const side = sideOf(col)
       const x = items.map((it) => [it.cfg.slots[side], it.cfg.teams])
-      const res = olsResiduals(x, items.map((it) => it.value))
+      const ys = items.map((it) => it.value)
+      const scale = Math.max(1, ...ys.map(Math.abs))
+      // 殘差先做容差分群再排名（見 RESIDUAL_REL_TOL）：完全線性、共線性、全員殘差相同時，百分位要全部是 0.5
+      const res = snapTies(olsResiduals(x, ys), RESIDUAL_REL_TOL * scale)
       use = items.map((it, i) => ({ key: it.key, value: res[i] }))
     }
     pOf.set(key, groupPercentiles(use.map((it) => ({ key: it.key, value: it.value })), LOWER_IS_BETTER.has(col)))
@@ -192,14 +225,22 @@ export function evaluate(teamWeeks, P, leagueCfg, { permutations = 200, seed = 7
     slotsPitcher: spearman(meanP, cfgs.map((c) => c.slots.pitcher)),
     teams: spearman(meanP, cfgs.map((c) => c.teams)),
   }
-  // 雜訊基準：把所有球隊週的 P 隨機打散到各聯盟（維持各聯盟的球隊週數），看聯盟平均 P 的標準差會有多大
-  const allP = active.map((t) => P.get(t.id))
-  const sizes = leagues.map((l) => byLeague.get(l).length)
+  // 雜訊基準：把「球隊」（同一玩家在同一聯盟，整季的 P 序列不拆開）隨機打散到各聯盟（維持各聯盟的球隊數），
+  // 看聯盟平均 P 的標準差會有多大。整體打散是為了保留同一球隊跨週的相關性（玩家實力穩定），否則會低估自然波動。
+  // 限制：同一玩家同時在多個聯盟的相關性仍未保留（每個聯盟的球隊視為獨立單位），所以基準仍可能略為偏低。
+  const teamSeries = new Map()
+  for (const t of active) {
+    const k = `${t.league}|${t.mgr}`
+    if (!teamSeries.has(k)) teamSeries.set(k, [])
+    teamSeries.get(k).push(P.get(t.id))
+  }
+  const teamCounts = leagues.map((l) => new Set(active.filter((t) => t.league === l).map((t) => t.mgr)).size)
+  const allTeams = [...teamSeries.keys()].sort().map((k) => teamSeries.get(k))
   const nullSds = []
   for (let s = 0; s < permutations; s++) {
-    const sh = seededShuffle(allP, seed + s)
+    const sh = seededShuffle(allTeams, seed + s)
     let off = 0
-    nullSds.push(std(sizes.map((n) => { const m = mean(sh.slice(off, off + n)); off += n; return m })))
+    nullSds.push(std(teamCounts.map((n) => { const m = mean(sh.slice(off, off + n).flat()); off += n; return m })))
   }
   const leagueMeanSd = std(meanP)
   const nullSd = mean(nullSds)
@@ -229,8 +270,9 @@ export function evaluate(teamWeeks, P, leagueCfg, { permutations = 200, seed = 7
   }
   const rHalf = pearson(odd, even)
 
-  // 聯盟內相對表現的信度：先扣掉「同聯盟同週的平均 P」再算奇偶週。不管用哪種校正，聯盟層級的差異都已扣除，
-  // 所以各方法在這個指標上的差別只來自「聯盟內排序」；用來確認原始信度下降是因為移除了穩定的聯盟層級差異，而不是壞掉。
+  // 聯盟內相對表現的信度：先扣掉「同聯盟同週的平均 P」再算奇偶週。不管用哪種校正，聯盟層級的位移都已扣除，
+  // 但分數之間的差距與尺度仍會影響結果（不等於只剩排序）；所以這欄只作參考，用來看「原始信度下降」是否與移除穩定的
+  // 聯盟層級差異相符，不能證明下降完全來自移除設定干擾（也可能同時移除了部分真實的實力差異）。
   const lw = new Map()
   for (const t of active) {
     const k = `${t.league}|${t.ws}`

@@ -1,7 +1,7 @@
 // 積分系統（issue #484）PR 4 前置確認：把資料庫讀出的資料算成報告。不連資料庫，輸入輸出都是純資料，方便測試。
 // 報告只含彙總數字；玩家與聯盟一律不出現識別資訊。
 import {
-  METHODS, METHOD_LABEL, MIN_POOL, mean, std, quantiles, spearman, slotCounts, slotBand, teamsBand, categoryUsage, pickStandard,
+  METHODS, METHOD_LABEL, MIN_POOL, RESIDUAL_REL_TOL, mean, std, quantiles, spearman, slotCounts, slotBand, teamsBand, categoryUsage, pickStandard,
   computeP, evaluate, defaultQualifies, isRateCol, sideOf, BATTER_RATE_COLS, PITCHER_RATE_COLS,
 } from './rating-prelim-core.mjs'
 
@@ -180,12 +180,12 @@ export function render(a, { generatedAt }) {
   push(`- **共線性**：先發總名額與隊數的 Spearman 相關 ${f3(a.settings.corrSlotsTeams)}（打擊名額 ${f3(a.settings.corrBatterTeams)}、投手名額 ${f3(a.settings.corrPitcherTeams)}）。兩者相關高時，單看一個無法分辨是哪個造成偏差。`, '')
 
   push('## 5. 校正方法比較', '')
-  push('用上面的標準類別算每個活躍球隊週的 P（每類別在「同週」的樣本池內取百分位，平手取平均名次，池內人數 < ' + MIN_POOL + ' 視為中性；跨計分方式共用同一個池，所以 Fantasy Points 與類別制球隊放在一起比）。', '')
+  push('用上面的標準類別算每個活躍球隊週的 P（每類別在「同週」的樣本池內取百分位，平手取平均名次，池內人數 < ' + MIN_POOL + ' 視為中性；跨計分方式共用同一個池，所以 Fantasy Points 與類別制球隊放在一起比）。迴歸校正的殘差在排名前先做數值容差分群（差距 ≤ ' + RESIDUAL_REL_TOL + ' × 該池成績尺度的殘差視為平手），避免浮點雜訊被排成名次差。', '')
   push('指標說明：', '')
   push('- **聯盟平均 P 與設定的 Spearman 相關**：越接近 0 越好（代表聯盟平均 P 不再被設定推動）。注意**除以名額**若呈現明顯負相關，是矯枉過正。')
-  push('- **聯盟平均 P 的標準差／雜訊基準**：基準是把球隊週的 P 隨機打散到各聯盟後的標準差（200 次平均）。超出基準的部分（超額）代表聯盟之間仍有系統性差異，其中可能包含真實的聯盟強弱，也可能是殘留的設定偏差；本報告無法分辨兩者。')
+  push('- **聯盟平均 P 的標準差／雜訊基準**：基準是把「球隊」（同一玩家在同一聯盟，整季的 P 序列不拆開）隨機打散到各聯盟（維持各聯盟的球隊數）後，聯盟平均 P 的標準差（200 次平均）。限制：同一玩家同時在多個聯盟的相關性沒有保留，基準仍可能略為低估自然波動。超額（標準差減基準）只作**描述性比較**，不能當成設定偏差或真實聯盟強弱的估計值；本報告無法分辨兩者。')
   push('- **實力分信度**：每位玩家奇數週與偶數週的平均 P 的相關，經 Spearman-Brown 換算（玩家需奇偶週各至少 2 週）；前後半季相關：前半季與後半季平均 P 的 Pearson 相關。越高越好。')
-  push('- **聯盟內信度**：先扣掉「同聯盟同週的平均 P」再算同樣的奇偶週信度。聯盟層級的差異已扣除，所以各方法在這欄的差別只來自聯盟內的排序；用來判斷原始信度下降是不是因為移除了穩定的聯盟層級差異（那部分是設定造成的，不是玩家實力）。', '')
+  push('- **聯盟內信度**：先扣掉「同聯盟同週的平均 P」再算同樣的奇偶週信度。扣掉平均只移除了聯盟層級的位移，分數之間的差距與尺度仍會影響這個數字（不等於只剩排序），所以只作參考：各方法在這欄接近，與「原始信度下降是移除了穩定的聯盟層級差異」相符，但不能證明下降完全來自移除設定干擾，也可能同時移除了部分真實的實力差異。', '')
   const rowOf = (m) => [m.label, f3(m.corr.slotsTotal), f3(m.corr.slotsBatter), f3(m.corr.slotsPitcher), f3(m.corr.teams), f3(m.leagueMeanSd), f3(m.nullSd), f3(m.excessSd), f3(m.reliability), f3(m.reliabilityWithin), f3(m.rHalves), `${f1(m.neutralShare * 100)}%`]
   push(table(['方法', '相關：先發總名額', '相關：打擊名額', '相關：投手名額', '相關：隊數', '聯盟平均 P 標準差', '雜訊基準', '超額', '信度', '聯盟內信度', '前後半季相關', '中性比例'], a.methods.map(rowOf)), '')
   push(`樣本：${a.methods[0].leagues} 個聯盟、${a.methods[0].teamWeeks} 個活躍球隊週、${a.methods[0].managers} 位玩家（信度用 ${a.methods[0].reliabilityN} 位、前後半季用 ${a.methods[0].halvesN} 位）。`, '')
