@@ -15,7 +15,7 @@
 //   - 迴歸對所有類別一律做（含比率類），預測變數＝該類別所屬邊的先發名額（打擊類別用打者名額、投手類別用投手名額）＋聯盟隊數。
 //
 // 與 prelim 腳本的差異（都是正式版才需要的）：
-//   - 設定護欄（見 OBSERVED_RANGE）：預測變數超出已觀測範圍時夾在邊界值內。
+//   - 設定護欄（見 OBSERVED_RANGE）：預測變數超出已觀測範圍時，在 extrapolateFactor（1.5）倍以內直接外插、超出就視為中性（#493）。
 //   - 池內的球隊週先依 id 排序再擬合，結果與輸入順序無關（浮點加總也一致）。
 //   - 輸入是呼叫端（PR 4b）能直接從資料庫讀到的形狀，輸出帶出護欄命中的聯盟，方便寫進 cron_business_runs 觀測。
 
@@ -48,10 +48,14 @@ export const PITCHER_SLOT_KEYS = Object.freeze(['SP', 'RP', 'P'])
 
 // 已觀測範圍（2026 賽季，排除測試盟，見 docs/rating-prelim-report.md）：打擊先發名額 6～17、投手先發名額 3～11、
 // 聯盟隊數 2／4／6／8／10（以成員數計）。
-// 護欄決定：預測變數超出範圍時「夾在邊界值內」再校正（成績本身不動），不視為中性。
-// 理由：線性模型在範圍外沒有資料佐證，夾在邊界等於「用最接近、已驗證的設定校正」，聯盟仍有一個合理的 P；
-// 視為中性會讓整個聯盟的玩家實力分等於 500、錨點完全失效，而夾住只在極端設定才偏、偏的方向也有限。
-// 命中護欄的聯盟會列在回傳的 outOfRange，PR 4b 要寫進 cron_business_runs，賽季中依 #488 的腳本重跑檢查。
+// 護欄決定（#493 修正：原本「夾在邊界值內、成績不動」會讓超出範圍的聯盟整體 P 系統性偏高約 0.16～0.17，因為成績會隨名額放大，
+// 夾住後預測值偏低、殘差偏正；直接外插則幾乎不偏）：
+//   - 範圍內：與 #488 腳本完全相同；
+//   - 超出範圍、但在 extrapolateFactor（1.5）倍以內（下限 ÷ 1.5、上限 × 1.5，例如打擊先發 4～25.5）：不夾，原值保留，
+//     迴歸只用範圍內的球隊擬合直線再外插，外插的球隊不會影響別人的校正；
+//   - 超出 1.5 倍：線性模型沒有任何依據，該邊（隊數則整隊）視為中性（P = 0.5），不硬猜。
+// 命中護欄的聯盟會列在回傳的 outOfRange（區分 extrapolated／neutral）與 stats.outOfRangeLeagues，PR 4b-2 要寫進 cron_business_runs，
+// 賽季中依 #488 的腳本重跑檢查。
 export const OBSERVED_RANGE = Object.freeze({
   batterSlots: Object.freeze([6, 17]),
   pitcherSlots: Object.freeze([3, 11]),
@@ -72,6 +76,10 @@ export const SKILL_DEFAULTS = Object.freeze({
   residualRelTol: 1e-6,
   ridge: 1e-9,
   range: OBSERVED_RANGE,
+  // 超出已觀測範圍多少倍以內直接外插（見上方說明）；超過就視為中性
+  extrapolateFactor: 1.5,
+  // 實力分「太久沒打」：最後一個有資料的週距 asOfWeek 超過這麼多個日曆週，就沒有實力分（當 500）。null／Infinity 關閉。
+  maxStaleWeeks: 8,
 })
 
 const withDefaults = (opts) => (opts ? { ...SKILL_DEFAULTS, ...opts } : SKILL_DEFAULTS)
@@ -106,8 +114,9 @@ export function snapTies(values, tol) {
   return out
 }
 
-// 最小平方法（含截距）。x：每筆的預測變數陣列；回傳每筆的殘差。斜率項加一點 ridge 避免奇異（共線性時不會爆）。
-export function olsResiduals(x, y, ridge = SKILL_DEFAULTS.ridge) {
+// 最小平方法（含截距）。x：每筆的預測變數陣列；斜率項加一點 ridge 避免奇異（共線性時不會爆）。
+// 回傳 { beta, predict(xRow) }：predict 可用在「沒有參與擬合」的資料上（外插）。
+export function olsFit(x, y, ridge = SKILL_DEFAULTS.ridge) {
   const n = y.length
   const p = (x[0]?.length || 0) + 1
   const A = Array.from({ length: p }, () => new Array(p + 1).fill(0))
@@ -131,7 +140,13 @@ export function olsResiduals(x, y, ridge = SKILL_DEFAULTS.ridge) {
     }
   }
   const beta = A.map((row, i) => row[p] / (row[i] || 1e-12))
-  return y.map((yi, i) => yi - (beta[0] + x[i].reduce((s, xv, j) => s + beta[j + 1] * xv, 0)))
+  return { beta, predict: (xr) => beta[0] + xr.reduce((s, xv, j) => s + beta[j + 1] * xv, 0) }
+}
+
+// 最小平方法的殘差（每筆 y 減去擬合值）
+export function olsResiduals(x, y, ridge = SKILL_DEFAULTS.ridge) {
+  const { predict } = olsFit(x, y, ridge)
+  return y.map((yi, i) => yi - predict(x[i]))
 }
 
 // 平均名次（0 起算，平手取平均）
@@ -159,19 +174,33 @@ export function percentiles(values, lowerBetter = false) {
   return averageRanks(goodness).map((r) => r / (n - 1))
 }
 
-const clampTo = (value, [lo, hi]) => Math.min(hi, Math.max(lo, value))
+// 預測變數相對已觀測範圍的位置：
+//   'in'           在範圍內（與 #488 腳本完全相同）
+//   'extrapolated' 超出範圍但在 factor 倍以內（下限 ÷ factor、上限 × factor）：不夾，原值保留，迴歸只用範圍內的球隊擬合，
+//                  再用擬合出的直線預測這些球隊（外插）。
+//   'neutral'      超出 factor 倍：線性模型沒有任何依據，該邊（隊數則整隊）視為中性
+const classify = (value, [lo, hi], factor) => {
+  if (value >= lo && value <= hi) return 'in'
+  if (value >= lo / factor && value <= hi * factor) return 'extrapolated'
+  return 'neutral'
+}
+const deviationFrom = (value, [lo, hi]) => (value < lo ? lo - value : value > hi ? value - hi : 0)
 
 // ── 週表現 P ────────────────────────────────────────────────
 // teamWeeks：每筆代表「一位玩家在一個聯盟某一週的球隊」：
-//   { manager_id, league_id, week_start（YYYY-MM-DD）, stats（v_weekly_manager_stats 的欄位：b_pa、b_ab、b_hr…、p_outs、p_era…，
-//     數字或字串都可），startingSlots: { bat, pit }（見 startingSlots()），leagueSize（聯盟成員數）, active（可省略，預設由 stats 判定）}
+//   { manager_id, league_id, week_start（YYYY-MM-DD）, week_end（可省略，週結束日；給了才能用 computeSkillScores 的 asOfDate 排除還沒打完的週）,
+//     stats（v_weekly_manager_stats 的欄位：b_pa、b_ab、b_hr…、p_outs、p_era…，數字或字串都可），
+//     startingSlots: { bat, pit }（見 startingSlots()），leagueSize（聯盟成員數）, active（可省略，預設由 stats 判定）}
 //   scoringType 可以帶但不使用：三種計分方式放進同一個池（#488：各計分方式的平均 P 差 ≤ 0.02，在雜訊範圍內）。
 //
 // 回傳：
 //   teamP：Map（`${league_id}|${manager_id}|${week_start}` → 球隊週 P）；只有活躍的球隊週有值
-//   managerWeeks：Map（manager_id → [{ week_start, P, teams }]，依週由舊到新）；同玩家同週多個聯盟先平均
-//   outOfRange：[{ league_id, field: 'batterSlots'|'pitcherSlots'|'teams', value, clamped }]（同聯盟同欄位只列一次）
-//   stats：{ teamWeeks, activeTeamWeeks, evals, neutral, pools, smallPools }
+//   managerWeeks：Map（manager_id → [{ week_start, week_end, P, teams }]，依週由舊到新）；同玩家同週多個聯盟先平均。
+//     「沒有資訊」的球隊週（所有類別都是中性：隊數未知、池不足、全部類別缺值…）不進這裡，所以不會佔去實力分最近 4 週的名額（#493）。
+//   outOfRange：[{ league_id, field: 'batterSlots'|'pitcherSlots'|'teams', value, action: 'extrapolated'|'neutral', range }]
+//     （同聯盟同欄位只列一次，取離範圍最遠的值；依 league_id、field 排序）
+//   stats：{ teamWeeks, activeTeamWeeks, evals, neutral, pools, smallPools, uninformativeTeamWeeks,
+//            outOfRangeLeagues: { extrapolated, neutral } }（命中護欄的聯盟數；同一聯盟只要有一個欄位是 neutral 就算 neutral）
 export const teamKey = (t) => `${t.league_id}|${t.manager_id}|${t.week_start}`
 
 export function computeWeeklyP(teamWeeks, opts) {
@@ -187,13 +216,13 @@ export function computeWeeklyP(teamWeeks, opts) {
 
   const seen = new Set()
   const actives = []
-  const outOfRange = []
-  const reported = new Set()
-  const report = (league_id, field, value, clamped) => {
+  const reported = new Map() // `${league}|${field}` → { league_id, field, value, action, range }
+  const report = (league_id, field, value, action, range) => {
     const k = `${league_id}|${field}`
-    if (reported.has(k)) return
-    reported.add(k)
-    outOfRange.push({ league_id, field, value, clamped })
+    const cur = reported.get(k)
+    // 同聯盟同欄位只列一次；取離範圍最遠的值，與輸入順序無關
+    if (cur && (deviationFrom(cur.value, range) > deviationFrom(value, range) || (deviationFrom(cur.value, range) === deviationFrom(value, range) && cur.value <= value))) return
+    reported.set(k, { league_id, field, value, action, range: [...range] })
   }
 
   for (const t of teamWeeks) {
@@ -209,23 +238,37 @@ export function computeWeeklyP(teamWeeks, opts) {
     actives.push({ id, t, stats })
   }
 
-  // 每筆的預測變數（先夾在已觀測範圍內）；聯盟隊數不是有限數字時，整隊所有類別視為中性
+  // 每筆的預測變數。聯盟隊數不是有限數字、或超出 factor 倍範圍：整隊所有類別視為中性；
+  // 某邊先發名額無效（≤ 0、缺）或超出 factor 倍範圍：該邊的類別視為中性；
+  // 超出範圍但在 factor 倍以內：保留原值（外插），並記下這筆「不在擬合範圍內」。
   const prepared = actives.map(({ id, t, stats }) => {
     const teamsRaw = toNumber(t.leagueSize)
     let teams = null
+    let teamsIn = true
     if (Number.isFinite(teamsRaw)) {
-      teams = clampTo(teamsRaw, o.range.teams)
-      if (teams !== teamsRaw) report(t.league_id, 'teams', teamsRaw, teams)
+      const c = classify(teamsRaw, o.range.teams, o.extrapolateFactor)
+      if (c !== 'neutral') {
+        teams = teamsRaw
+        teamsIn = c === 'in'
+      }
+      if (c !== 'in') report(t.league_id, 'teams', teamsRaw, c, o.range.teams)
     }
     const slots = {}
+    const slotsIn = {}
     for (const [side, field, rng] of [['bat', 'batterSlots', o.range.batterSlots], ['pit', 'pitcherSlots', o.range.pitcherSlots]]) {
       const raw = toNumber(t.startingSlots?.[side])
+      slots[side] = null
+      slotsIn[side] = true
       if (Number.isFinite(raw) && raw > 0) {
-        slots[side] = clampTo(raw, rng)
-        if (slots[side] !== raw) report(t.league_id, field, raw, slots[side])
-      } else slots[side] = null
+        const c = classify(raw, rng, o.extrapolateFactor)
+        if (c !== 'neutral') {
+          slots[side] = raw
+          slotsIn[side] = c === 'in'
+        }
+        if (c !== 'in') report(t.league_id, field, raw, c, rng)
+      }
     }
-    return { id, t, stats, teams, slots }
+    return { id, t, stats, teams, teamsIn, slots, slotsIn }
   })
 
   // 樣本池：同週同類別（所有聯盟、所有計分方式一起）
@@ -236,11 +279,12 @@ export function computeWeeklyP(teamWeeks, opts) {
       if (isRate(col) && !qualifies(col, p.stats)) continue
       const v = toNumber(p.stats[col])
       if (!Number.isFinite(v)) continue
-      const slot = p.slots[sideOf(col)]
+      const side = sideOf(col)
+      const slot = p.slots[side]
       if (slot === null) continue
       const key = `${p.t.week_start}|${col}`
       if (!pools.has(key)) pools.set(key, { col, items: [] })
-      pools.get(key).items.push({ id: p.id, value: v, x: [slot, p.teams] })
+      pools.get(key).items.push({ id: p.id, value: v, x: [slot, p.teams], fit: p.teamsIn && p.slotsIn[side] })
     }
   }
 
@@ -253,37 +297,52 @@ export function computeWeeklyP(teamWeeks, opts) {
     }
     // 依 id 排序，擬合與輸入順序無關
     items.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    // 只用「在已觀測範圍內」的球隊擬合直線，外插的球隊不影響別人的校正；全部都在範圍內時與 #488 腳本完全相同。
+    const fitItems = items.every((it) => it.fit) ? items : items.filter((it) => it.fit)
+    if (fitItems.length < o.minPool) {
+      smallPools++
+      continue
+    }
+    const model = olsFit(fitItems.map((it) => it.x), fitItems.map((it) => it.value), o.ridge)
     const ys = items.map((it) => it.value)
     const scale = Math.max(1, ...ys.map(Math.abs))
     // 殘差先做容差分群再排名：完全線性、共線性、全員殘差相同時，百分位要全部是 0.5
-    const res = snapTies(olsResiduals(items.map((it) => it.x), ys, o.ridge), o.residualRelTol * scale)
+    const res = snapTies(items.map((it) => it.value - model.predict(it.x)), o.residualRelTol * scale)
     const pct = percentiles(res, o.lowerIsBetter.has(col))
     pOf.set(key, new Map(items.map((it, i) => [it.id, pct[i]])))
   }
 
   const teamP = new Map()
+  const informative = new Set()
   let evals = 0
   let neutral = 0
   for (const p of prepared) {
     let sum = 0
+    let real = 0
     for (const col of cols) {
       const pct = pOf.get(`${p.t.week_start}|${col}`)?.get(p.id)
       evals++
       if (pct === undefined) {
         neutral++
         sum += 0.5
-      } else sum += pct
+      } else {
+        sum += pct
+        real++
+      }
     }
     teamP.set(p.id, sum / cols.length)
+    if (real > 0) informative.add(p.id)
   }
 
-  // 玩家週 P：同玩家同週所有球隊週 P 的平均
+  // 玩家週 P：同玩家同週所有「有資訊」的球隊週 P 的平均
   const byManager = new Map()
   for (const p of prepared) {
+    if (!informative.has(p.id)) continue
     const m = byManager.get(p.t.manager_id) || new Map()
-    const e = m.get(p.t.week_start) || { sum: 0, teams: 0 }
+    const e = m.get(p.t.week_start) || { sum: 0, teams: 0, end: null }
     e.sum += teamP.get(p.id)
     e.teams++
+    if (p.t.week_end && (e.end === null || p.t.week_end > e.end)) e.end = p.t.week_end
     m.set(p.t.week_start, e)
     byManager.set(p.t.manager_id, m)
   }
@@ -293,9 +352,17 @@ export function computeWeeklyP(teamWeeks, opts) {
       mgr,
       [...weeks.entries()]
         .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-        .map(([week_start, e]) => ({ week_start, P: e.sum / e.teams, teams: e.teams })),
+        .map(([week_start, e]) => ({ week_start, week_end: e.end, P: e.sum / e.teams, teams: e.teams })),
     )
   }
+
+  const outOfRange = [...reported.values()].sort((a, b) => (a.league_id < b.league_id ? -1 : a.league_id > b.league_id ? 1 : a.field < b.field ? -1 : a.field > b.field ? 1 : 0))
+  const leagueAction = new Map()
+  for (const r of outOfRange) {
+    if (r.action === 'neutral' || !leagueAction.has(r.league_id)) leagueAction.set(r.league_id, r.action)
+  }
+  const outOfRangeLeagues = { extrapolated: 0, neutral: 0 }
+  for (const action of leagueAction.values()) outOfRangeLeagues[action]++
 
   return {
     teamP,
@@ -308,24 +375,60 @@ export function computeWeeklyP(teamWeeks, opts) {
       neutral,
       pools: pools.size,
       smallPools,
+      uninformativeTeamWeeks: prepared.length - informative.size,
+      outOfRangeLeagues,
     },
   }
 }
 
 // ── 實力分 ──────────────────────────────────────────────────
+const WEEK_MS = 7 * 86400000
+const weeksBetween = (from, to) => (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / WEEK_MS
+
 // managerWeeks：computeWeeklyP 回傳的 Map；asOfWeek：統計到哪一週（含，YYYY-MM-DD，呼叫端要確保該週成績已定案）。
 // 每位玩家取「截至 asOfWeek 最近的 skillWindow 個有資料的週」（預設 4，含當週）的玩家週 P，交給 rating.js 的 skillScore
 // （小樣本往 0.5 收縮、換成積分尺度）。沒有任何週的玩家不會出現在結果裡（呼叫端視為 500，也就是 skillScore 的 n = 0）。
+//
+// 三個讓實力分「不採信舊資料」的規則（#493）：
+//   - maxStaleWeeks（預設 8，可覆寫；設 null／Infinity 關閉）：最後一個有資料的週距 asOfWeek 超過這麼多個日曆週，
+//     視為「太久沒打」，這位玩家沒有實力分（呼叫端當 500）。停賽很久的人不會一直拿舊的實力分去拉戰績分。
+//   - seasonStart（可選，YYYY-MM-DD）：週起始日早於它的資料一律不採信，賽季邊界等於重設（跨賽季不沿用上一季的表現）。
+//     預設不啟用；正式接線（PR 4b-2）要傳入該賽季的第一個週起始日。
+//   - asOfDate（可選，YYYY-MM-DD）：有 week_end 的週，週結束日晚於它的（還沒打完）不採信，避免拿打到一半的成績算實力分。
 // 回傳 Map(manager_id → { skill, weeks（實際用了幾週）, lastWeek })。
-export function computeSkillScores({ managerWeeks, asOfWeek }, opts) {
+export function computeSkillScores({ managerWeeks, asOfWeek, asOfDate, seasonStart }, opts) {
   if (!asOfWeek) throw new TypeError('asOfWeek 必填（YYYY-MM-DD）')
+  const maxStale = opts && 'maxStaleWeeks' in opts ? opts.maxStaleWeeks : SKILL_DEFAULTS.maxStaleWeeks
   const out = new Map()
   for (const [mgr, weeks] of managerWeeks) {
-    const upTo = weeks.filter((w) => w.week_start <= asOfWeek)
+    const upTo = weeks.filter(
+      (w) => w.week_start <= asOfWeek && (!seasonStart || w.week_start >= seasonStart) && (!asOfDate || !w.week_end || w.week_end <= asOfDate),
+    )
     if (upTo.length === 0) continue
+    const lastWeek = upTo[upTo.length - 1].week_start
+    if (maxStale != null && Number.isFinite(maxStale) && weeksBetween(lastWeek, asOfWeek) > maxStale) continue
     const skill = skillScore({ weeklyPercentiles: upTo.map((w) => w.P) }, opts)
     const used = upTo.slice(-(opts?.skillWindow ?? RATING_DEFAULTS.skillWindow))
     out.set(mgr, { skill, weeks: used.length, lastWeek: used[used.length - 1].week_start })
   }
   return out
+}
+
+// 給 ratingReplay.replay 用的實力分提供者：replay(matchups, { skill: skillProvider(...) })。
+//   at(batchDate)：這個結算日當下每位玩家的實力分 Map(manager_id → 數字)，只列有實力分的人（沒列的人當 500）。
+//     以結算日當作 asOfWeek／asOfDate：只用週起始日 ≤ 結算日、且已打完（有 week_end 時 ≤ 結算日）的週。
+//   leagueMembers：Map(league_id → [manager_id…])，算 LSI 用（呼叫端負責排除測試盟）。
+// 同一個結算日只算一次。
+export function skillProvider({ managerWeeks, leagueMembers, seasonStart }, opts) {
+  const cache = new Map()
+  return {
+    leagueMembers,
+    at(batchDate) {
+      if (!cache.has(batchDate)) {
+        const scores = computeSkillScores({ managerWeeks, asOfWeek: batchDate, asOfDate: batchDate, seasonStart }, opts)
+        cache.set(batchDate, new Map([...scores].map(([id, v]) => [id, v.skill])))
+      }
+      return cache.get(batchDate)
+    },
+  }
 }
