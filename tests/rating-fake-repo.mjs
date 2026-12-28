@@ -2,13 +2,16 @@
 // 介面和 src/lib/server/domains/rating/repo.js 一樣（回傳 { data, error }），資料列用資料庫的欄位名稱（snake_case）。
 // tests/fake-postgrest.mjs 的寫入不會改動資料表，沒辦法驗證「刪掉重寫」，所以結算服務用這個假的 repo 測。
 //   const repo = createFakeRatingRepo({ matchups, scoring: { L1: 'Head-to-Head' }, testLeagues: ['L9'] })
-//   repo.failNext('upsertHistory')   // 下一次呼叫回傳錯誤
+//   repo.failNext('applyReplay')     // 下一次呼叫回傳錯誤（寫入是單一交易：失敗時資料表完全不變）
+//   repo.holdLock()                  // 模擬另一個結算正持有 advisory lock：applyReplay 回傳 busy
+//   repo.beforeApply = async () => {} // applyReplay 讀取指紋比對之前執行（測試用來模擬「讀取之後、寫入之前，別的結算改了資料」）
 //   repo.calls                       // 呼叫紀錄 [{ fn, args }]
 
 const clone = (x) => JSON.parse(JSON.stringify(x))
 
 export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues = [], history = [], ratings = [] } = {}) {
-  const state = { matchups: clone(matchups), scoring: { ...scoring }, testLeagues: [...testLeagues], history: clone(history), ratings: clone(ratings), cronRuns: [], failures: new Set(), calls: [] }
+  const state = { matchups: clone(matchups), scoring: { ...scoring }, testLeagues: [...testLeagues], history: clone(history), ratings: clone(ratings), cronRuns: [], failures: new Set(), calls: [], nextId: 1, locked: false }
+  for (const r of state.history) r.id = r.id ?? state.nextId++
   const hKey = (r) => `${r.matchup_id}|${r.manager_id}`
   const maybeFail = (fn, args) => {
     state.calls.push({ fn, args })
@@ -24,6 +27,8 @@ export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues 
     state,
     get calls() { return state.calls },
     failNext(fn) { state.failures.add(fn) },
+    holdLock() { state.locked = true },
+    releaseLock() { state.locked = false },
     callsTo(fn) { return state.calls.filter((c) => c.fn === fn) },
 
     async listMatchups(fromDate, beforeDate) {
@@ -47,33 +52,38 @@ export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues 
     async listRatings() {
       return { data: clone(state.ratings), error: null }
     },
-    async deleteHistoryFrom(fromDate) {
-      const fail = maybeFail('deleteHistoryFrom', [fromDate])
-      if (fail) return fail
-      state.history = state.history.filter((r) => r.batch_date < fromDate)
-      return { error: null }
-    },
-    async upsertHistory(rows) {
-      const fail = maybeFail('upsertHistory', [clone(rows)])
-      if (fail) return fail
-      const byKey = new Map(state.history.map((r) => [hKey(r), r]))
-      for (const r of clone(rows)) byKey.set(hKey(r), r)
-      state.history = [...byKey.values()]
-      return { error: null }
-    },
-    async upsertRatings(rows) {
-      const fail = maybeFail('upsertRatings', [clone(rows)])
-      if (fail) return fail
-      const byKey = new Map(state.ratings.map((r) => [r.manager_id, r]))
-      for (const r of clone(rows)) byKey.set(r.manager_id, r)
-      state.ratings = [...byKey.values()]
-      return { error: null }
-    },
-    async deleteRatings(ids) {
-      const fail = maybeFail('deleteRatings', [ids])
-      if (fail) return fail
-      state.ratings = state.ratings.filter((r) => !ids.includes(r.manager_id))
-      return { error: null }
+    // 對應資料庫的 rating_apply_replay：鎖 → 讀取指紋比對 → 同一個交易內刪除、寫回、更新、移除。拿不到鎖回傳 busy，指紋不符回傳 stale（都沒有任何改動）。
+    async applyReplay({ expectedCount, expectedMaxId, fromDate, history: newHistory, upsert, remove }) {
+      const fail = maybeFail('applyReplay', [clone({ expectedCount, expectedMaxId, fromDate, history: newHistory, upsert, remove })])
+      if (fail) return { data: null, ...fail }
+      if (this.beforeApply) await this.beforeApply()
+      if (state.locked) return { data: { status: 'busy' }, error: null }
+      const maxId = state.history.reduce((m, r) => Math.max(m, r.id ?? 0), 0)
+      if (state.history.length !== expectedCount || maxId !== expectedMaxId) return { data: { status: 'stale' }, error: null }
+      // 先在副本上做完全部變更，最後一次換進去（模擬交易：中途出錯就整個不生效）
+      let nextHistory = state.history
+      let deleted = 0
+      let inserted = 0
+      if (fromDate != null) {
+        if (newHistory.some((r) => r.batch_date < fromDate)) return { data: null, error: { message: '歷史列的結算日早於起始日' } }
+        nextHistory = state.history.filter((r) => r.batch_date < fromDate)
+        deleted = state.history.length - nextHistory.length
+        let nextId = state.nextId
+        const byKey = new Map(nextHistory.map((r) => [hKey(r), r]))
+        for (const r of clone(newHistory)) {
+          const old = byKey.get(hKey(r))
+          byKey.set(hKey(r), { ...r, id: old?.id ?? nextId++ })
+          inserted++
+        }
+        state.nextId = nextId
+        nextHistory = [...byKey.values()]
+      }
+      const byManager = new Map(state.ratings.map((r) => [r.manager_id, r]))
+      for (const r of clone(upsert)) byManager.set(r.manager_id, r)
+      for (const id of remove) byManager.delete(id)
+      state.history = nextHistory
+      state.ratings = [...byManager.values()]
+      return { data: { status: 'applied', deleted, inserted, upserted: upsert.length, removed: remove.length }, error: null }
     },
     async logCronRun(entry) {
       state.cronRuns.push(entry)

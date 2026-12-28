@@ -5,17 +5,25 @@ import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { RATING_EPOCH_DATE, isSettleable, replay, firstDifferentBatch, diffRatings } from '@/lib/shared/ratingReplay'
 import * as realRepo from './repo.js'
 
-// 玩家戰績分的每日結算（issue #484 PR 3）。公式全在 src/lib/shared/rating.js，這裡只做「讀資料 → 整批重放 → 和已存結果比對 → 只改有差的」。
+// 玩家戰績分的每日結算（issue #484 PR 3，#491 起寫入改為單一交易）。公式全在 src/lib/shared/rating.js，這裡只做「讀資料 → 整批重放 → 和已存結果比對 → 只改有差的」。
 //
 // 流程（每天一次，結束隔天起算）：
 //   1. 開關（system_settings.rating_enabled）關閉 → 什麼都不做。
 //   2. 讀結束日在 [2027-01-01, 台灣今天) 的非輪空對戰，排除測試聯盟與還沒定案的；棄隊（缺統計列）照常計分。
 //   3. 依結束日整批重放（同一天的對戰用該日之前的分數，與處理順序無關）。
-//   4. 和資料庫裡已存的歷史列比對，找出第一個不一樣的結算日（例如某場分數在 7 天內被 update_matchup_scores 修正）：
-//      從那天起的歷史列整批刪掉重寫；沒有差異就一列都不寫（冪等，重跑結果相同）。
-//   5. manager_ratings（每人目前分數）每次都和重放結果比對、只改有差異的，所以上一步中途失敗也會在下一次補齊。
+//   4. 和資料庫裡已存的歷史列比對，找出第一個不一樣的結算日（例如某場分數在 7 天內被 update_matchup_scores 修正），
+//      同時比對 manager_ratings（每人目前分數）。沒有任何差異就一列都不寫（冪等，重跑結果相同）。
+//   5. 有差異 → 呼叫 repo.applyReplay：一個資料庫交易內「刪除自那天起的歷史、寫回、更新 manager_ratings、移除不存在的玩家」，
+//      失敗整個還原（不會留下缺列）。資料庫用 advisory lock 讓同時只有一個結算在寫（拿不到鎖回傳 busy），
+//      並在鎖內用「讀取歷史時記下的列數與最大 id」確認這段時間沒有別的結算改過資料（不同回傳 stale）：
+//      stale 會立刻重新讀取、重放一次（最多 MAX_ATTEMPTS 次），仍然 stale 就略過本次，下一次執行會重新比對。
 //
 // 不處理（留給之後的 PR）：實力分、聯盟強度、錨點拉回、季末拉回、顯示。
+
+// 單次重寫的歷史列上限。每場對戰 2 列、每季約 3200 場 ≈ 6400 列（JSON 約 2 MB），整季重寫也遠低於上限；
+// 只有「很多季之前的資料被改動、得從很早的結算日重寫」才可能碰到。超過時明確失敗，不要送出可能被閘道擋下的超大請求。
+export const MAX_REWRITE_ROWS = 20000
+export const MAX_ATTEMPTS = 2
 
 const toMatchup = (row, scoringTypes) => ({
   id: row.id,
@@ -53,6 +61,14 @@ const unwrap = (result, what) => {
   return result.data
 }
 
+// 資料異常的數量（>0 才寫進 cron_business_runs 的 detail，讓排程健康頁看得到；pg_net 不保存網站的回應，只看 route 回應是看不到的）
+const anomalyNote = ({ skipped, unknownScoring }) => {
+  const parts = []
+  if (skipped > 0) parts.push(`略過 ${skipped} 場（勝者不是雙方或自己對自己）`)
+  if (unknownScoring > 0) parts.push(`找不到計分方式 ${unknownScoring} 場`)
+  return parts.length ? `；${parts.join('；')}` : ''
+}
+
 /**
  * 建立結算函式。repo、readFlag 可以換掉（測試用記憶體假資料）；預設用真的資料庫。
  * 回傳 async ({ now }) => 結果摘要；不會丟錯（失敗回 { ok: false, error }，並盡量記進 cron_business_runs）。
@@ -66,6 +82,69 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
     }
   }
 
+  // 讀取、重放、比對、（有差異才）寫入一次。回傳 { status: 'applied' | 'unchanged' | 'busy' | 'stale', ... }
+  async function runOnce(today) {
+    const matchupRows = unwrap(await repo.listMatchups(RATING_EPOCH_DATE, today), '讀取對戰')
+    const testLeagueIds = new Set(unwrap(await repo.listTestLeagueIds(), '讀取測試聯盟').map((r) => r.league_id))
+    const candidateRows = matchupRows.filter((r) => !testLeagueIds.has(r.league_id))
+    const leagueIds = [...new Set(candidateRows.map((r) => r.league_id))]
+    const scoringTypes = new Map(unwrap(await repo.listScoringTypes(leagueIds), '讀取聯盟計分方式').map((r) => [r.league_id, r.scoring_type]))
+
+    const settleable = []
+    let unknownScoring = 0
+    for (const r of candidateRows) {
+      const m = toMatchup(r, scoringTypes)
+      if (!isSettleable(m, { today })) continue
+      if (!m.scoringType) {
+        unknownScoring++
+        continue
+      }
+      settleable.push(m)
+    }
+
+    const computed = replay(settleable)
+    const storedRows = unwrap(await repo.listHistory(RATING_EPOCH_DATE), '讀取已存的結算')
+    // 讀取指紋：寫入前由資料庫在鎖內再算一次（歷史表的列數與最大 id）
+    const expectedCount = storedRows.length
+    const expectedMaxId = storedRows.reduce((max, r) => Math.max(max, Number(r.id) || 0), 0)
+    const stored = storedRows.map(historyFromDb)
+    const fromBatch = firstDifferentBatch(stored, computed.rows)
+
+    const storedRatings = unwrap(await repo.listRatings(), '讀取目前戰績分').map(ratingFromDb)
+    const { upsert, remove } = diffRatings(storedRatings, computed.ratings)
+
+    const base = {
+      today,
+      matchups: settleable.length,
+      players: Object.keys(computed.ratings).length,
+      fromBatch,
+      historyDeleted: fromBatch ? stored.filter((r) => r.batchDate >= fromBatch).length : 0,
+      historyWritten: 0,
+      ratingsUpdated: 0,
+      ratingsRemoved: 0,
+      skipped: computed.skipped.length,
+      unknownScoring,
+    }
+    if (!fromBatch && !upsert.length && !remove.length) return { status: 'unchanged', ...base }
+
+    const fresh = fromBatch ? computed.rows.filter((r) => r.batchDate >= fromBatch) : []
+    if (fresh.length > MAX_REWRITE_ROWS) {
+      throw new Error(`要重寫的歷史列有 ${fresh.length} 列，超過單次上限 ${MAX_REWRITE_ROWS}（從 ${fromBatch} 起）；請改成分次處理後再執行`)
+    }
+    const applied = unwrap(await repo.applyReplay({
+      expectedCount,
+      expectedMaxId,
+      fromDate: fromBatch,
+      history: fresh.map(historyToDb),
+      upsert: upsert.map(ratingToDb),
+      remove,
+    }), '寫入結算')
+    const status = applied?.status
+    if (status === 'busy' || status === 'stale') return { status, ...base }
+    if (status !== 'applied') throw new Error(`寫入結算失敗：資料庫回應未預期（${JSON.stringify(applied)}）`)
+    return { status: 'applied', ...base, historyDeleted: applied.deleted ?? base.historyDeleted, historyWritten: applied.inserted ?? fresh.length, ratingsUpdated: upsert.length, ratingsRemoved: remove.length }
+  }
+
   return async function settleRatings({ now = new Date() } = {}) {
     try {
       const flag = await readFlagFn('rating')
@@ -77,71 +156,27 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
       }
 
       const today = getTaiwanDateString(now)
-      const matchupRows = unwrap(await repo.listMatchups(RATING_EPOCH_DATE, today), '讀取對戰')
-      const testLeagueIds = new Set(unwrap(await repo.listTestLeagueIds(), '讀取測試聯盟').map((r) => r.league_id))
-      const candidateRows = matchupRows.filter((r) => !testLeagueIds.has(r.league_id))
-      const leagueIds = [...new Set(candidateRows.map((r) => r.league_id))]
-      const scoringTypes = new Map(unwrap(await repo.listScoringTypes(leagueIds), '讀取聯盟計分方式').map((r) => [r.league_id, r.scoring_type]))
+      let out
+      let attempts = 0
+      do {
+        attempts++
+        out = await runOnce(today)
+      } while (out.status === 'stale' && attempts < MAX_ATTEMPTS)
 
-      const settleable = []
-      let unknownScoring = 0
-      for (const r of candidateRows) {
-        const m = toMatchup(r, scoringTypes)
-        if (!isSettleable(m, { today })) continue
-        if (!m.scoringType) {
-          unknownScoring++
-          continue
-        }
-        settleable.push(m)
-      }
-
-      const computed = replay(settleable)
-      const stored = unwrap(await repo.listHistory(RATING_EPOCH_DATE), '讀取已存的結算').map(historyFromDb)
-      const fromBatch = firstDifferentBatch(stored, computed.rows)
-
-      let deleted = 0
-      let inserted = 0
-      if (fromBatch) {
-        deleted = stored.filter((r) => r.batchDate >= fromBatch).length
-        const del = await repo.deleteHistoryFrom(fromBatch)
-        if (del.error) throw new Error(`刪除舊的結算失敗：${del.error.message || del.error}`)
-        const fresh = computed.rows.filter((r) => r.batchDate >= fromBatch)
-        const up = await repo.upsertHistory(fresh.map(historyToDb))
-        if (up.error) throw new Error(`寫入結算失敗：${up.error.message || up.error}`)
-        inserted = fresh.length
-      }
-
-      const storedRatings = unwrap(await repo.listRatings(), '讀取目前戰績分').map(ratingFromDb)
-      const { upsert, remove } = diffRatings(storedRatings, computed.ratings)
-      if (upsert.length) {
-        const res = await repo.upsertRatings(upsert.map(ratingToDb))
-        if (res.error) throw new Error(`更新戰績分失敗：${res.error.message || res.error}`)
-      }
-      if (remove.length) {
-        const res = await repo.deleteRatings(remove)
-        if (res.error) throw new Error(`移除戰績分失敗：${res.error.message || res.error}`)
-      }
-
-      const result = {
-        ok: true,
-        today,
-        matchups: settleable.length,
-        players: Object.keys(computed.ratings).length,
-        fromBatch,
-        historyDeleted: deleted,
-        historyWritten: inserted,
-        ratingsUpdated: upsert.length,
-        ratingsRemoved: remove.length,
-        skipped: computed.skipped.length,
-        unknownScoring,
+      const { status, ...rest } = out
+      const note = anomalyNote(rest)
+      if (status === 'busy' || status === 'stale') {
+        const why = status === 'busy' ? '另一個結算正在寫入' : '讀取後資料又被別的結算改過'
+        await record({ ok: true, detail: `本次沒有寫入（${why}），下次執行會重新比對${note}` })
+        return { ok: true, deferred: status, attempts, ...rest }
       }
       await record({
         ok: true,
-        detail: fromBatch
-          ? `結算 ${settleable.length} 場、${result.players} 位玩家；從 ${fromBatch} 起改寫 ${inserted} 列（刪 ${deleted}）`
-          : `結算 ${settleable.length} 場、${result.players} 位玩家；沒有變動`,
+        detail: rest.fromBatch
+          ? `結算 ${rest.matchups} 場、${rest.players} 位玩家；從 ${rest.fromBatch} 起改寫 ${rest.historyWritten} 列（刪 ${rest.historyDeleted}）${note}`
+          : `結算 ${rest.matchups} 場、${rest.players} 位玩家；${status === 'applied' ? '只更新目前戰績分' : '沒有變動'}${note}`,
       })
-      return result
+      return { ok: true, attempts, ...rest }
     } catch (e) {
       const error = friendlyError(e, '積分結算失敗', true)
       await record({ ok: false, error: String(e?.message || error).slice(0, 300) })
