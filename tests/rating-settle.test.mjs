@@ -6,7 +6,7 @@ import { createFakeRatingRepo, dbMatchup } from './rating-fake-repo.mjs'
 // 服務會 import 真的 repo（supabaseAdmin）；先裝假的資料庫（也設好環境變數），結算本身用記憶體假 repo。
 const fakeDb = installFakeDb()
 after(() => fakeDb.restore())
-const { createSettleRatings } = await import('../src/lib/server/domains/rating/service.js')
+const { createSettleRatings, MAX_REWRITE_ROWS, MAX_ATTEMPTS } = await import('../src/lib/server/domains/rating/service.js')
 const { settleMatchup } = await import('../src/lib/shared/rating.js')
 
 // 結算服務（#484 PR 3）：用記憶體假 repo 驗證「整批重放 → 和已存結果比對 → 只改有差的」。只用 ZZ 假玩家與假聯盟。
@@ -137,13 +137,14 @@ test('冪等：同一天重複執行不會重複加分，第二次一列都不�
   const first = await settle({ now: afterDay(3) })
   assert.equal(first.historyWritten, 12)
   const state1 = snapshot(repo)
-  const writes = () => ['deleteHistoryFrom', 'upsertHistory', 'upsertRatings', 'deleteRatings'].map((f) => repo.callsTo(f).length)
+  const writes = () => repo.callsTo('applyReplay').length
   const w1 = writes()
   const second = await settle({ now: afterDay(3) })
   assert.equal(second.fromBatch, null)
   assert.equal(second.historyWritten, 0)
   assert.equal(second.ratingsUpdated, 0)
-  assert.deepEqual(writes(), w1, '沒有任何寫入呼叫')
+  assert.equal(writes(), w1, '沒有任何寫入呼叫')
+  assert.equal(w1, 1, '第一次結算只有一次寫入呼叫（單一交易）')
   assert.equal(snapshot(repo), state1)
 })
 
@@ -171,15 +172,15 @@ test('分數被修正：從那一批起整批改寫，前面的批次不動，�
   // 第 2 批（day(1)）的 w2a：update_matchup_scores 在 7 天內重算，勝者從 C 變成 A
   const w2a = repo.state.matchups.find((m) => m.id === 'w2a')
   Object.assign(w2a, { winner_manager_id: 'ZZ-A', score_a: 7, score_b: 3 })
-  const upsertsBefore = repo.callsTo('upsertHistory').length
+  const applyBefore = repo.callsTo('applyReplay').length
   const out = await settle({ now: afterDay(3) })
   assert.equal(out.fromBatch, day(1))
-  assert.equal(repo.callsTo('deleteHistoryFrom').at(-1).args[0], day(1))
+  assert.equal(repo.callsTo('applyReplay').length, applyBefore + 1, '整個重寫只有一次呼叫（一個交易）')
+  const call = repo.callsTo('applyReplay').at(-1).args[0]
+  assert.equal(call.fromDate, day(1))
   // 只重寫 day(1) 起的列（8 列），不碰 day(0)
-  const lastUpsert = repo.callsTo('upsertHistory').at(-1).args[0]
-  assert.equal(repo.callsTo('upsertHistory').length, upsertsBefore + 1)
-  assert.equal(lastUpsert.length, 8)
-  assert.ok(lastUpsert.every((r) => r.batch_date >= day(1)))
+  assert.equal(call.history.length, 8)
+  assert.ok(call.history.every((r) => r.batch_date >= day(1)))
   assert.deepEqual(repo.state.history.filter((r) => r.batch_date === day(0)).map((r) => ({ ...r })), day0Rows)
 
   // 結果等同「用修正後的對戰，從頭完整重放」
@@ -213,13 +214,15 @@ test('守恆：manager_ratings 的總和恆為 500 × 人數（含重算之後�
   assert.ok(Math.abs(sum(repo) - 2000) < 1e-6)
 })
 
-test('寫入中途失敗：回報失敗並記錄，下一次執行補齊，最後結果與一次成功相同', async () => {
+test('寫入失敗：回報失敗並記錄，資料表完全沒有改動（不會留下缺列），下一次執行補齊，最後結果與一次成功相同', async () => {
   const { repo, settle } = make({ matchups: season() })
-  repo.failNext('upsertHistory')
+  repo.failNext('applyReplay')
   const bad = await settle({ now: afterDay(3) })
   assert.equal(bad.ok, false)
   assert.equal(repo.state.cronRuns.at(-1).ok, false)
   assert.match(repo.state.cronRuns.at(-1).error, /寫入結算失敗/)
+  assert.equal(repo.state.history.length, 0)
+  assert.equal(repo.state.ratings.length, 0)
 
   const good = await settle({ now: afterDay(3) })
   assert.equal(good.ok, true)
@@ -228,16 +231,104 @@ test('寫入中途失敗：回報失敗並記錄，下一次執行補齊，最�
   assert.equal(snapshot(repo), snapshot(clean.repo))
 })
 
-test('歷史列寫好了但 manager_ratings 沒更新（中途失敗）：下一次只補 manager_ratings', async () => {
+test('重寫途中失敗：已存的歷史與 manager_ratings 原封不動（沒有缺列），下一次執行才改寫完成', async () => {
   const { repo, settle } = make({ matchups: season() })
-  repo.failNext('upsertRatings')
-  assert.equal((await settle({ now: afterDay(3) })).ok, false)
-  assert.equal(repo.state.history.length, 12)
-  assert.equal(repo.state.ratings.length, 0)
+  await settle({ now: afterDay(3) })
+  const before = snapshot(repo)
+  const idsBefore = repo.state.history.map((r) => r.id).sort()
+
+  Object.assign(repo.state.matchups.find((m) => m.id === 'w2a'), { winner_manager_id: 'ZZ-A', score_a: 7, score_b: 3 })
+  repo.failNext('applyReplay')
+  const bad = await settle({ now: afterDay(3) })
+  assert.equal(bad.ok, false)
+  assert.equal(snapshot(repo), before, '失敗時歷史與 manager_ratings 都沒變')
+  assert.deepEqual(repo.state.history.map((r) => r.id).sort(), idsBefore, '沒有任何列被刪掉或換掉')
+  assert.equal(repo.state.history.length, 12, '沒有缺列')
+
+  const good = await settle({ now: afterDay(3) })
+  assert.equal(good.ok, true)
+  assert.equal(good.fromBatch, day(1))
+  const clean = make({ matchups: repo.state.matchups })
+  await clean.settle({ now: afterDay(3) })
+  assert.equal(snapshot(repo), snapshot(clean.repo))
+})
+
+test('兩次結算交錯：A 讀完之後 B 先寫完，A 寫入時發現指紋不符（stale）→ 重新讀取、重放，不會用過時結果覆蓋，也不會重複列', async () => {
+  const { repo, settle } = make({ matchups: season() })
+  const settleB = createSettleRatings({ repo, readFlagFn: ON })
+  repo.beforeApply = async () => {
+    repo.beforeApply = null
+    const b = await settleB({ now: afterDay(3) }) // B 在 A 讀取之後、A 寫入之前完成整個結算
+    assert.equal(b.ok, true)
+    assert.equal(b.fromBatch, day(0))
+  }
+  const a = await settle({ now: afterDay(3) })
+  assert.equal(a.ok, true)
+  assert.equal(a.attempts, 2, '第一次 stale、第二次重新比對')
+  assert.equal(a.fromBatch, null, '重新讀取後已經一致，什麼都不用寫')
+  assert.equal(repo.state.history.length, 12, '沒有重複列')
+  const clean = make({ matchups: season() })
+  await clean.settle({ now: afterDay(3) })
+  assert.equal(snapshot(repo), snapshot(clean.repo))
+})
+
+test('一直 stale（每次讀取後資料又被改）：最多重試 MAX_ATTEMPTS 次，之後略過本次並記錄，不算失敗、資料表不動', async () => {
+  const { repo, settle } = make({ matchups: season() })
+  let injected = 0
+  repo.beforeApply = async () => {
+    // 模擬別的結算在這段時間又寫進一列新的歷史（最大 id 變大）
+    repo.state.history.push({ id: repo.state.nextId++, matchup_id: `junk${injected++}`, manager_id: 'ZZ-J', batch_date: day(0) })
+  }
   const out = await settle({ now: afterDay(3) })
   assert.equal(out.ok, true)
-  assert.equal(out.historyWritten, 0)
-  assert.equal(repo.state.ratings.length, 4)
+  assert.equal(out.deferred, 'stale')
+  assert.equal(out.attempts, MAX_ATTEMPTS)
+  assert.equal(injected, MAX_ATTEMPTS)
+  assert.equal(repo.state.history.filter((r) => !String(r.matchup_id).startsWith('junk')).length, 0, '沒有寫入任何結算列')
+  assert.equal(repo.state.cronRuns.at(-1).ok, true)
+  assert.match(repo.state.cronRuns.at(-1).detail, /重新比對/)
+})
+
+test('拿不到鎖（另一個結算正在寫）：回傳 busy、不寫入、不重試，記錄後下一次執行補上', async () => {
+  const { repo, settle } = make({ matchups: season() })
+  repo.holdLock()
+  const out = await settle({ now: afterDay(3) })
+  assert.equal(out.ok, true)
+  assert.equal(out.deferred, 'busy')
+  assert.equal(out.attempts, 1, 'busy 不重試')
+  assert.equal(repo.state.history.length, 0)
+  assert.match(repo.state.cronRuns.at(-1).detail, /另一個結算正在寫入/)
+  repo.releaseLock()
+  const next = await settle({ now: afterDay(3) })
+  assert.equal(next.ok, true)
+  assert.equal(repo.state.history.length, 12)
+})
+
+test('只有 manager_ratings 需要更新（歷史沒變）：fromDate 為 null，歷史列一列都不送', async () => {
+  const { repo, settle } = make({ matchups: season() })
+  await settle({ now: afterDay(3) })
+  repo.state.ratings[0].rating += 5 // 例如被人手動改過
+  const idsBefore = repo.state.history.map((r) => r.id).sort()
+  const out = await settle({ now: afterDay(3) })
+  assert.equal(out.ok, true)
+  assert.equal(out.fromBatch, null)
+  const call = repo.callsTo('applyReplay').at(-1).args[0]
+  assert.equal(call.fromDate, null)
+  assert.deepEqual(call.history, [])
+  assert.deepEqual(repo.state.history.map((r) => r.id).sort(), idsBefore, '歷史列沒被動到（連 id 都沒換）')
+  const clean = make({ matchups: season() })
+  await clean.settle({ now: afterDay(3) })
+  assert.equal(snapshot(repo), snapshot(clean.repo))
+})
+
+test('單次重寫的歷史列超過上限：明確失敗並記錄，不送出請求', async () => {
+  const n = MAX_REWRITE_ROWS / 2 + 1
+  const big = Array.from({ length: n }, (_, i) => dbMatchup({ id: `big${i}`, manager_id_a: `ZZ-a${i}`, manager_id_b: `ZZ-b${i}`, winner_manager_id: `ZZ-a${i}` }))
+  const { repo, settle } = make({ matchups: big })
+  const out = await settle({ now: afterDay(0) })
+  assert.equal(out.ok, false)
+  assert.equal(repo.callsTo('applyReplay').length, 0)
+  assert.match(repo.state.cronRuns.at(-1).error, /超過單次上限/)
 })
 
 test('manager_ratings 裡已不存在的玩家（對戰被取消定案）會被移除', async () => {
@@ -263,4 +354,32 @@ test('One Win、Fantasy Points 只看勝負：6:4 險勝和 10:0 完勝加分一
   await settle({ now: afterDay(0) })
   const deltaOf = (id, m) => repo.state.history.find((r) => r.matchup_id === id && r.manager_id === m).delta
   assert.equal(deltaOf('c1', 'ZZ-A'), deltaOf('c2', 'ZZ-C'))
+})
+
+test('觀測性：略過的對戰（勝者不是雙方）與找不到計分方式的數量大於 0 時寫進 cron_business_runs 的 detail；等於 0 時不出現', async () => {
+  const normal = make({ matchups: season() })
+  await normal.settle({ now: afterDay(3) })
+  assert.doesNotMatch(normal.repo.state.cronRuns.at(-1).detail, /略過|找不到計分方式/)
+
+  const badWinner = dbMatchup({ id: 'bad1', manager_id_a: 'ZZ-X', manager_id_b: 'ZZ-Y', winner_manager_id: 'ZZ-OTHER' })
+  const selfPlay = dbMatchup({ id: 'bad2', manager_id_a: 'ZZ-S', manager_id_b: 'ZZ-S', winner_manager_id: 'ZZ-S' })
+  const stray = dbMatchup({ id: 'bad3', league_id: 'L-unknown', manager_id_a: 'ZZ-P', manager_id_b: 'ZZ-Q', winner_manager_id: 'ZZ-P' })
+  const { repo, settle } = make({ matchups: [...season(), badWinner, selfPlay, stray] })
+  const out = await settle({ now: afterDay(3) })
+  assert.equal(out.ok, true)
+  assert.equal(out.skipped, 2)
+  assert.equal(out.unknownScoring, 1)
+  const detail = repo.state.cronRuns.at(-1).detail
+  assert.equal(repo.state.cronRuns.at(-1).ok, true, '資料異常不算排程失敗')
+  assert.match(detail, /略過 2 場（勝者不是雙方或自己對自己）/)
+  assert.match(detail, /找不到計分方式 1 場/)
+})
+
+test('is_tie = true 且 winner_manager_id 有值：視為和局（與 PR 1 報告一致），雙方各一列都是 tie', async () => {
+  const tied = dbMatchup({ id: 'tie1', winner_manager_id: 'ZZ-A', is_tie: true, score_a: 5, score_b: 5, week_type: 'playoffs' })
+  const { repo, settle } = make({ matchups: [tied] })
+  const out = await settle({ now: afterDay(0) })
+  assert.equal(out.ok, true)
+  assert.deepEqual(repo.state.history.map((r) => r.result), ['tie', 'tie'])
+  assert.deepEqual(repo.state.ratings.map((r) => r.rating).sort(), [500, 500])
 })

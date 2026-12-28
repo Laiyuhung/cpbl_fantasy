@@ -9,6 +9,7 @@ const read = (p) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8').re
 const tables = read('supabase/migrations/20270166_rating_tables.sql')
 const inherit = read('supabase/migrations/20270167_test_league_inherit_renewal.sql')
 const schedule = read('supabase/migrations/20270168_rating_settle_schedule.sql')
+const apply = read('supabase/migrations/20270169_rating_apply_replay.sql')
 
 test('資料表：manager_ratings 主鍵是玩家、起點 500；歷史表對 (matchup_id, manager_id) 唯一，結果只能是 win／tie／loss', () => {
   assert.match(tables, /create table if not exists public\.manager_ratings \(\s+manager_id uuid primary key references public\.managers\(manager_id\) on delete cascade,\s+rating double precision not null default 500/)
@@ -28,6 +29,18 @@ test('資料表只有 service_role 能讀寫（RLS 開啟、anon／authenticated
   assert.doesNotMatch(tables, /create policy/)
   assert.doesNotMatch(tables, /^\s*(insert into public\.manager_|update |delete from public\.manager_)/m)
   assert.match(tables, /insert into public\.schema_migrations \(version\) values \('20270166_rating_tables'\) on conflict do nothing/)
+})
+
+test('授權只能給 service_role：任何 grant 語句都不能出現 anon／authenticated／public（結尾錨定，避免 "to service_role, authenticated" 抵銷前面的 revoke）', () => {
+  for (const [name, sql] of Object.entries({ tables, inherit, schedule, apply })) {
+    assert.doesNotMatch(sql, /grant[^;]*\bto\b[^;]*\b(anon|authenticated|public)\b/i, name)
+    for (const stmt of sql.match(/^\s*grant\b[^;]*;/gim) || []) {
+      assert.match(stmt, /\bto service_role;\s*$/i, `${name}：${stmt.trim()}`)
+    }
+  }
+  // 反向確認這條規則真的抓得到：加一個授權給 authenticated 的語句就會被擋下
+  const bad = tables.replace('to service_role;', 'to service_role, authenticated;')
+  assert.match(bad, /grant[^;]*\bto\b[^;]*\b(anon|authenticated|public)\b/i)
 })
 
 test('續聯盟觸發器：新增續聯盟時繼承測試標記；SECURITY DEFINER、固定 search_path；失敗不擋建立聯盟；可重複執行', () => {
@@ -54,8 +67,32 @@ test('排程：每天台灣 01:10、只呼叫網站（不在資料庫重複實�
   assert.doesNotMatch(code, /rating_enabled/)
 })
 
+test('整批重寫函式 rating_apply_replay：同一交易內刪除＋寫回＋更新＋移除；advisory lock 與讀取指紋；SECURITY DEFINER、只有 service_role 能執行', () => {
+  assert.match(apply, /create or replace function public\.rating_apply_replay\(\s+p_expected_count bigint,\s+p_expected_max_id bigint,\s+p_from_date date,\s+p_history jsonb,\s+p_upsert jsonb,\s+p_remove jsonb\s+\) returns jsonb\s+language plpgsql\s+security definer\s+set search_path = public, pg_temp/)
+  assert.match(apply, /pg_try_advisory_xact_lock\(hashtext\('rating-settle'\)::bigint\)/)
+  assert.match(apply, /return jsonb_build_object\('status', 'busy'\)/)
+  assert.match(apply, /select count\(\*\), coalesce\(max\(id\), 0\) into v_count, v_max from public\.manager_rating_history/)
+  assert.match(apply, /if v_count <> p_expected_count or v_max <> p_expected_max_id then\s+return jsonb_build_object\('status', 'stale'\)/)
+  assert.match(apply, /delete from public\.manager_rating_history where batch_date >= p_from_date/)
+  assert.match(apply, /insert into public\.manager_rating_history \(/)
+  assert.match(apply, /insert into public\.manager_ratings \(manager_id, rating, games, last_batch_date, updated_at\)[\s\S]*on conflict \(manager_id\) do update/)
+  assert.match(apply, /delete from public\.manager_ratings\s+where manager_id in/)
+  // 鎖要在任何讀寫之前
+  assert.ok(apply.indexOf('pg_try_advisory_xact_lock') < apply.indexOf('delete from public.manager_rating_history'))
+  assert.ok(apply.indexOf("'stale'") < apply.indexOf('delete from public.manager_rating_history'))
+  assert.match(apply, /revoke all on function public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\) from public, anon, authenticated/)
+  assert.match(apply, /grant execute on function public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\) to service_role/)
+  assert.match(apply, /insert into public\.schema_migrations \(version\) values \('20270169_rating_apply_replay'\) on conflict do nothing/)
+  assert.doesNotMatch(apply, /power\(|\^\s*\(/i, '沒有 Elo 數學')
+})
+
+test('排程入口函式與續聯盟觸發器函式：EXECUTE 只留給擁有者（與 purge_unverified_accounts 一致），service_role 也收回', () => {
+  assert.match(apply, /revoke all on function public\.rating_settle_tick\(\) from service_role/)
+  assert.match(apply, /revoke all on function public\.trg_test_league_inherit_renewal\(\) from service_role/)
+})
+
 test('公式只有 src/lib/shared/rating.js 一份：SQL 與結算服務／repo／route 都沒有 Elo 的數學', () => {
-  for (const sql of [tables, inherit, schedule]) {
+  for (const sql of [tables, inherit, schedule, apply]) {
     assert.doesNotMatch(sql, /power\(|\^\s*\(/i)
   }
   for (const f of ['src/lib/server/domains/rating/service.js', 'src/lib/server/domains/rating/repo.js', 'src/app/api/cron/rating-settle/route.js']) {
@@ -78,6 +115,11 @@ test('rollback 檔：取消排程、刪函式與觸發器、刪資料表、取�
   assert.match(c, /perform cron\.unschedule\('rating-settle'\)/)
   assert.match(c, /drop function if exists public\.rating_settle_tick\(\)/)
   assert.match(c, /delete from public\.schema_migrations where version = '20270168_rating_settle_schedule'/)
+  const d = read('supabase/rollbacks/rollback_rating_apply_replay.sql')
+  assert.match(d, /drop function if exists public\.rating_apply_replay\(bigint, bigint, date, jsonb, jsonb, jsonb\)/)
+  assert.match(d, /grant execute on function public\.rating_settle_tick\(\) to service_role/)
+  assert.match(d, /grant execute on function public\.trg_test_league_inherit_renewal\(\) to service_role/)
+  assert.match(d, /delete from public\.schema_migrations where version = '20270169_rating_apply_replay'/)
 })
 
 test('總開關 rating_enabled 預設關閉；排程與函式有登記在文件與排程健康頁', async () => {
@@ -86,6 +128,7 @@ test('總開關 rating_enabled 預設關閉；排程與函式有登記在文件�
   const fn = read('supabase/FUNCTIONS.md')
   assert.match(fn, /\| `rating_settle_tick` \|/)
   assert.match(fn, /\| `trg_test_league_inherit_renewal` \|/)
+  assert.match(fn, /\| `rating_apply_replay` \|/)
   assert.match(fn, /\| rating-settle \| `10 17 \* \* \*` \|/)
   const { cronJobInfo } = await import('../src/lib/shared/cronJobInfo.js')
   const info = cronJobInfo('rating-settle')
