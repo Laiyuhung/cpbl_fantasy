@@ -6,11 +6,13 @@ import {
   SKILL_DEFAULTS,
   startingSlots,
   snapTies,
+  olsFit,
   olsResiduals,
   percentiles,
   teamKey,
   computeWeeklyP,
   computeSkillScores,
+  skillProvider,
 } from '../src/lib/shared/ratingSkill.js'
 import { skillScore } from '../src/lib/shared/rating.js'
 import { computeP, defaultQualifies } from '../scripts/lib/rating-prelim-core.mjs'
@@ -305,27 +307,201 @@ test('不活躍（b_pa 與 p_outs 都是 0）的球隊週沒有 P，也不進池
   assert.equal(forced.teamP.has(teamKey(tw[0])), true)
 })
 
-test('設定護欄：超出觀測範圍的名額與隊數夾在邊界內，並回報命中的聯盟', () => {
+// ─────────────────────────────────────────────────────────────
+// #493 設定護欄：範圍內不變、1.5 倍以內外插、超出 1.5 倍視為中性
+test('設定護欄（#493）：範圍內不變；1.5 倍以內不夾、直接外插；超出 1.5 倍視為中性，並回報動作與命中聯盟數', () => {
   const stats = (i) => ({ b_pa: 10, b_hr: 3 + (i % 3), p_outs: 30, p_k: 10 + i })
-  const inRange = pool(8, stats, { leagueSize: 10, bat: 17, pit: 11 })
-  const outRange = pool(8, stats, { leagueSize: 12, bat: 20, pit: 14 })
-  const a = computeWeeklyP(inRange)
-  const b = computeWeeklyP(outRange)
-  inRange.forEach((t, i) => near(a.teamP.get(teamKey(t)), b.teamP.get(teamKey(outRange[i])), 1e-12, `第 ${i} 隊`))
-  assert.equal(a.outOfRange.length, 0)
-  const fields = new Set(b.outOfRange.filter((x) => x.league_id === 'l0').map((x) => x.field))
-  assert.deepEqual([...fields].sort(), ['batterSlots', 'pitcherSlots', 'teams'])
-  const teams = b.outOfRange.find((x) => x.league_id === 'l0' && x.field === 'teams')
-  assert.equal(teams.value, 12)
-  assert.equal(teams.clamped, 10)
-  // 太小也夾住；跨週同聯盟同欄位只列一次
-  const lowest = [...pool(8, stats, { leagueSize: 1, bat: 2, pit: 1 }), ...pool(8, stats, { leagueSize: 1, bat: 2, pit: 1, week: WEEKS[1] })]
-  const c = computeWeeklyP(lowest)
-  assert.equal(c.outOfRange.filter((x) => x.league_id === 'l0' && x.field === 'teams').length, 1)
-  assert.equal(c.outOfRange.find((x) => x.field === 'batterSlots').clamped, OBSERVED_RANGE.batterSlots[0])
-  // 範圍常數可覆寫
-  const wide = computeWeeklyP(outRange, { range: { batterSlots: [6, 30], pitcherSlots: [3, 30], teams: [2, 30] } })
+  const run = (cfg) => computeWeeklyP(pool(8, stats, cfg))
+  const entry = (r, field) => r.outOfRange.find((x) => x.league_id === 'l0' && x.field === field)
+
+  const inside = run({ leagueSize: 10, bat: 17, pit: 11 })
+  assert.equal(inside.outOfRange.length, 0)
+  assert.deepEqual(inside.stats.outOfRangeLeagues, { extrapolated: 0, neutral: 0 })
+
+  // 邊界：打擊先發 4～25.5（6 ÷ 1.5、17 × 1.5）、投手先發 2～16.5、隊數 4/3～15
+  for (const [field, key, lowOk, lowBad, highOk, highBad] of [
+    ['batterSlots', 'bat', 4, 3.9, 25.5, 25.6],
+    ['pitcherSlots', 'pit', 2, 1.9, 16.5, 16.6],
+    ['teams', 'leagueSize', 4 / 3, 1.3, 15, 15.1],
+  ]) {
+    const base = { leagueSize: 6, bat: 9, pit: 6 }
+    for (const [value, action] of [[lowOk, 'extrapolated'], [lowBad, 'neutral'], [highOk, 'extrapolated'], [highBad, 'neutral']]) {
+      const r = run({ ...base, [key]: value })
+      const e = entry(r, field)
+      assert.ok(e, `${field}=${value} 應命中護欄`)
+      assert.equal(e.action, action, `${field}=${value}`)
+      assert.equal(e.value, value)
+      assert.deepEqual(e.range, field === 'batterSlots' ? [6, 17] : field === 'pitcherSlots' ? [3, 11] : [2, 10])
+      assert.equal(r.stats.outOfRangeLeagues[action], 8, `8 個各自獨立的聯盟都命中（${field}=${value}）`)
+    }
+  }
+
+  // 同一聯盟的多個欄位：只要有一個是 neutral，該聯盟就算 neutral；每個聯盟只算一次
+  const both = run({ leagueSize: 12, bat: 30, pit: 6 })
+  assert.deepEqual(both.stats.outOfRangeLeagues, { extrapolated: 0, neutral: 8 })
+  assert.deepEqual(both.outOfRange.filter((x) => x.league_id === 'l0').map((x) => [x.field, x.action]), [['batterSlots', 'neutral'], ['teams', 'extrapolated']])
+
+  // 範圍與倍數都可覆寫
+  assert.equal(run({ leagueSize: 12, bat: 20, pit: 14 }).outOfRange.every((x) => x.action === 'extrapolated'), true)
+  const wide = computeWeeklyP(pool(8, stats, { leagueSize: 12, bat: 20, pit: 14 }), { range: { batterSlots: [6, 30], pitcherSlots: [3, 30], teams: [2, 30] } })
   assert.equal(wide.outOfRange.length, 0)
+  const strict = computeWeeklyP(pool(8, stats, { leagueSize: 12, bat: 20, pit: 14 }), { extrapolateFactor: 1 })
+  assert.ok(strict.outOfRange.every((x) => x.action === 'neutral'))
+
+  // 同聯盟同欄位跨週只列一次，取離範圍最遠的值
+  const w0 = pool(8, stats, { leagueSize: 6, bat: 20, pit: 6, week: WEEKS[0] })
+  const w1 = pool(8, stats, { leagueSize: 6, bat: 24, pit: 6, week: WEEKS[1] })
+  const twice = computeWeeklyP([...w0, ...w1])
+  const bats = twice.outOfRange.filter((x) => x.league_id === 'l0' && x.field === 'batterSlots')
+  assert.equal(bats.length, 1)
+  assert.equal(bats[0].value, 24)
+})
+
+test('設定護欄（#493）：超出範圍的 neutral 該邊類別 P 恰為 0.5，且不進別人的池；整隊 neutral 的週不佔實力分名額', () => {
+  const stats = (i) => ({ b_pa: 10, b_ab: 30, b_hr: i, b_rbi: i * 2, b_sb: i, b_r: i * 2 })
+  const normal = pool(8, stats, { leagueSize: 8, bat: 12 })
+  const huge = pool(8, stats, { leagueSize: 8, bat: 40 }).map((t, i) => ({ ...t, manager_id: `h${i}`, league_id: `H${i}` }))
+  const withHuge = computeWeeklyP([...normal, ...huge])
+  for (const t of huge) {
+    assert.equal(withHuge.teamP.get(teamKey(t)), 0.5, '超過 1.5 倍：打擊類別中性，投手類別沒有資料也是中性')
+    assert.equal(withHuge.managerWeeks.has(t.manager_id), false, '所有類別都中性 → 沒有資訊，不進玩家週 P')
+  }
+  assert.equal(withHuge.stats.uninformativeTeamWeeks, 8)
+  // 巨大聯盟不進池，所以不影響 normal 的 P
+  const alone = computeWeeklyP(normal)
+  for (const t of normal) near(withHuge.teamP.get(teamKey(t)), alone.teamP.get(teamKey(t)), 1e-12)
+})
+
+test('設定護欄（#493）：issue 的合成資料——名額特別多的聯盟，外插後平均 P 近 0.5；夾住則偏高；超出 1.5 倍視為中性', () => {
+  const rand = mulberry32(493)
+  const normalBat = [8, 10, 12, 14, 16, 9]
+  const make = (leagueId, bat, weekIdx) =>
+    Array.from({ length: 8 }, (_, k) => ({
+      manager_id: `${leagueId}-m${k}`,
+      league_id: leagueId,
+      week_start: WEEKS[weekIdx],
+      // 累積型成績隨打擊先發名額放大；投手端所有聯盟相同
+      stats: {
+        b_pa: bat * 4, b_ab: bat * 3.5, b_hr: bat * 0.8 + rand() * 4, b_rbi: bat * 2.4 + rand() * 8, b_sb: bat * 0.5 + rand() * 3, b_avg: 0.25 + rand() * 0.02, b_r: bat * 2.6 + rand() * 8,
+        p_outs: 60, p_k: 18 + rand() * 6, p_w: 2 + rand() * 2, p_era: 3.5 + rand(), p_whip: 1.2 + rand() * 0.2, p_qs: 1 + rand() * 2,
+      },
+      startingSlots: { bat, pit: 6 },
+      leagueSize: 8,
+    }))
+  const meanP = (r, leagueId) => {
+    const vals = [...r.teamP].filter(([k]) => k.startsWith(`${leagueId}|`)).map(([, v]) => v)
+    return vals.reduce((s, v) => s + v, 0) / vals.length
+  }
+  const run = (bigBat, opts) => {
+    const tws = []
+    for (let w = 0; w < 4; w++) {
+      normalBat.forEach((bat, i) => tws.push(...make(`N${i}`, bat, w)))
+      tws.push(...make('BIG', bigBat, w))
+    }
+    return computeWeeklyP(tws, opts)
+  }
+  const inRange = run(17)
+  assert.ok(Math.abs(meanP(inRange, 'BIG') - 0.5) < 0.06, `邊界 17：${meanP(inRange, 'BIG')}`)
+  const at24 = run(24)
+  assert.equal(at24.outOfRange.find((x) => x.league_id === 'BIG').action, 'extrapolated')
+  assert.ok(Math.abs(meanP(at24, 'BIG') - 0.5) < 0.06, `名額 24 外插：${meanP(at24, 'BIG')}`)
+  // 舊做法（夾在 17、成績不動）會讓這個聯盟的平均 P 偏高約 0.16～0.17：上面的斷言就是在鎖住「不夾」
+  // 名額 30 超過 25.5：打擊類別中性。五個打擊類別都是 0.5，投手類別與別人一樣，所以平均 P 近 0.5
+  const at30 = run(30)
+  assert.equal(at30.outOfRange.find((x) => x.league_id === 'BIG').action, 'neutral')
+  assert.ok(Math.abs(meanP(at30, 'BIG') - 0.5) < 0.06, `名額 30 中性：${meanP(at30, 'BIG')}`)
+  // 倍數放寬到 2 倍時 30 也外插，平均 P 仍近 0.5
+  const wide = run(30, { extrapolateFactor: 2 })
+  assert.equal(wide.outOfRange.find((x) => x.league_id === 'BIG').action, 'extrapolated')
+  assert.ok(Math.abs(meanP(wide, 'BIG') - 0.5) < 0.06, `名額 30 放寬外插：${meanP(wide, 'BIG')}`)
+})
+
+test('外插不影響別人的校正：只用範圍內的球隊擬合直線，外插的球隊用它預測', () => {
+  // 完全線性 y = 2x + 1：x 範圍內擬合後，範圍外的 x = 24 預測值也要吻合（殘差 0）
+  const xs = [[8, 8], [10, 8], [12, 8], [14, 8], [16, 8], [9, 8], [11, 8], [13, 8]]
+  const ys = xs.map(([x]) => 2 * x + 1)
+  const model = olsFit(xs, ys)
+  near(model.predict([24, 8]), 49, 1e-6)
+  const res = olsResiduals(xs, ys)
+  for (const r of res) near(r, 0, 1e-6)
+})
+
+test('外插的球隊不參與擬合：範圍內的球隊完全線性時，即使有外插的離群值，範圍內球隊的校正殘差仍全為 0（P 完全相同）', () => {
+  const bats = [8, 9, 10, 11, 12, 13, 14, 15, 24, 24, 24, 24] // 前 8 隊在範圍內、後 4 隊（名額 24）外插
+  const tws = pool(12, (i) => ({ b_pa: 10, b_hr: bats[i] < 20 ? 2 * bats[i] + 1 : 100 }), { leagueSize: 8, bat: 9 }).map((t, i) => ({ ...t, startingSlots: { bat: bats[i], pit: 6 } }))
+  const r = computeWeeklyP(tws)
+  const inRange = tws.slice(0, 8).map((t) => r.teamP.get(teamKey(t)))
+  for (const p of inRange) near(p, inRange[0], 1e-9, '範圍內的球隊殘差都是 0，P 應該完全相同')
+  assert.equal(r.outOfRange.filter((x) => x.action === 'extrapolated').length, 4)
+})
+
+// ─────────────────────────────────────────────────────────────
+test('中性週（#493）：隊數未知或池不足而整隊中性的週，不進玩家週 P，不佔最近 4 週的名額；teamP 仍有 0.5', () => {
+  const mk = (week, brokenFirst) =>
+    pool(9, (i) => ({ b_pa: 10, b_ab: 30, b_hr: i, b_rbi: i * 2, b_sb: i, b_r: i, p_outs: 30, p_k: i, p_w: i, p_qs: i }), { week }).map((t, i) =>
+      i === 0 && brokenFirst ? { ...t, leagueSize: undefined } : t,
+    )
+  const tws = [...mk(WEEKS[0], true), ...mk(WEEKS[1], false), ...mk(WEEKS[2], false), ...mk(WEEKS[3], false), ...mk(WEEKS[4], false)]
+  const r = computeWeeklyP(tws)
+  const m0 = r.managerWeeks.get('m0')
+  assert.deepEqual(m0.map((w) => w.week_start), [WEEKS[1], WEEKS[2], WEEKS[3], WEEKS[4]], '第一週整隊中性，不進玩家週 P')
+  assert.equal(r.teamP.get(teamKey(tws[0])), 0.5)
+  assert.equal(r.stats.uninformativeTeamWeeks, 1)
+  // 近 4 週都是真實資料（沒有被中性週佔名額）
+  const asOf = computeSkillScores({ managerWeeks: r.managerWeeks, asOfWeek: WEEKS[4] })
+  assert.equal(asOf.get('m0').weeks, 4)
+  // 部分類別有資訊、部分中性的球隊週仍然算數
+  const partial = computeWeeklyP(pool(9, (i) => ({ b_pa: 10, b_ab: 30, b_hr: i }), { week: WEEKS[0] }))
+  assert.equal(partial.managerWeeks.get('m3').length, 1)
+  assert.equal(partial.stats.uninformativeTeamWeeks, 0)
+  // 池不足 8 人：所有類別都中性 → 整隊沒有資訊
+  const small = computeWeeklyP(pool(7, (i) => ({ b_pa: 10, b_ab: 30, b_hr: i, p_outs: 30, p_k: i })))
+  assert.equal(small.managerWeeks.size, 0)
+  assert.equal(small.stats.uninformativeTeamWeeks, 7)
+})
+
+test('實力分視窗（#493）：太久沒打不採信；seasonStart 重設賽季；asOfDate 排除還沒打完的週', () => {
+  const week = (ws, P, we) => ({ week_start: ws, week_end: we ?? null, P, teams: 1 })
+  const mw = new Map([
+    ['recent', [week('2027-04-19', 0.8)]],
+    ['prior', [week('2026-12-28', 0.9), week('2027-03-29', 0.5)]],
+    ['onlyPrior', [week('2026-12-28', 0.9)]],
+    ['partial', [week('2027-04-05', 0.6, '2027-04-11'), week('2027-04-12', 0.2, '2027-04-18')]],
+  ])
+  // 太久沒打：最後一週距 asOfWeek 恰好 8 週還算，9 週不算
+  assert.ok(computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-06-14' }).has('recent'))
+  assert.equal(computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-06-21' }).has('recent'), false)
+  assert.ok(computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-06-21' }, { maxStaleWeeks: null }).has('recent'), 'null 關閉')
+  assert.ok(computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-06-21' }, { maxStaleWeeks: Infinity }).has('recent'), 'Infinity 關閉')
+  assert.ok(computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-06-21' }, { maxStaleWeeks: 9 }).has('recent'))
+  assert.equal(SKILL_DEFAULTS.maxStaleWeeks, 8)
+  // 賽季邊界：上一季的週不採信
+  const noSeason = computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-03-29' })
+  assert.equal(noSeason.get('prior').weeks, 2)
+  const season = computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-03-29', seasonStart: '2027-01-01' })
+  assert.equal(season.get('prior').weeks, 1)
+  near(season.get('prior').skill, skillScore({ weeklyPercentiles: [0.5] }), 1e-12)
+  assert.equal(season.has('onlyPrior'), false, '只有上一季資料的人沒有實力分')
+  // asOfDate：週結束日晚於它的不採信
+  const mid = computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-04-14', asOfDate: '2027-04-14' })
+  assert.equal(mid.get('partial').weeks, 1)
+  near(mid.get('partial').skill, skillScore({ weeklyPercentiles: [0.6] }), 1e-12)
+  const done = computeSkillScores({ managerWeeks: mw, asOfWeek: '2027-04-18', asOfDate: '2027-04-18' })
+  assert.equal(done.get('partial').weeks, 2)
+})
+
+test('skillProvider：每個結算日算一次；以結算日當 asOfWeek 與 asOfDate；leagueMembers 原樣帶出', () => {
+  const week = (ws, we, P) => ({ week_start: ws, week_end: we, P, teams: 1 })
+  const managerWeeks = new Map([['A', [week('2027-04-05', '2027-04-11', 0.8), week('2027-04-12', '2027-04-18', 0.2)]]])
+  const members = new Map([['L1', ['A']]])
+  const sp = skillProvider({ managerWeeks, leagueMembers: members })
+  assert.equal(sp.leagueMembers, members)
+  const a = sp.at('2027-04-11')
+  assert.equal(sp.at('2027-04-11'), a, '同一個結算日回同一個 Map')
+  near(a.get('A'), skillScore({ weeklyPercentiles: [0.8] }), 1e-12)
+  near(sp.at('2027-04-14').get('A'), skillScore({ weeklyPercentiles: [0.8] }), 1e-12) // 第二週還沒打完
+  near(sp.at('2027-04-18').get('A'), skillScore({ weeklyPercentiles: [0.8, 0.2] }), 1e-12)
+  assert.equal(sp.at('2027-03-01').has('A'), false)
 })
 
 test('設定資料不合法（隊數不是數字、名額 0 或缺）：該隊該邊類別視為中性，不爆', () => {
@@ -437,4 +613,6 @@ test('預設值與常數', () => {
   assert.deepEqual([...OBSERVED_RANGE.batterSlots], [6, 17])
   assert.deepEqual([...OBSERVED_RANGE.pitcherSlots], [3, 11])
   assert.deepEqual([...OBSERVED_RANGE.teams], [2, 10])
+  assert.equal(SKILL_DEFAULTS.extrapolateFactor, 1.5)
+  assert.equal(SKILL_DEFAULTS.maxStaleWeeks, 8)
 })

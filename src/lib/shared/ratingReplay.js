@@ -5,7 +5,7 @@
 // 所以不去「修補」單場，而是每次都從頭算一遍，和資料庫裡已存的結果比對，從第一個不一樣的結算日起整批改寫。
 // 全站每季只有幾千場對戰，成本很低；而且結果只取決於輸入，重跑幾次都一樣（冪等）。
 
-import { RATING_DEFAULTS, settleWeek } from './rating.js'
+import { RATING_DEFAULTS, settleWeek, lsi as leagueStrength, kMultiplier, anchorPull } from './rating.js'
 
 // 積分自 2027 賽季起算（維護者 2026-12-28 決定）：結束日早於這天的對戰一律不算，不回補 2026。
 export const RATING_EPOCH_DATE = '2027-01-01'
@@ -54,18 +54,46 @@ export function categoryShareOf(m) {
 
 const compareStrings = (x, y) => (x < y ? -1 : x > y ? 1 : 0)
 
+/** YYYY-MM-DD 所在日曆週（週一起算）的週一日期。錨點拉回「每位玩家每週只拉一次」用它當「週」的定義。 */
+export function isoWeekStart(dateStr) {
+  const d = new Date(`${dateStr}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
+  return d.toISOString().slice(0, 10)
+}
+
+// Map 或一般物件都收（呼叫端方便）
+const getFrom = (src) => (id) => (src instanceof Map ? src.get(id) : src?.[id])
+
 /**
  * 整批重放。
  * matchups：已通過 isSettleable 的對戰，每筆
  *   { id, leagueId, weekNumber, weekType, endDate, a, b, winner, isTie, scoreA, scoreB, tieCats, scoringType }
+ * opts：rating.js 的 RATING_DEFAULTS 可覆寫的參數，加上可選的 skill（見下）。
  * 回傳：
- *   rows    每場對戰每位玩家一列（依結算日、對戰 id、a 先 b 後排序）
- *   ratings { 玩家id: { rating, games, lastBatchDate } }（所有出現過的玩家）
+ *   rows    每場對戰每位玩家一列（依結算日、對戰 id、a 先 b 後排序）。除了戰績分欄位，另有
+ *             lsiMultiplier  這場套用的聯盟強度 K 倍率（沒有 skill 時是 1；k 已經包含它）
+ *             anchorPull     錨點拉回量。一位玩家在一個結算日若被拉回，只記在他當天的第一列（依對戰 id），其餘列是 0，
+ *                            所以把同一位玩家的列加總不會重複計算；沒有 skill 或當天沒被拉回時是 0。
+ *             ratingAfter = ratingBefore + delta（只含這場對戰，不含錨點拉回；玩家目前的分數以 ratings 為準）
+ *   ratings { 玩家id: { rating, games, lastBatchDate } }（所有出現過的玩家，含錨點拉回）
  *   skipped 資料異常而略過的對戰 [{ id, reason }]
  * 同一個結算日（endDate）的所有對戰用「該日開始前」的戰績分與場數，不滾動，所以與處理順序無關。
+ *
+ * skill（可選；不給時行為與 PR 3 完全相同，LSI 倍率 1、沒有錨點拉回）：
+ *   {
+ *     at(batchDate)    這個結算日當下的實力分，Map（或物件）玩家id → 數字，只列有實力分的人（沒列的當 500）
+ *     leagueMembers    Map（或物件）聯盟id → [玩家id…]，算聯盟強度 LSI 用（排除測試盟由呼叫端負責）
+ *   }
+ *   ratingSkill.js 的 skillProvider(...) 可以直接產生這個物件。
+ * 有 skill 時：
+ *   - LSI：每個結算日、每個聯盟，用成員的實力分（沒有的當 500）算 lsi → kMultiplier，同一場雙方用同一個倍率（K 對稱，總分守恆）。
+ *   - 錨點拉回：每位玩家「每個日曆週（週一起算，以結算日所在週為準）」只拉一次，拉在他當週「第一個有實力分、且出現在結算批次」的結算日：
+ *     拉回量 = λ × (實力分 − 該結算日開始前的戰績分)，再扣掉「同一批被拉回玩家」的平均拉回量，使該批拉回量總和恰為 0（守恆）。
+ *     沒有實力分的玩家不被拉、也不計入平均。取「當週第一個結算日」而不是最後一個，是為了讓之後才定案的對戰不會改動較早的拉回量。
  */
 export function replay(matchups, opts) {
-  const o = { ...RATING_DEFAULTS, ...(opts || {}) }
+  const { skill, ...rest } = opts || {}
+  const o = { ...RATING_DEFAULTS, ...rest }
   const skipped = []
   const usable = []
   for (const m of matchups) {
@@ -75,15 +103,18 @@ export function replay(matchups, opts) {
   }
   usable.sort((x, y) => compareStrings(x.endDate, y.endDate) || compareStrings(String(x.id), String(y.id)))
 
+  const membersOf = skill ? getFrom(skill.leagueMembers) : null
   const ratings = {}
   const games = {}
   const last = {}
+  const pulledWeek = {} // 玩家 → 最近一次被錨點拉回的日曆週（週一日期）
   const rows = []
   let i = 0
   while (i < usable.length) {
     let j = i
     while (j < usable.length && usable[j].endDate === usable[i].endDate) j++
     const batch = usable.slice(i, j)
+    const batchDate = usable[i].endDate
     for (const m of batch) {
       for (const id of [m.a, m.b]) {
         if (!(id in ratings)) {
@@ -92,6 +123,18 @@ export function replay(matchups, opts) {
         }
       }
     }
+
+    // 實力分與聯盟強度（沒有 skill 時略過，行為與 PR 3 相同）
+    let skillOf = null
+    const multiplierOf = new Map()
+    if (skill) {
+      skillOf = getFrom(skill.at(batchDate))
+      for (const leagueId of new Set(batch.map((m) => m.leagueId))) {
+        const scores = (membersOf(leagueId) || []).map((id) => skillOf(id) ?? o.startRating).sort((x, y) => x - y)
+        multiplierOf.set(leagueId, kMultiplier(leagueStrength({ memberSkillScores: scores }, o), o))
+      }
+    }
+
     const week = settleWeek(
       {
         ratings,
@@ -103,27 +146,56 @@ export function replay(matchups, opts) {
           result: resultOf(m),
           catShare: categoryShareOf(m),
           playoff: m.weekType === 'playoffs',
+          lsiMultiplier: skill ? multiplierOf.get(m.leagueId) : undefined,
         })),
       },
       o,
     )
+
+    // 錨點拉回：用「結算日開始前」的戰績分，每位玩家每個日曆週只拉一次，同一批總和扣到 0
+    const pulls = {}
+    if (skill) {
+      const weekKey = isoWeekStart(batchDate)
+      const eligibleRatings = {}
+      const eligibleSkills = {}
+      for (const id of [...new Set(batch.flatMap((m) => [m.a, m.b]))].sort(compareStrings)) {
+        const sk = skillOf(id)
+        if (pulledWeek[id] === weekKey || sk === undefined || sk === null) continue
+        eligibleRatings[id] = ratings[id]
+        eligibleSkills[id] = sk
+      }
+      Object.assign(pulls, anchorPull({ ratings: eligibleRatings, skills: eligibleSkills }, o))
+      for (const id of Object.keys(pulls)) pulledWeek[id] = weekKey
+    }
+
+    const pullRecorded = new Set()
+    const pullFor = (id) => {
+      if (!(id in pulls) || pullRecorded.has(id)) return 0
+      pullRecorded.add(id)
+      return pulls[id]
+    }
     batch.forEach((m, idx) => {
       const r = week.results[idx]
       const fingerprint = matchupFingerprint(m)
-      const base = { matchupId: m.id, leagueId: m.leagueId, weekNumber: m.weekNumber, batchDate: m.endDate, scoringType: m.scoringType, playoff: m.weekType === 'playoffs', fingerprint, k: r.k }
+      const base = {
+        matchupId: m.id, leagueId: m.leagueId, weekNumber: m.weekNumber, batchDate: m.endDate, scoringType: m.scoringType,
+        playoff: m.weekType === 'playoffs', fingerprint, k: r.k, lsiMultiplier: skill ? multiplierOf.get(m.leagueId) : 1,
+      }
       const resultA = resultOf(m)
       const resultB = resultA === 'win' ? 'loss' : resultA === 'loss' ? 'win' : 'tie'
       rows.push({
         ...base, managerId: m.a, opponentId: m.b, result: resultA,
         ratingBefore: ratings[m.a], gamesBefore: games[m.a], expected: r.expectedA, score: r.scoreA, delta: r.deltaA, ratingAfter: ratings[m.a] + r.deltaA,
+        anchorPull: pullFor(m.a),
       })
       rows.push({
         ...base, managerId: m.b, opponentId: m.a, result: resultB,
         ratingBefore: ratings[m.b], gamesBefore: games[m.b], expected: r.expectedB, score: r.scoreB, delta: r.deltaB, ratingAfter: ratings[m.b] + r.deltaB,
+        anchorPull: pullFor(m.b),
       })
     })
     for (const id of Object.keys(week.ratings)) {
-      ratings[id] = week.ratings[id]
+      ratings[id] = week.ratings[id] + (pulls[id] ?? 0)
       games[id] = week.games[id]
     }
     for (const m of batch) {
@@ -140,14 +212,16 @@ export function replay(matchups, opts) {
 const keyOf = (r) => `${r.matchupId}${BATCH_ID_SEPARATOR}${r.managerId}`
 const num = (x, y) => Math.abs(Number(x) - Number(y)) <= EPSILON
 
-// 兩列是不是「完全相同的結算結果」：指紋、結算前分數與場數、K、預期、成績、變動都要一致
+// 兩列是不是「完全相同的結算結果」：指紋、結算前分數與場數、K、預期、成績、變動、聯盟強度倍率、錨點拉回量都要一致
+// （舊資料沒有 lsiMultiplier／anchorPull 兩欄，視為 1 與 0）
 export function sameRow(x, y) {
   return (
     x.matchupId === y.matchupId && x.managerId === y.managerId && x.opponentId === y.opponentId && x.leagueId === y.leagueId &&
     x.batchDate === y.batchDate && x.weekNumber === y.weekNumber && x.fingerprint === y.fingerprint && x.result === y.result &&
     Boolean(x.playoff) === Boolean(y.playoff) && x.scoringType === y.scoringType && x.gamesBefore === y.gamesBefore &&
     num(x.ratingBefore, y.ratingBefore) && num(x.ratingAfter, y.ratingAfter) && num(x.k, y.k) && num(x.expected, y.expected) &&
-    num(x.score, y.score) && num(x.delta, y.delta)
+    num(x.score, y.score) && num(x.delta, y.delta) &&
+    num(x.lsiMultiplier ?? 1, y.lsiMultiplier ?? 1) && num(x.anchorPull ?? 0, y.anchorPull ?? 0)
   )
 }
 
