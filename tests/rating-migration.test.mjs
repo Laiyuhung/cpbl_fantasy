@@ -120,6 +120,7 @@ test('rollback 檔：取消排程、刪函式與觸發器、刪資料表、取�
   assert.match(d, /grant execute on function public\.rating_settle_tick\(\) to service_role/)
   assert.match(d, /grant execute on function public\.trg_test_league_inherit_renewal\(\) to service_role/)
   assert.match(d, /delete from public\.schema_migrations where version = '20270169_rating_apply_replay'/)
+  assert.match(d, /notify pgrst, 'reload schema';/)
 })
 
 test('總開關 rating_enabled 預設關閉；排程與函式有登記在文件與排程健康頁', async () => {
