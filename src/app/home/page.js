@@ -85,7 +85,7 @@ function StatTile({ label, value, hint, hintOnMobile = false, valueClass = 'text
   return (
     <div className={`rounded-xl bg-white/60 border border-beige-300 px-[8px] py-[8px] text-center backdrop-blur sm:px-4 sm:py-3 sm:text-left dark:bg-white/5 dark:border-white/10 ${wideOnTiny ? 'max-[359px]:col-span-3 max-[359px]:flex max-[359px]:items-baseline max-[359px]:justify-between max-[359px]:px-3 max-[359px]:text-left' : ''} ${tileClass}`}>
       <div className="text-[10px] font-bold tracking-wider text-cyan-800/80 sm:text-[11px] dark:text-cyan-200/70">{label}</div>
-      <div style={valueStyle} className={`mt-[4px] flex h-[20px] items-end justify-center sm:mt-1 sm:block sm:h-auto ${valueClass} font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap ${smValueClass} ${wideOnTiny ? 'max-[359px]:mt-0 max-[359px]:block max-[359px]:h-auto max-[359px]:text-[20px]' : ''}`}>{value}</div>
+      <div style={valueStyle} className={`mt-[4px] flex h-[20px] items-baseline justify-center sm:mt-1 sm:block sm:h-auto ${valueClass} font-black text-slate-900 dark:text-white tabular-nums leading-none whitespace-nowrap ${smValueClass} ${wideOnTiny ? 'max-[359px]:mt-0 max-[359px]:block max-[359px]:h-auto max-[359px]:text-[20px]' : ''}`}><span aria-hidden="true" className="text-[20px] sm:hidden">&#8203;</span>{value}</div>
       {hint && <div className={`mt-[2px] text-[10px] text-slate-500 sm:mt-1 sm:block sm:text-[11px] dark:text-white/50 ${hintOnMobile ? 'block max-[359px]:mt-0 max-[359px]:ml-2' : 'hidden'}`}>{hint}</div>}
     </div>
   );
