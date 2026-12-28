@@ -1,6 +1,6 @@
 # Supabase 函式索引
 
-> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程；已含 #417 的 purge_unverified_accounts 與 purge-unverified-accounts，在正式庫套用 migration 20270163 前實際是 138＋0 個，套用後為 140 個函式、19 個排程；#484 PR 3 另新增 rating_settle_tick、trg_test_league_inherit_renewal 與排程 rating-settle，在正式庫套用 migration 20270166～20270168 前不存在）。新增或移除函式、排程時請順手更新這份。
+> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程；已含 #417 的 purge_unverified_accounts 與 purge-unverified-accounts，在正式庫套用 migration 20270163 前實際是 138＋0 個，套用後為 140 個函式、19 個排程；#484 PR 3 另新增 rating_settle_tick、trg_test_league_inherit_renewal 與排程 rating-settle，在正式庫套用 migration 20270166～20270168 前不存在；#491 再新增 rating_apply_replay（migration 20270169），並把 rating_settle_tick、trg_test_league_inherit_renewal 的 EXECUTE 收回給只有擁有者）。新增或移除函式、排程時請順手更新這份。
 > 分類是「這個函式屬於哪個功能」，「誰在呼叫」欄是從資料庫實際查出來的：**排程**＝pg_cron、**觸發器**＝掛在哪張表、**程式**＝網站用 `.rpc()` 呼叫、**函式**＝被哪些函式呼叫；都沒有就是**手動**。
 
 ## 排程一覽
@@ -94,6 +94,7 @@
 | `get_roster_percentages` | 全站球員持有率：分母是狀態不是選秀前（pre-draft）也不是選秀中（drafting now）的非測試聯盟數；分子是所有非測試聯盟中「On Team」持有該球員的聯盟數（不限已開打的聯盟）；回傳百分比（四捨五入的整數） | 程式 |
 | `rating_settle_tick` | 排程 rating-settle 的入口（每天一次）：經 pg_net 呼叫網站的 /api/cron/rating-settle，由網站整批重放並更新玩家戰績分（開關 rating_enabled 預設關閉） | 排程 rating-settle |
 | `trg_test_league_inherit_renewal` | 觸發器：續開的聯盟若來源聯盟是測試聯盟，新聯盟也標為測試聯盟（#484，積分不計測試聯盟） | 觸發器 league_settings |
+| `rating_apply_replay` | 玩家戰績分的整批重寫：同一個交易內刪除自某結算日起的歷史、寫回、更新 manager_ratings、移除不存在的玩家；advisory lock（同時只有一個結算在寫，拿不到鎖回傳 busy）加讀取指紋（歷史表列數與最大 id 不符回傳 stale，沒有任何改動）；沒有任何 Elo 運算（#491） | 程式（/api/cron/rating-settle） |
 
 ## Waiver
 

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { installFakeDb, quiet } from './fake-postgrest.mjs'
 
 // /api/cron/rating-settle（#484 PR 3）：密鑰驗證、總開關預設關閉、真的 repo 對資料庫送出的查詢與寫入形狀。
-// 假資料庫（fake-postgrest）的寫入不會改動資料表，所以這裡只驗證「送了什麼」；結算邏輯本身見 rating-settle.test.mjs。
+// 假資料庫（fake-postgrest）的寫入不會改動資料表，所以這裡只驗證「送了什麼」（寫入是一次 rpc rating_apply_replay）；結算邏輯本身見 rating-settle.test.mjs。
 
 const db = installFakeDb()
 after(() => db.restore())
@@ -58,12 +58,14 @@ test('開啟後：用真的 repo 讀對戰（結束日範圍、排除輪空、�
     ],
     league_settings: [{ league_id: 'L1', scoring_type: 'Head-to-Head' }],
   })
+  db.rpc = { rating_apply_replay: (args) => ({ status: 'applied', deleted: 0, inserted: args.p_history.length, upserted: args.p_upsert.length, removed: 0 }) }
   mock.timers.enable({ apis: ['Date'], now: new Date('2027-04-05T16:30:00Z') }) // 台灣 2027-04-06 00:30
   let res
   try {
     res = await quiet(() => call(authed))
   } finally {
     mock.timers.reset()
+    db.rpc = {}
   }
   const body = await res.json()
   assert.equal(res.status, 200)
@@ -78,21 +80,57 @@ test('開啟後：用真的 repo 讀對戰（結束日範圍、排除輪空、�
   assert.equal(p.get('manager_id_b'), 'not.is.null')
   assert.equal(p.get('order'), 'end_date.asc,id.asc')
 
-  const hist = writes('manager_rating_history', 'POST')
-  assert.equal(hist.length, 1)
-  assert.equal(hist[0].body.length, 2)
-  assert.deepEqual(new URLSearchParams(hist[0].params).get('on_conflict'), 'matchup_id,manager_id')
-  assert.deepEqual(hist[0].body.map((r) => r.manager_id).sort(), ['ZZ-A', 'ZZ-B'])
-  assert.equal(hist[0].body[0].matchup_id, 'm1')
-  assert.deepEqual(new URLSearchParams(writes('manager_rating_history', 'DELETE')[0].params).get('batch_date'), 'gte.2027-04-05')
-
-  const ratings = writes('manager_ratings', 'POST')
-  assert.equal(ratings[0].body.length, 2)
-  assert.deepEqual(new URLSearchParams(ratings[0].params).get('on_conflict'), 'manager_id')
-  const a = ratings[0].body.find((r) => r.manager_id === 'ZZ-A')
+  // 寫入只有一個入口：rpc rating_apply_replay（單一資料庫交易），不再有分開的 POST／DELETE 請求
+  assert.equal(writes('manager_rating_history', 'POST').length, 0)
+  assert.equal(writes('manager_rating_history', 'DELETE').length, 0)
+  assert.equal(writes('manager_ratings', 'POST').length, 0)
+  const rpcCalls = db.calls.filter((c) => c.table === 'rating_apply_replay')
+  assert.equal(rpcCalls.length, 1)
+  assert.equal(rpcCalls[0].method, 'POST')
+  const args = rpcCalls[0].body
+  assert.deepEqual(Object.keys(args).sort(), ['p_expected_count', 'p_expected_max_id', 'p_from_date', 'p_history', 'p_remove', 'p_upsert'])
+  assert.equal(args.p_expected_count, 0)
+  assert.equal(args.p_expected_max_id, 0)
+  assert.equal(args.p_from_date, '2027-04-05')
+  assert.equal(args.p_history.length, 2)
+  assert.deepEqual(args.p_history.map((r) => r.manager_id).sort(), ['ZZ-A', 'ZZ-B'])
+  assert.equal(args.p_history[0].matchup_id, 'm1')
+  assert.equal(args.p_upsert.length, 2)
+  const a = args.p_upsert.find((r) => r.manager_id === 'ZZ-A')
   assert.equal(a.games, 1)
   assert.ok(a.rating > 500)
+  assert.deepEqual(args.p_remove, [])
+  // 讀取已存的歷史時要帶 id（讀取指紋用）
+  const histRead = db.calls.find((c) => c.table === 'manager_rating_history' && c.method === 'GET')
+  assert.match(new URLSearchParams(histRead.params).get('select'), /(^|,s*)id,/)
   assert.equal(writes('cron_business_runs', 'POST')[0].body.ok, true)
+})
+
+test('資料庫回 stale（讀取後資料被別的結算改過）：重新讀取、重放一次；仍 stale 就略過本次，200 且不算失敗', async () => {
+  reset({
+    system_settings: on,
+    league_matchups: [
+      { id: 'm1', league_id: 'L1', week_number: 1, week_type: 'regular_season', end_date: '2027-04-05', manager_id_a: 'ZZ-A', manager_id_b: 'ZZ-B', winner_manager_id: 'ZZ-A', is_tie: false, score_a: 6, score_b: 4, tie_categories_count: 0 },
+    ],
+    league_settings: [{ league_id: 'L1', scoring_type: 'Head-to-Head' }],
+  })
+  db.rpc = { rating_apply_replay: () => ({ status: 'stale' }) }
+  mock.timers.enable({ apis: ['Date'], now: new Date('2027-04-05T16:30:00Z') })
+  let res
+  try {
+    res = await quiet(() => call(authed))
+  } finally {
+    mock.timers.reset()
+    db.rpc = {}
+  }
+  const body = await res.json()
+  assert.equal(res.status, 200)
+  assert.equal(body.success, true)
+  assert.equal(body.deferred, 'stale')
+  assert.equal(db.calls.filter((c) => c.table === 'rating_apply_replay').length, 2, '最多重試一次')
+  const log = writes('cron_business_runs', 'POST')[0].body
+  assert.equal(log.ok, true)
+  assert.match(log.detail, /重新比對/)
 })
 
 test('讀取失敗：500，記一筆 ok=false 到 cron_business_runs，不寫積分表', async () => {

@@ -210,3 +210,37 @@ test('diffRatings：只列有差異的，並列出不再存在的玩家', () => 
   assert.deepEqual(upsert.map((r) => r.managerId), ['ZZ-B'])
   assert.deepEqual(remove, ['ZZ-GONE'])
 })
+
+// #491：下面三組測試鎖住「只有這個欄位不同」的情況（原本的測試中，這些欄位變動時分數欄位通常也跟著變，所以拿掉比對也不會失敗）
+
+test('sameRow：只有指紋不同（其他欄位都一樣）就不算相同；只有結算前場數不同也不算', () => {
+  const [row] = replay([mk()]).rows
+  assert.equal(sameRow(row, { ...row }), true)
+  assert.equal(sameRow(row, { ...row, fingerprint: `${row.fingerprint}x` }), false, '只有 fingerprint 不同')
+  assert.equal(sameRow(row, { ...row, gamesBefore: row.gamesBefore + 1 }), false, '只有 gamesBefore 不同')
+  assert.equal(sameRow(row, { ...row, result: 'loss' }), false, '只有結果不同')
+})
+
+test('diffRatings：只有場數不同（分數與最後結算日都一樣）也要列入更新；只有最後結算日不同也是', () => {
+  const computed = { 'ZZ-A': { rating: 510, games: 4, lastBatchDate: '2027-04-12' } }
+  const same = [{ managerId: 'ZZ-A', rating: 510, games: 4, lastBatchDate: '2027-04-12' }]
+  assert.deepEqual(diffRatings(same, computed), { upsert: [], remove: [] })
+  const onlyGames = diffRatings([{ ...same[0], games: 3 }], computed)
+  assert.deepEqual(onlyGames.upsert.map((r) => [r.managerId, r.games]), [['ZZ-A', 4]], '只有 games 不同')
+  const onlyDate = diffRatings([{ ...same[0], lastBatchDate: '2027-04-05' }], computed)
+  assert.deepEqual(onlyDate.upsert.map((r) => r.managerId), ['ZZ-A'], '只有 lastBatchDate 不同')
+})
+
+test('is_tie = true 且 winner 有值：一律視為和局（雙方 tie、分數按和局算），與 PR 1 報告「季後賽和局的 tiebreak 一律視為和局」一致', () => {
+  // 資料庫目前不會出現這種列（update_matchup_scores 會把和局的勝者清成 NULL），這裡固定行為，避免日後被改成「有勝者就算勝」
+  const tied = mk({ winner: 'ZZ-A', isTie: true, scoreA: 5, scoreB: 5, weekType: 'playoffs' })
+  const { rows, ratings } = replay([tied])
+  assert.deepEqual(rows.map((r) => r.result), ['tie', 'tie'])
+  assert.equal(rows[0].score, 0.5)
+  assert.equal(rows[1].score, 0.5)
+  near(ratings['ZZ-A'].rating, 500)
+  near(ratings['ZZ-B'].rating, 500)
+  assert.equal(isSettleable(tied, { today: '2027-04-06' }), true)
+  // 指紋也要區分「和局但勝者有值」與「和局、勝者清空」（資料庫之後把勝者清掉時要被偵測到並重算）
+  assert.notEqual(matchupFingerprint(tied), matchupFingerprint({ ...tied, winner: null }))
+})
