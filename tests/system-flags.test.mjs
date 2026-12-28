@@ -14,7 +14,7 @@ function fake({ row = null, error = null } = {}) {
 }
 
 test('沒有這一列：通知預設開、其他開關預設關', async () => {
-  for (const [name, expected] of [['notifications', true], ['renew', false], ['maintenance', false], ['disableCreateLeague', false], ['forceDefaultPlayerPhoto', false]]) {
+  for (const [name, expected] of [['notifications', true], ['renew', false], ['maintenance', false], ['disableCreateLeague', false], ['forceDefaultPlayerPhoto', false], ['rating', false]]) {
     assert.equal((await readFlag(name, fake())).value, expected, name)
   }
 })
@@ -49,6 +49,6 @@ test('setFlag：upsert 到正確的 key、轉成布林、帶 updated_at；未知
 test('key 與既有資料一致（不可改名）', () => {
   assert.deepEqual(Object.fromEntries(Object.entries(FLAGS).map(([k, v]) => [k, v.key])), {
     notifications: 'notifications_enabled', renew: 'renew_enabled', maintenance: 'under_maintenance',
-    disableCreateLeague: 'disable_create_league', forceDefaultPlayerPhoto: 'force_default_player_photo',
+    disableCreateLeague: 'disable_create_league', forceDefaultPlayerPhoto: 'force_default_player_photo', rating: 'rating_enabled',
   })
 })

@@ -1,6 +1,6 @@
 # API 一覽表
 
-> 由 `node scripts/gen-api-list.mjs` 自動產生（共 152 支），請不要手動修改。
+> 由 `node scripts/gen-api-list.mjs` 自動產生（共 153 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
 ## /api/admin（41）
@@ -81,12 +81,13 @@
 |---|---|
 | `/api/create_league_quota` | GET |
 
-## /api/cron（2）
+## /api/cron（3）
 
 | 網址 | 方法 |
 |---|---|
 | `/api/cron/cpbl-ingest` | GET |
 | `/api/cron/notify-push` | GET |
+| `/api/cron/rating-settle` | GET |
 
 ## /api/draft-timeline（1）
 
