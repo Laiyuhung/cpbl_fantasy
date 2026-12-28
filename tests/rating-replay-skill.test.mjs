@@ -342,3 +342,28 @@ test('和 skillProvider 串起來：以結算日為準採用已打完的週；�
   near(sumRatings(out.ratings), 2000, 1e-9)
   assert.equal(RATING_DEFAULTS.anchorLambda, 0.1)
 })
+
+test('#499-2：一批只有一位可拉回的玩家時不標記「本週已拉」，同週之後人比較多的批次仍會拉他', () => {
+  // 週三（04-07）那批只有 P1 有實力分；週日（04-11）那批 P1～P4 都有實力分
+  const ms = [
+    won('ZZ-P1', 'ZZ-X', { endDate: '2027-04-07', leagueId: 'L1' }),
+    won('ZZ-P1', 'ZZ-P2', { endDate: '2027-04-11', leagueId: 'L2' }),
+    won('ZZ-P3', 'ZZ-P4', { endDate: '2027-04-11', leagueId: 'L2' }),
+  ]
+  const out = replay(ms, { skill: fixed({ 'ZZ-P1': 600, 'ZZ-P2': 540, 'ZZ-P3': 480, 'ZZ-P4': 520 }, { L1: ['ZZ-P1', 'ZZ-X'], L2: ['ZZ-P1', 'ZZ-P2', 'ZZ-P3', 'ZZ-P4'] }) })
+  const pullOf = (id, date) => out.rows.filter((r) => r.managerId === id && r.batchDate === date).reduce((s, r) => s + r.anchorPull, 0)
+  assert.equal(pullOf('ZZ-P1', '2027-04-07'), 0, '單人批次拉回量是 0')
+  assert.notEqual(pullOf('ZZ-P1', '2027-04-11'), 0, '沒有被單人批次佔掉當週的拉回機會')
+  const sunday = ['ZZ-P1', 'ZZ-P2', 'ZZ-P3', 'ZZ-P4'].map((id) => pullOf(id, '2027-04-11'))
+  near(sunday.reduce((s, x) => s + x, 0), 0, 1e-9, '同批總和為 0')
+  near(sumRatings(out.ratings), 500 * 5, 1e-9, '守恆')
+})
+
+test('已知取捨：只有兩位可拉回的玩家時，扣平均後拉回只剩 ±1.00（批次越小拉回越弱，總和仍為 0）', () => {
+  const out = replay([won('ZZ-A', 'ZZ-B', { endDate: '2027-04-11', scoreA: 5, scoreB: 5, winner: null, isTie: true, tieCats: 0 })], {
+    skill: fixed({ 'ZZ-A': 600, 'ZZ-B': 580 }, { L1: ['ZZ-A', 'ZZ-B'] }),
+  })
+  const pulls = Object.fromEntries(out.rows.map((r) => [r.managerId, r.anchorPull]))
+  near(pulls['ZZ-A'], 1, 1e-9)
+  near(pulls['ZZ-B'], -1, 1e-9)
+})

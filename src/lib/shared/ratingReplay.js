@@ -6,6 +6,9 @@
 // 全站每季只有幾千場對戰，成本很低；而且結果只取決於輸入，重跑幾次都一樣（冪等）。
 
 import { RATING_DEFAULTS, settleWeek, lsi as leagueStrength, kMultiplier, anchorPull } from './rating.js'
+import { isoWeekStart } from './ratingDates.js'
+
+export { isoWeekStart }
 
 // 積分自 2027 賽季起算（維護者 2026-12-28 決定）：結束日早於這天的對戰一律不算，不回補 2026。
 export const RATING_EPOCH_DATE = '2027-01-01'
@@ -54,12 +57,7 @@ export function categoryShareOf(m) {
 
 const compareStrings = (x, y) => (x < y ? -1 : x > y ? 1 : 0)
 
-/** YYYY-MM-DD 所在日曆週（週一起算）的週一日期。錨點拉回「每位玩家每週只拉一次」用它當「週」的定義。 */
-export function isoWeekStart(dateStr) {
-  const d = new Date(`${dateStr}T00:00:00Z`)
-  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7))
-  return d.toISOString().slice(0, 10)
-}
+// isoWeekStart（YYYY-MM-DD 所在日曆週的週一）在 ratingDates.js：錨點拉回「每位玩家每週只拉一次」用它當「週」的定義。
 
 // Map 或一般物件都收（呼叫端方便）
 const getFrom = (src) => (id) => (src instanceof Map ? src.get(id) : src?.[id])
@@ -90,6 +88,13 @@ const getFrom = (src) => (id) => (src instanceof Map ? src.get(id) : src?.[id])
  *   - 錨點拉回：每位玩家「每個日曆週（週一起算，以結算日所在週為準）」只拉一次，拉在他當週「第一個有實力分、且出現在結算批次」的結算日：
  *     拉回量 = λ × (實力分 − 該結算日開始前的戰績分)，再扣掉「同一批被拉回玩家」的平均拉回量，使該批拉回量總和恰為 0（守恆）。
  *     沒有實力分的玩家不被拉、也不計入平均。取「當週第一個結算日」而不是最後一個，是為了讓之後才定案的對戰不會改動較早的拉回量。
+ *   - 一批裡可拉回的玩家少於 2 位時不拉、也不標記「本週已拉」（#499）：只有一位時扣平均後拉回量一定是 0，若還標記，
+ *     這位玩家當週之後（例如週日、人比較多的批次）就再也拉不到了；留給當週之後的批次。
+ *     已知取捨：扣平均是在「同一批被拉回的玩家」之間做，批次越小拉回越弱（例如只有兩位玩家時實力分 600／580、戰績分都是 500，
+ *     拉回只剩 ±1.00）；聯盟週結束日不一致時不同聯盟的玩家被拉回的力道也會不同。這是「每個結算日結束後總分必須守恆（總和恰為 500 × 人數）」
+ *     的直接結果：想讓每個人都用全站平均來扣，就得把所有人放在同一個批次，等於要等「當週最後一場對戰定案」才拉，
+ *     而最後一個批次會隨之後才定案的對戰改變，會讓較早的拉回量被反覆改寫。拉回量本來就只有 λ = 0.1 倍的差距，這個力道差異不影響守恆與排序，
+ *     所以不採用固定批次，維持「每位玩家取當週第一個可拉回的批次」。
  */
 export function replay(matchups, opts) {
   const { skill, ...rest } = opts || {}
@@ -164,8 +169,10 @@ export function replay(matchups, opts) {
         eligibleRatings[id] = ratings[id]
         eligibleSkills[id] = sk
       }
-      Object.assign(pulls, anchorPull({ ratings: eligibleRatings, skills: eligibleSkills }, o))
-      for (const id of Object.keys(pulls)) pulledWeek[id] = weekKey
+      if (Object.keys(eligibleRatings).length >= 2) {
+        Object.assign(pulls, anchorPull({ ratings: eligibleRatings, skills: eligibleSkills }, o))
+        for (const id of Object.keys(pulls)) pulledWeek[id] = weekKey
+      }
     }
 
     const pullRecorded = new Set()

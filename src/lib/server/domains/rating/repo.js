@@ -1,13 +1,15 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
-import { pagedQuery, inChunks } from '@/lib/server/pagedQuery'
+import { pagedQuery } from '@/lib/server/pagedQuery'
+import { WEEKLY_STAT_COLUMNS } from '@/lib/shared/ratingInputs'
 
 // 玩家積分（issue #484）的資料存取：所有 supabase 的 .from() 都在這裡。回傳 { data, error }，由 service 決定怎麼處理。
 // 讀取量：全站每季只有幾千場對戰，用 pagedQuery 分頁讀完（PostgREST 單次最多 1000 列）。
 // 寫入只有一個入口 applyReplay（單一資料庫交易，#491）；不再有「先刪、再分批寫回」的多個獨立請求。
 
 const MATCHUP_COLUMNS = 'id, league_id, week_number, week_type, end_date, manager_id_a, manager_id_b, winner_manager_id, is_tie, score_a, score_b, tie_categories_count'
-const HISTORY_COLUMNS = 'id, matchup_id, manager_id, opponent_id, league_id, week_number, batch_date, rating_before, rating_after, games_before, expected, score, k, delta, playoff, scoring_type, result, fingerprint'
+// lsi_multiplier、anchor_pull 由 20270170 新增：必須先套用那支 migration 再開啟 rating_enabled（開關關閉時網站什麼都不讀）
+const HISTORY_COLUMNS = 'id, matchup_id, manager_id, opponent_id, league_id, week_number, batch_date, rating_before, rating_after, games_before, expected, score, k, delta, playoff, scoring_type, result, fingerprint, lsi_multiplier, anchor_pull'
 
 /** 結束日在 [fromDate, beforeDate) 的非輪空對戰（是否已定案由 service 判斷） */
 export const listMatchups = (fromDate, beforeDate) => pagedQuery(() => supabase
@@ -19,7 +21,24 @@ export const listMatchups = (fromDate, beforeDate) => pagedQuery(() => supabase
   .order('end_date', { ascending: true })
   .order('id', { ascending: true }))
 
-export const listScoringTypes = (leagueIds) => inChunks(leagueIds, (chunk) => supabase.from('league_settings').select('league_id, scoring_type').in('league_id', chunk))
+// 所有聯盟的計分方式與先發名額設定（全站約幾十到一兩百個聯盟，一次讀完；roster_positions 用來算先發名額）
+export const listLeagueSettings = () => pagedQuery(() => supabase.from('league_settings').select('league_id, scoring_type, roster_positions').order('league_id', { ascending: true }))
+
+/**
+ * 實力分用的資料（#484 PR 4b-2）。只在開關開啟、而且有可結算的對戰時才會讀：
+ *   · v_weekly_manager_stats：週起始日 ≥ fromWeekStart 的每週球隊成績（只選標準類別與活躍判定需要的欄位）。
+ *     全站每季約 7 千列（2026 賽季實測 6934 列、一次讀取約 0.9 秒），每頁 1000 列；排序鍵 (week_start, league_id, manager_id) 唯一。
+ *     測試聯盟由 service 排除（view 不好在查詢裡帶 not-in）。
+ *   · league_members：目前所有聯盟成員（聯盟隊數與 LSI 的成員名單），全站約一兩千列。
+ */
+export const listWeeklyStats = (fromWeekStart) => pagedQuery(() => supabase
+  .from('v_weekly_manager_stats')
+  .select(WEEKLY_STAT_COLUMNS.join(', '))
+  .gte('week_start', fromWeekStart)
+  .order('week_start', { ascending: true })
+  .order('league_id', { ascending: true })
+  .order('manager_id', { ascending: true }))
+export const listLeagueMembers = () => pagedQuery(() => supabase.from('league_members').select('league_id, manager_id').order('league_id', { ascending: true }).order('manager_id', { ascending: true }))
 export const listTestLeagueIds = () => pagedQuery(() => supabase.from('test_league').select('league_id').order('league_id', { ascending: true }))
 
 /** 自 fromDate（含）起的歷史列，含資料庫的 id（service 用「列數與最大 id」當讀取指紋，交給 applyReplay 在寫入前比對） */

@@ -616,3 +616,34 @@ test('預設值與常數', () => {
   assert.equal(SKILL_DEFAULTS.extrapolateFactor, 1.5)
   assert.equal(SKILL_DEFAULTS.maxStaleWeeks, 8)
 })
+
+test('#499-1：skillProvider 與直接呼叫一致——最後資料週距 8 週整還算、9 週不算，結算日是週幾都一樣', () => {
+  const managerWeeks = new Map([['A', [{ week_start: '2027-04-05', week_end: '2027-04-11', P: 0.8, teams: 1 }]]])
+  const sp = skillProvider({ managerWeeks, leagueMembers: new Map() })
+  // 2027-04-05（週一）+ 8 週 = 05-31（週一），那一週的週日是 06-06；06-07（週一）起是第 9 週
+  for (const day of ['2027-05-31', '2027-06-02', '2027-06-06']) {
+    assert.ok(sp.at(day).has('A'), `provider ${day}`)
+    assert.ok(computeSkillScores({ managerWeeks, asOfWeek: day, asOfDate: day }).has('A'), `直接呼叫 ${day}`)
+  }
+  for (const day of ['2027-06-07', '2027-06-13']) {
+    assert.equal(sp.at(day).has('A'), false, `provider ${day}`)
+    assert.equal(computeSkillScores({ managerWeeks, asOfWeek: day, asOfDate: day }).has('A'), false, `直接呼叫 ${day}`)
+  }
+  // 最後資料週不是週一（短週、週中開始）也用日曆週比較
+  const odd = new Map([['B', [{ week_start: '2027-04-08', week_end: '2027-04-11', P: 0.6, teams: 1 }]]])
+  assert.ok(computeSkillScores({ managerWeeks: odd, asOfWeek: '2027-06-06', asOfDate: '2027-06-06' }).has('B'))
+  assert.equal(computeSkillScores({ managerWeeks: odd, asOfWeek: '2027-06-07', asOfDate: '2027-06-07' }).has('B'), false)
+})
+
+test('#499-3：球隊週沒給 week_end 時用 week_start + 6 天推算，asOfDate 一定排除還沒打完的週', () => {
+  const mk = (week) => pool(8, (i) => ({ b_pa: 10, b_hr: i }), { week })
+  const r = computeWeeklyP([...mk(WEEKS[1]), ...mk(WEEKS[2])])
+  assert.deepEqual(r.managerWeeks.get('m3').map((w) => w.week_end), ['2027-04-11', '2027-04-18'])
+  const mid = computeSkillScores({ managerWeeks: r.managerWeeks, asOfWeek: '2027-04-14', asOfDate: '2027-04-14' })
+  assert.equal(mid.get('m3').weeks, 1, '第二週還沒打完（週結束日 04-18），不採信')
+  const done = computeSkillScores({ managerWeeks: r.managerWeeks, asOfWeek: '2027-04-18', asOfDate: '2027-04-18' })
+  assert.equal(done.get('m3').weeks, 2)
+  // 有給 week_end 的以給的為準；同週多個聯盟時取最晚的週結束日
+  const given = computeWeeklyP(mk(WEEKS[1]).map((t, i) => ({ ...t, week_end: i === 0 ? '2027-04-13' : '2027-04-11' })))
+  assert.equal(given.managerWeeks.get('m0')[0].week_end, '2027-04-13')
+})

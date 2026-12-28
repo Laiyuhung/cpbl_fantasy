@@ -3,6 +3,7 @@ import { readFlag } from '@/lib/server/systemFlags'
 import { friendlyError } from '@/lib/shared/apiError'
 import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { RATING_EPOCH_DATE, isSettleable, replay, firstDifferentBatch, diffRatings } from '@/lib/shared/ratingReplay'
+import { RATING_SEASON_START, buildSkillInputs, skillRunStats } from '@/lib/shared/ratingInputs'
 import * as realRepo from './repo.js'
 
 // 玩家戰績分的每日結算（issue #484 PR 3，#491 起寫入改為單一交易）。公式全在 src/lib/shared/rating.js，這裡只做「讀資料 → 整批重放 → 和已存結果比對 → 只改有差的」。
@@ -10,7 +11,9 @@ import * as realRepo from './repo.js'
 // 流程（每天一次，結束隔天起算）：
 //   1. 開關（system_settings.rating_enabled）關閉 → 什麼都不做。
 //   2. 讀結束日在 [2027-01-01, 台灣今天) 的非輪空對戰，排除測試聯盟與還沒定案的；棄隊（缺統計列）照常計分。
-//   3. 依結束日整批重放（同一天的對戰用該日之前的分數，與處理順序無關）。
+//   3. 依結束日整批重放（同一天的對戰用該日之前的分數，與處理順序無關）。有可結算的對戰時才讀實力分需要的資料
+//      （每週球隊成績、先發名額、聯盟成員；#484 PR 4b-2），算出每位玩家的實力分、聯盟強度 K 倍率與錨點拉回量一起重放；
+//      沒有可結算的對戰就什麼都不讀。
 //   4. 和資料庫裡已存的歷史列比對，找出第一個不一樣的結算日（例如某場分數在 7 天內被 update_matchup_scores 修正），
 //      同時比對 manager_ratings（每人目前分數）。沒有任何差異就一列都不寫（冪等，重跑結果相同）。
 //   5. 有差異 → 呼叫 repo.applyReplay：一個資料庫交易內「刪除自那天起的歷史、寫回、更新 manager_ratings、移除不存在的玩家」，
@@ -18,9 +21,10 @@ import * as realRepo from './repo.js'
 //      並在鎖內用「讀取歷史時記下的列數與最大 id」確認這段時間沒有別的結算改過資料（不同回傳 stale）：
 //      stale 會立刻重新讀取、重放一次（最多 MAX_ATTEMPTS 次），仍然 stale 就略過本次，下一次執行會重新比對。
 //
-// 不處理（留給之後的 PR）：實力分、聯盟強度、錨點拉回、季末拉回、顯示。
+// 不處理（留給之後的 PR）：季末拉回、顯示。
 
-// 單次重寫的歷史列上限。每場對戰 2 列、每季約 3200 場 ≈ 6400 列（JSON 約 2 MB），整季重寫也遠低於上限；
+// 單次重寫的歷史列上限。每場對戰 2 列、每季約 3200 場 ≈ 6400 列；每列 JSON 約 0.7 KB（含 lsi_multiplier、anchor_pull 兩欄，
+// UUID 與結果指紋佔大半），整季全部重寫約 4.7 MB，也遠低於上限；平常只重寫「第一個有差異的結算日」之後的列（通常是最近一兩週，< 0.5 MB）。
 // 只有「很多季之前的資料被改動、得從很早的結算日重寫」才可能碰到。超過時明確失敗，不要送出可能被閘道擋下的超大請求。
 export const MAX_REWRITE_ROWS = 20000
 export const MAX_ATTEMPTS = 2
@@ -41,16 +45,19 @@ const toMatchup = (row, scoringTypes) => ({
   scoringType: scoringTypes.get(row.league_id) ?? null,
 })
 
-const historyFromDb = (r) => ({
+// lsi_multiplier、anchor_pull 是 20270170 新增的欄位；舊資料沒有這兩欄（null／undefined）時視為 1 與 0，與沒有實力分的結算結果相同
+export const historyFromDb = (r) => ({
   matchupId: r.matchup_id, managerId: r.manager_id, opponentId: r.opponent_id, leagueId: r.league_id, weekNumber: r.week_number,
   batchDate: r.batch_date, ratingBefore: r.rating_before, ratingAfter: r.rating_after, gamesBefore: r.games_before,
   expected: r.expected, score: r.score, k: r.k, delta: r.delta, playoff: r.playoff, scoringType: r.scoring_type, result: r.result, fingerprint: r.fingerprint,
+  lsiMultiplier: r.lsi_multiplier ?? 1, anchorPull: r.anchor_pull ?? 0,
 })
 
-const historyToDb = (r) => ({
+export const historyToDb = (r) => ({
   matchup_id: r.matchupId, manager_id: r.managerId, opponent_id: r.opponentId, league_id: r.leagueId, week_number: r.weekNumber,
   batch_date: r.batchDate, rating_before: r.ratingBefore, rating_after: r.ratingAfter, games_before: r.gamesBefore,
   expected: r.expected, score: r.score, k: r.k, delta: r.delta, playoff: r.playoff, scoring_type: r.scoringType, result: r.result, fingerprint: r.fingerprint,
+  lsi_multiplier: r.lsiMultiplier ?? 1, anchor_pull: r.anchorPull ?? 0,
 })
 
 const ratingFromDb = (r) => ({ managerId: r.manager_id, rating: r.rating, games: r.games, lastBatchDate: r.last_batch_date })
@@ -69,11 +76,26 @@ const anomalyNote = ({ skipped, unknownScoring }) => {
   return parts.length ? `；${parts.join('；')}` : ''
 }
 
+// 實力分與聯盟強度的觀測（有用到實力分時才寫進 detail；等於 0 的項目不寫，與既有慣例一致）
+const skillNote = (skill) => {
+  if (!skill) return ''
+  // 讀取每週成績的時間一定寫出來：賽季中 v_weekly_manager_stats 對進行中的聯盟是即時計算，PostgREST 單一請求有 8 秒的上限，
+  // 這個數字變大（例如超過 4000 毫秒）就要考慮快取每週成績（#498 季前檢查與賽季中監控）。
+  const parts = [`實力分 ${skill.skillPlayers} 人、錨點拉回 ${skill.pulled} 次（平均 ${skill.meanAbsPull.toFixed(2)} 分）`, `讀取每週成績 ${skill.weeklyReadMs} 毫秒`]
+  const { extrapolated, neutral } = skill.outOfRangeLeagues
+  if (extrapolated > 0 || neutral > 0) parts.push(`聯盟設定超出已觀測範圍：外插 ${extrapolated}、視為中性 ${neutral} 個聯盟`)
+  if (skill.uninformativeTeamWeeks > 0) parts.push(`沒有資訊的球隊週 ${skill.uninformativeTeamWeeks}`)
+  if (skill.smallPools > 0) parts.push(`樣本不足的池 ${skill.smallPools}`)
+  return `；${parts.join('；')}`
+}
+
 /**
  * 建立結算函式。repo、readFlag 可以換掉（測試用記憶體假資料）；預設用真的資料庫。
+ * epoch（結算起算日，預設 2027-01-01）與 seasonStart（實力分的週起始日下限，預設 2027-01-01）也可以覆寫，
+ * 離線驗證 2026 資料時用；正式結算不要改。
  * 回傳 async ({ now }) => 結果摘要；不會丟錯（失敗回 { ok: false, error }，並盡量記進 cron_business_runs）。
  */
-export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } = {}) {
+export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag, epoch = RATING_EPOCH_DATE, seasonStart = RATING_SEASON_START } = {}) {
   const record = async (entry) => {
     try {
       await repo.logCronRun(entry)
@@ -84,17 +106,17 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
 
   // 讀取、重放、比對、（有差異才）寫入一次。回傳 { status: 'applied' | 'unchanged' | 'busy' | 'stale', ... }
   async function runOnce(today) {
-    const matchupRows = unwrap(await repo.listMatchups(RATING_EPOCH_DATE, today), '讀取對戰')
+    const matchupRows = unwrap(await repo.listMatchups(epoch, today), '讀取對戰')
     const testLeagueIds = new Set(unwrap(await repo.listTestLeagueIds(), '讀取測試聯盟').map((r) => r.league_id))
     const candidateRows = matchupRows.filter((r) => !testLeagueIds.has(r.league_id))
-    const leagueIds = [...new Set(candidateRows.map((r) => r.league_id))]
-    const scoringTypes = new Map(unwrap(await repo.listScoringTypes(leagueIds), '讀取聯盟計分方式').map((r) => [r.league_id, r.scoring_type]))
+    const leagueSettings = unwrap(await repo.listLeagueSettings(), '讀取聯盟設定')
+    const scoringTypes = new Map(leagueSettings.map((r) => [r.league_id, r.scoring_type]))
 
     const settleable = []
     let unknownScoring = 0
     for (const r of candidateRows) {
       const m = toMatchup(r, scoringTypes)
-      if (!isSettleable(m, { today })) continue
+      if (!isSettleable(m, { today, epoch })) continue
       if (!m.scoringType) {
         unknownScoring++
         continue
@@ -102,8 +124,27 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
       settleable.push(m)
     }
 
-    const computed = replay(settleable)
-    const storedRows = unwrap(await repo.listHistory(RATING_EPOCH_DATE), '讀取已存的結算')
+    // 實力分、聯盟強度、錨點拉回：只有「有可結算的對戰」時才讀資料；測試聯盟的球隊成績與成員不進池
+    let skillInputs = null
+    let weeklyReadMs = 0
+    if (settleable.length > 0) {
+      const readStart = Date.now()
+      const weeklyRows = unwrap(await repo.listWeeklyStats(seasonStart), '讀取每週球隊成績')
+      weeklyReadMs = Date.now() - readStart
+      const memberRows = unwrap(await repo.listLeagueMembers(), '讀取聯盟成員')
+      skillInputs = buildSkillInputs({ weeklyRows, leagueSettings, leagueMembers: memberRows, testLeagueIds, seasonStart })
+    }
+    const computed = replay(settleable, skillInputs ? { skill: skillInputs.provider } : undefined)
+    const skill = skillInputs
+      ? {
+          ...skillRunStats(computed.rows, skillInputs.provider),
+          outOfRangeLeagues: skillInputs.weekly.stats.outOfRangeLeagues,
+          uninformativeTeamWeeks: skillInputs.weekly.stats.uninformativeTeamWeeks,
+          smallPools: skillInputs.weekly.stats.smallPools,
+          weeklyReadMs,
+        }
+      : null
+    const storedRows = unwrap(await repo.listHistory(epoch), '讀取已存的結算')
     // 讀取指紋：寫入前由資料庫在鎖內再算一次（歷史表的列數與最大 id）
     const expectedCount = storedRows.length
     const expectedMaxId = storedRows.reduce((max, r) => Math.max(max, Number(r.id) || 0), 0)
@@ -124,6 +165,7 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
       ratingsRemoved: 0,
       skipped: computed.skipped.length,
       unknownScoring,
+      skill,
     }
     if (!fromBatch && !upsert.length && !remove.length) return { status: 'unchanged', ...base }
 
@@ -164,7 +206,7 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag } =
       } while (out.status === 'stale' && attempts < MAX_ATTEMPTS)
 
       const { status, ...rest } = out
-      const note = anomalyNote(rest)
+      const note = anomalyNote(rest) + skillNote(rest.skill)
       if (status === 'busy' || status === 'stale') {
         const why = status === 'busy' ? '另一個結算正在寫入' : '讀取後資料又被別的結算改過'
         await record({ ok: true, detail: `本次沒有寫入（${why}），下次執行會重新比對${note}` })
