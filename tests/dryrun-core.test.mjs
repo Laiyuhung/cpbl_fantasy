@@ -2,11 +2,13 @@
 // 乾跑的公式必須和 issue #484 一致；PR 2 的正式版純函式會用同一組例子對照。
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
 import {
   START_RATING, expectedScore, actualScore, matchK, runElo, tierOf, TIERS, quantiles, histogram, pearson, spearman, ranks,
   seededShuffle, categoryColumn, groupPercentiles, skillPoints, leagueStrength, mean,
+  usesCategoryShare, weekParity, aggregateManagerWeeks,
 } from '../scripts/lib/rating-dryrun-core.mjs'
-import { analyze, render } from '../scripts/lib/rating-dryrun-report.mjs'
+import { analyze, render, shareOf } from '../scripts/lib/rating-dryrun-report.mjs'
 
 const near = (a, b, eps = 0.01) => assert.ok(Math.abs(a - b) <= eps, `${a} ≉ ${b}`)
 
@@ -162,4 +164,102 @@ test('analyze／render：小資料不當機、測試盟被排除、守恆成立'
   assert.match(md, /守恆檢查/)
   assert.match(md, /^# 積分系統乾跑報告/)
   assert.ok(!/z1|z2/.test(md), '報告不得出現玩家識別')
+})
+
+// ── 審查修正（#487）：One Win 只看勝負、缺統計列拆解、跨聯盟玩家週次彙總、報告不得有識別資訊 ──
+
+const H2H = 'Head-to-Head'
+const ONE_WIN = 'Head-to-Head One Win'
+const FP = 'Head-to-Head Fantasy Points'
+const league = (id, scoring_type, members = 2) => ({ league_id: id, scoring_type, batter_cats: ['Home Runs (HR)'], pitcher_cats: ['Wins (W)'], members, status: 'finished', archived: true, test: false, renewed_from: null, roster_positions: { C: 1 } })
+const oneMatch = (leagueId, a, b, scoreA, scoreB, week = 1) => ({ id: `${leagueId}-${week}-${a}`, league_id: leagueId, week_number: week, week_type: 'regular_season', start_date: '2026-05-01', end_date: `2026-05-${String(week * 7).padStart(2, '0')}`, a, b, score_a: scoreA, score_b: scoreB, winner: scoreA > scoreB ? a : b, is_tie: false, tie_cats: 0 })
+
+test('只有 Head-to-Head 用類別得分比例；One Win 與 Fantasy Points 只看勝負', () => {
+  assert.equal(usesCategoryShare(H2H), true)
+  assert.equal(usesCategoryShare(ONE_WIN), false)
+  assert.equal(usesCategoryShare(FP), false)
+  const m = { id: 'x', score_a: 3, score_b: 2, tie_cats: 0 }
+  near(shareOf(league('L', H2H), m, new Map()), 0.6, 1e-12)
+  assert.equal(shareOf(league('L', ONE_WIN), m, new Map()), null)
+  assert.equal(shareOf(league('L', FP), m, new Map()), null)
+  // 有每類別明細時也一樣：One Win 不吃明細
+  const cats = new Map([['x', { a: 5, b: 1, tie: 0 }]])
+  near(shareOf(league('L', H2H), m, cats), 5 / 6, 1e-12)
+  assert.equal(shareOf(league('L', ONE_WIN), m, cats), null)
+})
+
+test('整合：同樣的 3:2 勝，One Win／Fantasy Points 只得勝負（518），Head-to-Head 含類別比例（513.68）', () => {
+  const maxRating = (type) => analyze({ leagues: [league('L', type)], matchups: [oneMatch('L', 'a', 'b', 3, 2)], cats: new Map(), weekly: [] }).sections.d.qs[6]
+  // 兩人都是新人：K = 36、E = 0.5 → 勝負分 36 × 0.5 = 18；Head-to-Head：S = 0.7 + 0.3 × 0.6 = 0.88 → 36 × 0.38 = 13.68
+  near(maxRating(ONE_WIN), 518, 1e-9)
+  near(maxRating(FP), 518, 1e-9)
+  near(maxRating(H2H), 513.68, 1e-9)
+})
+
+test('整合：只有 One Win／Fantasy Points 時，「只看勝負」對照變體與主結果完全相同；有 Head-to-Head 時才不同', () => {
+  const run = (types) => {
+    const leagues = types.map((t, i) => league(`L${i}`, t))
+    const matchups = types.map((_, i) => oneMatch(`L${i}`, `a${i}`, `b${i}`, 4, 1))
+    return analyze({ leagues, matchups, cats: new Map(), weekly: [] }).sections.d.variants.find((v) => v.key === 'winLossOnly')
+  }
+  assert.equal(run([ONE_WIN, FP]).maxDiff, 0)
+  assert.ok(run([ONE_WIN, H2H]).maxDiff > 1)
+})
+
+test('缺統計列拆解：任一方缺列／涉及整季沒有列的球隊／只是部分週次缺列／雙方都缺', () => {
+  const leagues = [league('L', H2H, 6)]
+  const week = (w) => `2026-05-${String(w * 7).padStart(2, '0')}`
+  const matchups = []
+  for (let w = 1; w <= 3; w++) {
+    matchups.push(oneMatch('L', 'm1', 'm2', 3, 2, w), oneMatch('L', 'm3', 'm4', 3, 2, w), oneMatch('L', 'm5', 'm6', 3, 2, w))
+  }
+  const row = (m, w) => ({ league_id: 'L', week_number: w, manager_id: m, week_type: 'regular_season', ws: week(w), b_pa: 20, p_outs: 9, b_hr: 1, p_w: 1, b_ab: 18 })
+  const weekly = []
+  for (let w = 1; w <= 3; w++) {
+    for (const m of ['m1', 'm2', 'm6']) weekly.push(row(m, w)) // 一直都有列
+    if (w !== 2) weekly.push(row('m5', w)) // m5 只缺第 2 週（部分週次缺列）
+    if (w !== 2) weekly.push(row('m3', w)) // m3 只缺第 2 週；m4 整季都沒有列
+  }
+  const d = analyze({ leagues, matchups, cats: new Map(), weekly }).sections.d
+  assert.equal(d.matches, 9)
+  assert.equal(d.noRowMatches, 4) // m3-m4 三場（m4 從沒有列）＋ m5-m6 第 2 週
+  assert.equal(d.neverInvolvedMatches, 3) // 涉及 m4
+  assert.equal(d.partialOnlyMatches, 1) // m5 只缺一週
+  assert.equal(d.bothMissingMatches, 1) // m3、m4 第 2 週都缺
+  assert.equal(d.neverTeams, 1)
+  assert.equal(d.noRowMatches, d.neverInvolvedMatches + d.partialOnlyMatches)
+  const md = render(analyze({ leagues, matchups, cats: new Map(), weekly }), { generatedAt: '2026-12-28' })
+  assert.match(md, /不足以直接證明玩家從未排過陣容/)
+  assert.ok(!/穩贏/.test(md))
+})
+
+test('同一位玩家同週在多個聯盟：先依（玩家, 週起始日）彙總，再取近期與奇偶週', () => {
+  const weeks = aggregateManagerWeeks([
+    { ws: '2026-05-08', P: 0.6 },
+    { ws: '2026-05-01', P: 0.5 },
+    { ws: '2026-05-08', P: 0.4 }, // 同一週的第二個聯盟
+  ])
+  assert.deepEqual(weeks.map((w) => w.ws), ['2026-05-01', '2026-05-08'])
+  near(weeks[1].P, 0.5, 1e-12)
+  assert.equal(weeks[1].teams, 2)
+  assert.equal(weeks[0].teams, 1)
+})
+
+test('奇偶週依日曆週別切分：同一週一定同組、相鄰週不同組，與資料列順序無關', () => {
+  assert.equal(weekParity('2026-05-04'), weekParity('2026-05-04'))
+  assert.notEqual(weekParity('2026-05-04'), weekParity('2026-05-11'))
+  assert.equal(weekParity('2026-05-04'), weekParity('2026-05-18'))
+  const forward = ['2026-05-04', '2026-05-11', '2026-05-18', '2026-05-25'].map(weekParity)
+  const shuffled = ['2026-05-25', '2026-05-04', '2026-05-18', '2026-05-11'].map(weekParity)
+  assert.deepEqual([shuffled[1], shuffled[3], shuffled[2], shuffled[0]], forward)
+})
+
+test('腳本、報告、測試不得出現聯盟名稱、email 或完整 uuid', () => {
+  const files = ['scripts/rating-dryrun.mjs', 'scripts/lib/rating-dryrun-core.mjs', 'scripts/lib/rating-dryrun-report.mjs', 'docs/rating-dryrun-report.md', 'tests/dryrun-core.test.mjs']
+  for (const f of files) {
+    const text = fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8')
+    assert.ok(!/TEST\d{4}|SIM\d{4}/.test(text), `${f} 出現測試聯盟名稱`)
+    assert.ok(!/[\w.+-]+@[\w-]+\.[\w.-]+/.test(text), `${f} 出現 email`)
+    assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i.test(text), `${f} 出現完整 uuid`)
+  }
 })

@@ -3,7 +3,7 @@
 // PR 2 會把正式版的純函式放進 src/lib/shared；這裡的版本只為了在正式資料上「先看分布」，兩邊的公式必須一致。
 
 export const START_RATING = 500
-export const SCALE = 200 // 預期勝率：差 200 分 → 強方約 76%
+export const SCALE = 200 // 預期勝率：差 100 分 → 強方約 76%，差 200 分 → 約 91%
 export const K_BASE = 24
 export const K_PROVISIONAL = 36 // 定位期（前 10 場已結算對戰）
 export const PROVISIONAL_GAMES = 10
@@ -22,6 +22,9 @@ export const TIERS = [
 export const tierOf = (rating) => TIERS.find((t) => rating >= t.min && rating < t.max)
 
 export const expectedScore = (mine, theirs) => 1 / (1 + 10 ** ((theirs - mine) / SCALE))
+
+/** 只有 Head-to-Head（類別計分）看類別得分比例；One Win、Fantasy Points 只看勝負（與 src/lib/shared/rating.js 的 matchScore 一致） */
+export const usesCategoryShare = (scoringType) => scoringType === 'Head-to-Head'
 
 /** 實際成績 S（站在 a 方）。result：1／0.5／0；share：a 方類別得分比例（0–1），沒有就只看勝負 */
 export const actualScore = (result, share) => (share == null ? result : RESULT_WEIGHT * result + SHARE_WEIGHT * share)
@@ -202,6 +205,26 @@ export function groupPercentiles(items, lowerBetter) {
   const r = ranks(goodness)
   items.forEach((it, i) => out.set(it.key, r[i] / (n - 1)))
   return out
+}
+
+/** 週起始日（YYYY-MM-DD）→ 日曆週序號的奇偶（0／1）：同一週一定落在同一組，與資料列順序無關（奇偶週信度用） */
+export const weekParity = (ws) => Math.floor(Date.parse(`${ws}T00:00:00Z`) / (7 * 86400000)) % 2
+
+/**
+ * 同一位玩家同一週參加多個聯盟時，先依（玩家, 週起始日）彙總：該週的 P = 各球隊 P 的平均。
+ * teamWeeks：該玩家的 [{ ws, P }]；回傳依 ws 排序的 [{ ws, P, teams }]。近期實力分與奇偶週信度都用這個結果。
+ */
+export function aggregateManagerWeeks(teamWeeks) {
+  const by = new Map()
+  for (const t of teamWeeks) {
+    const e = by.get(t.ws) || { ws: t.ws, sum: 0, teams: 0 }
+    e.sum += t.P
+    e.teams++
+    by.set(t.ws, e)
+  }
+  return [...by.values()]
+    .sort((x, y) => (x.ws < y.ws ? -1 : x.ws > y.ws ? 1 : 0))
+    .map((e) => ({ ws: e.ws, P: e.sum / e.teams, teams: e.teams }))
 }
 
 /** 實力分：近 n 週的平均 P 往 0.5 收縮後換成積分尺度（500 = 全站平均） */
