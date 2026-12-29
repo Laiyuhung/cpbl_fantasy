@@ -171,6 +171,33 @@ test('管理員寄出的邀請（提醒）→ manageInvites(remind)：過了最�
   assert.deepEqual(writes(), [])
 })
 
+// #514：網站管理員做的事不受賽季截止限制。這兩個測試固定 service.js 裡 remind 與 getMyInvite 的 actorId 有傳進
+// checkLeagueJoinable（actorId 變成 null 時管理員會被當成一般玩家擋下）。
+test('網站管理員提醒邀請 → manageInvites(remind)：過了最晚可選日仍成功（一般管理員被擋、管理員放行）', async () => {
+  world({ league_invites: [pendingInvite()] })
+  db.tables.admin = [{ manager_id: ADMIN }]
+  db.rpc.notify_one = () => null
+  const r = await on(AFTER, () => quiet(() => svc.manageInvites(L, ADMIN, { action: 'remind', invite_id: INV })))
+  assert.equal(typeof r.delivered, 'boolean', `應該走完提醒流程：${JSON.stringify(r)}`)
+  assert.ok(db.calls.some((c) => c.table === 'notify_one'), '網站管理員的提醒要真的送出通知')
+  // 對照：同一個情境，聯盟主委（不是網站管理員）被擋
+  world({ league_invites: [pendingInvite()] })
+  await on(AFTER, async () => {
+    await assert.rejects(() => quiet(() => svc.manageInvites(L, OWNER, { action: 'remind', invite_id: INV })), closedError)
+  })
+})
+
+test('網站管理員看自己的邀請頁 getMyInvite：過了最晚可選日 blocked_reason 是空的；一般玩家有「已停止加入聯盟」', async () => {
+  const adminInvite = { ...pendingInvite(), manager_id: ADMIN }
+  world({ league_invites: [adminInvite] })
+  db.tables.admin = [{ manager_id: ADMIN }]
+  const asAdmin = await on(AFTER, () => svc.getMyInvite(INV, ADMIN))
+  assert.equal(asAdmin.blocked_reason, '', `網站管理員不受賽季截止限制：${JSON.stringify(asAdmin)}`)
+  world({ league_invites: [pendingInvite()] })
+  const asPlayer = await on(AFTER, () => svc.getMyInvite(INV, U))
+  assert.match(asPlayer.blocked_reason, /本賽季已停止加入聯盟/)
+})
+
 test('邀請頁 getMyInvite：過了最晚可選日 blocked_reason 寫明已停止加入；之前沒有', async () => {
   world({ league_invites: [pendingInvite()] })
   const before = await on(LAST, () => svc.getMyInvite(INV, U))

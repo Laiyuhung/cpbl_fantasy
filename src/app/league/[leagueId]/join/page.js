@@ -226,7 +226,7 @@ export default function JoinLeaguePage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-6 sm:py-8">
       {dialog}
-      <div className={`transition-all duration-300 ${joinBlockedReason ? 'pointer-events-none blur-sm' : ''}`}>
+      <div className={`transition-all duration-300 ${joinBlockedReason || joinBlocked ? 'pointer-events-none blur-sm' : ''}`}>
         <button
           onClick={() => router.back()}
           className="mb-4 inline-flex items-center gap-1.5 text-sm font-semibold text-slate-500 dark:text-slate-400 hover:text-cyan-600 dark:hover:text-cyan-300 transition-colors"
