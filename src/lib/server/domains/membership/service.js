@@ -2,7 +2,7 @@ import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
 import { LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import { inviteCodeFor, inviteCodeExpiresAt, isValidInviteCode } from '@/lib/server/inviteCode'
-import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests } from './join'
+import { checkLeagueJoinable, checkSeatFor, loadReservedIds, insertLeagueMember, settleStaleJoinRequests, assertJoinSeasonOpen } from './join'
 import { isMissingSchema, RENEW_SQL_HINT, checkRenewable, loadRenewSource } from './renew'
 import { getQuotaBalance, getQuotaHistory } from './quota'
 import { isTestLeague } from '@/lib/server/testData'
@@ -42,7 +42,7 @@ export async function joinLeague(leagueId, managerId, { code, action, expect_app
     return { declined: true }
   }
 
-  const joinable = await checkLeagueJoinable(leagueId)
+  const joinable = await checkLeagueJoinable(leagueId, { actorId: managerId })
   const { settings, memberIds } = joinable
 
   // 有待處理的邀請（資料表還沒建時當作沒有）
@@ -83,7 +83,7 @@ export async function joinLeague(leagueId, managerId, { code, action, expect_app
     return { pending: true, message: '申請已送出，等聯盟管理員審核通過後就會加入' }
   }
 
-  await insertLeagueMember(leagueId, managerId)
+  await insertLeagueMember(leagueId, managerId, { actorId: managerId, joinable })
   await settleStaleJoinRequests(leagueId, managerId) // 之前如果有待審申請，這次直接加入後就算完成
   await repo.acceptPendingInvites(leagueId, managerId) // 加入後，掛著的邀請就算已接受（會通知管理員）
   return { message: '成功加入聯盟' }
@@ -126,7 +126,7 @@ export async function getMyInvite(inviteId, userId) {
   let blockedReason = ''
   if (invite.status === 'pending' && !alreadyMember) {
     try {
-      checkSeatFor(await checkLeagueJoinable(invite.league_id), userId)
+      checkSeatFor(await checkLeagueJoinable(invite.league_id, { actorId: userId }), userId)
     } catch (e) {
       if (!(e instanceof ApiError)) throw e
       blockedReason = e.message
@@ -155,10 +155,10 @@ export async function respondToMyInvite(inviteId, userId, action) {
     return { declined: true }
   }
   // 接受：和邀請連結加入一樣的檢查（聯盟還在選秀前、名單沒鎖定），席位是替他保留的
-  const joinable = await checkLeagueJoinable(invite.league_id)
+  const joinable = await checkLeagueJoinable(invite.league_id, { actorId: userId })
   if (!joinable.memberIds.includes(userId)) {
     checkSeatFor(joinable, userId)
-    await insertLeagueMember(invite.league_id, userId)
+    await insertLeagueMember(invite.league_id, userId, { actorId: userId, joinable })
   }
   await settleStaleJoinRequests(invite.league_id, userId)
   await repo.acceptInviteById(invite.id)
@@ -185,6 +185,9 @@ export async function decideJoinRequest(leagueId, reviewerId, { request_id: requ
   if (!req) throw new ApiError(404, '找不到這筆申請')
   if (req.status !== 'pending') throw new ApiError(409, '這筆申請已經處理過了')
 
+  // 過了最晚可選開始計分日就不能再核准（之前還沒處理的申請也一樣；拒絕不受限）。要在「搶」申請之前擋，被擋下時申請維持待審、不會被改動。
+  if (action === 'approve') await assertJoinSeasonOpen({ actorId: reviewerId })
+
   // 先「搶」到這筆申請（條件式更新）：兩位管理員同時按，只有一個會成功
   const { data: claimed } = await repo.claimJoinRequest(requestId, action === 'approve' ? 'approved' : 'rejected', reviewerId)
   if (!claimed || claimed.length === 0) throw new ApiError(409, '這筆申請已經被其他管理員處理了')
@@ -192,7 +195,7 @@ export async function decideJoinRequest(leagueId, reviewerId, { request_id: requ
   if (action === 'approve') {
     // 任何一步不能做（聯盟不能加入、名額滿、寫入失敗）：把申請還原成待審，再把原因回給管理員
     try {
-      const joinable = await checkLeagueJoinable(leagueId)
+      const joinable = await checkLeagueJoinable(leagueId, { actorId: reviewerId })
       // 已經是成員了（例如又用邀請連結加入）：申請視為完成，不用再寫入
       if (!joinable.memberIds.includes(req.manager_id)) {
         try {
@@ -201,7 +204,7 @@ export async function decideJoinRequest(leagueId, reviewerId, { request_id: requ
           if (e instanceof ApiError) throw new ApiError(e.status, `${e.message}，無法核准`)
           throw e
         }
-        await insertLeagueMember(leagueId, req.manager_id)
+        await insertLeagueMember(leagueId, req.manager_id, { actorId: reviewerId, joinable })
       }
     } catch (e) {
       await repo.restoreJoinRequest(requestId)
@@ -320,7 +323,7 @@ export async function manageInvites(leagueId, actorId, body = {}) {
     if (!body.invite_id) throw new ApiError(400, '缺少邀請編號')
     const { data: inv } = await repo.findPendingInviteForRemind(leagueId, body.invite_id)
     if (!inv) throw new ApiError(409, '這筆邀請已經處理過了（對方可能已接受、婉拒或已取消）')
-    await checkLeagueJoinable(leagueId)
+    await checkLeagueJoinable(leagueId, { actorId })
     const last = (await lastRemindAt([inv.id]))[inv.id] || inv.created_at
     const nextAt = new Date(last).getTime() + REMIND_COOLDOWN_HOURS * 3600 * 1000
     if (Date.now() < nextAt) {
@@ -346,7 +349,7 @@ export async function manageInvites(leagueId, actorId, body = {}) {
     const found = await findManagerByIdentifier(body.identifier)
     if (found.error) throw new ApiError(404, found.error)
     const target = found.manager
-    const joinable = await checkLeagueJoinable(leagueId)
+    const joinable = await checkLeagueJoinable(leagueId, { actorId })
     if (joinable.memberIds.includes(target.manager_id)) throw new ApiError(400, `${target.name} 已經是聯盟成員了`)
     const { data: existing } = await repo.findPendingInviteByTarget(leagueId, target.manager_id)
     if (existing) throw new ApiError(409, `已經邀請過 ${target.name} 了，可以在下方按「再提醒」`)
@@ -363,7 +366,7 @@ export async function manageInvites(leagueId, actorId, body = {}) {
   if (body.action === 'invite') {
     const ids = [...new Set((Array.isArray(body.manager_ids) ? body.manager_ids : []).filter((x) => typeof x === 'string'))]
     if (!ids.length) throw new ApiError(400, '請選擇要邀請的人')
-    const joinable = await checkLeagueJoinable(leagueId)
+    const joinable = await checkLeagueJoinable(leagueId, { actorId })
 
     const { data: settings } = await repo.findRenewedFrom(leagueId)
     if (!settings?.renewed_from) throw new ApiError(400, '這個聯盟不是續開來的，請用邀請連結邀請玩家')

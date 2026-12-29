@@ -10,6 +10,7 @@ import { getHomeBootstrap, markOnboardingSeen } from '@/lib/client/api/leagueRea
 import OnboardingModal from '@/components/OnboardingModal';
 import { onboardingPlan } from '@/lib/shared/onboarding';
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient';
+import useCreateCutoff from '@/hooks/useCreateCutoff';
 import { fetchManagerLeagues } from '@/lib/client/api/membership';
 import { getRoleLabel, ROLE_BADGE_CLASSES } from '@/lib/shared/roles';
 import { notify } from '@/lib/client/notice';
@@ -353,7 +354,8 @@ export default function HomePage() {
     setOnboardingSeen(true);
     markOnboardingSeen().catch(() => markOnboardingSeen().catch(() => {}));
   };
-  const creationOpen = true // 建立／加入截止日已暫時取消（原本是 2026-04-16）;
+  // 建立／續開截止後收掉「建立新聯盟」，過了最晚可選開始計分日再收掉「加入公開聯盟」（#507）
+  const { hideCreate, hideJoin } = useCreateCutoff();
 
   // 主視覺的個人數據
   const activeCount = leagues.filter(l => ACTIVE_STATUSES.includes(l.status)).length;
@@ -429,32 +431,33 @@ export default function HomePage() {
                   </h1>
                   <p className="mt-1 truncate text-sm sm:mt-2 sm:whitespace-normal text-slate-600 dark:text-slate-300">
                     {leagues.length === 0
-                      ? '你還沒有加入任何聯盟。'
+                      ? (hideJoin ? '你還沒有加入任何聯盟，本賽季已停止加入。' : '你還沒有加入任何聯盟。')
                       : activeCount > 0
                         ? `你有 ${activeCount} 個聯盟正在進行中，記得排好今天的先發。`
                         : '目前沒有進行中的聯盟，下個球季見。'}
                   </p>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-2.5">
-                    {creationOpen ? (
-                      <>
+                  {(!hideCreate || !hideJoin) && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2 sm:mt-5 sm:gap-2.5">
+                      {!hideCreate && (
                         <Link
                           href={canCreateLeague ? '/create_league' : '#'}
                           onClick={(e) => { if (!canCreateLeague) e.preventDefault(); }}
                           title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : ''}
+                          data-testid="home-create-league"
                           className={`flex min-h-10 shrink-0 items-center gap-2 font-bold py-2 px-4 rounded-xl text-sm transition-all sm:min-h-0 ${canCreateLeague ? primaryButtonClass : disabledButtonClass}`}
                         >
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 6v12m6-6H6" /></svg>
                           建立新聯盟
                         </Link>
-                        <Link href="/public_league" className="flex min-h-10 shrink-0 items-center gap-2 font-bold py-2 px-3 rounded-xl text-xs sm:min-h-0 sm:py-2 sm:px-4 sm:text-sm transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
+                      )}
+                      {!hideJoin && (
+                        <Link href="/public_league" data-testid="home-join-public" className="flex min-h-10 shrink-0 items-center gap-2 font-bold py-2 px-3 rounded-xl text-xs sm:min-h-0 sm:py-2 sm:px-4 sm:text-sm transition-all bg-white/60 hover:bg-white text-slate-800 border border-beige-300 dark:bg-white/10 dark:hover:bg-white/15 dark:text-white dark:border-white/15">
                           加入公開聯盟
                         </Link>
-                      </>
-                    ) : (
-                      <span className="text-xs text-slate-600 dark:text-slate-400 bg-white/50 dark:bg-white/5 border border-beige-300 dark:border-white/10 rounded-lg px-3 py-1.5">本季聯盟建立期間已結束</span>
-                    )}
-                  </div>
+                      )}
+                    </div>
+                  )}
                 </div>
 
                 <div className={`grid grid-cols-[repeat(3,minmax(0,1fr))_auto] ${wideRecord ? 'max-[359px]:grid-cols-3' : ''} gap-[8px] sm:grid-cols-4 sm:gap-3 lg:w-[520px] shrink-0`}>
@@ -489,7 +492,7 @@ export default function HomePage() {
                   {isGuest ? '登入後就能看到你的聯盟' : '你還沒有加入任何聯盟'}
                 </p>
                 <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-                  {isGuest ? '聯盟對戰、名次和今日戰況都會顯示在這裡。' : '請朋友把聯盟的邀請連結傳給你，或等下個球季自己開一個。'}
+                  {isGuest ? '聯盟對戰、名次和今日戰況都會顯示在這裡。' : (hideJoin ? '本賽季已停止建立與加入聯盟（最晚開始計分日已過），請等下個賽季開放。' : '請朋友把聯盟的邀請連結傳給你，或等下個球季自己開一個。')}
                 </p>
                 {isGuest && (
                   <Link href="/login" className={`inline-block mt-5 font-bold py-2 px-6 rounded-xl transition-all ${primaryButtonClass}`}>

@@ -6,6 +6,8 @@ import 'server-only'
 import { LEAGUE_ADMIN_ROLES } from '@/lib/server/auth'
 import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 import { FLAGS, getFlag } from '@/lib/server/systemFlags'
+import { loadCreateCutoff } from '@/lib/server/createSeasonGate'
+import { createClosedMessage } from '@/lib/shared/createCutoff'
 import * as repo from './repo'
 
 export const RENEW_KEY = FLAGS.renew.key
@@ -36,9 +38,10 @@ export async function findRenewedLeague(oldLeagueId) {
 
 /**
  * 能不能續開：回傳 { ok: true } 或 { ok: false, reason, status }
- *   reason：not-finished（還沒結束）、renewed（已經續開過）、unavailable（資料庫還沒更新）、closed（後台還沒開放續開；網站管理員不受限）
+ *   reason：not-finished（還沒結束）、renewed（已經續開過）、unavailable（資料庫還沒更新）、closed（後台還沒開放續開；網站管理員不受限）、
+ *   season-closed（最晚開始計分日的前 5 天起停止續開；網站管理員不受限，#507）
  */
-export async function checkRenewable(oldLeagueId, { isSiteAdmin = false } = {}) {
+export async function checkRenewable(oldLeagueId, { isSiteAdmin = false, today } = {}) {
   const { data: st } = await repo.findLeagueStatusRow(oldLeagueId)
   if (!st) return { ok: false, reason: 'not-found', status: 404, error: '找不到這個聯盟' }
   if (st.status !== 'finished') return { ok: false, reason: 'not-finished', status: 400, error: '這個聯盟還沒結束，賽季結束後才能續開' }
@@ -47,6 +50,17 @@ export async function checkRenewable(oldLeagueId, { isSiteAdmin = false } = {}) 
   if (renewed?.error) return { ok: false, reason: 'error', status: 500, error: '讀取失敗' }
   if (renewed) return { ok: false, reason: 'renewed', status: 409, error: '這個聯盟已經續開過了', renewed_to: renewed }
   if (!isSiteAdmin && !(await isRenewOpen())) return { ok: false, reason: 'closed', status: 403, error: '續開聯盟還沒開放，請等網站公告' }
+  if (!isSiteAdmin) {
+    // 日期截止（#507）：讀不到賽季日期時不放行、也不假裝已截止
+    let cutoff
+    try {
+      ;({ cutoff } = await loadCreateCutoff({ today }))
+    } catch (e) {
+      console.error('讀取賽季日期失敗:', e)
+      return { ok: false, reason: 'error', status: 500, error: '無法確認是否開放續開聯盟，請稍後再試' }
+    }
+    if (cutoff.closed) return { ok: false, reason: 'season-closed', status: 403, error: createClosedMessage(cutoff, '續開') }
+  }
   return { ok: true }
 }
 
