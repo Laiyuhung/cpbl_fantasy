@@ -4,7 +4,7 @@
 export const ROBOTS_ALLOW = ['/', '/public_league', '/announcements', '/notifications/guide', '/guide']
 export const ROBOTS_DISALLOW = [
   '/admin', '/api', '/league', '/home', '/profile', '/create_league', '/change-password',
-  '/history', '/invite', '/transfer', '/feedback', '/notifications',
+  '/history', '/rating', '/invite', '/transfer', '/feedback', '/notifications',
   // 網址的 query 帶一次性 token 的頁面，以及維護頁
   '/reset-password', '/verify-email', '/unlock-login', '/maintenance',
 ]

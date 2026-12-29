@@ -254,6 +254,12 @@ export default function Navbar() {
               {!rail && '歷史賽季'}
             </Link>
           )}
+          {userName && (
+            <Link href="/rating" title="積分排行" data-testid="nav-rating" className={`${itemBase} ${rail ? 'justify-center px-0' : ''} ${(pathname || '').startsWith('/rating') ? itemActive : itemIdle}`}>
+              <Icon d={ICONS.trophy} />
+              {!rail && '積分排行'}
+            </Link>
+          )}
           <Link href="/guide" title="使用教學" data-testid="nav-guide" className={`${itemBase} ${rail ? 'justify-center px-0' : ''} ${(pathname || '').startsWith('/guide') ? itemActive : itemIdle}`}>
             <Icon d={ICONS.book} />
             {!rail && '使用教學'}

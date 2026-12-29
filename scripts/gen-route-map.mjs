@@ -32,7 +32,7 @@ const TOP_DOMAIN = {
   login: 'account', logout: 'account', 'logout-all': 'account', register: 'account', 'forgot-password': 'account', 'reset-password': 'account',
   'verify-email': 'account', 'resend-verification': 'account', user: 'account', username: 'account',
   navbar: 'home', home: 'home', announcements: 'home', feedback: 'home', notifications: 'notifications', 'system-settings': 'home',
-  cron: 'cron', health: 'cron', create_league_quota: 'membership', 'batting-insert': 'adminCpbl', 'pitching-insert': 'adminCpbl', cpbl: 'adminCpbl',
+  ratings: 'rating', cron: 'cron', health: 'cron', create_league_quota: 'membership', 'batting-insert': 'adminCpbl', 'pitching-insert': 'adminCpbl', cpbl: 'adminCpbl',
 }
 function domainOf(segs) {
   if (segs[0] === 'league' && segs[1] === '[leagueId]') {

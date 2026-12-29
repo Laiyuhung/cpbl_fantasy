@@ -15,7 +15,7 @@ import { tierRangeRows, deltaDisplay, DELTA_TONE_CLASSES, PROVISIONAL_GAMES, PRO
 const ROW_COLS = 'grid-cols-[2rem_minmax(0,1fr)_auto] @xl:grid-cols-[2.5rem_minmax(0,1fr)_8rem_4.5rem_3.5rem_4.5rem]'
 const ROW_GRID = `grid items-center gap-x-3 gap-y-1 ${ROW_COLS}`
 
-function TierLegend() {
+export function TierLegend() {
   const rows = tierRangeRows(TIERS)
   return (
     <details data-testid="rating-legend" className="group mt-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/70 dark:bg-slate-900/40">
@@ -44,7 +44,7 @@ const RANK_TONES = {
   3: 'bg-orange-100 text-orange-700 border-orange-300 dark:bg-orange-600/20 dark:text-orange-300 dark:border-orange-600/40',
 }
 const RANK_TONE_DEFAULT = 'bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800/60 dark:text-slate-300 dark:border-slate-700'
-function RankCell({ rank }) {
+export function RankCell({ rank }) {
   return (
     <span data-testid="rating-rank" className={`shrink-0 inline-flex w-6 h-6 items-center justify-center rounded-full border text-[11px] font-bold tabular-nums ${RANK_TONES[rank] || RANK_TONE_DEFAULT}`}>
       {rank ?? '–'}

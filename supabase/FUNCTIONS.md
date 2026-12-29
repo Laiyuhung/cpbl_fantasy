@@ -1,6 +1,6 @@
 # Supabase 函式索引
 
-> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程；已含 #417 的 purge_unverified_accounts 與 purge-unverified-accounts，在正式庫套用 migration 20270163 前實際是 138＋0 個，套用後為 140 個函式、19 個排程；#484 PR 3 另新增 rating_settle_tick、trg_test_league_inherit_renewal 與排程 rating-settle，在正式庫套用 migration 20270166～20270168 前不存在；#491 再新增 rating_apply_replay（migration 20270169），並把 rating_settle_tick、trg_test_league_inherit_renewal 的 EXECUTE 收回給只有擁有者；#484 PR 4b-2 的 migration 20270170 替歷史表加 lsi_multiplier、anchor_pull 兩欄並更新 rating_apply_replay，函式數量不變）。新增或移除函式、排程時請順手更新這份。
+> 依資料庫即時盤點產生（含呼叫關係；最後盤點 2026-12-26，正式庫 public 共 139 個函式、18 個排程；已含 #417 的 purge_unverified_accounts 與 purge-unverified-accounts，在正式庫套用 migration 20270163 前實際是 138＋0 個，套用後為 140 個函式、19 個排程；#484 PR 3 另新增 rating_settle_tick、trg_test_league_inherit_renewal 與排程 rating-settle，在正式庫套用 migration 20270166～20270168 前不存在；#491 再新增 rating_apply_replay（migration 20270169），並把 rating_settle_tick、trg_test_league_inherit_renewal 的 EXECUTE 收回給只有擁有者；#484 PR 4b-2 的 migration 20270170 替歷史表加 lsi_multiplier、anchor_pull 兩欄並更新 rating_apply_replay，函式數量不變；#484 PR 7 的 migration 20270175 只替 managers 加 hide_from_leaderboard 欄位（玩家選擇不在全站積分排行顯示），沒有新增函式或排程，數量不變）。新增或移除函式、排程時請順手更新這份。
 > 分類是「這個函式屬於哪個功能」，「誰在呼叫」欄是從資料庫實際查出來的：**排程**＝pg_cron、**觸發器**＝掛在哪張表、**程式**＝網站用 `.rpc()` 呼叫、**函式**＝被哪些函式呼叫；都沒有就是**手動**。
 
 ## 排程一覽
