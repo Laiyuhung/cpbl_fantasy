@@ -9,6 +9,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { fetchManagerLeagues } from '@/lib/client/api/membership'
 import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/api/leagueRead'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
+import useCreateCutoff from '@/hooks/useCreateCutoff'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
 import { getRoleLabel } from '@/lib/shared/roles'
 import ThemeToggle from '@/components/ThemeToggle'
@@ -75,7 +76,8 @@ export default function Navbar() {
 
   // 目前所在的聯盟（網址 /league/[leagueId]/...）
   const currentLeagueId = pathname?.match(/^\/league\/([^\/]+)/)?.[1] || null
-  const creationOpen = true // 建立／加入截止日已暫時取消（原本是 2026-04-16）
+  // 建立／續開截止後收掉「建立」入口，過了最晚可選開始計分日再收掉「加入公開聯盟」入口（#507）
+  const { hideCreate, hideJoin } = useCreateCutoff()
 
   // 收合狀態：記在瀏覽器，並寫到 <html data-sidebar>，讓版面留白跟著變
   useEffect(() => {
@@ -262,18 +264,23 @@ export default function Navbar() {
           <div>
             <div className={`flex items-center mb-2 ${rail ? 'justify-center' : 'justify-between px-3'}`}>
               {rail ? <span className="w-6 border-t border-slate-200 dark:border-slate-800"></span> : <span className="text-[11px] font-bold tracking-[0.15em] text-slate-500">我的聯盟</span>}
-              {creationOpen && !rail && (
+              {!rail && (!hideJoin || !hideCreate) && (
                 <div className="flex items-center gap-1">
-                  <a href="/public_league" title="加入公開聯盟" className="p-1 rounded-md text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
-                    <Icon d={ICONS.users} className="w-4 h-4" />
-                  </a>
-                  <a
-                    href={createLeagueDisabled ? undefined : '/create_league'}
-                    title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : '建立新聯盟'}
-                    className={`p-1 rounded-md transition-colors ${createLeagueDisabled ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : 'text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5'}`}
-                  >
-                    <Icon d={ICONS.plus} className="w-4 h-4" />
-                  </a>
+                  {!hideJoin && (
+                    <a href="/public_league" title="加入公開聯盟" data-testid="nav-join-public" className="p-1 rounded-md text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5 transition-colors">
+                      <Icon d={ICONS.users} className="w-4 h-4" />
+                    </a>
+                  )}
+                  {!hideCreate && (
+                    <a
+                      href={createLeagueDisabled ? undefined : '/create_league'}
+                      title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : '建立新聯盟'}
+                      data-testid="nav-create-league"
+                      className={`p-1 rounded-md transition-colors ${createLeagueDisabled ? 'text-slate-300 dark:text-slate-700 cursor-not-allowed' : 'text-slate-500 hover:text-cyan-600 dark:hover:text-cyan-300 hover:bg-slate-100 dark:hover:bg-white/5'}`}
+                    >
+                      <Icon d={ICONS.plus} className="w-4 h-4" />
+                    </a>
+                  )}
                 </div>
               )}
             </div>

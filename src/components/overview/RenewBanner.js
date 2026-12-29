@@ -49,5 +49,6 @@ export default function RenewBanner({ leagueId }) {
       </div>
     )
   }
+  // 最晚開始計分日的前 5 天起停止續開（reason: 'season-closed'，#507）：入口直接收掉，不顯示橫幅。網站管理員不受限，會走上面的 can_renew。
   return null
 }
