@@ -2,6 +2,7 @@
 
 import { PRIMARY_BUTTON } from './shared'
 import { draftPanelPhase } from '@/lib/shared/draftWaitPoll'
+import useDraftPhaseTick from '@/hooks/useDraftPhaseTick'
 
 function CountdownTile({ value, label }) {
   return (
@@ -15,7 +16,9 @@ function CountdownTile({ value, label }) {
 // 選秀時間面板：倒數計時、進入選秀室、管理員提醒。淺色是米色、深色維持深色（與主視覺一致）。
 // 顯示哪個階段由 draftPanelPhase 決定（#502）：倒數／選秀室準備中／時間已到系統正在開始／選秀進行中／已結束。
 // 狀態由總攬頁在選秀前 30 分鐘內自動更新，所以「已到時間」與「準備中」的畫面會自己變成「進入選秀室」。
+// 選秀時間已過 30 分鐘仍是 pre-draft（stalled）：輪詢已經停止，改顯示「選秀似乎沒有正常開始」，不能再說會自動更新（#508）。
 export default function DraftPanel({ draftTime, leagueStatus, countdown, onEnterDraft, canManage, isFinalized }) {
+  useDraftPhaseTick({ draftTime, status: leagueStatus }) // 階段邊界（準備中／時間已到／沒有正常開始）到點時重繪
   const phase = draftPanelPhase({ now: Date.now(), draftTime, status: leagueStatus })
   const formatted = new Date(draftTime).toLocaleString('zh-TW', {
     year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false,
@@ -59,6 +62,14 @@ export default function DraftPanel({ draftTime, leagueStatus, countdown, onEnter
                 <span className="text-xl font-black text-amber-800 dark:text-amber-200">選秀時間已到，系統正在開始選秀…</span>
               </div>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">頁面會自動更新，不用重新整理</p>
+            </div>
+          ) : phase === 'stalled' ? (
+            <div data-testid="draft-phase-stalled" className="flex flex-col items-center gap-2">
+              <div className="inline-flex items-center gap-3 px-7 py-3.5 rounded-full border border-red-500/40 bg-red-500/10">
+                <svg className="w-6 h-6 text-red-600 dark:text-red-300" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" /></svg>
+                <span className="text-xl font-black text-red-700 dark:text-red-200">選秀似乎沒有正常開始</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">請聯絡聯盟管理員，或重新整理頁面確認最新狀態</p>
             </div>
           ) : (phase === 'countdown' || phase === 'preparing') && countdown ? (
             <div className="flex flex-col items-center gap-4">

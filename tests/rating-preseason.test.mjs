@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { evaluateChecks, renderReport, exitCodeOf, REQUIRED_MIGRATIONS, ENABLE_SQL, DISABLE_SQL, EXPECTED_SCHEDULE } from '../scripts/lib/rating-preseason-core.mjs'
+import { collectFacts, SQL as FACTS_SQL } from '../scripts/lib/rating-preseason-facts.mjs'
 import { WEEKLY_STAT_COLUMNS, RATING_SEASON_START } from '../src/lib/shared/ratingInputs.js'
 
 // 啟用前檢查（#498）的判定邏輯：事實 → 通過／未通過。純函式，不連資料庫。
@@ -52,6 +53,7 @@ const breakers = {
   rls: (f) => { f.rls.manager_ratings = false },
   grants: (f) => { f.publicGrants = 1 },
   'func-apply': (f) => { f.funcPriv.applyReplay.authenticated = true },
+  'func-apply-anon': (f) => { f.funcPriv.applyReplay.anon = true },
   'func-apply-service': (f) => { f.funcPriv.applyReplay.service_role = false },
   'func-owner-only': (f) => { f.funcPriv.tick.service_role = true },
   cron: (f) => { f.cron = null },
@@ -63,7 +65,7 @@ const breakers = {
   'history-epoch': (f) => { f.historyBeforeEpoch = 3 },
   runs: (f) => { f.recentRuns = { n: 5, failed: 1, last: '2026-12-29 01:10' } },
 }
-const idOf = { 'columns-default': 'columns', 'columns-null': 'columns', 'func-apply-service': 'func-apply', 'cron-inactive': 'cron', 'cron-schedule': 'cron' }
+const idOf = { 'columns-default': 'columns', 'columns-null': 'columns', 'func-apply-anon': 'func-apply', 'func-apply-service': 'func-apply', 'cron-inactive': 'cron', 'cron-schedule': 'cron' }
 for (const [name, brk] of Object.entries(breakers)) {
   test(`會抓到：${name}`, () => {
     const f = good()
@@ -133,20 +135,150 @@ test('必要的 migration 清單與 supabase/migrations 內的積分 migration �
   assert.deepEqual([...files].sort(), [...REQUIRED_MIGRATIONS].sort())
 })
 
-test('腳本只讀：唯讀交易、結束 rollback、只有 select、不印連線字串、Vault 只讀名稱不讀內容、exit code 契約', () => {
+test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約', () => {
   const src = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
   const code = src.replace(/^\s*\/\/.*$/gm, '') // 註解不算（註解裡也會提到 begin read only）
   assert.match(code, /client\.query\('begin read only'\)/)
   assert.match(code, /client\.query\('rollback'\)/)
   assert.ok(code.indexOf("client.query('begin read only')") < code.indexOf('collectFacts(async'), '先進入唯讀交易、再查詢')
-  const sqls = [...src.matchAll(/^\s+(\w+): (?:"|'|`)([\s\S]*?)(?:"|'|`),?$/gm)].map((m) => m[2]).filter((s) => /^\s*select/i.test(s))
-  assert.ok(sqls.length >= 15, `找到 ${sqls.length} 個查詢`)
-  const body = src.slice(src.indexOf('const SQL = Object.freeze'), src.indexOf('/** 唯讀蒐集事實'))
-  assert.doesNotMatch(body, /\b(insert|update|delete|alter|drop|create|truncate|grant|revoke|vacuum)\b/i, '查詢裡沒有寫入或 DDL')
-  assert.match(body, /from vault\.secrets where name = any/)
-  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /decrypted_secret/, '不讀 Vault 的內容（註解不算）')
+  assert.doesNotMatch(code, /decrypted_secret/, '不讀 Vault 的內容（註解不算）')
   assert.doesNotMatch(src, /console\.\w+\([^)]*(process\.env\.SUPABASE_DB_URL|connectionString)/, '不印連線字串（只提示變數名稱可以）')
   assert.doesNotMatch(src, /(process\.stdout\.write|console\.\w+)\(\s*(process\.env|client\b)/, '不直接印環境變數或連線物件')
   assert.match(src, /process\.exit\(code\)/)
   assert.match(src, /process\.exit\(2\)/)
+})
+
+test('查詢只讀：每個查詢都是 select、沒有寫入或 DDL、Vault 只讀名稱不讀內容', () => {
+  const all = Object.entries(FACTS_SQL).flatMap(([k, v]) => (typeof v === 'string' ? [[k, v]] : Object.entries(v).map(([k2, v2]) => [`${k}.${k2}`, v2])))
+  assert.ok(all.length >= 25, `找到 ${all.length} 個查詢`)
+  for (const [k, sql] of all) {
+    assert.match(sql, /^\s*select\b/i, `${k} 要是 select`)
+    assert.doesNotMatch(sql, /\b(insert|update|delete|alter|drop|create|truncate|grant|revoke|vacuum)\b/i, `${k} 不可寫入或 DDL`)
+  }
+  assert.match(FACTS_SQL.vault, /from vault\.secrets where name = any/)
+  const src = fs.readFileSync(new URL('../scripts/lib/rating-preseason-facts.mjs', import.meta.url), 'utf8')
+  assert.doesNotMatch(src.replace(/^\s*\/\/.*$/gm, ''), /decrypted_secret/, '不讀 Vault 的內容（註解不算）')
+})
+
+// ───────── collectFacts：migration 還沒套用時也要印出完整報告（#508 第 1 點）─────────
+// 假的資料庫，模擬 PostgreSQL 的兩個關鍵行為：
+//   · 查詢不存在的資料表／函式會丟錯，而且錯誤之後交易被中止：後續任何查詢都丟 current transaction is aborted，直到 rollback to savepoint；
+//   · to_regclass／to_regprocedure 找不到只回 null（不丟錯）。
+function fakeDb({ present, failOn = null, ratings = [], history = [] }) {
+  const state = { aborted: false, calls: [], errors: 0 }
+  const ABORTED = 'current transaction is aborted, commands ignored until end of transaction block'
+  const q = async (sql) => {
+    state.calls.push(sql)
+    if (/^rollback to savepoint /.test(sql)) { state.aborted = false; return [] }
+    if (state.aborted) { state.errors += 1; throw new Error(ABORTED) }
+    if (/^(savepoint|release savepoint) /.test(sql)) return []
+    const fail = (msg) => { state.aborted = true; state.errors += 1; throw new Error(msg) }
+    if (failOn && failOn.test(sql)) fail('permission denied for schema vault')
+    // 存在檢查：不丟錯
+    let m = sql.match(/to_regclass\('([\w.]+)'\)/)
+    if (m) return [{ e: present.has(m[1]) }]
+    m = sql.match(/to_regprocedure\('public\.(\w+)\(/)
+    if (m) return [{ e: present.has(`public.${m[1]}`) }]
+    // 查詢不存在的東西：丟錯並中止交易
+    for (const rel of sql.matchAll(/\b(?:from|join) ((?:public|cron|vault)\.\w+)/g)) if (!present.has(rel[1])) fail(`relation "${rel[1]}" does not exist`)
+    for (const fn of sql.matchAll(/has_function_privilege\('\w+', '(public\.\w+)\(/g)) if (!present.has(fn[1])) fail(`function ${fn[1]} does not exist`)
+    if (/^select to_char\(\(now\(\)/.test(sql)) return [{ today: '2026-12-29' }]
+    if (/from public\.schema_migrations/.test(sql)) return [...present].filter((x) => /^2027\d+_/.test(x)).map((version) => ({ version }))
+    if (/from pg_class c/.test(sql)) return ['manager_ratings', 'manager_rating_history'].filter((t) => present.has(`public.${t}`)).map((relname) => ({ relname, relrowsecurity: true }))
+    if (/information_schema\.columns/.test(sql) && /manager_rating_history/.test(sql)) return present.has('public.manager_rating_history') ? [{ column_name: 'lsi_multiplier', is_nullable: 'NO', column_default: '1' }, { column_name: 'anchor_pull', is_nullable: 'NO', column_default: '0' }] : []
+    if (/information_schema\.columns/.test(sql)) return WEEKLY_STAT_COLUMNS.map((column_name) => ({ column_name }))
+    if (/information_schema\.role_table_grants/.test(sql)) return [{ n: 0 }]
+    if (/has_function_privilege\('service_role', 'public\.rating_apply_replay/.test(sql)) return [{ service_role: true, anon: false, authenticated: false }]
+    if (/has_function_privilege/.test(sql)) return [{ service_role: false }]
+    if (/from cron\.job/.test(sql)) return [{ jobname: 'rating-settle', schedule: EXPECTED_SCHEDULE, active: true }]
+    if (/from pg_trigger/.test(sql)) return [{ n: present.has('public.trg_test_league_inherit_renewal') ? 1 : 0 }]
+    if (/from public\.system_settings/.test(sql)) return []
+    if (/from public\.test_league/.test(sql)) return [{ n: 4 }]
+    if (/from public\.manager_rating_history where batch_date/.test(sql)) return [{ n: 0 }]
+    if (/from public\.manager_ratings/.test(sql)) return [{ n: ratings.length, sum: ratings.reduce((a, b) => a + b, 0) }]
+    if (/from public\.manager_rating_history/.test(sql)) return [{ n: history.length }]
+    if (/from vault\.secrets/.test(sql)) return [{ name: 'cpbl_app_url' }, { name: 'cpbl_cron_secret' }]
+    if (/from public\.cron_business_runs/.test(sql)) return [{ n: 3, failed: 0, last: '2026-12-29 01:10' }]
+    throw new Error(`fakeDb 不認得的查詢：${sql.slice(0, 80)}`)
+  }
+  return { q, state }
+}
+const BASE = ['public.schema_migrations', 'public.system_settings', 'public.test_league', 'public.cron_business_runs', 'cron.job', 'vault.secrets']
+const ALL = [...BASE, 'public.manager_ratings', 'public.manager_rating_history', 'public.rating_apply_replay', 'public.rating_settle_tick', 'public.trg_test_league_inherit_renewal', ...REQUIRED_MIGRATIONS]
+const EVAL_OPTS = { seasonStart: '2027-01-01', epoch: '2027-01-01' }
+
+test('collectFacts：積分 migration 一個都還沒套用，不丟例外、交易沒被中止、報告完整、結束碼 1', async () => {
+  const db = fakeDb({ present: new Set(BASE) })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false)
+  assert.equal(db.state.errors, 0, '沒有任何查詢丟錯（先確認存在再查）')
+  assert.deepEqual(facts.queryErrors, [])
+  assert.equal(facts.exists.manager_ratings, false)
+  assert.equal(facts.exists.apply_replay, false)
+  // 不存在的東西沒有被直接查詢
+  const sqls = db.state.calls.join('\n')
+  assert.doesNotMatch(sqls, /from public\.manager_ratings/)
+  assert.doesNotMatch(sqls, /from public\.manager_rating_history/)
+  assert.doesNotMatch(sqls, /has_function_privilege\('\w+', 'public\.rating_/)
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const s = by(checks)
+  assert.equal(exitCodeOf(checks), 1)
+  for (const id of ['migrations', 'tables', 'columns', 'rls', 'func-apply', 'func-owner-only', 'trigger']) assert.equal(s[id], 'fail', `${id} 應該未通過`)
+  assert.equal(s.queries, undefined, '沒有意外失敗的查詢')
+  assert.match(checks.find((c) => c.id === 'func-apply').detail, /函式不存在/)
+  assert.match(checks.find((c) => c.id === 'tables').detail, /缺少：manager_ratings、manager_rating_history/)
+  const report = renderReport(checks, { today: facts.today })
+  assert.match(report, /\*\*結論：有 \d+ 項未通過，請不要開啟開關。\*\*/)
+  assert.match(report, /缺少：20270166_rating_tables/)
+  assert.ok(report.includes(ENABLE_SQL), '報告仍然附上開關 SQL')
+})
+
+test('collectFacts：連 schema_migrations、pg_cron、Vault 都沒有也能完整報告', async () => {
+  const db = fakeDb({ present: new Set() })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.errors, 0)
+  assert.deepEqual(facts.queryErrors, [])
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  assert.equal(exitCodeOf(checks), 1)
+  assert.match(checks.find((c) => c.id === 'cron').detail, /cron\.job 不存在/)
+  assert.match(checks.find((c) => c.id === 'vault').detail, /vault\.secrets 不存在/)
+  assert.equal(by(checks).migrations, 'fail')
+})
+
+test('collectFacts：全部套用後沒有未通過項目', async () => {
+  const db = fakeDb({ present: new Set(ALL) })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.errors, 0)
+  assert.deepEqual(facts.queryErrors, [])
+  assert.equal(facts.exists.tick, true)
+  assert.deepEqual([...facts.migrations].sort(), [...REQUIRED_MIGRATIONS].sort())
+  assert.deepEqual(facts.funcPriv.applyReplay, { service_role: true, anon: false, authenticated: false })
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  assert.equal(exitCodeOf(checks), 0, checks.filter((c) => c.status === 'fail').map((c) => `${c.id}:${c.detail}`).join('；'))
+})
+
+test('collectFacts：某個查詢意外失敗時，用 savepoint 隔離，其他檢查照常，並列出失敗的查詢（不能當作通過）', async () => {
+  const db = fakeDb({ present: new Set(ALL), failOn: /from vault\.secrets/ })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false, 'rollback to savepoint 之後交易恢復')
+  assert.equal(facts.queryErrors.length, 1)
+  assert.equal(facts.queryErrors[0].id, 'vault')
+  assert.match(facts.queryErrors[0].message, /permission denied/)
+  assert.deepEqual([...facts.migrations].sort(), [...REQUIRED_MIGRATIONS].sort(), '失敗前後的其他查詢都有結果')
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const s = by(checks)
+  assert.equal(s.queries, 'fail')
+  assert.match(checks.find((c) => c.id === 'queries').detail, /vault：permission denied/)
+  assert.equal(s.vault, 'fail')
+  assert.equal(exitCodeOf(checks), 1)
+  for (const c of checks) if (!['queries', 'vault'].includes(c.id)) assert.notEqual(c.status, 'fail', `${c.id} 不該連帶失敗`)
+})
+
+test('collectFacts：每個查詢都先包 savepoint、成功就 release', async () => {
+  const db = fakeDb({ present: new Set(ALL) })
+  await collectFacts(db.q)
+  const sp = db.state.calls.filter((s) => /^savepoint /.test(s)).length
+  const rel = db.state.calls.filter((s) => /^release savepoint /.test(s)).length
+  assert.ok(sp >= 20)
+  assert.equal(sp, rel)
 })
