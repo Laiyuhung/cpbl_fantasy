@@ -23,6 +23,7 @@ import { START_OPTION_WEEKS } from './startScoringOptions.js'
 import { LEGEND_TEXT } from './legendTerms.js'
 import { GUIDE_CHAPTERS_P2 } from './guideContentPhase2.js'
 import { GUIDE_CHAPTERS_P3, GUIDE_UPCOMING_AFTER_P3 } from './guideContentPhase3.js'
+import { GUIDE_CHAPTERS_P4, GUIDE_FACTS_P4 } from './guideContentPhase4.js'
 
 // 只存在伺服器程式裡的規則數字。tests/guide-content.test.mjs 會對照原始碼確認沒有漂移。
 export const GUIDE_FACTS = {
@@ -186,7 +187,7 @@ export const GUIDE_CHAPTERS = [
   {
     slug: 'glossary',
     title: '名詞表',
-    summary: '名單、格位、FA／Waiver、Add／Drop、洋將、三種計分方式、管理員等常見用語。網站各頁的「名詞說明」按鈕也是同一份說明。',
+    summary: '名單、格位、FA／Waiver、Add／Drop、洋將、三種計分方式、管理員、積分與等級等常見用語。網站各頁的「名詞說明」按鈕也是同一份說明。',
     sections: [
       {
         id: 'roster-terms',
@@ -251,6 +252,20 @@ export const GUIDE_CHAPTERS = [
               { term: '盟主決定（選秀順位）', def: '第 1 輪的順序由盟主（與共同管理員）自己排，之後各輪依S型；盟主沒有排序時，系統預設用S型。是「選秀順位方式」的一種，建立聯盟時設定。' },
               { term: '季後賽（Playoffs）', def: '例行賽結束後，排名靠前的隊伍再比的淘汰賽。規模（幾隊、幾週）在建立聯盟時決定，例如「4 隊・2 週」。' },
               { term: '輪空（Bye）', def: '季後賽中某一隊這一輪不用比賽、直接晉級。' },
+            ],
+          },
+        ],
+      },
+      {
+        id: 'rating-terms',
+        heading: '積分與等級',
+        blocks: [
+          {
+            t: 'glossary',
+            items: [
+              { term: '積分', def: `每位玩家一個、跨聯盟共用的分數。新帳號從 ${GUIDE_FACTS_P4.startRating} 分開始，每週對戰結算後會上升或下降。詳見「積分與等級」一章。` },
+              { term: '定位期', def: `前 ${GUIDE_FACTS_P4.provisionalGames} 場已結算的對戰。這段期間只顯示「定位中」與完成場數，還不會顯示等級。` },
+              { term: '等級', def: '由積分對應出來的級別，由低到高是青銅、白銀、黃金、白金、鑽石，以名稱、顏色與圖示呈現。' },
             ],
           },
         ],
@@ -671,9 +686,12 @@ export const GUIDE_CHAPTERS = [
 
   // 第 3 期（章節 11–15）：內容在 guideContentPhase3.js
   ...GUIDE_CHAPTERS_P3,
+
+  // 第 4 期（章節 16：積分與等級簡介）：內容在 guideContentPhase4.js
+  ...GUIDE_CHAPTERS_P4,
 ]
 
-// 還沒寫的章節，目錄頁只列標題當「即將推出」（目前十五章都寫完了，是空陣列；有新章節規劃時再放標題進來）
+// 還沒寫的章節，目錄頁只列標題當「即將推出」（目前十六章都寫完了，是空陣列；有新章節規劃時再放標題進來）
 export const GUIDE_UPCOMING = GUIDE_UPCOMING_AFTER_P3
 
 export const guideSlugs = () => GUIDE_CHAPTERS.map((c) => c.slug)
