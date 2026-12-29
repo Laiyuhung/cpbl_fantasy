@@ -72,7 +72,7 @@ export default function CreateLeaguePage() {
     );
   }
   const { info } = state;
-  const cutoffHint = createCutoffHint({ closed: false, cutoffDate: info.cutoffDate, daysLeft: info.daysLeft });
+  const cutoffHint = createCutoffHint({ closed: Boolean(info.closed), cutoffDate: info.cutoffDate, daysLeft: info.daysLeft });
   return (
     <>
       {info.closed && state.isSiteAdmin && (
