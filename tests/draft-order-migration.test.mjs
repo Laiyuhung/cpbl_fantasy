@@ -160,7 +160,8 @@ test('設定：draft_order_decided_at 由伺服器維護，不是使用者填的
     assert.ok(!read(route).includes('draft_order_decided_at'), route)
   }
   const writers = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => f >= '20270172' && read(`supabase/migrations/${f}`).includes('draft_order_decided_at'))
-  assert.deepEqual(writers, ['20270172_draft_order_types.sql'])
+  // 20270172 建立欄位並由 draft_init／draft_reorder 寫入；20270174（#511、#519）：自動產生籤表與重置選秀也把它清成 null（都是資料庫函式，網站程式不寫）
+  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270174_auto_generate_order_type.sql'])
 })
 
 test('formToRow／rowToForm：只有線上即時選秀才存順位方式，其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {
@@ -227,7 +228,7 @@ test('介面接線：設定頁在順序預覽放 DraftOrderEditor（只有主委
   assert.match(page, /COMMISSIONER_DECIDED_TEXT/)
   assert.match(page, /COMMISSIONER_UNDECIDED_TEXT/)
   assert.match(page, /data-testid="draft-order-decided"/)
-  assert.match(page, /data-testid="draft-order-auto-warning"/)
+  assert.match(page, /data-testid="draft-order-auto-note"/)
   // 儲存順位成功＝盟主已排、重新產生順序＝還沒排（與資料庫函式一致，不用重新整理就更新狀態）
   assert.match(page, /draft_order_decided_at: new Date\(\)\.toISOString\(\)/)
   assert.match(page, /await initDraft\(leagueId, managerId\);\n\s*setLeagueSettings\(\(cur\) => \(cur \? \{ \.\.\.cur, draft_order_decided_at: null \} : cur\)\)/)

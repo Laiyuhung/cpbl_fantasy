@@ -177,16 +177,20 @@ test('守位資格排除春訓：視圖有排除春訓日期，而且春訓日�
 // ── #447：直接寫在教學文字裡的數字與規則，逐一對照原始碼（數字改了、規則變了，測試就會失敗）──
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-test('選秀自動產生與排程：12 小時視窗、依加入順序、需已鎖定；每 30 分鐘檢查；選秀室輪詢 5 秒', () => {
+test('選秀自動產生與排程：12 小時視窗、依順位方式且基準順序隨機、需已鎖定；每 30 分鐘檢查；選秀室輪詢 5 秒', () => {
   // auto_generate_draft_picks 的「最新一版」定義：migrations 依檔名排序，取最後一個重新定義它的檔案
   const dir = join(ROOT, 'supabase/migrations')
   const defining = readdirSync(dir).sort().filter((f) => /CREATE OR REPLACE FUNCTION public\.auto_generate_draft_picks\(/i.test(readFileSync(join(dir, f), 'utf8')))
   assert.ok(defining.length > 0, '找不到 auto_generate_draft_picks 的 migration 定義')
   const src = readFileSync(join(dir, defining.at(-1)), 'utf8')
-  const body = src.slice(src.search(/CREATE OR REPLACE FUNCTION public\.auto_generate_draft_picks\(/i)).slice(0, 4000)
+  const body = src.slice(src.search(/CREATE OR REPLACE FUNCTION public\.auto_generate_draft_picks\(/i)).slice(0, 7000)
   assert.match(body, new RegExp(`live_draft_time <= \\(NOW\\(\\) \\+ INTERVAL '${GUIDE_FACTS.draftAutoGenerateHours} hours'\\)`), '選秀開始前 N 小時內才產生')
   assert.match(body, /JOIN league_finalized_status/, '只替已鎖定隊伍的聯盟產生')
-  assert.match(body, /ORDER BY joined_at ASC/, '自動產生是依加入聯盟的先後排列，不是隨機')
+  // #511（20270174）：基準順序改成隨機，不再依加入聯盟的先後；並依聯盟的順位方式產生
+  assert.match(body, /ARRAY_AGG\(manager_id ORDER BY random\(\)\)/, '自動產生的第 1 輪基準順序是隨機的')
+  assert.doesNotMatch(body, /ORDER BY joined_at/, '自動產生不再依加入聯盟的先後排列')
+  assert.match(body, /draft_order_type/, '自動產生依聯盟的順位方式')
+  assert.match(read('src/lib/shared/guideContent.js'), /第 1 輪的順序是隨機的，不再依加入先後/, '教學寫的是新的自動產生行為')
 
   // 排程 draft-maintenance：最後一次排它的 migration 是 20261214（之後沒有人改過），cronJobInfo 的說明也要一致
   const scheduling = readdirSync(dir).sort().filter((f) => readFileSync(join(dir, f), 'utf8').includes("'draft-maintenance'"))

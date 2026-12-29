@@ -41,8 +41,8 @@
 | `draft_roster_layout` | 選秀結束後，依守位資格把每隊球員自動排進先發／板凳 | 函式 repair_draft_roster_positions、update_league_lifecycle |
 | `_draft_match_try` | draft_roster_layout 內部用的二分圖配對（遞迴） | 函式 draft_roster_layout |
 | `repair_draft_roster_positions` | 【手動工具】對已經選完的聯盟重跑一次陣容排位 | 手動 |
-| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序（一律 snake、依加入先後；**不會照 league_settings.draft_order_type**，#511 的後續 PR 會改成依順位方式與「盟主已排」產生） | 函式 run_draft_maintenance（排程 draft-maintenance） |
-| `fn_reset_failed_drafts` | 選秀開始超過 30 分鐘卻沒有人選，視為失敗，重置籤表與 Waiver 順位並記錄 | 函式 run_draft_maintenance（排程 draft-maintenance） |
+| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序：**依 league_settings.draft_order_type**（snake／linear；commissioner 在自動路徑時盟主還沒排，預設 snake），第 1 輪基準順序用 `order by random()` 隨機決定（不再依 joined_at）；產生時把 draft_order_decided_at 清成 null，Waiver 初始順位依第 1 輪倒序（選秀結束時 update_league_lifecycle 的 G-0 會以第 1 輪倒序重寫）（#511，20270174） | 函式 run_draft_maintenance（排程 draft-maintenance） |
+| `fn_reset_failed_drafts` | 選秀開始超過 30 分鐘卻沒有人選，視為失敗，重置籤表與 Waiver 順位並記錄；同時把 draft_order_decided_at 清成 null（順序已刪除，「盟主已排」不再成立，#519，20270174）。全專案唯一會刪除 draft_picks 的路徑 | 函式 run_draft_maintenance（排程 draft-maintenance） |
 | `run_draft_maintenance` | 合併：先 fn_reset_failed_drafts，再 auto_generate_draft_picks（排程 draft-maintenance，每 30 分鐘） | 排程 draft-maintenance |
 | `assert_draft_grid` | 選秀時間必須落在整點或半點（:00／:30） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
 | `assert_draft_slot_free` | 選秀時間不能和別的聯盟撞（觸發器檢查用） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
