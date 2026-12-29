@@ -82,7 +82,7 @@ export function initDraft(leagueId, managerId) {
 
 /**
  * 選秀開始前調整順位（主委／副主委，#503、#511）：
- *   managerOrder＝調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依 S型連動）。成功後視為「盟主已排」。
+ *   managerOrder＝調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依S型連動）。成功後視為「盟主已排」。
  */
 export function reorderDraft(leagueId, managerId, { managerOrder } = {}) {
   return apiFetch(`/api/league/${leagueId}/draft/order`, { body: { managerId, managerOrder }, fallbackError: '調整選秀順位失敗' })

@@ -125,8 +125,11 @@ test('接線：建立頁把實際的 closed 傳給 createCutoffHint（不是寫�
   assert.doesNotMatch(call[0], /closed:\s*false/)
 })
 
-test('接線：加入頁因賽季截止（joinBlocked）也要模糊內容並擋住點擊，與既有原因一致', () => {
+test('接線：加入頁因賽季截止（joinBlocked）也要模糊內容並擋住點擊與鍵盤，與既有原因一致（共用同一個 blocked，由 JoinBlockGuard 處理，見 tests/join-block-guard.test.mjs）', () => {
   const src = readFileSync(new URL('../src/app/league/[leagueId]/join/page.js', import.meta.url), 'utf8')
-  assert.match(src, /joinBlockedReason \|\| joinBlocked \? 'pointer-events-none blur-sm'/)
+  assert.match(src, /const blocked = Boolean\(joinBlockedReason \|\| joinBlocked\)/)
+  assert.match(src, /<JoinBlockGuard[\s\S]*?blocked=\{blocked\}/)
+  const guard = readFileSync(new URL('../src/components/league/JoinBlockGuard.js', import.meta.url), 'utf8')
+  assert.match(guard, /blocked \? 'pointer-events-none blur-sm' : ''/)
 })
 

@@ -160,7 +160,8 @@ test('設定：draft_order_decided_at 由伺服器維護，不是使用者填的
     assert.ok(!read(route).includes('draft_order_decided_at'), route)
   }
   const writers = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => f >= '20270172' && read(`supabase/migrations/${f}`).includes('draft_order_decided_at'))
-  assert.deepEqual(writers, ['20270172_draft_order_types.sql'])
+  // 20270172 建立欄位並由 draft_init／draft_reorder 寫入；20270173（#521）把 draft_reorder 改成回傳 changed／saved_at，儲存時間改用 clock_timestamp()
+  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql'])
 })
 
 test('formToRow／rowToForm：只有線上即時選秀才存順位方式，其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {

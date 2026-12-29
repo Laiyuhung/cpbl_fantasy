@@ -8,8 +8,8 @@ import { moveItem, sameOrder, normalizeDraftOrderType } from '@/lib/shared/draft
 // 選秀順序（第 1 輪）預覽與「調整順位」模式（#503、#511）。只有主委／共同管理員、選秀開始前才會用到這個元件。
 //   · 平常：列出第 1 輪的順序；管理員可按「調整順位」進入編輯。
 //   · 編輯模式：每列有上移／下移按鈕（行動版好按，不用拖曳），按「儲存」才送出；有未儲存的變更時離開頁面會提醒。
-//   · 順序：調整第 1 輪，其他輪同一順序；S型、盟主決定：調整第 1 輪，其他輪依 S型連動。
-//   · 儲存成功後視為「盟主已排」（盟主決定的聯盟不再使用預設 S型）。
+//   · 順序：調整第 1 輪，其他輪同一順序；S型、盟主決定：調整第 1 輪，其他輪依S型連動。
+//   · 儲存成功後視為「盟主已排」（盟主決定的聯盟不再使用預設S型）。
 // firstRound：[{ manager_id, nickname }]（依 pick_number）；decided：盟主是否已排過；onSaved：儲存成功後請父層重新讀取順序。
 const ROW = 'flex items-center gap-3 rounded-lg px-3 py-2'
 const ICON_BTN = 'flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-slate-300 text-lg font-bold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10'
@@ -66,7 +66,7 @@ export default function DraftOrderEditor({ leagueId, firstRound, orderType, canE
         <p data-testid="draft-order-edit-hint" className="mb-2 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
           {type === 'linear'
             ? '用 ▲▼ 調整第 1 輪的順序，其他輪都會照同一個順序。'
-            : '用 ▲▼ 調整第 1 輪的順序，其他輪會依 S型連動。'}
+            : '用 ▲▼ 調整第 1 輪的順序，其他輪會依S型連動。'}
           按「儲存」後才會生效，並通知所有成員。
           {dirty && <strong className="ml-1" data-testid="draft-order-dirty">尚未儲存。</strong>}
         </p>

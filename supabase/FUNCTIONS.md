@@ -50,7 +50,7 @@
 | `trg_league_settings_draft_slot` | 觸發器：聯盟設定改選秀時間時檢查 | 觸發器 league_settings |
 | `update_draft_roster_updated_at` | 觸發器：draft_roster_assignments 更新時間 | 觸發器 draft_roster_assignments |
 | `draft_init` | 產生選秀順序：不給 p_pick_sequence＝依傳入的隊伍順序與輪數寫入 draft_picks（snake）；給了＝照網站端算好的整份序列（目前用在順序 linear，檢查長度、成員、每輪每人一次）。並設定開始時間，並把 league_settings.draft_order_decided_at 清成 null；已經產生過就拒絕（DRAFT_EXISTS）（#503、#511，20270172） | 程式 |
-| `draft_reorder` | 選秀開始前調整順位：與選秀引擎同一把鎖，檢查 pre-draft、已產生順序、沒有人被選走、成員集合相同；調整第 1 輪順序（linear 其他輪同一順序、snake 與 commissioner 其他輪依 S型連動），成功後把 draft_order_decided_at 設為現在（盟主已排）。不動 deadline（#503、#511，20270172） | 程式 |
+| `draft_reorder` | 選秀開始前調整順位：與選秀引擎同一把鎖，檢查 pre-draft、已產生順序、沒有人被選走、成員集合相同；調整第 1 輪順序（linear 其他輪同一順序、snake 與 commissioner 其他輪依 S型連動），成功後把 draft_order_decided_at 設為現在（盟主已排）。不動 deadline。20270173（#521）起只更新「真的會變」的順位，並回傳 `changed`（有任何順位改變）、`changed_picks`、`saved_at`（儲存時間，用 clock_timestamp()）、`previous_first_round`，網站依此決定要不要通知（在同一個交易鎖內比較，兩個請求交錯也不會重複通知或漏通知）；舊函式沒有這些欄位時網站退回舊做法（#503、#511、#521，20270172、20270173） | 程式 |
 | `draft_make_pick` | 玩家在選秀室選人：鎖定該聯盟、驗證輪到誰／球員還沒被選／洋將上限，寫入選秀結果並推進到下一順位 | 程式 |
 | `reorder_draft_queue` | 重新排列自己的選秀待選清單（一次最多 500 筆） | 程式 |
 | `draft_broadcast` | 用 Supabase Realtime 對 draft-room-<聯盟> 頻道廣播「選秀有變動」，選秀室收到後重新讀取；失敗只記警告 | 函式 trg_draft_picks_broadcast_del、trg_draft_picks_broadcast_ins、trg_draft_picks_broadcast_row、trg_league_statuses_broadcast |
