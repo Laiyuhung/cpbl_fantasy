@@ -1322,7 +1322,7 @@ export default function DraftPage() {
                     <div className={`${CARD} mx-4 w-full max-w-sm p-8 text-center`}>
                         <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-cyan-500/15 text-2xl">🔒</div>
                         <h2 data-testid="draft-lock-title" className="mb-2 text-xl font-black text-slate-900 dark:text-white">{leagueStatus === 'pre-draft' ? '選秀室尚未開放' : '選秀室已關閉'}</h2>
-                        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">{leagueStatus === 'pre-draft' ? '選秀開始前約 1 小時會自動開放。' : '選秀已經結束。'}目前聯盟狀態：<span className="font-bold text-cyan-600 dark:text-cyan-300">{statusLabel}</span></p>
+                        <p className="mb-6 text-sm text-slate-500 dark:text-slate-400">{leagueStatus === 'pre-draft' ? '選秀開始前約 30 分鐘會自動開放。' : '選秀已經結束。'}目前聯盟狀態：<span className="font-bold text-cyan-600 dark:text-cyan-300">{statusLabel}</span></p>
                         <button onClick={() => router.push(`/league/${leagueId}`)} className={`${PRIMARY_BTN_CLS} rounded-xl px-6 py-2.5 text-sm`}>回到聯盟</button>
                     </div>
                 </div>
