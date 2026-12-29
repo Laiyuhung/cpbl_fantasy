@@ -33,8 +33,15 @@ export const SQL = Object.freeze({
   }),
   migrations: 'select version from public.schema_migrations where version = any($1)',
   tables: "select c.relname, c.relrowsecurity from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relkind = 'r' and c.relname = any($1)",
-  historyColumns: "select column_name, is_nullable, column_default from information_schema.columns where table_schema = 'public' and table_name = 'manager_rating_history' and column_name in ('lsi_multiplier', 'anchor_pull')",
-  publicGrants: "select count(*)::int as n from information_schema.role_table_grants where table_schema = 'public' and table_name = any($1) and grantee in ('anon', 'authenticated', 'PUBLIC')",
+  // 欄位與權限都用系統目錄（pg_attribute、pg_class.relacl）查，不用 information_schema：information_schema.columns／role_table_grants 只列出「目前角色有權限看」的列，
+  // 權限不足的角色會得到「空集合」而不是錯誤，會被誤判成「欄位不存在」「沒有任何權限（通過）」（#517）。系統目錄任何角色都讀得到，結果與角色權限無關。
+  historyColumns: `select a.attname as column_name, case when a.attnotnull then 'NO' else 'YES' end as is_nullable, pg_get_expr(d.adbin, d.adrelid) as column_default
+    from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace
+    left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum
+    where n.nspname = 'public' and c.relname = 'manager_rating_history' and a.attnum > 0 and not a.attisdropped and a.attname in ('lsi_multiplier', 'anchor_pull')`,
+  publicGrants: `select count(*)::int as n from pg_class c join pg_namespace n on n.oid = c.relnamespace
+    cross join lateral aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+    where n.nspname = 'public' and c.relname = any($1) and (a.grantee = 0 or a.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated')))`,
   applyPriv: `select
     has_function_privilege('service_role', '${APPLY_SIG}', 'execute') as service_role,
     has_function_privilege('anon', '${APPLY_SIG}', 'execute') as anon,
@@ -49,7 +56,7 @@ export const SQL = Object.freeze({
   ratingsCount: 'select count(*)::int as n, coalesce(sum(rating), 0) as sum from public.manager_ratings',
   historyCount: 'select count(*)::int as n from public.manager_rating_history',
   vault: 'select name from vault.secrets where name = any($1)',
-  viewColumns: "select column_name from information_schema.columns where table_schema = 'public' and table_name = 'v_weekly_manager_stats'",
+  viewColumns: "select a.attname as column_name from pg_attribute a join pg_class c on c.oid = a.attrelid join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'public' and c.relname = 'v_weekly_manager_stats' and a.attnum > 0 and not a.attisdropped",
   runs: "select count(*)::int as n, count(*) filter (where ok is not true)::int as failed, to_char(max(ran_at) at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI') as last from public.cron_business_runs where jobname = 'rating-settle' and ran_at > now() - interval '7 days'",
 })
 

@@ -164,7 +164,7 @@ test('查詢只讀：每個查詢都是 select、沒有寫入或 DDL、Vault 只
 // 假的資料庫，模擬 PostgreSQL 的兩個關鍵行為：
 //   · 查詢不存在的資料表／函式會丟錯，而且錯誤之後交易被中止：後續任何查詢都丟 current transaction is aborted，直到 rollback to savepoint；
 //   · to_regclass／to_regprocedure 找不到只回 null（不丟錯）。
-function fakeDb({ present, failOn = null, ratings = [], history = [] }) {
+function fakeDb({ present, failOn = null, ratings = [], history = [], denyTables = [], denySchemas = [] }) {
   const state = { aborted: false, calls: [], errors: 0 }
   const ABORTED = 'current transaction is aborted, commands ignored until end of transaction block'
   const q = async (sql) => {
@@ -174,6 +174,11 @@ function fakeDb({ present, failOn = null, ratings = [], history = [] }) {
     if (/^(savepoint|release savepoint) /.test(sql)) return []
     const fail = (msg) => { state.aborted = true; state.errors += 1; throw new Error(msg) }
     if (failOn && failOn.test(sql)) fail('permission denied for schema vault')
+    // 權限不足（#517）：對 schema 沒有 USAGE（連 to_regclass 都失敗），或有 USAGE 但沒有資料表的 SELECT（讀資料才失敗）
+    for (const schema of denySchemas) {
+      if (new RegExp(`(to_regclass\\('${schema}\\.|to_regprocedure\\('${schema}\\.|\\b(?:from|join) ${schema}\\.|has_function_privilege\\('\\w+', '${schema}\\.)`).test(sql)) fail(`permission denied for schema ${schema}`)
+    }
+    for (const rel of denyTables) if (new RegExp(`\\b(?:from|join) ${rel.replace('.', '\\.')}\\b`).test(sql)) fail(`permission denied for table ${rel.split('.')[1]}`)
     // 存在檢查：不丟錯
     let m = sql.match(/to_regclass\('([\w.]+)'\)/)
     if (m) return [{ e: present.has(m[1]) }]
@@ -184,10 +189,10 @@ function fakeDb({ present, failOn = null, ratings = [], history = [] }) {
     for (const fn of sql.matchAll(/has_function_privilege\('\w+', '(public\.\w+)\(/g)) if (!present.has(fn[1])) fail(`function ${fn[1]} does not exist`)
     if (/^select to_char\(\(now\(\)/.test(sql)) return [{ today: '2026-12-29' }]
     if (/from public\.schema_migrations/.test(sql)) return [...present].filter((x) => /^2027\d+_/.test(x)).map((version) => ({ version }))
+    if (/aclexplode/.test(sql)) return [{ n: 0 }]
+    if (/from pg_attribute a/.test(sql) && /manager_rating_history/.test(sql)) return present.has('public.manager_rating_history') ? [{ column_name: 'lsi_multiplier', is_nullable: 'NO', column_default: '1' }, { column_name: 'anchor_pull', is_nullable: 'NO', column_default: '0' }] : []
+    if (/from pg_attribute a/.test(sql)) return WEEKLY_STAT_COLUMNS.map((column_name) => ({ column_name }))
     if (/from pg_class c/.test(sql)) return ['manager_ratings', 'manager_rating_history'].filter((t) => present.has(`public.${t}`)).map((relname) => ({ relname, relrowsecurity: true }))
-    if (/information_schema\.columns/.test(sql) && /manager_rating_history/.test(sql)) return present.has('public.manager_rating_history') ? [{ column_name: 'lsi_multiplier', is_nullable: 'NO', column_default: '1' }, { column_name: 'anchor_pull', is_nullable: 'NO', column_default: '0' }] : []
-    if (/information_schema\.columns/.test(sql)) return WEEKLY_STAT_COLUMNS.map((column_name) => ({ column_name }))
-    if (/information_schema\.role_table_grants/.test(sql)) return [{ n: 0 }]
     if (/has_function_privilege\('service_role', 'public\.rating_apply_replay/.test(sql)) return [{ service_role: true, anon: false, authenticated: false }]
     if (/has_function_privilege/.test(sql)) return [{ service_role: false }]
     if (/from cron\.job/.test(sql)) return [{ jobname: 'rating-settle', schedule: EXPECTED_SCHEDULE, active: true }]
@@ -320,6 +325,7 @@ test('evaluateChecks：exists 為 null（無法確認）與 false（不存在）
   const s = by(checks)
   for (const id of ['func-apply', 'func-owner-only', 'cron', 'vault']) assert.equal(s[id], 'fail', `${id} 應該未通過`)
   assert.equal(s.flag, 'warn')
+  assert.equal(s['test-league'], 'fail', '#518：test_league 存在檢查失敗（null）要是未通過，不能是 warn')
   assert.equal(exitCodeOf(checks), 1)
 })
 
@@ -330,4 +336,149 @@ test('collectFacts：每個查詢都先包 savepoint、成功就 release', async
   const rel = db.state.calls.filter((s) => /^release savepoint /.test(s)).length
   assert.ok(sp >= 20)
   assert.equal(sp, rel)
+})
+
+// ───────── 讀取失敗不能誤報（#517）、test_league 無法確認要未通過（#518）─────────
+// 三種情況必須分開：存在檢查失敗（exists === null）、資料查詢失敗（queryErrors 有該查詢的 id）、成功但結果是空集合。
+// 前兩種「無法確認」：未通過（總開關 flag 是注意），文字統一寫「無法確認（權限不足或查詢失敗：…）」；第三種照原本的語意（0 列、沒有這一列＝預設關閉、缺少…）。
+const UNCONFIRMED = /無法確認（權限不足或查詢失敗：/
+const withErrors = (over, errors) => ({ ...good(), ...over, queryErrors: errors })
+const err = (id, message = 'permission denied for table x') => ({ id, message })
+const detailOf = (checks, id) => checks.find((c) => c.id === id).detail
+
+// 每一項：哪個查詢失敗 → 受影響的檢查、預期狀態、「誤報」時才會出現的字樣
+const UNREADABLE_CASES = [
+  { check: 'migrations', query: 'migrations', facts: { migrations: [] }, status: 'fail', bad: /缺少|都已登記/ },
+  { check: 'tables', query: 'tables', facts: { tables: { manager_ratings: false, manager_rating_history: false } }, status: 'fail', bad: /缺少|20270166/ },
+  { check: 'rls', query: 'tables', facts: { rls: { manager_ratings: false, manager_rating_history: false } }, status: 'fail', bad: /=false|=true/ },
+  { check: 'columns', query: 'historyColumns', facts: { historyColumns: [] }, status: 'fail', bad: /不存在|nullable/ },
+  { check: 'grants', query: 'publicGrants', facts: { publicGrants: null }, status: 'fail', bad: /權限筆數/ },
+  { check: 'func-apply', query: 'applyPriv', facts: { funcPriv: { applyReplay: { service_role: null, anon: null, authenticated: null }, tick: { service_role: false }, triggerFn: { service_role: false } } }, status: 'fail', bad: /service_role=null|函式不存在/ },
+  { check: 'func-owner-only', query: 'tickPriv', facts: { funcPriv: { applyReplay: { service_role: true, anon: false, authenticated: false }, tick: { service_role: null }, triggerFn: { service_role: false } } }, status: 'fail', bad: /service_role=null/ },
+  { check: 'func-owner-only', query: 'triggerFnPriv', facts: { funcPriv: { applyReplay: { service_role: true, anon: false, authenticated: false }, tick: { service_role: false }, triggerFn: { service_role: null } } }, status: 'fail', bad: /service_role=null/ },
+  { check: 'cron', query: 'cron', facts: { cron: null }, status: 'fail', bad: /找不到排程|20270168/ },
+  { check: 'trigger', query: 'trigger', facts: { triggerExists: false }, status: 'fail', bad: /找不到觸發器/ },
+  { check: 'vault', query: 'vault', facts: { vault: { cpbl_app_url: false, cpbl_cron_secret: false } }, status: 'fail', bad: /缺少：|不存在/ },
+  { check: 'view-columns', query: 'viewColumns', facts: { viewColumns: [] }, status: 'fail', bad: /缺少：/ },
+  { check: 'test-league', query: 'testLeagues', facts: { testLeagueCount: 0 }, status: 'fail', bad: /0 個|資料表不存在/ },
+  { check: 'history-epoch', query: 'historyBefore', facts: { historyBeforeEpoch: 0 }, status: 'fail', bad: /0 列/ },
+  { check: 'ratings-empty', query: 'ratingsCount', facts: { ratingsCount: 0, historyCount: 0 }, status: 'fail', bad: /0 列/ },
+  { check: 'ratings-empty', query: 'historyCount', facts: { ratingsCount: 0, historyCount: 0 }, status: 'fail', bad: /0 列/ },
+  { check: 'flag', query: 'flag', facts: { ratingEnabled: null }, status: 'warn', bad: /預設關閉|沒有這一列|value_bool = false/ },
+  { check: 'runs', query: 'runs', facts: { recentRuns: { n: 0, failed: 0, last: null } }, status: 'fail', bad: /沒有紀錄|網站尚未部署/ },
+]
+
+for (const c of UNREADABLE_CASES) {
+  test(`#517：${c.query} 查詢失敗 → ${c.check} 標示「無法確認」（${c.status}），不顯示通過、0 列、缺少或預設關閉`, () => {
+    const checks = evaluateChecks(withErrors(c.facts, [err(c.query)]), EVAL_OPTS)
+    const item = checks.find((x) => x.id === c.check)
+    assert.equal(item.status, c.status, `${c.check} 的狀態`)
+    assert.match(item.detail, UNCONFIRMED)
+    assert.match(item.detail, /permission denied for table x/, '附安全的錯誤摘要')
+    assert.doesNotMatch(item.detail, c.bad, '不能把預設值當成查詢結果')
+    assert.equal(by(checks).queries, 'fail', '原始錯誤仍列在「查詢都成功執行」')
+    assert.equal(exitCodeOf(checks), 1)
+  })
+}
+
+test('#517：存在檢查失敗（exists 為 null）而被跳過的檢查，同樣標示「無法確認」', () => {
+  const objects = {
+    schema_migrations: 'migrations', cron_job: 'cron', vault_secrets: 'vault', system_settings: 'flag', cron_business_runs: 'runs',
+    manager_ratings: 'ratings-empty', manager_rating_history: 'ratings-empty', test_league: 'test-league',
+  }
+  for (const [object, check] of Object.entries(objects)) {
+    const checks = evaluateChecks({ ...good(), exists: { [object]: null }, queryErrors: [err(`exists.${object}`, 'permission denied for schema public')] }, EVAL_OPTS)
+    const item = checks.find((x) => x.id === check)
+    assert.equal(item.status, check === 'flag' ? 'warn' : 'fail', `${object} → ${check}`)
+    assert.match(item.detail, UNCONFIRMED, `${object} → ${check}`)
+    assert.match(item.detail, /permission denied for schema public/)
+  }
+})
+
+test('#517：查詢成功但結果是空集合時，維持原本的語意（沒有這一列＝預設關閉、0 列、沒有排程紀錄…）', () => {
+  const checks = evaluateChecks({ ...good(), ratingEnabled: null, ratingsCount: 0, historyCount: 0, recentRuns: { n: 0, failed: 0, last: null }, queryErrors: [] }, EVAL_OPTS)
+  assert.equal(detailOf(checks, 'flag'), '沒有這一列（預設關閉）')
+  assert.equal(by(checks).flag, 'pass')
+  assert.equal(by(checks)['ratings-empty'], 'pass')
+  assert.match(detailOf(checks, 'ratings-empty'), /manager_ratings 0 列、manager_rating_history 0 列/)
+  assert.equal(by(checks).runs, 'warn')
+  assert.match(detailOf(checks, 'runs'), /沒有紀錄/)
+  assert.equal(exitCodeOf(checks), 0)
+})
+
+test('#517／#518：所有「無法確認」的文字與狀態規則一致（同一個句型；fail，總開關為 warn）', () => {
+  const ids = UNREADABLE_CASES.map((c) => c.query)
+  const checks = evaluateChecks(withErrors({}, ids.map((id) => err(id))), EVAL_OPTS)
+  const unconfirmed = checks.filter((c) => UNCONFIRMED.test(c.detail))
+  assert.ok(unconfirmed.length >= 15, `無法確認的項目數：${unconfirmed.length}`)
+  for (const c of unconfirmed) assert.equal(c.status, c.id === 'flag' ? 'warn' : 'fail', c.id)
+})
+
+test('#518：test_league 的四種狀態——無法確認＝未通過、明確不存在＝注意、成功查得空名單＝注意、非空名單＝資訊', () => {
+  const run = (over, errors = []) => { const checks = evaluateChecks({ ...good(), ...over, queryErrors: errors }, EVAL_OPTS); return checks.find((x) => x.id === 'test-league') }
+  const unknownItem = run({ exists: { test_league: null }, testLeagueCount: 0 }, [err('exists.test_league', 'permission denied for schema public')])
+  assert.equal(unknownItem.status, 'fail')
+  assert.match(unknownItem.detail, /test_league 無法確認（權限不足或查詢失敗：permission denied for schema public）/)
+  assert.doesNotMatch(unknownItem.detail, /不存在/, '不能寫成資料表不存在')
+  const noReason = run({ exists: { test_league: null }, testLeagueCount: 0 })
+  assert.equal(noReason.status, 'fail')
+  assert.match(noReason.detail, /原因不明/)
+  const absent = run({ exists: { test_league: false }, testLeagueCount: 0 })
+  assert.equal(absent.status, 'warn')
+  assert.match(absent.detail, /test_league 資料表不存在/)
+  const empty = run({ exists: { test_league: true }, testLeagueCount: 0 })
+  assert.equal(empty.status, 'warn')
+  assert.match(empty.detail, /0 個/)
+  const some = run({ exists: { test_league: true }, testLeagueCount: 4 })
+  assert.equal(some.status, 'info')
+  assert.match(some.detail, /4 個/)
+  // 名單讀取失敗（有 USAGE 但沒有 SELECT）同樣是無法確認
+  const unreadable = run({ exists: { test_league: true }, testLeagueCount: 0 }, [err('testLeagues')])
+  assert.equal(unreadable.status, 'fail')
+  assert.match(unreadable.detail, UNCONFIRMED)
+})
+
+test('#517 重現 1（假資料庫）：有 schema USAGE、沒有資料表 SELECT → 讀取資料的項目都是「無法確認」，不是通過、0 列、缺少或預設關閉', async () => {
+  const deny = ['public.schema_migrations', 'public.system_settings', 'public.test_league', 'public.cron_business_runs', 'public.manager_ratings', 'public.manager_rating_history', 'cron.job', 'vault.secrets']
+  const db = fakeDb({ present: new Set(ALL), ratings: [500, 500], history: [1, 2], denyTables: deny })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false, 'savepoint 還原，交易恢復')
+  assert.equal(facts.exists.manager_ratings, true, '存在檢查成功（有 USAGE）')
+  const failedIds = facts.queryErrors.map((e) => e.id)
+  for (const id of ['migrations', 'flag', 'testLeagues', 'historyBefore', 'ratingsCount', 'historyCount', 'vault', 'cron', 'runs']) assert.ok(failedIds.includes(id), `${id} 讀取失敗`)
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const s = by(checks)
+  for (const id of ['migrations', 'cron', 'vault', 'test-league', 'history-epoch', 'ratings-empty', 'runs']) {
+    assert.equal(s[id], 'fail', `${id} 要未通過`)
+    assert.match(detailOf(checks, id), UNCONFIRMED, id)
+    assert.match(detailOf(checks, id), /permission denied for table/, id)
+  }
+  assert.equal(s.flag, 'warn')
+  assert.match(detailOf(checks, 'flag'), /無法確認開關目前的值/)
+  assert.doesNotMatch(detailOf(checks, 'flag'), /預設關閉|沒有這一列/)
+  assert.doesNotMatch(detailOf(checks, 'ratings-empty'), /0 列/)
+  assert.doesNotMatch(detailOf(checks, 'vault'), /缺少|不存在/)
+  assert.equal(exitCodeOf(checks), 1)
+})
+
+test('#517 重現 2（假資料庫）：兩張積分表各有 2 列，但沒有 public schema 的 USAGE → 積分表與歷史表的檢查都是「無法確認」，不是 0 列通過', async () => {
+  const db = fakeDb({ present: new Set(ALL), ratings: [500, 520], history: [1, 2], denySchemas: ['public'] })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false)
+  assert.equal(facts.exists.manager_ratings, null, '存在檢查本身失敗是 null，不是 false')
+  assert.equal(facts.exists.manager_rating_history, null)
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const empty = checks.find((x) => x.id === 'ratings-empty')
+  assert.equal(empty.status, 'fail')
+  assert.match(empty.detail, UNCONFIRMED)
+  assert.doesNotMatch(empty.detail, /0 列/)
+  assert.equal(by(checks)['history-epoch'] === 'pass', false, 'history-epoch 不能誤報 0 列通過')
+  assert.equal(exitCodeOf(checks), 1)
+})
+
+test('欄位與權限查詢用系統目錄（pg_attribute、aclexplode），不用 information_schema（權限不足的角色會得到空集合而不是錯誤）', () => {
+  for (const key of ['historyColumns', 'publicGrants', 'viewColumns']) assert.doesNotMatch(FACTS_SQL[key], /information_schema/, key)
+  assert.match(FACTS_SQL.historyColumns, /pg_attribute/)
+  assert.match(FACTS_SQL.viewColumns, /pg_attribute/)
+  assert.match(FACTS_SQL.publicGrants, /aclexplode/)
 })

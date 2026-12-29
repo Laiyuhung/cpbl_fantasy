@@ -8,7 +8,7 @@ import { draftSlotDbError, SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, l
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
 import { isUuid } from '@/lib/shared/queryInput'
-import { buildDraftSequence, shuffle, normalizeDraftOrderType } from '@/lib/shared/draftSequence'
+import { buildDraftSequence, shuffle, normalizeDraftOrderType, sameOrder } from '@/lib/shared/draftSequence'
 import { notify } from '@/lib/server/notify'
 import * as repo from './repo'
 
@@ -165,7 +165,7 @@ export async function initDraft(leagueId) {
   // NA 格不算選秀輪數
   const totalRounds = getActiveRosterLimit(settings.roster_positions || {})
   const orderType = normalizeDraftOrderType(settings.draft_order_type)
-  // S型、盟主決定（盟主還沒排＝預設 S型）：不送整份序列，資料庫用原本的 S型公式（與 20270172 之前完全相同，migration 還沒套用也能用）；
+  // S型、盟主決定（盟主還沒排＝預設S型）：不送整份序列，資料庫用原本的S型公式（與 20270172 之前完全相同，migration 還沒套用也能用）；
   // 順序：由 buildDraftSequence 算好整份序列。產生順序時資料庫會把 draft_order_decided_at 清成 null（重新產生視為盟主還沒排）
   const sequence = orderType === 'linear' ? buildDraftSequence({ type: orderType, managerOrder: order, rounds: totalRounds }) : null
   // 失敗整段回滾——不會再出現「舊順位已刪、新順位沒寫進去」的聯盟；同時有人重複初始化由函式的鎖擋下
@@ -175,7 +175,7 @@ export async function initDraft(leagueId) {
   return { message: `選秀已初始化：${shuffled.length} 隊、共 ${totalRounds} 輪`, total_picks: initResult.total_picks, order_type: orderType }
 }
 
-// 簡單的穩定雜湊（通知去重用：同一份新順序重複儲存不會再通知一次）
+// 簡單的穩定雜湊（通知去重用：順序內容的部分；每次成功儲存另外加上儲存時間，見 reorderDraft）
 const orderKey = (ids) => {
   let h = 5381
   for (const ch of ids.join(',')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0
@@ -184,22 +184,40 @@ const orderKey = (ids) => {
 
 /**
  * 選秀開始前調整順位（#503、#511）。呼叫者已確認是聯盟管理員／共同管理員。
- *   managerOrder  調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依 S型連動）
+ *   managerOrder  調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依S型連動）
  * 條件（狀態是 pre-draft、順序已產生、沒有人被選走、成員集合）由資料庫 draft_reorder 在同一個交易、同一把鎖下檢查；
  * 成功時資料庫同時把 draft_order_decided_at 設成現在（盟主已排）。
  * 成功後通知所有成員（除了操作的人）：通知失敗不影響調整結果。
+ * 通知去重（#519）：去重鍵＝順序內容的雜湊 + 這次儲存的時間（資料庫 draft_reorder 寫下的 draft_order_decided_at；讀不到就用呼叫當下的時間）。
+ *   · 順位 A → B → 又改回 A：每次儲存的時間都不同，所以每一次真的有改變的儲存都會通知（以前第三次與第一次的鍵相同，會被略過）。
+ *   · 同一份順序重複送出（網路重送、連按）：順序沒有變就不通知（儲存前先讀目前的第 1 輪順序比對），也就不會重複通知。
  */
 export async function reorderDraft(leagueId, actorId, { managerOrder } = {}) {
   if (!Array.isArray(managerOrder) || managerOrder.length === 0 || managerOrder.length > 50 || !managerOrder.every(isUuid)) throw new ApiError(400, '順位資料不正確')
   if (new Set(managerOrder).size !== managerOrder.length) throw new ApiError(400, '順位資料不正確：玩家不能重複')
+  // 調整前的第 1 輪順序（讀不到就當作有改變，寧可多通知一次也不漏）
+  const { data: beforeRows } = await repo.listFirstRoundManagerIds(leagueId)
+  const before = (beforeRows || []).map((r) => r.manager_id)
   const { data: result, error } = await repo.draftReorderRpc(leagueId, managerOrder)
   if (error) throw error
   if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '調整順位失敗', result?.code ? { code: result.code } : undefined)
 
+  // 順序沒有變（同一份順序重複送出）：不通知
+  if (before.length > 0 && sameOrder(before, managerOrder)) {
+    return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified: 0, unchanged: true }
+  }
+
+  // 這次儲存的時間：資料庫在同一個交易裡寫下的 draft_order_decided_at（每次成功儲存都不一樣）；讀不到就用現在的時間
+  let savedAt = String(Date.now())
+  try {
+    const { data: mark, error: markError } = await repo.findOrderDecidedAt(leagueId)
+    if (!markError && mark?.draft_order_decided_at) savedAt = String(mark.draft_order_decided_at)
+  } catch { /* 用現在的時間 */ }
+
   // 通知所有成員（除了操作的人）
   const { data: members } = await repo.listMemberIds(leagueId)
   const { data: league } = await repo.findLeagueName(leagueId)
-  const key = orderKey(managerOrder)
+  const key = `${orderKey(managerOrder)}:${savedAt}`
   let notified = 0
   for (const m of members || []) {
     if (m.manager_id === actorId) continue

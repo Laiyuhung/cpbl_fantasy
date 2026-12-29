@@ -123,6 +123,62 @@ test('reorderDraft：只送第 1 輪順序（不送整份序列）；通知所�
   assert.notEqual(notifications()[0].p_dedupe, ns[0].p_dedupe)
 })
 
+// #519：通知去重鍵。以前只看順序內容，A → B → 又改回 A 時第三次與第一次的鍵相同、成員不會再收到通知。
+// 這裡的假資料庫是有狀態的：draft_reorder 會真的改第 1 輪，並寫下遞增的 draft_order_decided_at（與資料庫函式一樣）。
+function statefulReorder(initial) {
+  let clock = 0
+  const round1 = initial.map((id, i) => ({ pick_id: `r1-${i}`, league_id: L, round_number: 1, pick_number: i + 1, manager_id: id }))
+  db.tables.draft_picks = round1
+  db.rpc.draft_reorder = (b) => {
+    rpcCalls.push({ fn: 'draft_reorder', body: b })
+    b.p_manager_order.forEach((id, i) => { round1[i].manager_id = id })
+    clock += 1
+    db.tables.league_settings[0].draft_order_decided_at = `2027-02-01T00:00:${String(clock).padStart(2, '0')}.000Z`
+    return { ok: true, teams: b.p_manager_order.length, rounds: ROUNDS }
+  }
+}
+
+test('reorderDraft：順位 A → B → A → B，每一次真的有改變的儲存都會通知（去重鍵含儲存時間，互不相同）', async () => {
+  setup({ orderType: 'commissioner' })
+  const A = [...M]
+  const B = [M[1], M[0], ...M.slice(2)]
+  statefulReorder(A)
+  const keys = []
+  for (const order of [B, A, B, A]) {
+    rpcCalls.length = 0
+    const out = await run(() => reorderDraft(L, M[0], { managerOrder: order }))
+    const ns = notifications()
+    assert.equal(ns.length, 5, '所有成員除了操作的人都收到通知')
+    assert.equal(out.notified, 5)
+    assert.equal(new Set(ns.map((n) => n.p_dedupe)).size, 1, '同一次儲存的鍵相同（每位成員各一則，不會重複）')
+    keys.push(ns[0].p_dedupe)
+  }
+  assert.equal(new Set(keys).size, 4, '第三次（B）不能與第一次（B）的鍵相同，第四次（A）也不能與第二次（A）相同')
+  assert.ok(keys.every((k) => /^draft-order:/.test(k)))
+})
+
+test('reorderDraft：同一份順序重複送出（順序沒有變）不通知，但仍呼叫資料庫（冪等）', async () => {
+  setup({ orderType: 'commissioner' })
+  const B = [M[1], M[0], ...M.slice(2)]
+  statefulReorder(M)
+  await run(() => reorderDraft(L, M[0], { managerOrder: B }))
+  rpcCalls.length = 0
+  const out = await run(() => reorderDraft(L, M[0], { managerOrder: B }))
+  assert.equal(rpcCalls.filter((c) => c.fn === 'draft_reorder').length, 1)
+  assert.equal(notifications().length, 0, '順序沒有變：不通知')
+  assert.equal(out.notified, 0)
+  assert.equal(out.unchanged, true)
+})
+
+test('reorderDraft：讀不到資料庫寫下的儲存時間（欄位不存在）時，改用呼叫當下的時間當去重鍵', async () => {
+  setup({ orderType: 'snake', picks: 6 * ROUNDS })
+  const before = Date.now()
+  await run(() => reorderDraft(L, M[0], { managerOrder: [M[1], M[0], ...M.slice(2)] }))
+  const key = notifications()[0].p_dedupe
+  const stamp = Number(key.split(':').at(-1))
+  assert.ok(stamp >= before && stamp <= Date.now(), key)
+})
+
 test('reorderDraft：資料庫拒絕（已有人選過、不是選秀前…）時丟出該狀態碼與 code，且不通知', async () => {
   setup({ orderType: 'linear', picks: 12 })
   db.rpc.draft_reorder = () => ({ ok: false, status: 400, error: '已經有球員被選走，不能再調整選秀順位', code: 'DRAFT_STARTED' })

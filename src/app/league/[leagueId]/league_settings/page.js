@@ -1042,7 +1042,7 @@ export default function LeagueSettingsPage() {
                 產生選秀順序
               </button>
               <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                {orderType === 'linear' ? '隨機決定選秀順位，每一輪都照同一個順序（順序）。' : orderType === 'commissioner' ? '先隨機產生第 1 輪的順位（預設 S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
+                {orderType === 'linear' ? '第 1 輪的順位隨機決定，之後每一輪都照同一個順序。' : orderType === 'commissioner' ? '按「產生選秀順序」時，第 1 輪會先隨機排列；選秀開始前 12 小時系統自動產生時，第 1 輪依加入先後。產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
               </p>
             </div>
             {orderType === 'linear' && (
