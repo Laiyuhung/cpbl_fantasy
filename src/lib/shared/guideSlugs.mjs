@@ -18,4 +18,5 @@ export const GUIDE_SLUGS = [
   'notifications',
   'faq',
   'commissioner',
+  'rating',
 ]
