@@ -24,7 +24,7 @@ function TierLegend() {
         <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
       </summary>
       <div className="px-3.5 pb-3.5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-        <p>每位玩家從 500 分起算；每週對戰結算後，積分變動依對戰結果、對手實力與聯盟強度計算。完成 {PROVISIONAL_GAMES} 場已結算的對戰後才會顯示等級。</p>
+        <p>每位玩家從 500 分起算；每週對戰結算後，積分變動依對戰結果與對手而定。完成 {PROVISIONAL_GAMES} 場已結算的對戰後才會顯示等級。</p>
         <ul className="space-y-1.5">
           <li className="flex items-center gap-2"><TierBadge tier={PROVISIONAL_KEY} size="sm" showProgress={false} /><span>完成 {PROVISIONAL_GAMES} 場對戰前（定位期）</span></li>
           {rows.map((r) => (
