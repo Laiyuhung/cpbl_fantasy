@@ -8,7 +8,7 @@ import { draftSlotDbError, SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, l
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
 import { isUuid } from '@/lib/shared/queryInput'
-import { buildDraftSequence, shuffle, normalizeDraftOrderType } from '@/lib/shared/draftSequence'
+import { buildDraftSequence, shuffle, normalizeDraftOrderType, sameOrder } from '@/lib/shared/draftSequence'
 import { notify } from '@/lib/server/notify'
 import * as repo from './repo'
 
@@ -165,7 +165,7 @@ export async function initDraft(leagueId) {
   // NA 格不算選秀輪數
   const totalRounds = getActiveRosterLimit(settings.roster_positions || {})
   const orderType = normalizeDraftOrderType(settings.draft_order_type)
-  // S型、盟主決定（盟主還沒排＝預設 S型）：不送整份序列，資料庫用原本的 S型公式（與 20270172 之前完全相同，migration 還沒套用也能用）；
+  // S型、盟主決定（盟主還沒排＝預設S型）：不送整份序列，資料庫用原本的S型公式（與 20270172 之前完全相同，migration 還沒套用也能用）；
   // 順序：由 buildDraftSequence 算好整份序列。產生順序時資料庫會把 draft_order_decided_at 清成 null（重新產生視為盟主還沒排）
   const sequence = orderType === 'linear' ? buildDraftSequence({ type: orderType, managerOrder: order, rounds: totalRounds }) : null
   // 失敗整段回滾——不會再出現「舊順位已刪、新順位沒寫進去」的聯盟；同時有人重複初始化由函式的鎖擋下
@@ -175,7 +175,7 @@ export async function initDraft(leagueId) {
   return { message: `選秀已初始化：${shuffled.length} 隊、共 ${totalRounds} 輪`, total_picks: initResult.total_picks, order_type: orderType }
 }
 
-// 簡單的穩定雜湊（通知去重用：同一份新順序重複儲存不會再通知一次）
+// 簡單的穩定雜湊（通知去重用：順序內容的部分；每次成功儲存另外加上儲存時間，見 reorderDraft）
 const orderKey = (ids) => {
   let h = 5381
   for (const ch of ids.join(',')) h = ((h * 33) ^ ch.charCodeAt(0)) >>> 0
@@ -184,22 +184,70 @@ const orderKey = (ids) => {
 
 /**
  * 選秀開始前調整順位（#503、#511）。呼叫者已確認是聯盟管理員／共同管理員。
- *   managerOrder  調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依 S型連動）
+ *   managerOrder  調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依S型連動）
  * 條件（狀態是 pre-draft、順序已產生、沒有人被選走、成員集合）由資料庫 draft_reorder 在同一個交易、同一把鎖下檢查；
  * 成功時資料庫同時把 draft_order_decided_at 設成現在（盟主已排）。
  * 成功後通知所有成員（除了操作的人）：通知失敗不影響調整結果。
+ * 通知去重（#519、#521）：去重鍵＝順序內容的雜湊 + 這次儲存的時間。
+ *   · 「有沒有改變」與「儲存時間」都由資料庫 draft_reorder 在同一個交易、同一把鎖內算好並回傳（changed、saved_at；migration 20270173），
+ *     網站不再自己先讀舊順序、事後讀儲存時間——那三步不在同一個交易，兩個請求交錯時會重複通知或漏通知（#521）。
+ *   · 順位 A → B → 又改回 A：每次儲存的時間都不同（資料庫用 clock_timestamp()），所以每一次真的有改變的儲存都會通知。
+ *   · 同一份順序重複送出（網路重送、連按、兩個請求同時送同一份）：後執行的請求看到的「修改前」已經是新順序，changed 為 false，不通知。
+ * 部署順序相容：migration 20270173 還沒套用（回傳沒有 changed）時，退回舊做法——先讀舊的第 1 輪順序、事後讀 draft_order_decided_at。
+ *   舊做法有上述的併發缺陷，只在套用 migration 之前使用；探測結果記在 reorderRpcReportsChange，已確定是新函式後就不再多讀一次。
+ * 已知限制（#521 審查；不修，已評估）：migration 被 rollback 之後的「第一次」儲存，若存的剛好是「相同順位」，會多通知一次。
+ *   原因：已探測為新版時不會在 RPC 前預讀舊順序；舊函式回傳沒有 changed，伺服器這時才知道函式被還原，但「呼叫前的順序」已讀不到，只能保守地當成有改變。
+ *   之後已切回舊做法（先預讀再比較），第二次起不再多通知。
+ *   消除它只有兩條路，都不採用：(1) 每次 RPC 前都預讀順位——多一次查詢，而且重新引入 #521 要消除的「讀舊順序／RPC／讀儲存時間」三步併發競態；
+ *   (2) 修改 migration 20270173——維護者規定本輪不改 migration。rollback 本身是緊急狀況，只影響「rollback 後第一次、存相同順位」，成本是多一封通知，可接受。
+ *   tests/draft-reorder-changed.test.mjs 有 B→B（第一次多通知、第二次不通知）→ B→C 的案例固定這個行為。
  */
+let reorderRpcReportsChange = null // null＝還不知道；true＝draft_reorder 會回 changed（20270173 已套用）；false＝舊函式
+/** 測試用：清除「資料庫函式是不是新版」的探測結果 */
+export const resetReorderRpcProbe = () => { reorderRpcReportsChange = null }
+
 export async function reorderDraft(leagueId, actorId, { managerOrder } = {}) {
   if (!Array.isArray(managerOrder) || managerOrder.length === 0 || managerOrder.length > 50 || !managerOrder.every(isUuid)) throw new ApiError(400, '順位資料不正確')
   if (new Set(managerOrder).size !== managerOrder.length) throw new ApiError(400, '順位資料不正確：玩家不能重複')
+  // 只有「還不能確定資料庫函式已是新版」時才先讀舊順序（舊函式相容路徑；讀不到就當作有改變，寧可多通知一次也不漏）
+  let before = null
+  if (reorderRpcReportsChange !== true) {
+    const { data: beforeRows } = await repo.listFirstRoundManagerIds(leagueId)
+    before = (beforeRows || []).map((r) => r.manager_id)
+  }
   const { data: result, error } = await repo.draftReorderRpc(leagueId, managerOrder)
   if (error) throw error
   if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '調整順位失敗', result?.code ? { code: result.code } : undefined)
 
+  let changed
+  let savedAt
+  if (typeof result.changed === 'boolean') {
+    // 新函式：資料庫在交易鎖內比較修改前後的籤表，直接回傳
+    reorderRpcReportsChange = true
+    changed = result.changed
+    savedAt = result.saved_at ? String(result.saved_at) : String(Date.now())
+  } else {
+    // 舊函式（migration 20270173 還沒套用，或已還原）：舊做法
+    reorderRpcReportsChange = false
+    changed = !(before && before.length > 0 && sameOrder(before, managerOrder))
+    savedAt = String(Date.now())
+    if (changed) {
+      try {
+        const { data: mark, error: markError } = await repo.findOrderDecidedAt(leagueId)
+        if (!markError && mark?.draft_order_decided_at) savedAt = String(mark.draft_order_decided_at)
+      } catch { /* 用現在的時間 */ }
+    }
+  }
+
+  // 順序沒有變：不通知
+  if (!changed) {
+    return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified: 0, unchanged: true }
+  }
+
   // 通知所有成員（除了操作的人）
   const { data: members } = await repo.listMemberIds(leagueId)
   const { data: league } = await repo.findLeagueName(leagueId)
-  const key = orderKey(managerOrder)
+  const key = `${orderKey(managerOrder)}:${savedAt}`
   let notified = 0
   for (const m of members || []) {
     if (m.manager_id === actorId) continue

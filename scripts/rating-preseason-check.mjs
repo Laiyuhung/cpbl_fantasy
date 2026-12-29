@@ -3,13 +3,17 @@
 //   node scripts/rating-preseason-check.mjs --out report.md # 寫到檔案
 // 環境變數（從 .env.local 讀）：SUPABASE_DB_URL（直連資料庫；唯讀交易，結束一律 rollback）。
 // 不會印出連線字串、金鑰、email、帳號或聯盟名稱；Vault 只檢查「存在與否」（只讀 vault.secrets 的名稱欄，不讀 decrypted_secrets）。
+// 任何錯誤（連線、交易設定、查詢、寫檔、未處理的例外）都只輸出「內建說明（代碼）」，不輸出原始錯誤訊息、SQL、連線字串或路徑（#521）；
+//   見 scripts/lib/rating-safe-error.mjs 與 scripts/lib/rating-preseason-run.mjs。
 // 查詢本身都在 scripts/lib/rating-preseason-facts.mjs：先確認物件存在才查，migration 還沒套用時也會印出完整的「未通過」報告（#508）。
-// 結束碼：0 = 沒有未通過項目；1 = 有未通過項目（請不要開啟開關）；2 = 無法執行（沒有設定連線、沒有 pg）。
+// 結束碼：0 = 沒有未通過項目；1 = 有未通過項目（請不要開啟開關）；2 = 無法執行（沒有設定連線、沒有 pg、連線或蒐集中斷）。
 import fs from 'node:fs'
-import { evaluateChecks, renderReport, exitCodeOf } from './lib/rating-preseason-core.mjs'
-import { collectFacts } from './lib/rating-preseason-facts.mjs'
+import { runPreseasonCheck, installSafeProcessHandlers } from './lib/rating-preseason-run.mjs'
 import { RATING_SEASON_START } from '../src/lib/shared/ratingInputs.js'
 import { RATING_EPOCH_DATE } from '../src/lib/shared/ratingReplay.js'
+
+// 最後防線：任何沒被接住的例外或 rejection 都只印安全摘要（Node 預設會印出完整訊息與 stack）
+installSafeProcessHandlers(process, (text) => process.stderr.write(text))
 
 for (const f of ['.env.local', '.env']) {
   if (!fs.existsSync(f)) continue
@@ -26,20 +30,13 @@ try { pg = (await import('pg')).default } catch { console.error('需要 pg：先
 const outIdx = process.argv.indexOf('--out')
 const outPath = outIdx > 0 ? process.argv[outIdx + 1] : null
 
-const client = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } })
-await client.connect()
-let code = 0
-try {
-  await client.query('begin read only')
-  await client.query("set local statement_timeout = '30s'")
-  const facts = await collectFacts(async (sql, params) => (await client.query(sql, params)).rows)
-  const checks = evaluateChecks(facts, { seasonStart: RATING_SEASON_START, epoch: RATING_EPOCH_DATE })
-  const report = renderReport(checks, { today: facts.today })
-  if (outPath) fs.writeFileSync(outPath, report, 'utf8')
-  else process.stdout.write(report)
-  code = exitCodeOf(checks)
-} finally {
-  await client.query('rollback').catch(() => {})
-  await client.end()
-}
+const code = await runPreseasonCheck({
+  // 連線字串只存在這個閉包裡，不會傳進輸出的程式
+  createClient: () => new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ssl: { rejectUnauthorized: false } }),
+  outPath,
+  writeOut: (text) => process.stdout.write(text),
+  writeErr: (text) => process.stderr.write(text),
+  writeFile: (path, text) => fs.writeFileSync(path, text, 'utf8'),
+  evalOptions: { seasonStart: RATING_SEASON_START, epoch: RATING_EPOCH_DATE },
+})
 process.exit(code)
