@@ -1,10 +1,10 @@
 # API route 對領域的對照表
 
-> 由 `node scripts/gen-route-map.mjs` 自動產生（共 153 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
+> 由 `node scripts/gen-route-map.mjs` 自動產生（共 154 支），請不要手動修改；領域與規則見 [domains.md](domains.md)。
 > 存取等級是從原始碼推斷（withApi 的 `access` 優先，其次是用到的 `require*` 函式），以整個檔案為單位取最嚴的一個；逐方法的檢查見 `tests/route-auth.test.mjs`。
 > 「前端呼叫處」是 src/app（不含 api）、components、hooks、lib/client 中引用這個網址的檔案數。
 
-**withApi 已套用：127 / 153**
+**withApi 已套用：128 / 154**
 
 ## 各領域支數
 
@@ -18,7 +18,7 @@
 | cron | 4 | 0 |
 | draft | 8 | 8 |
 | home | 5 | 3 |
-| leagueRead | 6 | 6 |
+| leagueRead | 7 | 7 |
 | leagueSettings | 3 | 0 |
 | matchup | 5 | 5 |
 | membership | 12 | 12 |
@@ -145,7 +145,7 @@
 | `/api/navbar/bootstrap` | GET | 登入 | ✓ | 1 |
 | `/api/system-settings/create-league` | GET, POST | 站台管理員 |  | 4 |
 
-## leagueRead（6）
+## leagueRead（7）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
@@ -154,6 +154,7 @@
 | `/api/league/[leagueId]/players-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/roster-bootstrap` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/settings-bootstrap` | GET | 登入 | ✓ | 1 |
+| `/api/league/[leagueId]/status` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/public-leagues` | GET | 公開 | ✓ | 1 |
 
 ## leagueSettings（3）

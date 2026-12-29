@@ -35,7 +35,8 @@ import RenewBanner from '@/components/overview/RenewBanner';
 import MemberGrid from '@/components/overview/MemberGrid';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
-import { getLeagueOverview } from '@/lib/client/api/leagueRead';
+import { getLeagueOverview, fetchLeagueStatusOnly } from '@/lib/client/api/leagueRead';
+import useDraftStatusPolling from '@/hooks/useDraftStatusPolling';
 import { isTradeDeadlinePassed as isDeadlinePassed } from '@/lib/shared/tradeDeadline';
 import { notify } from '@/lib/client/notice';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
@@ -64,7 +65,6 @@ export default function LeaguePage() {
   const [invitePermissions, setInvitePermissions] = useState('');
   const [showCopied, setShowCopied] = useState(false);
   const [countdown, setCountdown] = useState(null);
-  const [draftTimeStatus, setDraftTimeStatus] = useState('loading'); // loading, upcoming, passed
   const [weekDropdownOpen, setWeekDropdownOpen] = useState(false);
   const weekDropdownRef = useRef(null);
 
@@ -803,7 +803,6 @@ export default function LeaguePage() {
   // Countdown timer for draft time
   useEffect(() => {
     if (!leagueSettings?.live_draft_time || leagueSettings?.draft_type !== 'Live Draft') {
-      setDraftTimeStatus('loading');
       return;
     }
 
@@ -813,12 +812,9 @@ export default function LeaguePage() {
       const diff = draftTime - now;
 
       if (diff <= 0) {
-        setDraftTimeStatus('passed');
         setCountdown(null);
         return;
       }
-
-      setDraftTimeStatus('upcoming');
 
       const days = Math.floor(diff / (1000 * 60 * 60 * 24));
       const hours = Math.floor((diff % (1000 * 60 * 60 * 24)) / (1000 * 60 * 60));
@@ -833,6 +829,16 @@ export default function LeaguePage() {
 
     return () => clearInterval(interval);
   }, [leagueSettings]);
+
+  // 選秀前 30 分鐘內自動重讀聯盟狀態（歸零前後更密），只更新狀態、不重載整頁；狀態變成 drafting now 就停止，也不自動導向選秀室（#502）
+  useDraftStatusPolling({
+    draftTime: leagueSettings?.live_draft_time,
+    draftType: leagueSettings?.draft_type,
+    status: leagueStatus,
+    fetchStatus: () => fetchLeagueStatusOnly(leagueId),
+    onStatus: setLeagueStatus,
+    enabled: Boolean(leagueId),
+  });
 
   // Validate and submit new draft time
   const handleDraftResetSubmit = async () => {
@@ -1214,7 +1220,6 @@ export default function LeaguePage() {
           <DraftPanel
             draftTime={leagueSettings.live_draft_time}
             leagueStatus={leagueStatus}
-            draftTimeStatus={draftTimeStatus}
             countdown={countdown}
             onEnterDraft={() => router.push(`/league/${leagueId}/draft`)}
             canManage={isLeagueAdmin}

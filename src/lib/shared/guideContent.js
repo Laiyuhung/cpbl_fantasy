@@ -47,7 +47,7 @@ export const GUIDE_FACTS = {
   weightMin: -10, // 積分制的項目權重下限（CreateLeagueForm.js／edit_league_settings 的 validateWeight）
   weightMax: 10,
   weightDefault: '1.0', // 勾選項目時畫面上預設的權重（LeagueSettingsSections.js）
-  draftRoomOpenHint: '選秀開始前約 1 小時', // draft/page.js 的提示文字
+  draftRoomOpenHint: '選秀開始前約 30 分鐘', // draft/page.js 的提示文字
   batterPositionGames: 8, // supabase/migrations/20261207_position_eligibility_2026_2027.sql
   spStarts: 3,
   rpAppearances: 5,

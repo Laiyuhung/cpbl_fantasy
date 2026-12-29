@@ -14,7 +14,7 @@ const LEAGUE_DOMAIN = {
   matchup: ['matchups'],
   standings: ['standings', 'rankings', 'team-rankings', 'final-standings', 'record-book', 'playoff-matchups', 'playoff-plan', 'finalized'],
   membership: ['member', 'invite', 'invites', 'join', 'join-requests', 'renew-info'],
-  leagueRead: ['overview-bootstrap', 'settings-bootstrap', 'roster-bootstrap', 'players-bootstrap'],
+  leagueRead: ['overview-bootstrap', 'settings-bootstrap', 'roster-bootstrap', 'players-bootstrap', 'status'],
   player: ['player-basic', 'player-detail'],
 }
 const ADMIN_DOMAIN = {

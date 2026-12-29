@@ -260,3 +260,54 @@ test('讀取失敗：每週成績或聯盟成員讀不到時回報失敗、不�
   assert.equal(repo.callsTo('listWeeklyStats').length, 2)
   assert.equal(repo.callsTo('listLeagueMembers').length, 2)
 })
+
+// ───────── #501：只採用有對戰的週；測試聯盟的兩處排除各自生效 ─────────
+const settingsOf = (w) => Object.keys(w.rosters).map((id) => ({ league_id: id, roster_positions: w.rosters[id] }))
+
+test('#501：preparation／makeup 週的成績不進實力分（查詢條件 .in week_type，且純函式再防禦一次）；沒有 week_type 欄位的列照舊採用', async () => {
+  const w = world()
+  // 查詢條件：repo 只讀 regular_season 與 playoffs
+  const repoSrc = (await import('node:fs')).readFileSync(new URL('../src/lib/server/domains/rating/repo.js', import.meta.url), 'utf8')
+  assert.match(repoSrc, /\.in\('week_type', \[\.\.\.RATING_WEEK_TYPES\]\)/)
+  const { RATING_WEEK_TYPES, WEEKLY_STAT_COLUMNS } = await import('../src/lib/shared/ratingInputs.js')
+  assert.deepEqual([...RATING_WEEK_TYPES], ['regular_season', 'playoffs'])
+  assert.ok(WEEKLY_STAT_COLUMNS.includes('week_type'), '要選 week_type 欄位，純函式才能再防禦一次')
+
+  // 純函式：在正式週外加幾列「準備週／補賽週」的極端成績，結果必須與沒有這些列時完全相同
+  const common = { leagueSettings: settingsOf(w), leagueMembers: w.members, testLeagueIds: new Set(w.testLeagues) }
+  const typed = w.weekly.map((r) => ({ ...r, week_type: 'regular_season' }))
+  const extra = ['preparation', 'makeup'].flatMap((type, i) => typed.slice(0, 8).map((r) => ({ ...r, week_type: type, week_start: i ? '2027-04-26' : '2027-03-29', week_end: i ? '2027-05-02' : '2027-04-04', b_hr: 99, p_k: 99 })))
+  const base = buildSkillInputs({ ...common, weeklyRows: typed })
+  const withExtra = buildSkillInputs({ ...common, weeklyRows: [...typed, ...extra] })
+  assert.equal(withExtra.inputs.teamWeeks, base.inputs.teamWeeks, '準備週與補賽週的球隊週不進池')
+  const matchups = world().matchups.map((r) => ({ id: r.id, leagueId: r.league_id, weekNumber: r.week_number, weekType: r.week_type, endDate: r.end_date, a: r.manager_id_a, b: r.manager_id_b, winner: r.winner_manager_id, isTie: false, scoreA: r.score_a, scoreB: r.score_b, tieCats: 0, scoringType: H2H }))
+  assert.deepEqual(replay(matchups, { skill: withExtra.provider }), replay(matchups, { skill: base.provider }), '結果逐位元相同')
+  // 沒有 week_type 欄位的列（舊資料或測試資料）照舊採用
+  assert.equal(buildSkillInputs({ ...common, weeklyRows: w.weekly }).inputs.teamWeeks, base.inputs.teamWeeks)
+  // 同一份資料若把正式週標成 preparation，就整個不採用
+  const allPrep = buildSkillInputs({ ...common, weeklyRows: typed.map((r) => ({ ...r, week_type: 'preparation' })) })
+  assert.equal(allPrep.inputs.teamWeeks, 0)
+})
+
+test('測試聯盟的兩處排除各自生效：只剩「成員排除」或只剩「每週成績排除」時，各自的測試都會抓到', () => {
+  const w = world({ withTest: true })
+  const testRows = w.weekly.filter((r) => r.league_id === 'LT').length
+  const testMembers = w.members.filter((x) => x.league_id === 'LT').length
+  assert.ok(testRows > 0 && testMembers > 0)
+  const normal = buildSkillInputs({ weeklyRows: w.weekly.filter((r) => r.league_id !== 'LT'), leagueSettings: settingsOf(w), leagueMembers: w.members.filter((x) => x.league_id !== 'LT'), testLeagueIds: new Set(['LT']) })
+
+  // 只靠「成員排除」：每週成績事先拿掉測試盟的列，成員名單仍含測試盟 → 測試盟的成員不能出現在 LSI 的成員名單
+  const membersOnly = buildSkillInputs({ weeklyRows: w.weekly.filter((r) => r.league_id !== 'LT'), leagueSettings: settingsOf(w), leagueMembers: w.members, testLeagueIds: new Set(['LT']) })
+  assert.equal(membersOnly.leagueMembers.has('LT'), false, '成員排除：測試盟不在聯盟成員名單')
+  assert.equal(membersOnly.inputs.members, normal.inputs.members, '成員總數與沒有測試盟時相同')
+
+  // 只靠「每週成績排除」：成員名單事先拿掉測試盟，每週成績仍含測試盟的列 → 測試盟的球隊週不能進池
+  const weeklyOnly = buildSkillInputs({ weeklyRows: w.weekly, leagueSettings: settingsOf(w), leagueMembers: w.members.filter((x) => x.league_id !== 'LT'), testLeagueIds: new Set(['LT']) })
+  assert.equal(weeklyOnly.inputs.teamWeeks, normal.inputs.teamWeeks, '成績排除：測試盟的球隊週不進池')
+  assert.equal(weeklyOnly.weekly.stats.uninformativeTeamWeeks, normal.weekly.stats.uninformativeTeamWeeks, '也不會多出「沒有資訊」的球隊週')
+
+  // 兩處都沒有排除：兩個斷言都會失敗（證明上面兩個斷言各自真的有東西可抓）
+  const none = buildSkillInputs({ weeklyRows: w.weekly, leagueSettings: settingsOf(w), leagueMembers: w.members, testLeagueIds: new Set() })
+  assert.equal(none.leagueMembers.has('LT'), true)
+  assert.equal(none.inputs.teamWeeks, normal.inputs.teamWeeks + testRows)
+})

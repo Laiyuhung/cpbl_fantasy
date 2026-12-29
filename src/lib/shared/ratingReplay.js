@@ -5,13 +5,29 @@
 // 所以不去「修補」單場，而是每次都從頭算一遍，和資料庫裡已存的結果比對，從第一個不一樣的結算日起整批改寫。
 // 全站每季只有幾千場對戰，成本很低；而且結果只取決於輸入，重跑幾次都一樣（冪等）。
 
-import { RATING_DEFAULTS, settleWeek, lsi as leagueStrength, kMultiplier, anchorPull } from './rating.js'
+import { RATING_DEFAULTS, settleWeek, lsi as leagueStrength, kMultiplier, anchorPull, seasonRegression } from './rating.js'
 import { isoWeekStart } from './ratingDates.js'
 
 export { isoWeekStart }
 
 // 積分自 2027 賽季起算（維護者 2026-12-28 決定）：結束日早於這天的對戰一律不算，不回補 2026。
 export const RATING_EPOCH_DATE = '2027-01-01'
+
+/**
+ * 賽季邊界（季末往 500 拉回 25%，#484 第四節）：每個日曆年的 1 月 1 日。
+ * CPBL 賽季在 3～10 月，1 月 1 日一定在休賽季，不會把賽季切成兩半；也不需要另外維護賽季日期表。
+ * 第一個賽季是 epoch 所在的年度（2027），所以第一個邊界是 epoch 年度的下一年 1 月 1 日（2028-01-01）。
+ * 回傳 epoch 之後、≤ today 的所有邊界（由舊到新）。today 是台灣日期字串 YYYY-MM-DD；沒給 today 就沒有邊界。
+ * 隔了好幾年都沒有對戰時每個邊界都會各拉回一次（每過一個賽季就拉回一次，與誰有沒有出賽無關）。
+ */
+export function seasonBoundaries({ epoch = RATING_EPOCH_DATE, today } = {}) {
+  if (!today) return []
+  const first = Number(String(epoch).slice(0, 4)) + 1
+  const last = Number(String(today).slice(0, 4))
+  const out = []
+  for (let y = first; y <= last; y++) out.push(`${y}-01-01`)
+  return out.filter((d) => d <= today)
+}
 
 const BATCH_ID_SEPARATOR = '|'
 const EPSILON = 1e-9
@@ -77,6 +93,18 @@ const getFrom = (src) => (id) => (src instanceof Map ? src.get(id) : src?.[id])
  *   skipped 資料異常而略過的對戰 [{ id, reason }]
  * 同一個結算日（endDate）的所有對戰用「該日開始前」的戰績分與場數，不滾動，所以與處理順序無關。
  *
+ * seasonRegression（可選；不給時完全沒有季末拉回，結果與沒有這個功能時逐位元相同）：{ today, epoch?, boundaries? }
+ *   把每個賽季邊界（預設：epoch 之後每年的 1 月 1 日，≤ today；見 seasonBoundaries）當成一個「季末事件」：
+ *   在第一個結束日 ≥ 邊界的結算批次「之前」，對**所有已有積分的玩家**套用 rating.js 的 seasonRegression（預設保留 75%：500 + 0.75 × (分數 − 500)）；
+ *   邊界之後完全沒有對戰時，在最後補套用，所以休賽季的 manager_ratings 在邊界當天（今天 ≥ 邊界）就已經拉回。
+ *   - 守恆：拉回是對所有人的同一個仿射轉換，總和 = 500N + 0.75 × (總和 − 500N)；平均為 500（總和 = 500N）時總和不變，
+ *     replay 的每個批次都維持這個不變量（對戰零和、錨點拉回扣平均），所以套用前後 sum(戰績分) = 500 × 人數（容許浮點誤差 1e-9）。
+ *   - 場數（games）與最後結算日（lastBatchDate）不動：定位期只有新帳號才有，跨季不重新進入定位期。
+ *   - 歷史列不記錄這件事（不需要 migration）：歷史列的 ratingBefore 是當時「已含拉回」的值，賽季邊界由日期決定（seasonBoundaries），
+ *     之後的個人積分頁若要顯示「季末拉回」，直接用邊界日期與 seasonEvents 推得。結果只取決於輸入（對戰、today、epoch），與處理順序無關、重放冪等。
+ *   - 與錨點拉回的關係：邊界事件發生在批次之前，錨點拉回用的是「結算日開始前」的戰績分（已含季末拉回）；「每位玩家每個日曆週只拉一次」的標記不受影響。
+ *   回傳多一個 seasonEvents（已套用的邊界 [{ date, retain }]）。
+ *
  * skill（可選；不給時行為與 PR 3 完全相同，LSI 倍率 1、沒有錨點拉回）：
  *   {
  *     at(batchDate)    這個結算日當下的實力分，Map（或物件）玩家id → 數字，只列有實力分的人（沒列的當 500）
@@ -97,7 +125,7 @@ const getFrom = (src) => (id) => (src instanceof Map ? src.get(id) : src?.[id])
  *     所以不採用固定批次，維持「每位玩家取當週第一個可拉回的批次」。
  */
 export function replay(matchups, opts) {
-  const { skill, ...rest } = opts || {}
+  const { skill, seasonRegression: season, ...rest } = opts || {}
   const o = { ...RATING_DEFAULTS, ...rest }
   const skipped = []
   const usable = []
@@ -114,12 +142,21 @@ export function replay(matchups, opts) {
   const last = {}
   const pulledWeek = {} // 玩家 → 最近一次被錨點拉回的日曆週（週一日期）
   const rows = []
+  const seasonEvents = []
+  const boundaries = season ? (season.boundaries ? [...season.boundaries].sort(compareStrings) : seasonBoundaries({ epoch: season.epoch, today: season.today })) : []
+  let nextBoundary = 0
+  const applyBoundary = () => {
+    for (const id of Object.keys(ratings)) ratings[id] = seasonRegression(ratings[id], o)
+    seasonEvents.push({ date: boundaries[nextBoundary], retain: o.seasonRetain })
+    nextBoundary++
+  }
   let i = 0
   while (i < usable.length) {
     let j = i
     while (j < usable.length && usable[j].endDate === usable[i].endDate) j++
     const batch = usable.slice(i, j)
     const batchDate = usable[i].endDate
+    while (nextBoundary < boundaries.length && boundaries[nextBoundary] <= batchDate) applyBoundary()
     for (const m of batch) {
       for (const id of [m.a, m.b]) {
         if (!(id in ratings)) {
@@ -211,9 +248,10 @@ export function replay(matchups, opts) {
     }
     i = j
   }
+  while (nextBoundary < boundaries.length) applyBoundary()
   const final = {}
   for (const id of Object.keys(ratings)) final[id] = { rating: ratings[id], games: games[id], lastBatchDate: last[id] ?? null }
-  return { rows, ratings: final, skipped }
+  return { rows, ratings: final, skipped, seasonEvents }
 }
 
 const keyOf = (r) => `${r.matchupId}${BATCH_ID_SEPARATOR}${r.managerId}`

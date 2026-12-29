@@ -272,6 +272,13 @@ export function getLeagueOverview(leagueId) {
   return loadLeagueOverview(leagueId)
 }
 
+// 只回聯盟目前狀態（總攬頁在選秀前輪詢用，#502）：一次只查 league_statuses 一列，不讀成員、設定、賽程。
+export async function getLeagueStatusOnly(leagueId) {
+  const { data, error } = await repo.findLeagueStatus(leagueId)
+  if (error) throw dbFail(error)
+  return { success: true, status: data?.status || 'unknown' }
+}
+
 // ───────────── 刪除聯盟（只有主委）─────────────
 // 呼叫端已確認是主委。已鎖定隊伍的聯盟不能刪。
 export async function deleteLeague(leagueId) {

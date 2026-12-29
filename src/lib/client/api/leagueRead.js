@@ -121,6 +121,21 @@ export async function getLeagueOverview(leagueId, { forceRefresh = false } = {})
   return request;
 }
 
+// 總攬頁在選秀前輪詢聯盟狀態（#502）：只打極輕量的 /status，不重讀整個總覽。
+// 讀到新狀態順便寫回 overviewCache，站內換頁再回來才不會看到舊狀態（沒有快取就不用處理）。
+export async function fetchLeagueStatusOnly(leagueId) {
+  if (!leagueId) throw new Error('缺少 leagueId');
+  const data = await apiFetch(`/api/league/${leagueId}/status`, { fallbackError: '讀取聯盟狀態失敗', cache: 'no-store', timeoutMs: 8000 });
+  const status = typeof data?.status === 'string' ? data.status : null;
+  if (status) setCachedOverviewStatus(leagueId, status);
+  return status;
+}
+
+export function setCachedOverviewStatus(leagueId, status) {
+  const cached = overviewCache.get(leagueId);
+  if (cached && cached.status !== status) overviewCache.set(leagueId, { ...cached, status });
+}
+
 export function clearLeagueOverviewCache(leagueId) {
   if (!leagueId) return;
   overviewCache.delete(leagueId);

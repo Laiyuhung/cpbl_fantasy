@@ -1,6 +1,7 @@
 'use client'
 
 import { PRIMARY_BUTTON } from './shared'
+import { draftPanelPhase } from '@/lib/shared/draftWaitPoll'
 
 function CountdownTile({ value, label }) {
   return (
@@ -12,7 +13,10 @@ function CountdownTile({ value, label }) {
 }
 
 // 選秀時間面板：倒數計時、進入選秀室、管理員提醒。淺色是米色、深色維持深色（與主視覺一致）。
-export default function DraftPanel({ draftTime, leagueStatus, draftTimeStatus, countdown, onEnterDraft, canManage, isFinalized }) {
+// 顯示哪個階段由 draftPanelPhase 決定（#502）：倒數／選秀室準備中／時間已到系統正在開始／選秀進行中／已結束。
+// 狀態由總攬頁在選秀前 30 分鐘內自動更新，所以「已到時間」與「準備中」的畫面會自己變成「進入選秀室」。
+export default function DraftPanel({ draftTime, leagueStatus, countdown, onEnterDraft, canManage, isFinalized }) {
+  const phase = draftPanelPhase({ now: Date.now(), draftTime, status: leagueStatus })
   const formatted = new Date(draftTime).toLocaleString('zh-TW', {
     year: 'numeric', month: 'long', day: 'numeric', weekday: 'long', hour: '2-digit', minute: '2-digit', hour12: false,
   })
@@ -37,7 +41,7 @@ export default function DraftPanel({ draftTime, leagueStatus, draftTimeStatus, c
         </div>
 
         <div className="mt-7">
-          {leagueStatus === 'drafting now' ? (
+          {phase === 'open' ? (
             <div className="flex flex-col items-center gap-4">
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-emerald-400 animate-pulse shadow-[0_0_10px_rgba(52,211,153,0.7)]"></span>
@@ -48,17 +52,28 @@ export default function DraftPanel({ draftTime, leagueStatus, draftTimeStatus, c
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" strokeWidth={2.5} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M13 7l5 5m0 0l-5 5m5-5H6" /></svg>
               </button>
             </div>
-          ) : draftTimeStatus === 'passed' ? (
-            <div className="inline-flex items-center gap-3 px-7 py-3.5 rounded-full border border-red-500/40 bg-red-500/10">
-              <svg className="w-6 h-6 text-red-600 dark:text-red-300" fill="none" stroke="currentColor" strokeWidth={2} viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-              <span className="text-xl font-black text-red-700 dark:text-red-200">選秀時間已到，等待系統開始</span>
+          ) : phase === 'starting' ? (
+            <div data-testid="draft-phase-starting" className="flex flex-col items-center gap-2">
+              <div className="inline-flex items-center gap-3 px-7 py-3.5 rounded-full border border-amber-500/40 bg-amber-500/10">
+                <svg className="w-6 h-6 animate-spin text-amber-700 dark:text-amber-300" fill="none" viewBox="0 0 24 24"><circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" /><path className="opacity-90" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" /></svg>
+                <span className="text-xl font-black text-amber-800 dark:text-amber-200">選秀時間已到，系統正在開始選秀…</span>
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">頁面會自動更新，不用重新整理</p>
             </div>
-          ) : draftTimeStatus === 'upcoming' && countdown ? (
-            <div className="flex justify-center gap-2 sm:gap-4 flex-wrap">
-              <CountdownTile value={countdown.days} label="天" />
-              <CountdownTile value={countdown.hours} label="時" />
-              <CountdownTile value={countdown.minutes} label="分" />
-              <CountdownTile value={countdown.seconds} label="秒" />
+          ) : (phase === 'countdown' || phase === 'preparing') && countdown ? (
+            <div className="flex flex-col items-center gap-4">
+              <div className="flex justify-center gap-2 sm:gap-4 flex-wrap">
+                <CountdownTile value={countdown.days} label="天" />
+                <CountdownTile value={countdown.hours} label="時" />
+                <CountdownTile value={countdown.minutes} label="分" />
+                <CountdownTile value={countdown.seconds} label="秒" />
+              </div>
+              {phase === 'preparing' && (
+                <div data-testid="draft-phase-preparing" className="inline-flex items-center gap-2 px-5 py-2 rounded-full border border-cyan-500/40 bg-cyan-500/10">
+                  <span className="w-2.5 h-2.5 rounded-full bg-cyan-500 animate-pulse"></span>
+                  <span className="text-sm sm:text-base font-bold text-cyan-800 dark:text-cyan-200">選秀室準備中，請稍後</span>
+                </div>
+              )}
             </div>
           ) : null}
         </div>

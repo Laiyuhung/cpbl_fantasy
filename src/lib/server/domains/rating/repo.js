@@ -1,7 +1,7 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
 import { pagedQuery } from '@/lib/server/pagedQuery'
-import { WEEKLY_STAT_COLUMNS } from '@/lib/shared/ratingInputs'
+import { WEEKLY_STAT_COLUMNS, RATING_WEEK_TYPES } from '@/lib/shared/ratingInputs'
 
 // 玩家積分（issue #484）的資料存取：所有 supabase 的 .from() 都在這裡。回傳 { data, error }，由 service 決定怎麼處理。
 // 讀取量：全站每季只有幾千場對戰，用 pagedQuery 分頁讀完（PostgREST 單次最多 1000 列）。
@@ -26,7 +26,8 @@ export const listLeagueSettings = () => pagedQuery(() => supabase.from('league_s
 
 /**
  * 實力分用的資料（#484 PR 4b-2）。只在開關開啟、而且有可結算的對戰時才會讀：
- *   · v_weekly_manager_stats：週起始日 ≥ fromWeekStart 的每週球隊成績（只選標準類別與活躍判定需要的欄位）。
+ *   · v_weekly_manager_stats：週起始日 ≥ fromWeekStart、而且是有對戰的週（week_type 為 regular_season 或 playoffs，#501：
+ *     preparation／makeup 週沒有被 #488 驗證過，刻意不納入）的每週球隊成績（只選標準類別與活躍判定需要的欄位）。
  *     全站每季約 7 千列（2026 賽季實測 6934 列、一次讀取約 0.9 秒），每頁 1000 列；排序鍵 (week_start, league_id, manager_id) 唯一。
  *     測試聯盟由 service 排除（view 不好在查詢裡帶 not-in）。
  *   · league_members：目前所有聯盟成員（聯盟隊數與 LSI 的成員名單），全站約一兩千列。
@@ -35,6 +36,7 @@ export const listWeeklyStats = (fromWeekStart) => pagedQuery(() => supabase
   .from('v_weekly_manager_stats')
   .select(WEEKLY_STAT_COLUMNS.join(', '))
   .gte('week_start', fromWeekStart)
+  .in('week_type', [...RATING_WEEK_TYPES])
   .order('week_start', { ascending: true })
   .order('league_id', { ascending: true })
   .order('manager_id', { ascending: true }))

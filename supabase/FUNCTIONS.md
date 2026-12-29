@@ -26,7 +26,7 @@
 | refresh-league-standings | `10,25,40,55 * * * *` | `select public.refresh_league_standings();` |
 | scrape-do-usage-purge | `45 19 * * *` | `delete from public.scrape_do_usage where used_at < now() - interval '400 days'` |
 | trade-cycle | `*/5 * * * *` | `select public.run_trade_cycle();` |
-| update-league-status-every-15-mins | `*/15 * * * *` | `select update_league_lifecycle();` |
+| update-league-status-every-minute | `* * * * *` | `select update_league_lifecycle();` |
 | update-matchup-scores-job | `0 * * * *` | `SELECT update_matchup_scores();` |
 | waiver-cycle | `*/10 * * * *` | `select public.run_waiver_cycle();` |
 
@@ -65,7 +65,7 @@
 
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
-| `update_league_lifecycle` | 每 15 分鐘檢查聯盟狀態轉換（選秀前→選秀中→季前→賽季中…），選秀結束後排位 | 排程 update-league-status-every-15-mins |
+| `update_league_lifecycle` | 每分鐘檢查聯盟狀態轉換（選秀前→選秀中→季前→賽季中…；選秀開始前 30 分鐘開放選秀室），選秀結束後排位 | 排程 update-league-status-every-minute |
 | `update_matchup_scores` | 每小時重算所有對戰比分與勝負（排程 update-matchup-scores-job；網站也會呼叫） | 排程 update-matchup-scores-job；程式；函式 run_matchup_refresh |
 | `fn_compare_category_scores` | 比較單一項目的兩邊數值，決定得分或平手（update_matchup_scores／archive_matchup_categories 共用） | 函式 archive_matchup_categories、update_matchup_scores |
 | `archive_matchup_categories` | 賽季結束時把各項目的勝負封存 | 函式 archive_season |
