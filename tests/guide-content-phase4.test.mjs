@@ -13,8 +13,8 @@ const read = (rel) => readFileSync(join(ROOT, rel), 'utf8')
 const { GUIDE_CHAPTERS, GUIDE_UPCOMING, getGuideChapter, guideNeighbors } = await import('../src/lib/shared/guideContent.js')
 const { GUIDE_FACTS_P4 } = await import('../src/lib/shared/guideContentPhase4.js')
 const { GUIDE_SLUGS } = await import('../src/lib/shared/guideSlugs.mjs')
-const { RATING_DEFAULTS, TIERS, PROVISIONAL_TIER } = await import('../src/lib/shared/rating.js')
-const { RATING_EPOCH_DATE, isSettleable } = await import('../src/lib/shared/ratingReplay.js')
+const { RATING_DEFAULTS, TIERS, PROVISIONAL_TIER, seasonRegression, settleMatchup } = await import('../src/lib/shared/rating.js')
+const { RATING_EPOCH_DATE, isSettleable, seasonBoundaries } = await import('../src/lib/shared/ratingReplay.js')
 
 function* texts(chapter) {
   yield chapter.title
@@ -73,6 +73,13 @@ test('事實數字與程式一致：起始分數、定位期場數、起算年�
   assert.match(read('src/lib/shared/ratingReplay.js'), /return m\.endDate < today/)
   // 每位玩家都從 GUIDE_FACTS 的起始分數起跑，等級名稱取自 TIERS
   assert.equal(TIERS.length, 5)
+  // 新賽季往起始分數靠攏：每個新賽季邊界（epoch 之後每年的 1 月 1 日）對所有玩家套用一次（教學不寫比例與日期）
+  assert.equal(GUIDE_FACTS_P4.regressesEachSeason, true)
+  assert.equal(typeof seasonRegression, 'function')
+  assert.ok(seasonRegression(700) < 700 && seasonRegression(700) > RATING_DEFAULTS.startRating, '高於起始分數的往下靠攏')
+  assert.ok(seasonRegression(300) > 300 && seasonRegression(300) < RATING_DEFAULTS.startRating, '低於起始分數的往上靠攏')
+  assert.equal(seasonRegression(RATING_DEFAULTS.startRating), RATING_DEFAULTS.startRating, '剛好起始分數的不動')
+  assert.deepEqual(seasonBoundaries({ today: '2029-06-01' }), ['2028-01-01', '2029-01-01'], '賽季邊界是 epoch 之後每年的 1 月 1 日')
 })
 
 test('章節文字寫了這些事實：500 分起、前 10 場定位期、2027 起算、隔天結算、等級名稱', () => {
@@ -86,6 +93,7 @@ test('章節文字寫了這些事實：500 分起、前 10 場定位期、2027 �
   assert.ok(text.includes('玩家積分排行'), '要寫在哪裡看（聯盟總覽的玩家積分排行）')
   assert.ok(text.includes('最近變動'), '要寫「最近變動」')
   assert.ok(text.includes('戰績分'), '表格欄位叫戰績分，要說明就是積分')
+  assert.ok(text.includes('往起始分數靠攏'), '要寫新賽季積分會往起始分數靠攏（#522）')
 })
 
 test('教學提到的畫面名稱真的在總覽頁的積分區塊裡（玩家積分排行、戰績分、最近變動、名次、定位中）', () => {
@@ -96,7 +104,9 @@ test('教學提到的畫面名稱真的在總覽頁的積分區塊裡（玩家�
 
 test('不寫算法與分數段：沒有公式、權重、預期勝率、實力分、聯盟強度、棄隊，也沒有各等級的分數段數字', () => {
   const forbidden = [
-    /公式/, /K\s*值/, /預期勝率/, /實力分/, /LSI/i, /錨點/, /權重/, /聯盟強度/, /棄隊/, /Elo/i, /倍率/, /季末/, /拉回/,
+    // 「季末」「拉回」這類中性說法可以寫（教學要說明新賽季會往起始分數靠攏）；只擋算法用語與具體比例
+    /公式/, /K\s*值/, /預期勝率/, /實力分/, /LSI/i, /錨點/, /權重/, /聯盟強度/, /棄隊/, /Elo/i, /倍率/,
+    /\d+(\.\d+)?\s*%/, /0\.75/, /保留\s*\d/,
     // 暫定分數段的邊界（450／550／650／750）與「分」搭配、或單獨成為數字
     /\b(450|550|650|750)\b/,
   ]
@@ -129,4 +139,44 @@ test('用字：玩家＝聯盟成員、球員＝棒球員；章節沒有把積�
   const text = ratingText()
   assert.ok(text.includes('玩家'))
   assert.doesNotMatch(text, /球員.{0,6}積分|積分.{0,6}球員/, '積分是玩家的，不是球員的')
+})
+
+test('不寫「贏一定加分、輸一定扣分」的絕對說法：寫「通常」「多數情況」，而且反例真的存在（#522）', () => {
+  const text = ratingText()
+  assert.doesNotMatch(text, /贏球會加分，輸球會扣分/, '不能寫成永遠成立')
+  assert.doesNotMatch(text, /輸了會被扣分嗎？會，/, '不能寫成輸了一定扣分')
+  assert.ok(text.includes('通常贏球會加分'), '要寫「通常」')
+  assert.ok(text.includes('多數情況會'), '要寫「多數情況」')
+  assert.ok(text.includes('也可能反過來'), '要說明可能反過來，免得玩家以為是系統出錯')
+  // 教學說的反例真的存在（類別制聯盟、雙方都已過定位期）：強的一方險勝反而扣分、弱的一方小輸反而加分
+  const base = { gamesA: 20, gamesB: 20, scoringType: 'Head-to-Head' }
+  assert.ok(settleMatchup({ ...base, ratingA: 600, ratingB: 400, result: 'win', catShare: 0.55 }).deltaA < 0, '600 對 400，強方以 55% 險勝仍扣分')
+  assert.ok(settleMatchup({ ...base, ratingA: 400, ratingB: 600, result: 'loss', catShare: 0.45 }).deltaA > 0, '400 對 600，弱方以 45% 小輸反而加分')
+})
+
+test('新賽季積分會往起始分數靠攏：教學有說，而且不寫比例、日期與機制（#522）', () => {
+  const text = ratingText()
+  assert.ok(text.includes('每個新賽季開始時'), '要說新賽季開始時')
+  assert.ok(text.includes('往起始分數靠攏'), '要說往起始分數靠攏')
+  assert.doesNotMatch(text, /1\s*月\s*1\s*日|01-01/, '不寫日期')
+  assert.doesNotMatch(text, /\d+(\.\d+)?\s*%|0\.75/, '不寫比例')
+})
+
+test('「測試用的聯盟不計入積分」綁到程式：結算服務與排行 API 都排除測試聯盟（#522）', () => {
+  assert.ok(ratingText().includes('測試用的聯盟不計入積分'))
+  const service = read('src/lib/server/domains/rating/service.js')
+  assert.match(service, /repo\.listTestLeagueIds\(\)/, '結算服務要讀測試聯盟名單')
+  assert.match(service, /!testLeagueIds\.has\(r\.league_id\)/, '結算服務要把測試聯盟的對戰濾掉')
+  assert.match(read('src/lib/server/domains/rating/leagueRatings.js'), /isTestLeague\(/, '排行 API 對測試聯盟不回資料')
+})
+
+test('教學與總覽頁積分排行一致：等級說明不寫聯盟強度、欄位標題只在寬版面、教學指向「等級說明」（#522）', () => {
+  const panel = read('src/components/overview/RatingPanel.js')
+  assert.doesNotMatch(panel, /聯盟強度|實力分/, '總覽頁的說明也不寫內部機制（教學不寫算法的原則）')
+  assert.ok(panel.includes('積分變動依對戰結果與對手而定'), '等級說明的文字')
+  assert.ok(panel.includes('等級說明') && panel.includes('rating-legend'), '總覽頁有「等級說明」')
+  assert.match(panel, /hidden @xl:grid[^]*?戰績分/, '欄位標題列只在 @xl 以上顯示')
+  const text = ratingText()
+  assert.ok(text.includes('寬版面的欄位標題叫「戰績分」'), '教學要說明欄位標題只在寬版面')
+  assert.ok(text.includes('總覽頁積分排行下方的「等級說明」'), '教學要指向「等級說明」')
 })
