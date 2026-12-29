@@ -14,9 +14,18 @@ import * as realRepo from './repo.js'
 
 const dbFail = (error) => new ApiError(500, friendlyError(error, '讀取玩家積分失敗'))
 
-export function createGetLeagueRatings({ repo = realRepo, isTest = isTestLeague } = {}) {
+// 測試聯盟判斷用嚴格模式：test_league 讀取失敗時不能當成「不是測試聯盟」（會把測試聯盟的積分回傳出去），要回 500，而且完全不讀成員與積分。
+const isTestStrict = (leagueId) => isTestLeague(leagueId, { strict: true })
+
+export function createGetLeagueRatings({ repo = realRepo, isTest = isTestStrict } = {}) {
   return async function getLeagueRatings(leagueId) {
-    if (await isTest(leagueId)) return { success: true, hasData: false, isTestLeague: true, players: [] }
+    let testLeague
+    try {
+      testLeague = await isTest(leagueId)
+    } catch (error) {
+      throw dbFail(error)
+    }
+    if (testLeague) return { success: true, hasData: false, isTestLeague: true, players: [] }
 
     const { data: members, error: memberError } = await repo.listLeagueMembersBasic(leagueId)
     if (memberError) throw dbFail(memberError)

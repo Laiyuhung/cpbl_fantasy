@@ -24,14 +24,14 @@ function TierLegend() {
         <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
       </summary>
       <div className="px-3.5 pb-3.5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-        <p>每位玩家從 500 分起算；每週對戰結算後，贏球加分、輸球扣分，對手越強、聯盟越強，加減越多。完成 {PROVISIONAL_GAMES} 場已結算的對戰後才會顯示等級。</p>
+        <p>每位玩家從 500 分起算；每週對戰結算後，積分變動依對戰結果、對手實力與聯盟強度計算。完成 {PROVISIONAL_GAMES} 場已結算的對戰後才會顯示等級。</p>
         <ul className="space-y-1.5">
           <li className="flex items-center gap-2"><TierBadge tier={PROVISIONAL_KEY} size="sm" showProgress={false} /><span>完成 {PROVISIONAL_GAMES} 場對戰前（定位期）</span></li>
           {rows.map((r) => (
             <li key={r.key} className="flex items-center gap-2"><TierBadge tier={r.key} size="sm" /><span>{r.range}</span></li>
           ))}
         </ul>
-        <p className="text-xs text-slate-500 dark:text-slate-400">分數段會依賽季開打後的實際分布微調；積分每天結算一次。</p>
+        <p className="text-xs text-slate-600 dark:text-slate-400">分數段會依賽季開打後的實際分布微調；積分每天結算一次。</p>
       </div>
     </details>
   )
@@ -73,7 +73,7 @@ function EmptyBoard() {
         <TierBadge tier="diamond" iconOnly size="sm" />
       </div>
       <p className="font-bold text-slate-700 dark:text-slate-200">還沒有積分排行</p>
-      <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 {PROVISIONAL_GAMES} 場為定位期。</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 {PROVISIONAL_GAMES} 場為定位期。</p>
       <div className="mt-4 text-left"><TierLegend /></div>
     </div>
   )
@@ -99,7 +99,7 @@ function Row({ player, isMe }) {
       </div>
       <div className="hidden @xl:block"><TierBadge tier={player.tier} games={player.games} size="sm" /></div>
       <div className="text-right">
-        <div data-testid="rating-value" className="font-black tabular-nums text-slate-900 dark:text-white">{player.rating.toFixed(1)}</div>
+        <div data-testid="rating-value" className="font-black tabular-nums text-slate-900 dark:text-white">{player.rating.toFixed(2)}</div>
         <div className="@xl:hidden text-[11px] tabular-nums text-slate-600 dark:text-slate-400">{player.games} 場 · <span className={DELTA_TONE_CLASSES[delta.tone]}>{deltaText}</span></div>
       </div>
       <div className="hidden @xl:block text-right text-sm tabular-nums text-slate-600 dark:text-slate-300">{player.games} 場</div>

@@ -7,7 +7,7 @@ import { installFakeDb, requestScope, quiet } from './fake-postgrest.mjs'
 const db = installFakeDb()
 after(() => db.restore())
 const { getLeagueRatings } = await import('../src/lib/server/domains/rating/index.js')
-const { clearTestLeagueCache } = await import('../src/lib/server/testLeagues.js')
+const { clearTestLeagueCache, getTestLeagueIds } = await import('../src/lib/server/testLeagues.js')
 
 const L = '00000000-0000-4000-8000-0000000000aa'
 const L2 = '00000000-0000-4000-8000-0000000000bb'
@@ -104,6 +104,27 @@ test('讀取量：一個聯盟只查 league_members、manager_ratings 各一次�
   // 歷史只查這個聯盟的成員，不查別的聯盟的人
   const hist = db.calls.find((c) => c.table === 'manager_rating_history')
   assert.doesNotMatch(JSON.stringify(hist.params), new RegExp(OUTSIDER))
+})
+
+// 審查必修 1：test_league 讀取失敗時不能當成「不是測試聯盟」。
+test('測試聯盟清單讀取失敗：回 500，而且完全不讀成員與積分（不會把測試聯盟的積分回傳出去）', async () => {
+  db.tables = { league_members: members, manager_ratings: ratings, manager_rating_history: history, test_league: 'ERROR' }
+  await assert.rejects(call(), (e) => e.status === 500)
+  const readTables = db.calls.map((c) => c.table)
+  assert.deepEqual(readTables.filter((t) => t !== 'test_league'), [], '不能再讀任何成員或積分資料')
+})
+
+test('既有呼叫端的預設行為不變：getTestLeagueIds() 讀取失敗仍回空集合，只有 { strict: true } 才丟錯', async () => {
+  db.tables = { test_league: 'ERROR' }
+  clearTestLeagueCache()
+  assert.equal((await quiet(() => requestScope(() => getTestLeagueIds()))).size, 0)
+  clearTestLeagueCache()
+  await assert.rejects(quiet(() => requestScope(() => getTestLeagueIds({ strict: true }))))
+  // 正常讀取時兩種模式結果一樣
+  db.tables = { test_league: [{ league_id: L2 }] }
+  clearTestLeagueCache()
+  assert.deepEqual([...(await getTestLeagueIds({ strict: true }))], [L2])
+  assert.deepEqual([...(await getTestLeagueIds())], [L2])
 })
 
 test('資料庫失敗：丟 500（讀成員、讀積分、讀歷史各一個）', async () => {

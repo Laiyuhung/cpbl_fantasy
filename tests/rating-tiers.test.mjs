@@ -6,6 +6,7 @@ import {
   TIER_STYLES, TIER_SHAPES, TIER_ORDER, PROVISIONAL_KEY, PROVISIONAL_GAMES, TAILWIND_HEX, DELTA_TONE_CLASSES,
   tierMeta, tierKeyOf, provisionalProgressText, tierRangeRows, deltaDisplay,
   contrastRatio, colorTokens, badgeContrast, classContrast, SURFACE_HEX,
+  hexFor, SITE_LIGHT_OVERRIDES, SITE_LIGHT_BG_WHITE,
 } from '../src/lib/shared/ratingTiers.js'
 
 // 等級的外觀（#484 PR 6）：顏色與圖示綁等級 key；判定一律用 rating.js 的 tierOf。
@@ -63,10 +64,51 @@ test('對比：變動數字的顏色在淺色與深色頁面底色上都夠清�
     for (const mode of ['light', 'dark']) {
       const text = t[mode].text || t.light.text
       for (const surface of SURFACE_HEX[mode]) {
-        const ratio = contrastRatio(TAILWIND_HEX[text], TAILWIND_HEX[surface])
+        const ratio = contrastRatio(hexFor(text, mode, 'text'), hexFor(surface, mode, 'bg'))
         assert.ok(ratio >= 4.5, `${tone}／${mode}：${text} 對 ${surface} 只有 ${ratio.toFixed(2)}:1`)
       }
     }
+  }
+})
+
+// 審查必修 3：淺色模式網站把 slate 50～300 與 bg-white 換成米色，對比要用「實際渲染的底色」算。
+test('對比用網站實際的淺色底色：色值與 src/app/globals.css 一致（不一致就是有人改了米色卻沒更新這裡）', () => {
+  const css = readFileSync(new URL('../src/app/globals.css', import.meta.url), 'utf8')
+  const block = /:root:not\(\.dark\)\s*\{([^}]*)\}/.exec(css)
+  assert.ok(block, '找不到淺色模式的 :root:not(.dark) 區塊')
+  for (const [token, hex] of Object.entries(SITE_LIGHT_OVERRIDES)) {
+    const m = new RegExp(`--color-${token}:\\s*(#[0-9a-fA-F]{6})`).exec(block[1])
+    assert.ok(m, `globals.css 沒有 --color-${token}`)
+    assert.equal(m[1].toLowerCase(), hex, `${token} 的米色與 globals.css 不一致`)
+  }
+  const bg = /--background:\s*(#[0-9a-fA-F]{6})/.exec(block[1])
+  assert.equal(bg[1].toLowerCase(), TAILWIND_HEX['site-page'], '頁面底色 site-page 與 globals.css 的 --background 不一致')
+  const white = /:root:not\(\.dark\) \.bg-white,[^{]*\{\s*background-color:\s*(#[0-9a-fA-F]{6})/.exec(css)
+  assert.ok(white, '找不到 bg-white 的覆寫')
+  assert.equal(white[1].toLowerCase(), SITE_LIGHT_BG_WHITE, 'bg-white 的奶油白與 globals.css 不一致')
+  // 淺色的頁面底色清單包含網站實際用到的幾種底（奶油白、米色卡片、頁面底）
+  assert.deepEqual(SURFACE_HEX.light.map((t) => hexFor(t, 'light', 'bg')), [SITE_LIGHT_BG_WHITE, '#f6efe0', '#eee3cc', '#f1e8d5'])
+  // 深色模式不受影響
+  assert.equal(hexFor('slate-900', 'dark', 'bg'), TAILWIND_HEX['slate-900'])
+})
+
+test('米色底上 text-slate-500 對比不足（約 4.0:1，審查實測 4.05／4.08），text-slate-600 夠（≥ 4.5）', () => {
+  assert.ok(classContrast('text-slate-500', 'light').ratio < 4.5)
+  assert.ok(classContrast('text-slate-600', 'light').ratio >= 4.5)
+  assert.ok(classContrast('text-slate-700', 'light').ratio >= 4.5)
+})
+
+test('RatingPanel 的淺色文字（不含 dark: 與裝飾用的 aria-hidden）對網站實際底色都 ≥ 4.5:1', () => {
+  const lines = readFileSync(new URL('../src/components/overview/RatingPanel.js', import.meta.url), 'utf8').split(/\r?\n/)
+  const found = []
+  for (const line of lines) {
+    if (/aria-hidden/.test(line)) continue // 裝飾用的符號（例如展開箭頭）不需要對比
+    for (const m of line.matchAll(/(?<![\w:-])text-(slate-\d+)\b/g)) found.push(m[1])
+  }
+  assert.ok(found.length >= 5, '應該掃到數個淺色文字色票')
+  for (const token of new Set(found)) {
+    const ratio = classContrast(`text-${token}`, 'light').ratio
+    assert.ok(ratio >= 4.5, `RatingPanel 用了 text-${token}，淺色底上只有 ${ratio.toFixed(2)}:1`)
   }
 })
 

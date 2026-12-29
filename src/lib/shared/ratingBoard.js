@@ -7,6 +7,20 @@ const START = RATING_DEFAULTS.startRating
 const round2 = (n) => Math.round(n * 100) / 100
 
 /**
+ * 積分欄位 → 有限數字。只有「數字」或「純數字字串」算數；null、空字串、物件、陣列、布林、NaN、Infinity 都回 null。
+ * 呼叫端遇到 null 用預設 500 分：資料異常時不丟例外（一個壞資料不該讓整個聯盟的排行打不開），
+ * 也不把成員從榜單藏起來（藏起來比顯示一個預設值更難發現問題）。
+ */
+export function finiteRating(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
+/**
  * 最近一個結算日的變動（Σ 這場對戰的 delta ＋ 錨點拉回量）。
  * rows：manager_rating_history 的 { manager_id, batch_date, delta, anchor_pull }；
  * lastBatchDates：Map 或物件，manager_id → manager_ratings.last_batch_date。
@@ -49,15 +63,17 @@ export function buildLeagueBoard({ members, ratings, deltas, tierOpts }) {
   const ratingOf = new Map((ratings || []).map((r) => [r.manager_id, r]))
   const rows = (members || []).map((m) => {
     const r = ratingOf.get(m.manager_id)
-    const rating = r ? round2(Number(r.rating)) : START
+    // 等級一律用「原始積分」判定（549.998 是白銀，不能先四捨五入成 550.00 變成黃金）；
+    // 輸出的 rating 與排序、並列判斷才用小數 2 位（顯示精度）。
+    const rawRating = (r ? finiteRating(r.rating) : null) ?? START
     const games = r ? Math.max(0, Math.trunc(Number(r.games) || 0)) : 0
     const delta = deltas?.get(m.manager_id)
     return {
       manager_id: m.manager_id,
       nickname: m.nickname ?? '',
-      rating,
+      rating: round2(rawRating),
       games,
-      tier: tierOf(rating, games, tierOpts).key,
+      tier: tierOf(rawRating, games, tierOpts).key,
       delta_last: delta === undefined ? null : round2(delta),
     }
   })

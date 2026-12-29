@@ -101,7 +101,7 @@ export function deltaDisplay(delta) {
 }
 
 export const DELTA_TONE_CLASSES = Object.freeze({
-  up: 'text-emerald-700 dark:text-emerald-300',
+  up: 'text-emerald-800 dark:text-emerald-300', // 淺色用 800：700 在網站的米色底上只有 4.3～4.5:1
   down: 'text-rose-700 dark:text-rose-300',
   flat: 'text-slate-600 dark:text-slate-300',
   none: 'text-slate-600 dark:text-slate-400',
@@ -117,12 +117,36 @@ export const TAILWIND_HEX = Object.freeze({
   'yellow-100': '#fef9c3', 'yellow-400': '#facc15', 'yellow-900': '#713f12', 'yellow-950': '#422006', 'yellow-200': '#fef08a', 'yellow-600': '#ca8a04',
   'teal-100': '#ccfbf1', 'teal-400': '#2dd4bf', 'teal-900': '#134e4a', 'teal-950': '#042f2e', 'teal-200': '#99f6e4', 'teal-600': '#0d9488',
   'sky-100': '#e0f2fe', 'sky-400': '#38bdf8', 'sky-900': '#0c4a6e', 'sky-950': '#082f49', 'sky-200': '#bae6fd', 'sky-500': '#0ea5e9',
-  'emerald-700': '#047857', 'emerald-300': '#6ee7b7',
+  'emerald-700': '#047857', 'emerald-800': '#065f46', 'emerald-300': '#6ee7b7',
   'rose-700': '#be123c', 'rose-300': '#fda4af',
+  'site-page': '#f1e8d5', // 淺色模式的網頁底色（globals.css 的 --background）；不是 Tailwind 色票，登記在這裡讓 hexFor 找得到
 })
 
-/** 頁面底色（透明底色的元件會落在這些顏色上）：淺色是白與淺灰，深色是深藍灰 */
-export const SURFACE_HEX = Object.freeze({ light: ['white', 'slate-50', 'slate-100'], dark: ['slate-900', 'slate-950'] })
+// 淺色模式下，網站把 Tailwind 的一部分色票換成米色（src/app/globals.css「淺色模式配色：米色」）：
+//   · slate 50～300 換成米色（文字與背景用到都一樣，因為換的是色票變數）；
+//   · bg-white（背景的純白）換成奶油白（text-white 的文字白不變）；slate 400 以後不動。
+// 這些值要與 globals.css 一致，tests/rating-tiers.test.mjs 會直接讀 globals.css 比對，不一致測試就失敗。
+export const SITE_LIGHT_OVERRIDES = Object.freeze({
+  'slate-50': '#f6efe0', 'slate-100': '#eee3cc', 'slate-200': '#e3d4b3', 'slate-300': '#cfbb90',
+})
+export const SITE_LIGHT_BG_WHITE = '#f9f4e7'
+
+/** 頁面底色（透明底色的元件會落在這些顏色上）：淺色是網站的奶油白、米色與頁面底色，深色是深藍灰。token 要用 hexFor 轉成色值 */
+export const SURFACE_HEX = Object.freeze({ light: ['white', 'slate-50', 'slate-100', 'site-page'], dark: ['slate-900', 'slate-950'] })
+
+/**
+ * 色票 → 色值，已套用網站在該模式下的覆寫（淺色模式的米色）。role 是 'bg' 或 'text'（只有 bg-white 會被換成奶油白）。
+ * 色票不在登記表時丟錯（避免新增顏色卻忘了登記）。
+ */
+export function hexFor(token, mode = 'light', role = 'bg') {
+  if (mode === 'light') {
+    if (role === 'bg' && token === 'white') return SITE_LIGHT_BG_WHITE
+    if (SITE_LIGHT_OVERRIDES[token]) return SITE_LIGHT_OVERRIDES[token]
+  }
+  const hex = TAILWIND_HEX[token]
+  if (!hex) throw new Error(`色票 ${token} 不在 TAILWIND_HEX，請登記後再用`)
+  return hex
+}
 
 const toRgb = (hex) => {
   const h = hex.replace('#', '')
@@ -151,7 +175,7 @@ export function colorTokens(classString) {
 }
 
 /**
- * 一串 Tailwind 類別在某個模式下，文字對背景的對比值（取最差的情況）。背景是 transparent 時，用該模式所有頁面底色算，取最小。
+ * 一串 Tailwind 類別在某個模式下，文字對背景的對比值（取最差的情況）。背景是 transparent 或沒寫時，用該模式所有頁面底色算，取最小。
  * 深色模式沒寫 dark: 的 text／bg 時沿用淺色的值。色票不在 TAILWIND_HEX 時丟錯（避免新增顏色卻忘了登記）。
  * 回傳 { text, bg, ratio }。
  */
@@ -159,14 +183,9 @@ export function classContrast(classString, mode) {
   const all = colorTokens(classString)
   const text = all[mode].text || all.light.text
   const bg = all[mode].bg || all.light.bg
-  const hexOf = (token) => {
-    const hex = TAILWIND_HEX[token]
-    if (!hex) throw new Error(`色票 ${token} 不在 TAILWIND_HEX，請登記後再用`)
-    return hex
-  }
-  const bgs = bg === 'transparent' ? SURFACE_HEX[mode] : [bg]
+  const bgs = !bg || bg === 'transparent' ? SURFACE_HEX[mode] : [bg] // 沒寫背景色＝透明，落在頁面底色上
   let worst = Infinity
-  for (const b of bgs) worst = Math.min(worst, contrastRatio(hexOf(text), hexOf(b)))
+  for (const b of bgs) worst = Math.min(worst, contrastRatio(hexFor(text, mode, 'text'), hexFor(b, mode, 'bg')))
   return { text, bg, ratio: worst }
 }
 
