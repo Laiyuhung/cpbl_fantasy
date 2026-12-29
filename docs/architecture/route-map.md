@@ -160,8 +160,8 @@
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
-| `/api/league-settings` | GET, POST, PUT | 站台管理員 |  | 12 |
-| `/api/league-settings/start-dates` | GET | 公開 |  | 2 |
+| `/api/league-settings` | GET, POST, PUT | 站台管理員 |  | 13 |
+| `/api/league-settings/start-dates` | GET | 公開 |  | 3 |
 | `/api/league-settings/weights` | GET, POST, DELETE | 聯盟管理員 |  | 4 |
 
 ## matchup（5）

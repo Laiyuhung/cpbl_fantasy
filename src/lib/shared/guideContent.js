@@ -43,6 +43,7 @@ export const GUIDE_FACTS = {
   draftMaintenanceMinutes: 30, // 排程 draft-maintenance 每 30 分鐘跑一次（20261214_consolidate_cron_jobs.sql、cronJobInfo.js）
   draftPollSeconds: 5, // 選秀室即時推送中斷時的輪詢間隔（draft/page.js 的 POLL_MS）
   draftDaysBeforeSeason: 2, // 選秀時間必須比開季日早 2 天以上（labels.js 的提示、CreateLeagueForm.js 的驗證）
+  createCutoffDays: 5, // 最晚開始計分日往前推幾天停止建立與續開聯盟（src/lib/shared/createCutoff.js 的 CREATE_CUTOFF_DAYS，#507）
   weightMin: -10, // 積分制的項目權重下限（CreateLeagueForm.js／edit_league_settings 的 validateWeight）
   weightMax: 10,
   weightDefault: '1.0', // 勾選項目時畫面上預設的權重（LeagueSettingsSections.js）
@@ -328,6 +329,7 @@ export const GUIDE_CHAPTERS = [
               ['這個聯盟的隊伍名額已滿。', '成員人數已經到聯盟設定的隊伍數。'],
               ['剩下的名額已被邀請中的玩家預留。', '尚未回覆的邀請占住名額，請等對方回覆或請管理員取消邀請。'],
               ['這個聯盟不開放公開加入，需要邀請連結才能加入。', '聯盟沒有開啟「公開聯盟」，只能用邀請連結或管理員直接邀請。'],
+              ['本賽季已停止加入聯盟', '建立表單「開始計分日」最晚可選的那一天已過：邀請連結、公開加入、申請與管理員核准都不再開放，首頁與選單的「加入公開聯盟」入口也會消失。下個賽季的週次建好後自動恢復。'],
             ],
           },
           { t: 'note', tone: 'tip', text: '加入成功後，聯盟會出現在左側選單的「我的聯盟」。如果你想自己建立聯盟，請看下一章「建立聯盟」。' },
@@ -358,6 +360,7 @@ export const GUIDE_CHAPTERS = [
               '建立一個新聯盟會用掉 1 點「建立聯盟額度」；額度不足時建立頁會提示，並連到 Portaly 購買額度。續開聯盟不扣額度。',
               '如果建立失敗（寫入設定時出錯），已扣的額度會自動退回。',
               '管理員可以暫時關閉「建立新聯盟」，這時建立頁會顯示「管理員目前暫停開放建立聯盟」。',
+              `賽季開打前約 ${F.createCutoffDays} 天（建立表單「開始計分日」最晚可選那一天的前 ${F.createCutoffDays} 天）起，會停止建立與續開聯盟：首頁與左側選單的建立入口會消失，直接開啟建立頁也只會看到停止說明。下個賽季的週次建好後自動恢復。`,
               '建立者自動成為聯盟的管理員，擁有全部權限。',
             ],
           },
