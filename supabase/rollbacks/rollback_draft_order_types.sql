@@ -1,8 +1,9 @@
 -- 還原 20270172_draft_order_types.sql：可重複執行。
 --   · draft_reorder 與四個參數的 draft_init 拿掉，draft_init 還原成「三個參數」的原本函式本體（與 20270172 套用前的正式庫定義相同）。
---   · league_settings.draft_order_type 欄位與 check 拿掉（⚠ 已經選了線性／每輪隨機的聯盟會失去這個設定，但已經寫好的 draft_picks 不受影響）。
+--   · league_settings.draft_order_type、draft_order_decided_at 兩個欄位與 check 拿掉（⚠ 已經選了順序或盟主決定的聯盟會失去這個設定，但已經寫好的 draft_picks 不受影響）。
 -- 順序：先還原函式，再刪欄位。
 
+drop function if exists public.draft_reorder(uuid, uuid[]);
 drop function if exists public.draft_reorder(uuid, uuid[], uuid[]);
 drop function if exists public.draft_init(uuid, integer, uuid[], uuid[]);
 drop function if exists public.draft_init(uuid, integer, uuid[]);
@@ -56,6 +57,7 @@ grant execute on function public.draft_init(uuid, int, uuid[]) to service_role;
 
 alter table public.league_settings drop constraint if exists league_settings_draft_order_type_check;
 alter table public.league_settings drop column if exists draft_order_type;
+alter table public.league_settings drop column if exists draft_order_decided_at;
 
 notify pgrst, 'reload schema';
 

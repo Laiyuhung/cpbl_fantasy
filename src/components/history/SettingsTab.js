@@ -19,7 +19,7 @@ export default function SettingsTab({ data }) {
   const weights = data.league.weights || []
   const isFp = s.scoring_type === 'Head-to-Head Fantasy Points'
   const value = (col, key) => {
-    if (col === 'draft_order_type') return draftOrderLabel(s[col]) // 舊賽季沒有這個欄位＝蛇形
+    if (col === 'draft_order_type') return draftOrderLabel(s[col]) // 舊賽季沒有這個欄位＝S型
     const raw = s[col]
     if (raw === null || raw === undefined || raw === '') return '—'
     if (col === 'scoring_type') return `${SCORING_TYPE_LABELS[raw] || ''}（${raw}）`

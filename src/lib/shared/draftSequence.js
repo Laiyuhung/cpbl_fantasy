@@ -1,30 +1,49 @@
-// 選秀順位方式（#503）：蛇形、線性、每輪隨機。整份選秀順序（每個 pick_number 輪到誰）一律在這裡算，資料庫不算洗牌。
-//   · snake（蛇形，預設，現行）：奇數輪 1→N，偶數輪 N→1。
-//   · linear（線性）：每輪都是 1→N。
-//   · random（每輪隨機）：每一輪都重新隨機排（每輪每位玩家各出現一次）；第 1 輪就是 managerOrder 本身，之後的輪次各自洗牌。
+// 選秀順位方式（#503、#511）：S型、順序、盟主決定。整份選秀順序（每個 pick_number 輪到誰）一律在這裡算，資料庫不算洗牌。
+//   · snake（S型，預設，現行）：奇數輪 1→N，偶數輪 N→1。
+//   · linear（順序）：每輪都是 1→N。
+//   · commissioner（盟主決定）：第 1 輪的順序由盟主（與共同管理員）自己排，之後各輪依S型；盟主沒有排序時，系統預設用S型。
+//     「盟主已排」記在 league_settings.draft_order_decided_at（盟主明確儲存過順序的時間；null＝還沒排）。
+// 使用者看得到的名稱與說明都集中在這個檔案（全站用字：S型、順序、盟主決定）。
 // 純函式、沒有相依：測試可注入 rng（回傳 [0, 1) 的函式）讓結果可重現。
 
-export const DRAFT_ORDER_TYPES = ['snake', 'linear', 'random']
+export const DRAFT_ORDER_TYPES = ['snake', 'linear', 'commissioner']
 export const DEFAULT_DRAFT_ORDER_TYPE = 'snake'
 
 export const DRAFT_ORDER_LABELS = {
-  snake: '蛇形',
-  linear: '線性',
-  random: '每輪隨機',
+  snake: 'S型',
+  linear: '順序',
+  commissioner: '盟主決定',
 }
 
-export const DRAFT_ORDER_DESCRIPTIONS = {
-  snake: '蛇形（S 型）：第 1 輪由第 1 順位排到最後，第 2 輪反過來，第 3 輪再從第 1 順位開始，依此類推。',
-  linear: '線性：每一輪都照同一個順序，從第 1 順位排到最後。',
-  random: '每輪隨機：第 1 輪照下面的順序，之後每一輪都重新隨機排列（每輪每位玩家各選 1 位）。',
+// 「S型選秀」「順序選秀」「盟主決定」：畫面上標籤用（盟主決定本身就是完整說法，不再加「選秀」）
+export const DRAFT_ORDER_BADGES = {
+  snake: 'S型選秀',
+  linear: '順序選秀',
+  commissioner: '盟主決定',
 }
+
+// 盟主決定的規則說明（沒有標籤前綴，接在「盟主決定」之後使用）
+export const COMMISSIONER_RULE_TEXT = '第 1 輪順序由盟主決定，之後各輪依S型；盟主沒有排序時，系統預設用S型。'
+
+export const DRAFT_ORDER_DESCRIPTIONS = {
+  snake: 'S型：第 1 輪由第 1 順位排到最後，第 2 輪反過來，第 3 輪再從第 1 順位開始，依此類推。',
+  linear: '順序：每一輪都照同一個順序，從第 1 順位排到最後。',
+  commissioner: `盟主決定：${COMMISSIONER_RULE_TEXT}`,
+}
+
+// 盟主決定的狀態（draft_order_decided_at 非 null＝盟主已排定）
+export const COMMISSIONER_DECIDED_TEXT = '盟主已排定'
+export const COMMISSIONER_UNDECIDED_TEXT = '尚未排序，將使用預設S型'
 
 export const isDraftOrderType = (v) => DRAFT_ORDER_TYPES.includes(v)
 
-/** 資料庫值（可能是 null、舊資料或亂值）→ 一定是三種之一；認不得的當蛇形（既有聯盟都是蛇形） */
+/** 資料庫值（可能是 null、舊資料或亂值）→ 一定是三種之一；認不得的當S型（既有聯盟都是S型） */
 export const normalizeDraftOrderType = (v) => (isDraftOrderType(v) ? v : DEFAULT_DRAFT_ORDER_TYPE)
 
 export const draftOrderLabel = (v) => DRAFT_ORDER_LABELS[normalizeDraftOrderType(v)]
+
+/** 盟主是不是已經排過順序（draft_order_decided_at 有值）。欄位還不存在、null、空字串都是還沒排。 */
+export const isOrderDecided = (decidedAt) => decidedAt !== null && decidedAt !== undefined && decidedAt !== ''
 
 /** Fisher-Yates 洗牌（回傳新陣列，不改原陣列）。rng 是回傳 [0, 1) 的函式，預設 Math.random。 */
 export function shuffle(list, rng = Math.random) {
@@ -44,20 +63,17 @@ function assertInputs(managerOrder, rounds) {
 
 /**
  * 依方式算出整份選秀順序：回傳長度 teams × rounds 的玩家編號陣列，index 0 是 pick_number 1。
- *   type          'snake' | 'linear' | 'random'（認不得的丟 RangeError，不要默默用蛇形）
- *   managerOrder  第 1 輪的順序（呼叫端已決定：隨機洗牌的結果，或管理員手動調整後的順序）
+ *   type          'snake' | 'linear' | 'commissioner'（認不得的丟 RangeError，不要默默用S型）
+ *   managerOrder  第 1 輪的順序（呼叫端已決定：隨機洗牌的結果，或盟主手動排好的順序）
  *   rounds        輪數
- *   rng           只有 random 用：第 2 輪起每輪各洗一次牌
+ * snake 與 commissioner 的第 2 輪起都依S型（盟主只決定第 1 輪）；linear 每輪同一順序。
  */
-export function buildDraftSequence({ type = DEFAULT_DRAFT_ORDER_TYPE, managerOrder, rounds, rng = Math.random } = {}) {
+export function buildDraftSequence({ type = DEFAULT_DRAFT_ORDER_TYPE, managerOrder, rounds } = {}) {
   if (!isDraftOrderType(type)) throw new RangeError(`不認得的選秀順位方式：${type}`)
   assertInputs(managerOrder, rounds)
   const out = []
   for (let r = 1; r <= rounds; r++) {
-    let round
-    if (type === 'snake') round = r % 2 === 0 ? [...managerOrder].reverse() : managerOrder
-    else if (type === 'linear') round = managerOrder
-    else round = r === 1 ? managerOrder : shuffle(managerOrder, rng)
+    const round = type === 'linear' || r % 2 === 1 ? managerOrder : [...managerOrder].reverse()
     for (const m of round) out.push(m)
   }
   return out
@@ -71,7 +87,7 @@ export function sequenceToRounds(sequence, teams) {
   return rounds
 }
 
-/** 檢查整份序列：長度 = 隊數 × 輪數、每輪每位成員剛好一次。回傳錯誤訊息，沒問題回 ''（資料庫 draft_init／draft_reorder 做同一套檢查）。 */
+/** 檢查整份序列：長度 = 隊數 × 輪數、每輪每位成員剛好一次。回傳錯誤訊息，沒問題回 ''（資料庫 draft_init 做同一套檢查）。 */
 export function validateDraftSequence({ sequence, members, rounds }) {
   if (!Array.isArray(sequence) || !Array.isArray(members) || members.length === 0) return '選秀順序不正確'
   const teams = members.length
@@ -85,17 +101,14 @@ export function validateDraftSequence({ sequence, members, rounds }) {
 }
 
 /**
- * 手動調整第 1 輪順序後的整份新序列：
- *   · snake／linear：其他輪照規則連動重算（等於 buildDraftSequence）；
- *   · random：第 1 輪換成新順序，第 2 輪起「保持原樣」（調一個人不要讓其他輪全變）。
- *   currentSequence 是目前資料庫裡的序列（依 pick_number）；newFirstRound 必須與目前第 1 輪是同一批玩家。
+ * 手動調整第 1 輪順序後的整份新序列：其他輪照規則連動重算（等於 buildDraftSequence：S型與盟主決定依S型、順序同一順序）。
+ *   currentSequence 是目前資料庫裡的序列（依 pick_number），用來取得隊數與輪數；newFirstRound 必須與目前第 1 輪是同一批玩家。
  */
 export function reorderDraftSequence({ type, currentSequence, newFirstRound, teams }) {
   if (!isDraftOrderType(type)) throw new RangeError(`不認得的選秀順位方式：${type}`)
   if (!Array.isArray(newFirstRound) || newFirstRound.length !== teams) throw new RangeError('順序長度必須等於隊數')
   const rounds = sequenceToRounds(currentSequence, teams)
   if ([...rounds[0]].sort().join(',') !== [...newFirstRound].sort().join(',')) throw new RangeError('成員必須與目前的選秀順序完全相同')
-  if (type === 'random') return [...newFirstRound, ...currentSequence.slice(teams)]
   return buildDraftSequence({ type, managerOrder: newFirstRound, rounds: rounds.length })
 }
 
@@ -112,5 +125,5 @@ export function moveItem(list, index, delta) {
 /** 兩個順序是不是完全一樣（長度與每個位置都相同） */
 export const sameOrder = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((x, i) => x === b[i])
 
-/** 畫面上「這個方式的選秀」標籤：蛇形選秀／線性選秀／每輪隨機選秀 */
-export const draftOrderBadge = (v) => `${draftOrderLabel(v)}選秀`
+/** 畫面上「這個方式的選秀」標籤：S型選秀／順序選秀／盟主決定 */
+export const draftOrderBadge = (v) => DRAFT_ORDER_BADGES[normalizeDraftOrderType(v)]

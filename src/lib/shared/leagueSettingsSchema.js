@@ -43,7 +43,7 @@ const get = (section, label) => (s) => s[section][label]
 const FIELDS = [
   { section: 'general', label: 'League Name', column: 'league_name', toDb: get('general', 'League Name') },
   { section: 'general', label: 'Draft Type', column: 'draft_type', toDb: get('general', 'Draft Type') },
-  // 選秀順位方式（#503）：只有線上即時選秀有意義，其他選秀方式一律存預設的蛇形；資料庫欄位是 not null default 'snake'
+  // 選秀順位方式（#503）：只有線上即時選秀有意義，其他選秀方式一律存預設的S型；資料庫欄位是 not null default 'snake'
   { section: 'general', label: 'Draft Order Type', column: 'draft_order_type', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? normalizeDraftOrderType(s.general['Draft Order Type']) : DEFAULT_DRAFT_ORDER_TYPE), fromDb: (v, base) => normalizeDraftOrderType(pick(v, base)) },
   { section: 'general', label: 'Live Draft Pick Time', column: 'live_draft_pick_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? s.general['Live Draft Pick Time'] : null) },
   { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? fromTaiwanIso(v)) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：資料庫時間轉成台灣時間的表單格式
@@ -92,8 +92,8 @@ export function formToRow(settings) {
 
 /**
  * 寫進資料庫前，拿掉「沒有改變」的 draft_order_type（#503）。
- *   欄位是 20270172 migration 才新增的；沒有改變就不送，網站先部署、migration 還沒套用時，蛇形聯盟（所有既有聯盟）的建立與編輯照常運作。
- *   建立聯盟傳 currentRow = null（預設是蛇形，選蛇形就不送）；編輯傳目前的 league_settings 列（值相同就不送，改了才送）。
+ *   欄位是 20270172 migration 才新增的；沒有改變就不送，網站先部署、migration 還沒套用時，S型聯盟（所有既有聯盟）的建立與編輯照常運作。
+ *   建立聯盟傳 currentRow = null（預設是S型，選S型就不送）；編輯傳目前的 league_settings 列（值相同就不送，改了才送）。
  */
 export function omitUnchangedDraftOrderType(row, currentRow = null) {
   if (!row || !('draft_order_type' in row)) return row

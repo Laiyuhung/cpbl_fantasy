@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { installFakeDb, requestScope, quiet } from './fake-postgrest.mjs'
 
-// #503：產生選秀順序依「選秀順位方式」算整份序列；選秀開始前調整順位的伺服器端流程。
+// #503、#511：產生選秀順序依「選秀順位方式」（S型／順序／盟主決定）算整份序列；選秀開始前調整順位的伺服器端流程。
 //   資料庫的 draft_init／draft_reorder 是 RPC（這裡用假的 rpc 回應，並記下收到的參數）；條件檢查本身在資料庫函式裡（見 draft-order-migration.test.mjs）。
 const db = installFakeDb()
 after(() => db.restore())
@@ -39,7 +39,7 @@ const notifications = () => rpcCalls.filter((c) => c.fn === 'notify_one').map((c
 
 beforeEach(() => setup())
 
-test('initDraft（蛇形，預設）：不送 p_pick_sequence，與 20270172 之前的三個參數完全相同', async () => {
+test('initDraft（S型，預設）：不送 p_pick_sequence，與 20270172 之前的三個參數完全相同', async () => {
   setup({ orderType: 'snake' })
   const out = await run(() => initDraft(L))
   const body = init()
@@ -50,13 +50,13 @@ test('initDraft（蛇形，預設）：不送 p_pick_sequence，與 20270172 之
   assert.equal(out.total_picks, ROUNDS * 6)
 })
 
-test('initDraft：舊資料沒有 draft_order_type 欄位（migration 還沒套用）也當蛇形，不送序列', async () => {
+test('initDraft：舊資料沒有 draft_order_type 欄位（migration 還沒套用）也當S型，不送序列', async () => {
   setup({ columnMissing: true })
   await run(() => initDraft(L))
   assert.equal('p_pick_sequence' in init(), false)
 })
 
-test('initDraft（線性）：送整份序列，每一輪都等於 p_manager_order', async () => {
+test('initDraft（順序）：送整份序列，每一輪都等於 p_manager_order', async () => {
   setup({ orderType: 'linear' })
   await run(() => initDraft(L))
   const { p_manager_order: order, p_pick_sequence: seq } = init()
@@ -64,14 +64,24 @@ test('initDraft（線性）：送整份序列，每一輪都等於 p_manager_ord
   for (const r of sequenceToRounds(seq, 6)) assert.deepEqual(r, order)
 })
 
-test('initDraft（每輪隨機）：第 1 輪＝p_manager_order，每輪每位玩家一次，各輪不全相同', async () => {
-  setup({ orderType: 'random' })
-  await run(() => initDraft(L))
-  const { p_manager_order: order, p_pick_sequence: seq } = init()
-  assert.equal(validateDraftSequence({ sequence: seq, members: M, rounds: ROUNDS }), '')
-  const rs = sequenceToRounds(seq, 6)
-  assert.deepEqual(rs[0], order)
-  assert.ok(new Set(rs.map((r) => r.join(','))).size > 1, '每輪隨機：不可能每一輪都相同')
+test('initDraft（盟主決定，盟主還沒排＝預設S型）：不送 p_pick_sequence（資料庫用S型公式），order_type 回 commissioner', async () => {
+  setup({ orderType: 'commissioner' })
+  const out = await run(() => initDraft(L))
+  const body = init()
+  assert.deepEqual(Object.keys(body).sort(), ['p_league_id', 'p_manager_order', 'p_total_rounds'])
+  assert.equal(out.order_type, 'commissioner')
+  assert.deepEqual([...body.p_manager_order].sort(), [...M].sort())
+})
+
+test('initDraft：第 1 輪的基準順序是隨機洗牌（用不同次數驗證不是固定的加入順序）', async () => {
+  const orders = new Set()
+  for (let i = 0; i < 12; i++) {
+    setup({ orderType: 'snake' })
+    await run(() => initDraft(L))
+    orders.add(init().p_manager_order.join(','))
+  }
+  assert.ok(orders.size > 1, '12 次產生不可能每次都是同一個順序')
+  assert.ok(![...orders].every((o) => o === M.join(',')), '不能一直等於加入順序')
 })
 
 test('initDraft：已經有籤表就拒絕（DRAFT_EXISTS），不呼叫 draft_init', async () => {
@@ -81,7 +91,7 @@ test('initDraft：已經有籤表就拒絕（DRAFT_EXISTS），不呼叫 draft_i
 })
 
 test('initDraft：資料庫函式回 ok:false 時丟出同樣的狀態碼與訊息', async () => {
-  setup({ orderType: 'random' })
+  setup({ orderType: 'linear' })
   db.rpc.draft_init = () => ({ ok: false, status: 400, error: '第 2 輪不是每位玩家剛好一次' })
   await assert.rejects(run(() => initDraft(L)), (e) => e.status === 400 && /第 2 輪/.test(e.message))
 })
@@ -128,48 +138,22 @@ test('reorderDraft：通知失敗不影響調整結果', async () => {
   assert.equal(out.notified, 0)
 })
 
-test('重新亂排：只有「每輪隨機」可以；蛇形、線性回 400 且不呼叫資料庫', async () => {
-  for (const orderType of ['snake', 'linear']) {
-    setup({ orderType, picks: 6 * ROUNDS })
-    await assert.rejects(run(() => reorderDraft(L, M[0], { reshuffle: true })), (e) => e.status === 400 && /每輪隨機/.test(e.message), orderType)
-    assert.equal(rpcCalls.filter((c) => c.fn === 'draft_reorder').length, 0)
-  }
-})
-
-test('重新亂排（每輪隨機）：送整份新序列（長度＝目前籤表、每輪每人一次），p_manager_order＝新序列的第 1 輪', async () => {
-  setup({ orderType: 'random', picks: 6 * ROUNDS })
-  const out = await run(() => reorderDraft(L, M[0], { reshuffle: true }))
-  const { p_manager_order: order, p_pick_sequence: seq } = rpcCalls.find((c) => c.fn === 'draft_reorder').body
-  assert.equal(validateDraftSequence({ sequence: seq, members: M, rounds: ROUNDS }), '')
-  assert.deepEqual(seq.slice(0, 6), order)
-  assert.equal(out.message, '已重新亂排選秀順位')
-  assert.ok(notifications().every((n) => /重新亂排/.test(n.p_body)))
-})
-
-test('重新亂排：還沒有籤表回 400（NO_ORDER）；籤表筆數不是隊數的整數倍回 409', async () => {
-  setup({ orderType: 'random', picks: 0 })
-  await assert.rejects(run(() => reorderDraft(L, M[0], { reshuffle: true })), (e) => e.status === 400 && e.extra?.code === 'NO_ORDER')
-  setup({ orderType: 'random', picks: 7 })
-  await assert.rejects(run(() => reorderDraft(L, M[0], { reshuffle: true })), (e) => e.status === 409)
-})
-
-test('route：與 draft/init 同一套（requireSelf、checkLeagueRole）、只呼叫 reorderDraft、reshuffle 必須是 true 才算', () => {
+test('route：與 draft/init 同一套（requireSelf、checkLeagueRole）、只呼叫 reorderDraft、沒有重新亂排（reshuffle）參數', () => {
   const src = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/order/route.js', import.meta.url), 'utf8')
   assert.match(src, /requireSelf\(claimed\)/)
   assert.match(src, /checkLeagueRole\(managerId, leagueId\)/)
-  assert.match(src, /reorderDraft\(leagueId, managerId, \{ managerOrder, reshuffle: reshuffle === true \}\)/)
+  assert.match(src, /reorderDraft\(leagueId, managerId, \{ managerOrder \}\)/)
+  assert.doesNotMatch(src, /reshuffle/)
   assert.match(src, /label: 'draft\/order'/)
   const init = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/init/route.js', import.meta.url), 'utf8')
   for (const needle of ['requireSelf(claimed)', 'checkLeagueRole(managerId, leagueId)']) assert.ok(init.includes(needle) && src.includes(needle), needle)
 })
 
-test('客戶端：reorderDraft 打 /draft/order；重新亂排送 reshuffle、不送 managerOrder', async () => {
+test('客戶端：reorderDraft 打 /draft/order，只送 managerOrder', async () => {
   const { reorderDraft: clientReorder } = await import('../src/lib/client/api/draft.js')
   const calls = []
   globalThis.fetch = async (url, init) => { calls.push({ url: String(url), body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => ({ success: true }) } }
   await clientReorder(L, 'me', { managerOrder: M })
-  await clientReorder(L, 'me', { reshuffle: true })
   assert.equal(calls[0].url, `/api/league/${L}/draft/order`)
   assert.deepEqual(calls[0].body, { managerId: 'me', managerOrder: M })
-  assert.deepEqual(calls[1].body, { managerId: 'me', reshuffle: true })
 })

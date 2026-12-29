@@ -17,7 +17,7 @@ import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
 import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
 import DraftOrderEditor from '@/components/league/DraftOrderEditor'
-import { normalizeDraftOrderType, draftOrderBadge } from '@/lib/shared/draftSequence'
+import { normalizeDraftOrderType, draftOrderBadge, isOrderDecided, COMMISSIONER_RULE_TEXT, COMMISSIONER_DECIDED_TEXT, COMMISSIONER_UNDECIDED_TEXT } from '@/lib/shared/draftSequence'
 import { setLeagueFinalized } from '@/lib/client/api/standings'
 import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
 import { responseOf } from '@/lib/client/apiFetch'
@@ -202,6 +202,7 @@ export default function LeagueSettingsPage() {
 
       const managerId = getMyManagerId() || undefined;
       await initDraft(leagueId, managerId);
+      setLeagueSettings((cur) => (cur ? { ...cur, draft_order_decided_at: null } : cur)); // 重新產生順序＝盟主還沒排（資料庫 draft_init 同樣清成 null）
       setSuccessMessage({ title: '完成！', description: '選秀順序已產生，選秀會自動開始。' });
       setShowSuccessNotification(true);
       hideNoticeLater(3000);
@@ -854,8 +855,9 @@ export default function LeagueSettingsPage() {
   const totalRounds = draftOrder.length > 0
     ? Math.max(...draftOrder.map(p => p.round_number))
     : 0;
-  // 選秀順位方式（#503）：蛇形（預設，舊資料沒有這個欄位也是蛇形）、線性、每輪隨機
+  // 選秀順位方式（#503、#511）：S型（預設，舊資料沒有這個欄位也是S型）、順序、盟主決定（盟主明確儲存過順序＝draft_order_decided_at 有值）
   const orderType = normalizeDraftOrderType(leagueSettings.draft_order_type);
+  const orderDecided = isOrderDecided(leagueSettings.draft_order_decided_at);
 
   const formatTaiwanDateTime = (value) => {
     if (!value) return '未設定';
@@ -1040,12 +1042,17 @@ export default function LeagueSettingsPage() {
                 產生選秀順序
               </button>
               <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                {orderType === 'linear' ? '隨機決定選秀順位，每一輪都照同一個順序（線性）。' : orderType === 'random' ? '隨機決定第 1 輪的選秀順位，之後每一輪都重新隨機排列。' : '隨機產生蛇形選秀順序。'}選秀會在「選秀時間」自動開始。
+                {orderType === 'linear' ? '隨機決定選秀順位，每一輪都照同一個順序（順序）。' : orderType === 'commissioner' ? '先隨機產生第 1 輪的順位（預設 S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
               </p>
             </div>
-            {orderType !== 'snake' && (
+            {orderType === 'linear' && (
               <p data-testid="draft-order-auto-warning" className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
-                請在選秀開始前 12 小時之前自己按「產生選秀順序」：系統自動產生的順位一律是蛇形、依加入先後，不會照「{draftOrderBadge(orderType)}」。
+                請在選秀開始前 12 小時之前自己按「產生選秀順序」：系統自動產生的順位一律是S型、依加入先後，不會照「{draftOrderBadge(orderType)}」。
+              </p>
+            )}
+            {orderType === 'commissioner' && (
+              <p data-testid="draft-order-auto-warning" className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
+                盟主沒有排序時，系統預設用S型：請在選秀開始前 12 小時之前自己按「產生選秀順序」並排好順位；沒有產生的話，系統會自動以S型產生（目前依加入先後排列）。
               </p>
             )}
             </>
@@ -1059,13 +1066,15 @@ export default function LeagueSettingsPage() {
                   <div data-testid="draft-order-preview">
                     <p data-testid="draft-order-hint" className="mb-3 rounded-xl bg-cyan-500/10 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
                       {orderType === 'linear' ? (<>
-                        <strong>線性選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        <strong>順序選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
                         每一輪都照下面的順序（1 → {n}），順位靠後的人每輪都要等到最後才選。
-                      </>) : orderType === 'random' ? (<>
-                        <strong>每輪隨機選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
-                        第 1 輪照下面的順序（1 → {n}），之後每一輪都重新隨機排列（每輪每位玩家各一次）。
+                      </>) : orderType === 'commissioner' ? (<>
+                        <strong>盟主決定，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        {COMMISSIONER_RULE_TEXT}
+                        第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
+                        <span data-testid="draft-order-decided" className={`ml-1 inline-block rounded-md px-2 py-0.5 text-xs font-bold ${orderDecided ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}`}>{orderDecided ? COMMISSIONER_DECIDED_TEXT : COMMISSIONER_UNDECIDED_TEXT}</span>
                       </>) : (<>
-                        <strong>蛇形（S 型）選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        <strong>S型選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
                         第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
                       </>)}
                     </p>
@@ -1073,8 +1082,12 @@ export default function LeagueSettingsPage() {
                       leagueId={leagueId}
                       orderType={orderType}
                       canEdit={isAdminRole && leagueStatus === 'pre-draft'}
+                      decided={orderDecided}
                       firstRound={firstRound.map((item) => ({ manager_id: item.manager_id, nickname: item.member_profile?.nickname }))}
-                      onSaved={fetchDraftOrder}
+                      onSaved={async () => {
+                        setLeagueSettings((cur) => (cur ? { ...cur, draft_order_decided_at: new Date().toISOString() } : cur)); // 儲存成功＝盟主已排（資料庫 draft_reorder 同時設 draft_order_decided_at）
+                        await fetchDraftOrder();
+                      }}
                     />
                   </div>
                 );

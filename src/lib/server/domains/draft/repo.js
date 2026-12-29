@@ -31,18 +31,14 @@ export const listMembersByJoin = (leagueId) => supabase.from('league_members').s
 // 用 select('*')：draft_order_type 是 20270172 才新增的欄位，欄位還不存在時不能因為明確選它而整個讀取失敗（#503）
 export const findInitSettings = (leagueId) => supabase.from('league_settings').select('*').eq('league_id', leagueId).single()
 // 產生順位、設定狀態與第 1 順位時限：資料庫 draft_init 在同一個交易內完成（#113）。
-// 蛇形（預設）不送 p_pick_sequence：與 20270172 之前的三個參數完全相同，migration 還沒套用時也能用；線性、每輪隨機才送整份序列（#503）
+// S型（預設）與盟主決定（盟主還沒排＝預設 S型）不送 p_pick_sequence：與 20270172 之前的三個參數完全相同，migration 還沒套用時也能用；順序才送整份序列（#503、#511）
 export const draftInitRpc = (leagueId, totalRounds, managerOrder, pickSequence = null) => supabase.rpc('draft_init', {
   p_league_id: leagueId, p_total_rounds: totalRounds, p_manager_order: managerOrder,
   ...(pickSequence ? { p_pick_sequence: pickSequence } : {}),
 })
-// 選秀開始前調整順位（#503）：只給 managerOrder＝調整第 1 輪；另給 pickSequence＝整份取代（重新亂排）。與選秀引擎同一把鎖
-export const draftReorderRpc = (leagueId, managerOrder, pickSequence = null) => supabase.rpc('draft_reorder', {
-  p_league_id: leagueId, p_manager_order: managerOrder,
-  ...(pickSequence ? { p_pick_sequence: pickSequence } : {}),
-})
+// 選秀開始前調整順位（#503、#511）：managerOrder＝調整後的第 1 輪順序。與選秀引擎同一把鎖；成功時資料庫同時設 draft_order_decided_at
+export const draftReorderRpc = (leagueId, managerOrder) => supabase.rpc('draft_reorder', { p_league_id: leagueId, p_manager_order: managerOrder })
 export const findLeagueName = (leagueId) => supabase.from('league_settings').select('league_name').eq('league_id', leagueId).maybeSingle()
-export const findOrderSettings = (leagueId) => supabase.from('league_settings').select('*').eq('league_id', leagueId).maybeSingle()
 export const listMemberIds = (leagueId) => supabase.from('league_members').select('manager_id').eq('league_id', leagueId)
 // 輪到誰、有沒有被選走、外籍上限、寫入這一順位、下一位時限：資料庫 draft_make_pick 同一個交易內完成，與選秀引擎共用鎖
 export const draftMakePickRpc = (leagueId, managerId, playerId) => supabase.rpc('draft_make_pick', { p_league_id: leagueId, p_manager_id: managerId, p_player_id: playerId })

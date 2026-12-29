@@ -8,7 +8,7 @@ import { draftSlotDbError, SLOT_MINUTES, MIN_LEAD_HOURS, MAX_LEAGUES_PER_SLOT, l
 import { taiwanDateTimeToUtc } from '@/lib/shared/taiwanDate'
 import { DRAFT_RESET_STATUS, needsDraftReset } from '@/lib/shared/draftReset'
 import { isUuid } from '@/lib/shared/queryInput'
-import { buildDraftSequence, shuffle, normalizeDraftOrderType, draftOrderLabel } from '@/lib/shared/draftSequence'
+import { buildDraftSequence, shuffle, normalizeDraftOrderType } from '@/lib/shared/draftSequence'
 import { notify } from '@/lib/server/notify'
 import * as repo from './repo'
 
@@ -159,14 +159,15 @@ export async function initDraft(leagueId) {
   const { data: settings } = await repo.findInitSettings(leagueId)
   if (!settings) throw new ApiError(400, '找不到設定')
 
-  // 隨機選秀順序（第 1 輪的順位）；順位方式（蛇形／線性／每輪隨機）決定其他輪怎麼排（#503）
+  // 隨機選秀順序（第 1 輪的順位）；順位方式（S型／順序／盟主決定）決定其他輪怎麼排（#503、#511）
   const shuffled = shuffle(members)
   const order = shuffled.map((m) => m.manager_id)
   // NA 格不算選秀輪數
   const totalRounds = getActiveRosterLimit(settings.roster_positions || {})
   const orderType = normalizeDraftOrderType(settings.draft_order_type)
-  // 蛇形：不送整份序列，資料庫用原本的蛇形公式（與 20270172 之前完全相同，migration 還沒套用也能用）；其他方式由 buildDraftSequence 算好整份序列
-  const sequence = orderType === 'snake' ? null : buildDraftSequence({ type: orderType, managerOrder: order, rounds: totalRounds })
+  // S型、盟主決定（盟主還沒排＝預設 S型）：不送整份序列，資料庫用原本的 S型公式（與 20270172 之前完全相同，migration 還沒套用也能用）；
+  // 順序：由 buildDraftSequence 算好整份序列。產生順序時資料庫會把 draft_order_decided_at 清成 null（重新產生視為盟主還沒排）
+  const sequence = orderType === 'linear' ? buildDraftSequence({ type: orderType, managerOrder: order, rounds: totalRounds }) : null
   // 失敗整段回滾——不會再出現「舊順位已刪、新順位沒寫進去」的聯盟；同時有人重複初始化由函式的鎖擋下
   const { data: initResult, error: initError } = await repo.draftInitRpc(leagueId, totalRounds, order, sequence)
   if (initError) throw initError
@@ -182,40 +183,23 @@ const orderKey = (ids) => {
 }
 
 /**
- * 選秀開始前調整順位（#503）。呼叫者已確認是聯盟管理員／共同管理員。
- *   managerOrder  調整後的第 1 輪順序（蛇形、線性：其他輪連動；每輪隨機：其他輪保持原樣）
- *   reshuffle     true＝重新亂排所有輪（只有「每輪隨機」；整份序列由 buildDraftSequence 算好，資料庫只檢查與寫入）
- * 條件（狀態是 pre-draft、順序已產生、沒有人被選走、成員集合）由資料庫 draft_reorder 在同一個交易、同一把鎖下檢查。
+ * 選秀開始前調整順位（#503、#511）。呼叫者已確認是聯盟管理員／共同管理員。
+ *   managerOrder  調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依 S型連動）
+ * 條件（狀態是 pre-draft、順序已產生、沒有人被選走、成員集合）由資料庫 draft_reorder 在同一個交易、同一把鎖下檢查；
+ * 成功時資料庫同時把 draft_order_decided_at 設成現在（盟主已排）。
  * 成功後通知所有成員（除了操作的人）：通知失敗不影響調整結果。
  */
-export async function reorderDraft(leagueId, actorId, { managerOrder, reshuffle = false } = {}) {
-  let order = null
-  let sequence = null
-  let orderType = 'snake'
-  if (reshuffle) {
-    const { data: settings } = await repo.findOrderSettings(leagueId)
-    orderType = normalizeDraftOrderType(settings?.draft_order_type)
-    if (orderType !== 'random') throw new ApiError(400, '只有「每輪隨機」的聯盟可以重新亂排')
-    const [{ data: members, error: membersError }, { count: pickCount }] = await Promise.all([repo.listMemberIds(leagueId), repo.countPicks(leagueId)])
-    if (membersError || !members || members.length === 0) throw new ApiError(400, '沒有找到成員')
-    const ids = members.map((m) => m.manager_id)
-    if (!pickCount) throw new ApiError(400, '還沒有產生選秀順序', { code: 'NO_ORDER' })
-    if (pickCount % ids.length !== 0) throw new ApiError(409, '目前的選秀順序與聯盟成員不一致，請先處理後再調整')
-    sequence = buildDraftSequence({ type: 'random', managerOrder: shuffle(ids), rounds: pickCount / ids.length })
-    order = sequence.slice(0, ids.length)
-  } else {
-    if (!Array.isArray(managerOrder) || managerOrder.length === 0 || managerOrder.length > 50 || !managerOrder.every(isUuid)) throw new ApiError(400, '順位資料不正確')
-    if (new Set(managerOrder).size !== managerOrder.length) throw new ApiError(400, '順位資料不正確：玩家不能重複')
-    order = managerOrder
-  }
-  const { data: result, error } = await repo.draftReorderRpc(leagueId, order, sequence)
+export async function reorderDraft(leagueId, actorId, { managerOrder } = {}) {
+  if (!Array.isArray(managerOrder) || managerOrder.length === 0 || managerOrder.length > 50 || !managerOrder.every(isUuid)) throw new ApiError(400, '順位資料不正確')
+  if (new Set(managerOrder).size !== managerOrder.length) throw new ApiError(400, '順位資料不正確：玩家不能重複')
+  const { data: result, error } = await repo.draftReorderRpc(leagueId, managerOrder)
   if (error) throw error
   if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '調整順位失敗', result?.code ? { code: result.code } : undefined)
 
   // 通知所有成員（除了操作的人）
   const { data: members } = await repo.listMemberIds(leagueId)
   const { data: league } = await repo.findLeagueName(leagueId)
-  const key = orderKey(order)
+  const key = orderKey(managerOrder)
   let notified = 0
   for (const m of members || []) {
     if (m.manager_id === actorId) continue
@@ -223,7 +207,7 @@ export async function reorderDraft(leagueId, actorId, { managerOrder, reshuffle 
       const { error: nErr } = await notify({
         managerId: m.manager_id, leagueId, kind: 'draft',
         title: `「${league?.league_name || '聯盟'}」選秀順位已調整`,
-        body: reshuffle ? '管理員重新亂排了選秀順位，請到聯盟設定查看最新順序' : '管理員調整了選秀順位，請到聯盟設定查看最新順序',
+        body: '管理員調整了選秀順位，請到聯盟設定查看最新順序',
         link: `/league/${leagueId}/league_settings`, dedupe: `draft-order:${leagueId}:${key}`,
       })
       if (nErr) console.error('[draft-order] 通知失敗:', nErr)
@@ -232,7 +216,7 @@ export async function reorderDraft(leagueId, actorId, { managerOrder, reshuffle 
       console.error('[draft-order] 通知失敗:', e)
     }
   }
-  return { message: reshuffle ? '已重新亂排選秀順位' : '選秀順位已更新', order_type: orderType, teams: result.teams, rounds: result.rounds, notified }
+  return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified }
 }
 
 export async function makePick(leagueId, managerId, playerId) {
