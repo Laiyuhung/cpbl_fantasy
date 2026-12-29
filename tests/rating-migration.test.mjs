@@ -170,6 +170,12 @@ test('20270170 的 rollback：先把函式還原成 20270169（不帶兩欄）�
   // 還原的函式本體與 20270169 完全相同
   const body = (sql) => sql.slice(sql.indexOf('create or replace function public.rating_apply_replay('), sql.indexOf('revoke all on function public.rating_apply_replay')).trim()
   assert.equal(body(r), body(apply))
+  // 函式註解也要還原成 20270169 的版本（#501：20270170 把它改成提到 PR 4b，還原後不該再出現）
+  const commentOf = (sql) => sql.match(/comment on function public\.rating_apply_replay\([^)]*\) is '[^']*';/)?.[0]
+  assert.ok(commentOf(apply), '20270169 有函式註解')
+  assert.equal(commentOf(r), commentOf(apply))
+  assert.doesNotMatch(commentOf(r), /PR 4b|lsi_multiplier|anchor_pull/)
+  assert.ok(r.indexOf(commentOf(r)) < r.indexOf('drop column if exists lsi_multiplier'), '註解在刪欄位之前還原')
 })
 
 test('結算服務與 repo 讀寫新欄位、實力分資料；實力分的資料讀取只有在開關開啟且有可結算對戰時才發生（讀取欄位來自標準類別，不另寫一份）', () => {
