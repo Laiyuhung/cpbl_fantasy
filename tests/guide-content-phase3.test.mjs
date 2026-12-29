@@ -37,10 +37,10 @@ function* texts(chapter) {
 }
 const allText = (slug) => [...texts(getGuideChapter(slug))].join('\n')
 
-test('第 3 期五章接在第 2 期之後，共 15 章，目錄沒有「即將推出」', () => {
+test('第 3 期五章接在第 2 期之後（第 11–15 章），後面還有第 4 期的積分與等級，共 16 章，目錄沒有「即將推出」', () => {
   const slugs = GUIDE_CHAPTERS.map((c) => c.slug)
-  assert.deepEqual(slugs.slice(-5), P3_SLUGS)
-  assert.equal(slugs.length, 15)
+  assert.deepEqual(slugs.slice(10, 15), P3_SLUGS)
+  assert.equal(slugs.length, 16)
   assert.deepEqual(GUIDE_UPCOMING, [])
   const page = read('src/app/guide/page.js')
   assert.match(page, /GUIDE_UPCOMING\.length > 0 &&/, '沒有即將推出的章節時，目錄頁不顯示那個區塊')
