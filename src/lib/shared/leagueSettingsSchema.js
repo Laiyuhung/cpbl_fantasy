@@ -10,6 +10,7 @@ import { normalizeRosterPositions, ROSTER_POSITION_ORDER } from '@/lib/shared/ro
 import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tradeDeadline'
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES } from '@/lib/shared/statCategories'
 import { taiwanDateTimeToUtc, shiftToTaiwan } from '@/lib/shared/taiwanDate'
+import { DRAFT_ORDER_TYPES, DEFAULT_DRAFT_ORDER_TYPE, normalizeDraftOrderType } from '@/lib/shared/draftSequence'
 
 /** 把 datetime-local 字串視為台灣時間（+08:00），存成 ISO（UTC）；格式不對回 null */
 export function toTaiwanIso(dt) {
@@ -42,6 +43,8 @@ const get = (section, label) => (s) => s[section][label]
 const FIELDS = [
   { section: 'general', label: 'League Name', column: 'league_name', toDb: get('general', 'League Name') },
   { section: 'general', label: 'Draft Type', column: 'draft_type', toDb: get('general', 'Draft Type') },
+  // 選秀順位方式（#503）：只有線上即時選秀有意義，其他選秀方式一律存預設的蛇形；資料庫欄位是 not null default 'snake'
+  { section: 'general', label: 'Draft Order Type', column: 'draft_order_type', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? normalizeDraftOrderType(s.general['Draft Order Type']) : DEFAULT_DRAFT_ORDER_TYPE), fromDb: (v, base) => normalizeDraftOrderType(pick(v, base)) },
   { section: 'general', label: 'Live Draft Pick Time', column: 'live_draft_pick_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? s.general['Live Draft Pick Time'] : null) },
   { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? fromTaiwanIso(v)) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：資料庫時間轉成台灣時間的表單格式
   { section: 'general', label: 'Max Teams', column: 'max_teams', toDb: (s) => parseInt(s.general['Max Teams']), fromDb: str },
@@ -88,6 +91,20 @@ export function formToRow(settings) {
 }
 
 /**
+ * 寫進資料庫前，拿掉「沒有改變」的 draft_order_type（#503）。
+ *   欄位是 20270172 migration 才新增的；沒有改變就不送，網站先部署、migration 還沒套用時，蛇形聯盟（所有既有聯盟）的建立與編輯照常運作。
+ *   建立聯盟傳 currentRow = null（預設是蛇形，選蛇形就不送）；編輯傳目前的 league_settings 列（值相同就不送，改了才送）。
+ */
+export function omitUnchangedDraftOrderType(row, currentRow = null) {
+  if (!row || !('draft_order_type' in row)) return row
+  const current = normalizeDraftOrderType(currentRow?.draft_order_type)
+  if (normalizeDraftOrderType(row.draft_order_type) !== current) return row
+  const rest = { ...row }
+  delete rest.draft_order_type
+  return rest
+}
+
+/**
  * league_settings 的一列 → 表單設定物件。base＝表單預設值，資料庫那欄是空的就用預設。
  * opts.keepDates：true（編輯頁）沿用資料庫的開始計分日／季後賽開始日／選秀時間（選秀時間轉成台灣時間；opts.liveDraftTime 可覆寫）；
  *   false（續開）這三個一律用預設／留空，由表單依新賽季決定。
@@ -108,7 +125,7 @@ export function rowToForm(row, base, opts = {}) {
  */
 export function defaultSettings({ startScoring = '', playoffsStart = '', leagueName = '' } = {}) {
   return {
-    general: { 'League Name': leagueName, 'Draft Type': 'Live Draft', 'Live Draft Pick Time': '1 Minute', 'Live Draft Time': '', 'Max Teams': '6', 'Scoring Type': 'Head-to-Head' },
+    general: { 'League Name': leagueName, 'Draft Type': 'Live Draft', 'Draft Order Type': DEFAULT_DRAFT_ORDER_TYPE, 'Live Draft Pick Time': '1 Minute', 'Live Draft Time': '', 'Max Teams': '6', 'Scoring Type': 'Head-to-Head' },
     acquisitions: { 'Trade Deadline': DEFAULT_TRADE_DEADLINE, 'Max Acquisitions per Week': '6' },
     waivers: { 'Waiver Players Time': '2 days', [ALLOW_DIRECT_TO_NA_KEY]: 'No', 'Post Draft Waiver Time': '1 day' },
     trading: { 'Trade Review': 'League votes', 'Trade Reject Time': '2 days', 'Trade Reject percentage needed': '50%' },
@@ -126,6 +143,7 @@ export function defaultSettings({ startScoring = '', playoffsStart = '', leagueN
 export const SETTING_OPTIONS = {
   'League Name': [],
   'Draft Type': ['Live Draft'],
+  'Draft Order Type': DRAFT_ORDER_TYPES,
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
   'Max Teams': ['4', '6', '8', '10'],
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],

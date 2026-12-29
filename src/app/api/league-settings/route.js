@@ -8,7 +8,7 @@ import { validateSeasonDates } from '@/lib/shared/startScoringOptions';
 import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/shared/tradeDeadline';
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
-import { formToRow, toTaiwanIso } from '@/lib/shared/leagueSettingsSchema'
+import { formToRow, toTaiwanIso, omitUnchangedDraftOrderType } from '@/lib/shared/leagueSettingsSchema'
 import { POST_DRAFT_STATUSES, hasDraftOrderFromPicks, lockedSettingViolations, lockedViolationMessage } from '@/lib/shared/leagueSettingsLock'
 import { ApiError } from '@/lib/shared/apiError'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
@@ -157,7 +157,7 @@ export async function POST(request) {
 
     // 準備數據（表單標籤 → 資料庫欄位的對照在 leagueSettingsSchema.js）
     const leagueData = {
-      ...formToRow(settings),
+      ...omitUnchangedDraftOrderType(formToRow(settings)),
       ...(renewFrom ? { renewed_from: renewFrom } : {}),
     };
 
@@ -436,7 +436,7 @@ export async function PUT(request) {
         .eq('league_id', league_id);
     }
 
-    const leagueData = formToRow(settings);
+    const leagueData = omitUnchangedDraftOrderType(formToRow(settings), currentSettings);
 
     const { data, error } = await supabase
       .from('league_settings')

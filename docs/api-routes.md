@@ -1,6 +1,6 @@
 # API 一覽表
 
-> 由 `node scripts/gen-api-list.mjs` 自動產生（共 154 支），請不要手動修改。
+> 由 `node scripts/gen-api-list.mjs` 自動產生（共 155 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
 ## /api/admin（41）
@@ -145,7 +145,7 @@
 | `/api/league-settings/start-dates` | GET |
 | `/api/league-settings/weights` | GET, POST, DELETE |
 
-## /api/league（44）
+## /api/league（45）
 
 | 網址 | 方法 |
 |---|---|
@@ -155,6 +155,7 @@
 | `/api/league/[leagueId]/draft-picks` | GET |
 | `/api/league/[leagueId]/draft-reset` | GET, POST |
 | `/api/league/[leagueId]/draft/init` | POST |
+| `/api/league/[leagueId]/draft/order` | POST |
 | `/api/league/[leagueId]/draft/pick` | POST |
 | `/api/league/[leagueId]/draft/queue` | GET, POST, PUT, DELETE |
 | `/api/league/[leagueId]/draft/roster` | GET |

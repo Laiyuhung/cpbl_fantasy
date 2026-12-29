@@ -41,7 +41,7 @@
 | `draft_roster_layout` | 選秀結束後，依守位資格把每隊球員自動排進先發／板凳 | 函式 repair_draft_roster_positions、update_league_lifecycle |
 | `_draft_match_try` | draft_roster_layout 內部用的二分圖配對（遞迴） | 函式 draft_roster_layout |
 | `repair_draft_roster_positions` | 【手動工具】對已經選完的聯盟重跑一次陣容排位 | 手動 |
-| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序（snake） | 函式 run_draft_maintenance（排程 draft-maintenance） |
+| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序（一律 snake、依加入先後；**不會照 league_settings.draft_order_type**，#503 待維護者決定） | 函式 run_draft_maintenance（排程 draft-maintenance） |
 | `fn_reset_failed_drafts` | 選秀開始超過 30 分鐘卻沒有人選，視為失敗，重置籤表與 Waiver 順位並記錄 | 函式 run_draft_maintenance（排程 draft-maintenance） |
 | `run_draft_maintenance` | 合併：先 fn_reset_failed_drafts，再 auto_generate_draft_picks（排程 draft-maintenance，每 30 分鐘） | 排程 draft-maintenance |
 | `assert_draft_grid` | 選秀時間必須落在整點或半點（:00／:30） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
@@ -49,7 +49,8 @@
 | `trg_draft_reschedule_slots_slot` | 觸發器：改期時段寫入前檢查 | 觸發器 draft_reschedule_slots |
 | `trg_league_settings_draft_slot` | 觸發器：聯盟設定改選秀時間時檢查 | 觸發器 league_settings |
 | `update_draft_roster_updated_at` | 觸發器：draft_roster_assignments 更新時間 | 觸發器 draft_roster_assignments |
-| `draft_init` | 產生選秀順序：依傳入的隊伍順序與輪數寫入 draft_picks（snake），並設定開始時間；已經產生過就拒絕（DRAFT_EXISTS） | 程式 |
+| `draft_init` | 產生選秀順序：不給 p_pick_sequence＝依傳入的隊伍順序與輪數寫入 draft_picks（snake）；給了＝照網站端算好的整份序列（線性、每輪隨機，檢查長度、成員、每輪每人一次）。並設定開始時間；已經產生過就拒絕（DRAFT_EXISTS）（#503，20270172） | 程式 |
+| `draft_reorder` | 選秀開始前調整順位：與選秀引擎同一把鎖，檢查 pre-draft、已產生順序、沒有人被選走、成員集合相同；只給第 1 輪順序（snake／linear 其他輪連動、random 其他輪保持原樣），或另給整份序列（重新亂排）。不動 deadline（#503，20270172） | 程式 |
 | `draft_make_pick` | 玩家在選秀室選人：鎖定該聯盟、驗證輪到誰／球員還沒被選／洋將上限，寫入選秀結果並推進到下一順位 | 程式 |
 | `reorder_draft_queue` | 重新排列自己的選秀待選清單（一次最多 500 筆） | 程式 |
 | `draft_broadcast` | 用 Supabase Realtime 對 draft-room-<聯盟> 頻道廣播「選秀有變動」，選秀室收到後重新讀取；失敗只記警告 | 函式 trg_draft_picks_broadcast_del、trg_draft_picks_broadcast_ins、trg_draft_picks_broadcast_row、trg_league_statuses_broadcast |

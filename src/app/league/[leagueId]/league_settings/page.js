@@ -16,6 +16,8 @@ import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
 import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
+import DraftOrderEditor from '@/components/league/DraftOrderEditor'
+import { normalizeDraftOrderType, draftOrderBadge } from '@/lib/shared/draftSequence'
 import { setLeagueFinalized } from '@/lib/client/api/standings'
 import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
 import { responseOf } from '@/lib/client/apiFetch'
@@ -852,6 +854,8 @@ export default function LeagueSettingsPage() {
   const totalRounds = draftOrder.length > 0
     ? Math.max(...draftOrder.map(p => p.round_number))
     : 0;
+  // 選秀順位方式（#503）：蛇形（預設，舊資料沒有這個欄位也是蛇形）、線性、每輪隨機
+  const orderType = normalizeDraftOrderType(leagueSettings.draft_order_type);
 
   const formatTaiwanDateTime = (value) => {
     if (!value) return '未設定';
@@ -1012,13 +1016,14 @@ export default function LeagueSettingsPage() {
       {/* 選秀管理 */}
       {(hasDraftOrder || isAdminRole) && leagueSettings.draft_type === 'Live Draft' && (
         <SettingsCard title="選秀管理">
-          {/* 已產生順序但還沒開始選時，下面的說明已經寫了「S 型、幾輪」，不重複顯示標籤 */}
+          {/* 已產生順序但還沒開始選時，下面的說明已經寫了「順位方式、幾輪」，不重複顯示標籤 */}
           <div className={`mb-5 flex flex-wrap items-center gap-2 ${hasDraftOrder && !draftOrder.some(p => p.player_id) ? 'hidden' : ''}`}>
-            <span className="rounded-lg bg-cyan-500/15 px-3 py-1.5 text-sm font-bold text-cyan-700 dark:text-cyan-300">蛇形選秀</span>
+            <span className="rounded-lg bg-cyan-500/15 px-3 py-1.5 text-sm font-bold text-cyan-700 dark:text-cyan-300">{draftOrderBadge(orderType)}</span>
             <span className="rounded-lg bg-slate-200 px-3 py-1.5 text-sm font-bold text-slate-700 dark:bg-white/10 dark:text-slate-200">{totalRounds} 輪</span>
           </div>
 
           {!hasDraftOrder ? (
+            <>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-4">
               <button
                 onClick={() => {
@@ -1035,32 +1040,42 @@ export default function LeagueSettingsPage() {
                 產生選秀順序
               </button>
               <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                隨機產生蛇形選秀順序。選秀會在「選秀時間」自動開始。
+                {orderType === 'linear' ? '隨機決定選秀順位，每一輪都照同一個順序（線性）。' : orderType === 'random' ? '隨機決定第 1 輪的選秀順位，之後每一輪都重新隨機排列。' : '隨機產生蛇形選秀順序。'}選秀會在「選秀時間」自動開始。
               </p>
             </div>
+            {orderType !== 'snake' && (
+              <p data-testid="draft-order-auto-warning" className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
+                請在選秀開始前 12 小時之前自己按「產生選秀順序」：系統自動產生的順位一律是蛇形、依加入先後，不會照「{draftOrderBadge(orderType)}」。
+              </p>
+            )}
+            </>
           ) : (
             <div className="w-full">
               {!draftOrder.some(p => p.player_id) && (() => {
-                // 還沒開始選秀：只列出選秀順序，並說明輪數與 S 型規則
+                // 還沒開始選秀：只列出選秀順序，並說明輪數與順位方式的規則；主委／共同管理員可以調整順位（#503）
                 const firstRound = draftOrder.filter(item => item.round_number === 1).sort((a, b) => a.pick_number - b.pick_number);
                 const n = firstRound.length;
                 return (
                   <div data-testid="draft-order-preview">
                     <p data-testid="draft-order-hint" className="mb-3 rounded-xl bg-cyan-500/10 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
-                      <strong>蛇形（S 型）選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
-                      第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
+                      {orderType === 'linear' ? (<>
+                        <strong>線性選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        每一輪都照下面的順序（1 → {n}），順位靠後的人每輪都要等到最後才選。
+                      </>) : orderType === 'random' ? (<>
+                        <strong>每輪隨機選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        第 1 輪照下面的順序（1 → {n}），之後每一輪都重新隨機排列（每輪每位玩家各一次）。
+                      </>) : (<>
+                        <strong>蛇形（S 型）選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
+                        第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
+                      </>)}
                     </p>
-                    <p className="mb-2 text-sm font-bold text-slate-900 dark:text-white">選秀順序（隨機產生）</p>
-                    <ol className="space-y-1 rounded-xl border border-slate-200 p-2 dark:border-white/10">
-                      {firstRound.map((item) => (
-                        <li key={item.pick_number} data-testid="draft-order-row" className="flex items-center gap-3 rounded-lg px-3 py-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-slate-300 text-sm font-bold text-slate-600 dark:border-white/15 dark:text-slate-300">
-                            {item.pick_number}
-                          </span>
-                          <span className="font-medium text-slate-900 dark:text-white">{item.member_profile?.nickname || '未知'}</span>
-                        </li>
-                      ))}
-                    </ol>
+                    <DraftOrderEditor
+                      leagueId={leagueId}
+                      orderType={orderType}
+                      canEdit={isAdminRole && leagueStatus === 'pre-draft'}
+                      firstRound={firstRound.map((item) => ({ manager_id: item.manager_id, nickname: item.member_profile?.nickname }))}
+                      onSaved={fetchDraftOrder}
+                    />
                   </div>
                 );
               })()}

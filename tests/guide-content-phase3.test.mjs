@@ -171,14 +171,14 @@ test('常見問題：選秀每 10 秒推進一次，和排程一致', () => {
 
 test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、伺服器共用同一份清單，名稱與 labels.js 一致', () => {
   const page = read('src/app/league/[leagueId]/edit_league_settings/page.js')
-  assert.equal(POST_DRAFT_LOCKED_FIELDS.length, 15)
+  assert.equal(POST_DRAFT_LOCKED_FIELDS.length, 16)
   const labels = read('src/components/leagueForm/labels.js')
   for (const f of POST_DRAFT_LOCKED_FIELDS) {
     const re = new RegExp(`'${f.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': \\{ label: '([^']+)'`)
     assert.equal(labels.match(re)?.[1], f.label, `${f.key} 的畫面名稱`)
   }
   // 選秀順序一旦產生，選秀時間與每次選秀時限鎖定（規則在共用的 leagueSettingsLock.js）
-  assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Live Draft Pick Time', 'Live Draft Time'])
+  assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Draft Order Type', 'Live Draft Pick Time', 'Live Draft Time'])
   // 編輯頁與伺服器都用 shared/leagueSettingsLock.js 的同一份規則（不再各寫一份）
   assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, key \}\)/)
   assert.doesNotMatch(page, /postDraftRestrictedFields/)

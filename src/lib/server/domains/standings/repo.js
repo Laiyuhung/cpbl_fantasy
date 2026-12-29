@@ -148,7 +148,7 @@ export const listArchivedMatchupCategories = (leagueId, week) => supabase.from('
 export const listMemberNicknames = (leagueId) => supabase.from('league_members').select('manager_id, nickname').eq('league_id', leagueId)
 export const listHistoryTransactions = (leagueId) => fetchAll(() => supabase.from('transactions').select('transaction_id, player_id, manager_id, transaction_type, transaction_time, trade_group_id').eq('league_id', leagueId).order('transaction_time', { ascending: false }).order('transaction_id', { ascending: false }))
 export const listHistoryDraftPicks = (leagueId) => fetchAll(() => supabase.from('draft_picks').select('pick_id, round_number, pick_number, manager_id, player_id, picked_at, is_auto_picked').eq('league_id', leagueId).order('pick_number', { ascending: true }).order('pick_id', { ascending: true }))
-export const findDraftSettings = (leagueId) => supabase.from('league_settings').select('draft_type, live_draft_time, live_draft_pick_time').eq('league_id', leagueId).maybeSingle()
+export const findDraftSettings = (leagueId) => supabase.from('league_settings').select('*').eq('league_id', leagueId).maybeSingle() // select('*')：draft_order_type 是 20270172 才新增的欄位，欄位還不存在時不能整個失敗（#503）；service 只取需要的欄位
 
 // 一批球員 ID → 名字與球隊的列（分批查詢，避免網址太長；原 lib/server/historyPlayers.js）
 export async function listPlayersByIds(ids) {

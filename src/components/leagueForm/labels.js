@@ -3,6 +3,7 @@
 
 import { SCORING_TYPE_INFO } from '@/lib/shared/scoringTypes'
 import { parsePlayoffConfig } from '@/lib/shared/playoffConfigText'
+import { DRAFT_ORDER_LABELS } from '@/lib/shared/draftSequence'
 
 export const SECTION_META = {
   general: { title: '基本設定', desc: '聯盟名稱、選秀方式、隊伍數與計分方式' },
@@ -18,6 +19,7 @@ export const SECTION_META = {
 export const FIELD_META = {
   'League Name': { label: '聯盟名稱', hint: '之後仍可隨時修改' },
   'Draft Type': { label: '選秀方式' },
+  'Draft Order Type': { label: '選秀順位方式', hint: '蛇形：奇數輪由第 1 順位排到最後、偶數輪反過來；線性：每輪都是同一個順序；每輪隨機：每一輪都重新隨機排。產生選秀順序後就不能修改' },
   'Live Draft Pick Time': { label: '每次選秀時限', hint: '輪到的玩家超過時間會自動選秀' },
   'Live Draft Time': { label: '選秀時間', hint: '必須距離現在至少 48 小時，且比開季早 2 天以上。時間只能選整點或半點，同一時段最多 2 個聯盟選秀。' },
   'Max Teams': { label: '隊伍數' },
@@ -57,6 +59,9 @@ const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, J
 
 const EXACT = {
   'Live Draft': '線上即時選秀',
+  snake: DRAFT_ORDER_LABELS.snake,
+  linear: DRAFT_ORDER_LABELS.linear,
+  random: DRAFT_ORDER_LABELS.random,
   'Head-to-Head': SCORING_TYPE_INFO['Head-to-Head'].full,
   'Head-to-Head One Win': SCORING_TYPE_INFO['Head-to-Head One Win'].full,
   'Head-to-Head Fantasy Points': SCORING_TYPE_INFO['Head-to-Head Fantasy Points'].full,

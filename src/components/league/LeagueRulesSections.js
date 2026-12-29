@@ -4,6 +4,7 @@ import { FormSection, FieldRow } from '@/components/leagueForm/ui';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { optionLabel, fieldLabel } from '@/components/leagueForm/labels';
 import StatName from '@/components/StatName';
+import { draftOrderLabel } from '@/lib/shared/draftSequence';
 
 // 唯讀顯示一個設定值：空值顯示「—」，並把英文選項轉成中文
 const show = (key, value) => (value === null || value === undefined || value === '' ? '—' : optionLabel(key, value));
@@ -39,6 +40,7 @@ export default function LeagueRulesSections({ s, currentMembers, maxTeams, categ
 
       <FormSection id="draft" index={2} title="選秀設定">
         <FieldRow label={fieldLabel('Draft Type')}><Value>{show('Draft Type', s.draft_type)}</Value></FieldRow>
+        {s.draft_type === 'Live Draft' && <FieldRow label={fieldLabel('Draft Order Type')}><Value>{draftOrderLabel(s.draft_order_type)}</Value></FieldRow>}
         <FieldRow label={fieldLabel('Live Draft Time')}><Value>{s.live_draft_time ? new Date(s.live_draft_time).toLocaleString('zh-TW') : '—'}</Value></FieldRow>
         <FieldRow label={fieldLabel('Live Draft Pick Time')}><Value>{show('Live Draft Pick Time', s.live_draft_pick_time)}</Value></FieldRow>
         <FieldRow label={fieldLabel('Post Draft Waiver Time')}><Value>{show('Post Draft Waiver Time', s.post_draft_players_unfreeze_time)}</Value></FieldRow>

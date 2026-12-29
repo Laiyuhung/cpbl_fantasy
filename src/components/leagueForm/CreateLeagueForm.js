@@ -338,6 +338,7 @@ export default function CreateLeagueForm({
       if (section === 'general' && key === 'Draft Type' && value !== 'Live Draft') {
         next.general['Live Draft Pick Time'] = '';
         next.general['Live Draft Time'] = '';
+        next.general['Draft Order Type'] = 'snake';
       }
 
       if (section === 'general' && key === 'Scoring Type' && value === 'Head-to-Head Fantasy Points') {
@@ -751,7 +752,7 @@ export default function CreateLeagueForm({
   const isHidden = (section, key) =>
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'trading' && key === 'Trade Reject percentage needed' && settings.trading['Trade Review'] !== 'League votes') ||
-    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
+    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key));
 
   const blocked = isSaving || createLeagueDisabled || quotaDisabled;
   const isSuccessMessage = typeof saveMessage === 'string' && saveMessage.includes('✅');

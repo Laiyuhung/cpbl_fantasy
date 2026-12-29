@@ -145,9 +145,10 @@ test('選秀規則的數字與程式一致', () => {
   const baseline = read('supabase/baseline/00000000_baseline.sql') + read('supabase/migrations/20261120_draft_autopick_unconditional.sql')
   assert.match(baseline, /\) \+ 10;|\) \+ 10\b/, 'draft_pick_duration_seconds 的緩衝秒數')
   assert.match(read('src/app/league/[leagueId]/draft/page.js'), new RegExp(`${GUIDE_FACTS.draftRoomOpenHint}會自動開放`))
-  // 順位產生：初始化用蛇形與隨機（draft_init 收到的是洗牌後的順序）
+  // 順位產生：初始化用洗牌後的順序（洗牌在 shared/draftSequence.js，service 呼叫它；draft_init 收到的是洗牌後的順序）
   const svc = read('src/lib/server/domains/draft/service.js')
-  assert.match(svc, /Fisher-Yates/)
+  assert.match(read('src/lib/shared/draftSequence.js'), /Fisher-Yates/)
+  assert.match(svc, /shuffle\(members\)/)
   assert.match(svc, /請先鎖定隊伍|必須先鎖定隊伍/)
 })
 

@@ -80,6 +80,15 @@ export function initDraft(leagueId, managerId) {
   return apiFetch(`/api/league/${leagueId}/draft/init`, { body: { managerId }, fallbackError: '產生選秀順序失敗' })
 }
 
+/**
+ * 選秀開始前調整順位（主委／副主委，#503）：
+ *   managerOrder＝調整後的第 1 輪順序（蛇形、線性：其他輪連動；每輪隨機：其他輪保持原樣）；
+ *   reshuffle: true＝重新亂排所有輪（只有「每輪隨機」）。
+ */
+export function reorderDraft(leagueId, managerId, { managerOrder, reshuffle } = {}) {
+  return apiFetch(`/api/league/${leagueId}/draft/order`, { body: { managerId, ...(reshuffle ? { reshuffle: true } : { managerOrder }) }, fallbackError: '調整選秀順位失敗' })
+}
+
 /** 全站選秀時程（建立／編輯聯盟時看）：時間線、提議時間的衝突、可用時段 → { timeline, conflicts, invalidSlot, availableSlots, ... } */
 export function getDraftTimeline({ proposedTime, excludeLeagueId } = {}) {
   return apiFetch('/api/draft-timeline', { query: { proposedTime, excludeLeagueId }, fallbackError: '無法載入時間線' })
