@@ -92,6 +92,7 @@ test('fetchLeagueStatusOnly：無權限（403）原樣丟出 status，輪詢器�
 // 總攬頁的接線（沒有 DOM 可測，用原始碼固定行為；真實瀏覽器行為見 PR 描述的 Playwright 驗證）
 const pageSrc = readFileSync(new URL('../src/app/league/[leagueId]/page.js', import.meta.url), 'utf8')
 const panelSrc = readFileSync(new URL('../src/components/overview/DraftPanel.js', import.meta.url), 'utf8')
+const tickSrc = readFileSync(new URL('../src/hooks/useDraftPhaseTick.js', import.meta.url), 'utf8')
 
 test('總攬頁：輪詢只更新狀態——onStatus 直接是 setLeagueStatus，不重載整頁、不導頁、不重讀整個總覽（#502）', () => {
   const start = pageSrc.indexOf('useDraftStatusPolling({')
@@ -114,4 +115,27 @@ test('面板文案：準備中、系統正在開始、不再有舊的「等待�
   assert.match(panelSrc, /頁面會自動更新/)
   assert.doesNotMatch(panelSrc, /等待系統開始/)
   assert.match(panelSrc, /draftPanelPhase\(\{ now: Date\.now\(\), draftTime, status: leagueStatus \}\)/)
+})
+
+test('面板：輪詢放棄後（stalled）改顯示「選秀似乎沒有正常開始」，不能再說「頁面會自動更新」（#508）', () => {
+  assert.match(panelSrc, /phase === 'stalled'/)
+  assert.match(panelSrc, /data-testid="draft-phase-stalled"/)
+  assert.match(panelSrc, /選秀似乎沒有正常開始/)
+  assert.match(panelSrc, /請聯絡聯盟管理員，或重新整理頁面/)
+  const from = panelSrc.indexOf("phase === 'stalled'")
+  const to = panelSrc.indexOf("(phase === 'countdown'")
+  assert.ok(from > 0 && to > from, '找不到 stalled 區塊')
+  assert.doesNotMatch(panelSrc.slice(from, to), /自動更新|正在開始選秀/, 'stalled 區塊不能說會自動更新')
+  // 「頁面會自動更新」只屬於 starting 區塊
+  const startFrom = panelSrc.indexOf("phase === 'starting'")
+  assert.ok(startFrom > 0 && startFrom < from)
+  assert.match(panelSrc.slice(startFrom, from), /頁面會自動更新/)
+})
+
+test('面板：階段邊界到點時重繪（歸零後倒數不再更新，沒有這個計時器會永遠停在「系統正在開始選秀」），而且只重繪、不讀 API、不導頁（#508）', () => {
+  assert.match(panelSrc, /useDraftPhaseTick\(\{ draftTime, status: leagueStatus \}\)/)
+  assert.match(tickSrc, /msUntilPanelChange\(\{ now: Date\.now\(\), draftTime, status \}\)/)
+  assert.match(tickSrc, /setTimeout\(\(\) => setTick\(/)
+  assert.match(tickSrc, /clearTimeout\(timer\)/)
+  assert.doesNotMatch(tickSrc, /router|location|push\(|replace\(|fetch|apiFetch|getLeague/)
 })
