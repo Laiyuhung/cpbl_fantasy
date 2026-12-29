@@ -9,6 +9,7 @@ import { FormHero, StateScreen, PRIMARY_BTN, INPUT } from '@/components/leagueFo
 import { optionLabel } from '@/components/leagueForm/labels';
 import ScoringTypeInfo from '@/components/ScoringTypeInfo';
 import { scoringTypeShort } from '@/lib/shared/scoringTypes';
+import useCreateCutoff from '@/hooks/useCreateCutoff';
 
 export default function PublicLeaguePage() {
     const router = useRouter();
@@ -18,6 +19,8 @@ export default function PublicLeaguePage() {
     const [filterScoring, setFilterScoring] = useState('all');
     const [filterDraftTime, setFilterDraftTime] = useState('all');
     const [createLeagueDisabled, setCreateLeagueDisabled] = useState(false);
+    // 建立聯盟截止後收掉「建立聯盟」；過了最晚可選開始計分日這頁顯示「已停止加入」（#507，網站管理員不受限）
+    const { hideCreate, joinBlocked } = useCreateCutoff();
 
     useEffect(() => {
         const fetchPublicLeagues = async () => {
@@ -78,11 +81,11 @@ export default function PublicLeaguePage() {
         return true;
     });
 
-    if (false /* 建立／加入截止日已暫時取消（原本是 2026-04-16） */) {
+    if (joinBlocked) {
         return (
             <StateScreen
                 title="目前不開放加入"
-                text="這個賽季加入公開聯盟的時間已經結束。"
+                text="本賽季已停止加入聯盟：最晚開始計分日已過，公開聯盟、邀請連結與申請都不再開放，請等下個賽季開放。"
                 actionLabel="回首頁"
                 onAction={() => router.push('/home')}
             />
@@ -98,14 +101,17 @@ export default function PublicLeaguePage() {
                 title="找一個聯盟加入"
                 subtitle="這些聯盟還在選秀前，而且有空位，任何人都可以加入。"
             >
-                <Link
-                    href={createLeagueDisabled ? '#' : '/create_league'}
-                    onClick={(e) => { if (createLeagueDisabled) e.preventDefault(); }}
-                    title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : ''}
-                    className={`${PRIMARY_BTN} !py-2 ${createLeagueDisabled ? 'pointer-events-none opacity-50' : ''}`}
-                >
-                    ＋ 建立聯盟
-                </Link>
+                {!hideCreate && (
+                    <Link
+                        href={createLeagueDisabled ? '#' : '/create_league'}
+                        onClick={(e) => { if (createLeagueDisabled) e.preventDefault(); }}
+                        title={createLeagueDisabled ? '管理員目前暫停開放建立聯盟' : ''}
+                        data-testid="public-create-league"
+                        className={`${PRIMARY_BTN} !py-2 ${createLeagueDisabled ? 'pointer-events-none opacity-50' : ''}`}
+                    >
+                        ＋ 建立聯盟
+                    </Link>
+                )}
             </FormHero>
 
             <div className="mt-5 flex flex-wrap items-center gap-3">

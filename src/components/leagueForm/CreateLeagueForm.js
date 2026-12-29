@@ -233,7 +233,6 @@ export default function CreateLeagueForm({
   playoffsStartOptions = null, // 季後賽開始日可選項（依賽季表；沒給就沒有可選日期）
   defaultPlayoffsStart = null, // 預設的季後賽開始日（沒給就用 playoffsStartOptions 的第一個）
   weekStarts = [], // 這個賽季全部對戰週的第一天（'YYYY-MM-DD'）：檢查季後賽＋準備週放不放得下
-  closedAfter = null, // 例如 '2027-04-16'：超過這天就不能再建立；null 代表不設限
   renew = null, // 續開聯盟：{ league_id, settings（舊聯盟的 league_settings 列）, categoryWeights, members }；null 就是一般建立
 }) {
   const router = useRouter();
@@ -723,18 +722,6 @@ export default function CreateLeagueForm({
       setIsSaving(false);
     }
   };
-
-  const isClosed = Boolean(closedAfter) && new Date() >= new Date(closedAfter);
-  if (isClosed) {
-    return (
-      <StateScreen
-        title="目前不開放建立聯盟"
-        text="這個賽季的建立聯盟時間已經結束，無法再建立新的聯盟。"
-        actionLabel="回首頁"
-        onAction={() => router.push('/home')}
-      />
-    );
-  }
 
   // 只有「管理員暫停建立」才擋整頁；額度不足則留在頁面上提示
   if (createLeagueDisabled && !quotaDisabled) {

@@ -65,10 +65,11 @@ export async function POST(request) {
       );
     }
 
-    // 「停用建立聯盟」開關：要在伺服器端擋（只灰掉按鈕擋不住直接呼叫 API）。續開聯盟另有 renew_enabled。
+    // 「停用建立聯盟」開關、「最晚開始計分日前 5 天起停止建立與續開」的日期截止（#507）：都要在伺服器端擋（只收掉按鈕擋不住直接呼叫 API），
+    // 而且在扣額度之前（下面 consumeQuota 之前）。續開聯盟另有 renew_enabled。
     {
       const gate = await checkCreateLeagueOpen({ userId: manager_id, renewFrom });
-      if (!gate.ok) return NextResponse.json({ success: false, error: gate.error }, { status: gate.status });
+      if (!gate.ok) return NextResponse.json({ success: false, error: gate.error, ...(gate.reason ? { reason: gate.reason } : {}) }, { status: gate.status });
     }
 
     // 先找到管理員 email，後續用來檢查可用額度
