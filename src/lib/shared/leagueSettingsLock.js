@@ -2,8 +2,8 @@
 // 使用教學（聯盟經理專區）都用這裡，不要各寫一份。純函式，前後端共用。
 //
 // 階段與規則：
-//   · 選秀前（pre-draft）：全部可改；但選秀順序一旦產生，「選秀時間」與「每次選秀時限」鎖定。
-//   · 選秀進行中、選秀後・開季前：POST_DRAFT_LOCKED_FIELDS 的 15 個欄位鎖定（改了會讓已選好的陣容、對戰表或計分前後不一致），其餘仍可改。
+//   · 選秀前（pre-draft）：全部可改；但選秀順序一旦產生，「選秀時間」「每次選秀時限」與「選秀順位方式」鎖定。
+//   · 選秀進行中、選秀後・開季前：POST_DRAFT_LOCKED_FIELDS 的 16 個欄位鎖定（改了會讓已選好的陣容、對戰表或計分前後不一致），其餘仍可改。
 //   · 賽季中、季後賽、已結束：只能改聯盟名稱（伺服器另外在 route 裡處理，這裡也回報為鎖定）。
 //   · 其他狀態（例如選秀時間被重置後）：沿用畫面原本的做法，不額外鎖定。
 import { LEAGUE_SETTINGS_FIELDS, formToRow, rowToForm, defaultSettings } from '@/lib/shared/leagueSettingsSchema'
@@ -12,6 +12,7 @@ import { normalizeRosterPositions } from '@/lib/shared/rosterSlots'
 /** key 是設定欄位名稱（表單的英文標籤）、label 是畫面上的中文名稱（和 components/leagueForm/labels.js 一致，有測試對照） */
 export const POST_DRAFT_LOCKED_FIELDS = [
   { key: 'Draft Type', label: '選秀方式' },
+  { key: 'Draft Order Type', label: '選秀順位方式' },
   { key: 'Start Scoring On', label: '開始計分日' },
   { key: 'Live Draft Pick Time', label: '每次選秀時限' },
   { key: 'Live Draft Time', label: '選秀時間' },
@@ -28,13 +29,13 @@ export const POST_DRAFT_LOCKED_FIELDS = [
   { key: 'Invite Permissions', label: '邀請權限' },
 ]
 
-/** 選秀順序產生後鎖定的兩個欄位 */
-export const DRAFT_ORDER_LOCKED_KEYS = ['Live Draft Pick Time', 'Live Draft Time']
+/** 選秀順序產生後鎖定的三個欄位（順位方式已經決定了整份籤表，不能再改） */
+export const DRAFT_ORDER_LOCKED_KEYS = ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type']
 
 /** 資料庫實際存的是 'in season'（有空格），還有 playoffs／post-season／finished，都視為賽季中（只能改名稱） */
 export const SEASON_STATUSES = ['in season', 'in-season', 'playoffs', 'post-season', 'finished']
 
-/** 選秀進行中與選秀後・開季前：同樣鎖定那 15 個欄位 */
+/** 選秀進行中與選秀後・開季前：同樣鎖定那 16 個欄位 */
 export const POST_DRAFT_STATUSES = ['drafting now', 'post-draft & pre-season']
 
 /**

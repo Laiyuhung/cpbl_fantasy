@@ -155,6 +155,7 @@
 | `/api/league/[leagueId]/draft-picks` | GET |
 | `/api/league/[leagueId]/draft-reset` | GET, POST |
 | `/api/league/[leagueId]/draft/init` | POST |
+| `/api/league/[leagueId]/draft/order` | POST |
 | `/api/league/[leagueId]/draft/pick` | POST |
 | `/api/league/[leagueId]/draft/queue` | GET, POST, PUT, DELETE |
 | `/api/league/[leagueId]/draft/roster` | GET |

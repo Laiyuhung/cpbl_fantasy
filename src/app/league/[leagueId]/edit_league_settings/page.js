@@ -325,6 +325,7 @@ const EditLeagueSettingsPage = () => {
       if (section === 'general' && key === 'Draft Type' && value !== 'Live Draft') {
         next.general['Live Draft Pick Time'] = '';
         next.general['Live Draft Time'] = '';
+        next.general['Draft Order Type'] = 'snake';
       }
 
       // When switching to Head-to-Head Fantasy Points, remove average-based categories
@@ -913,7 +914,7 @@ const EditLeagueSettingsPage = () => {
       ['Playoffs start', 'Playoff Reseeding', 'Lock Eliminated Teams'].includes(key)) ||
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
-      ['Live Draft Pick Time', 'Live Draft Time'].includes(key));
+      ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key));
 
   // 開始計分日、季後賽開始日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期、舊的 2026 交易截止日）不在清單裡時也要列出，下拉選單才不會顯示成空白
   const effectiveSettingOptions = buildSettingOptions({ startScoring: startScoringOptions || [], playoffsStart: playoffsStartOptions, current: settings });

@@ -16,7 +16,7 @@
 | adminLeague | 10 | 10 |
 | adminSystem | 9 | 9 |
 | cron | 4 | 0 |
-| draft | 8 | 8 |
+| draft | 9 | 9 |
 | home | 5 | 3 |
 | leagueRead | 7 | 7 |
 | leagueSettings | 3 | 0 |
@@ -123,7 +123,7 @@
 | `/api/cron/rating-settle` | GET | 排程 |  | 0 |
 | `/api/health` | GET | 公開 |  | 0 |
 
-## draft（8）
+## draft（9）
 
 | 網址 | 方法 | 存取 | withApi | 前端呼叫處 |
 |---|---|---|---|---|
@@ -131,6 +131,7 @@
 | `/api/league/[leagueId]/draft-picks` | GET | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft-reset` | GET, POST | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/init` | POST | 聯盟管理員 | ✓ | 1 |
+| `/api/league/[leagueId]/draft/order` | POST | 聯盟管理員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/pick` | POST | 登入 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/queue` | GET, POST, PUT, DELETE | 聯盟成員 | ✓ | 1 |
 | `/api/league/[leagueId]/draft/roster` | GET | 聯盟成員 | ✓ | 1 |

@@ -1,6 +1,7 @@
 'use client'
 import { useEffect, useMemo, useState } from 'react'
 import { optionLabel } from '@/components/leagueForm/labels'
+import { draftOrderBadge } from '@/lib/shared/draftSequence'
 import { Empty, Loading, Panel, fmtDay } from './ui'
 import { errMsg } from '@/lib/client/clientError'
 import { getHistoryDraft } from '@/lib/client/api/standings'
@@ -35,6 +36,7 @@ export default function DraftTab({ leagueId, data }) {
   const autoCount = state.picks.filter((p) => p.auto).length
   const info = [
     state.draft?.draft_type && optionLabel('Draft Type', state.draft.draft_type),
+    state.draft?.draft_type && draftOrderBadge(state.draft.draft_order_type),
     state.draft?.live_draft_time && fmtDay(state.draft.live_draft_time),
     `共 ${state.picks.length} 順位・${rounds.length} 輪`,
     autoCount ? `${autoCount} 個自動選秀` : null,

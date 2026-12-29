@@ -2,11 +2,12 @@
 import { fieldLabel, optionLabel } from '@/components/leagueForm/labels'
 import { SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Panel, fmtDay } from './ui'
+import { draftOrderLabel } from '@/lib/shared/draftSequence'
 import StatName from '@/components/StatName'
 
 // 聯盟設定：當年的計分方式、計分項目、陣容、規則。（資料取自聯盟設定，賽季結束後不會再改）
 const ROWS = [
-  ['General', [['league_name', 'League Name'], ['scoring_type', 'Scoring Type'], ['max_teams', 'Max Teams'], ['draft_type', 'Draft Type'], ['live_draft_pick_time', 'Live Draft Pick Time'], ['start_scoring_on', 'Start Scoring On']]],
+  ['General', [['league_name', 'League Name'], ['scoring_type', 'Scoring Type'], ['max_teams', 'Max Teams'], ['draft_type', 'Draft Type'], ['draft_order_type', 'Draft Order Type'], ['live_draft_pick_time', 'Live Draft Pick Time'], ['start_scoring_on', 'Start Scoring On']]],
   ['異動與交易', [['trade_end_date', 'Trade Deadline'], ['max_acquisitions_per_week', 'Max Acquisitions per Week'], ['waiver_players_unfreeze_time', 'Waiver Players Time'], ['post_draft_players_unfreeze_time', 'Post Draft Waiver Time'], ['trade_review', 'Trade Review'], ['trade_reject_time', 'Trade Reject Time'], ['trade_reject_percentage', 'Trade Reject percentage needed']]],
   ['陣容限制', [['min_innings_pitched_per_week', 'Min Innings pitched per team per week'], ['foreigner_on_team_limit', 'Foreigner On Team Limit'], ['foreigner_active_limit', 'Foreigner Active Limit']]],
   ['季後賽', [['playoffs', 'Playoffs'], ['playoffs_start', 'Playoffs start'], ['playoff_tie_breaker', 'Playoff/ranking Tie-Breaker'], ['playoff_reseeding', 'Playoff Reseeding'], ['lock_eliminated_teams', 'Lock Eliminated Teams']]],
@@ -18,6 +19,7 @@ export default function SettingsTab({ data }) {
   const weights = data.league.weights || []
   const isFp = s.scoring_type === 'Head-to-Head Fantasy Points'
   const value = (col, key) => {
+    if (col === 'draft_order_type') return draftOrderLabel(s[col]) // 舊賽季沒有這個欄位＝S型
     const raw = s[col]
     if (raw === null || raw === undefined || raw === '') return '—'
     if (col === 'scoring_type') return `${SCORING_TYPE_LABELS[raw] || ''}（${raw}）`

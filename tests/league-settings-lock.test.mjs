@@ -31,6 +31,7 @@ const formOf = (row = baseRow()) => rowToForm(row, defaultSettings(), { keepDate
 // 每個鎖定欄位怎麼「改一下」
 const CHANGES = {
   'Draft Type': (f) => { f.general['Draft Type'] = 'Snake Draft' },
+  'Draft Order Type': (f) => { f.general['Draft Order Type'] = 'linear' },
   'Start Scoring On': (f) => { f.scoring['Start Scoring On'] = '2027.4.3' },
   'Live Draft Pick Time': (f) => { f.general['Live Draft Pick Time'] = '2 Minutes' },
   'Live Draft Time': (f) => { f.general['Live Draft Time'] = '2027-03-11T20:00' },
@@ -68,8 +69,8 @@ const violate = (status, change, { hasDraftOrder = false, row = baseRow() } = {}
   return lockedSettingViolations({ status, hasDraftOrder, oldRow: row, newSettings: f })
 }
 
-test('鎖定清單：15 個欄位，key 都對得到資料庫欄位', () => {
-  assert.equal(POST_DRAFT_LOCKED_FIELDS.length, 15)
+test('鎖定清單：16 個欄位，key 都對得到資料庫欄位', () => {
+  assert.equal(POST_DRAFT_LOCKED_FIELDS.length, 16)
   const labels = new Set(schema.LEAGUE_SETTINGS_FIELDS.map((x) => x.label))
   for (const f of POST_DRAFT_LOCKED_FIELDS) assert.ok(labels.has(f.key), `${f.key} 要是設定欄位`)
   assert.deepEqual(Object.keys(CHANGES).sort(), POST_DRAFT_LOCKED_FIELDS.map((f) => f.key).sort(), '測試要涵蓋每一個鎖定欄位')
@@ -95,10 +96,10 @@ test('選秀前（沒有選秀順序）：什麼都可以改', () => {
   for (const change of Object.values(CHANGES)) assert.deepEqual(violate('pre-draft', change), [])
 })
 
-test('選秀順序已產生：只鎖「選秀時間」與「每次選秀時限」', () => {
+test('選秀順序已產生：只鎖「選秀時間」「每次選秀時限」與「選秀順位方式」', () => {
   for (const [key, change] of Object.entries(CHANGES)) {
     const v = violate('pre-draft', change, { hasDraftOrder: true })
-    const expected = expectedKeys(key).filter((k) => k === 'Live Draft Time' || k === 'Live Draft Pick Time')
+    const expected = expectedKeys(key).filter((k) => k === 'Live Draft Time' || k === 'Live Draft Pick Time' || k === 'Draft Order Type')
     assert.deepEqual(v.map((x) => x.key).sort(), expected, key)
     assert.ok(v.every((x) => x.reason === 'draft-order'))
   }

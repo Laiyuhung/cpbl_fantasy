@@ -387,7 +387,8 @@ export async function getHistoryDraft(leagueId, userId) {
   const nick = new Map((members || []).map((m) => [m.manager_id, m.nickname]))
   const players = await loadPlayers(picks.map((p) => p.player_id))
   return {
-    draft: settings || null,
+    // 只回傳畫面需要的欄位（draft_order_type：舊資料或欄位還沒建都是 snake，由畫面端 normalize）
+    draft: settings ? { draft_type: settings.draft_type, live_draft_time: settings.live_draft_time, live_draft_pick_time: settings.live_draft_pick_time, draft_order_type: settings.draft_order_type ?? null } : null,
     picks: picks.map((p) => ({
       round: p.round_number, pick: p.pick_number, picked_at: p.picked_at, auto: !!p.is_auto_picked,
       manager: { manager_id: p.manager_id, nickname: nick.get(p.manager_id) || '（已離開）' },
