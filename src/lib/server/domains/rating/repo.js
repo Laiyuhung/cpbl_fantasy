@@ -1,6 +1,6 @@
 import 'server-only'
 import supabase from '@/lib/server/supabaseAdmin'
-import { pagedQuery } from '@/lib/server/pagedQuery'
+import { pagedQuery, inChunks } from '@/lib/server/pagedQuery'
 import { WEEKLY_STAT_COLUMNS, RATING_WEEK_TYPES } from '@/lib/shared/ratingInputs'
 
 // 玩家積分（issue #484）的資料存取：所有 supabase 的 .from() 都在這裡。回傳 { data, error }，由 service 決定怎麼處理。
@@ -71,3 +71,18 @@ export const applyReplay = ({ expectedCount, expectedMaxId, fromDate, history, u
 
 /** 排程健康頁用的業務結果（detail 欄由 20270163 新增） */
 export const logCronRun = ({ ok, error = null, detail = null }) => supabase.from('cron_business_runs').insert({ jobname: 'rating-settle', ok, error, detail })
+
+// ── 聯盟內積分排行（#484 PR 6）：只讀一個聯盟的成員，一次查完，不是 N+1 ──
+/** 一個聯盟的成員（聯盟內暱稱；不選 email 與帳號名稱） */
+export const listLeagueMembersBasic = (leagueId) => supabase.from('league_members').select('manager_id, nickname').eq('league_id', leagueId).order('manager_id', { ascending: true })
+/** 這些玩家目前的戰績分（沒有列的玩家就是新帳號，由 service 補預設） */
+export const listRatingsFor = (managerIds) => inChunks(managerIds, (chunk) => supabase
+  .from('manager_ratings').select('manager_id, rating, games, last_batch_date').in('manager_id', chunk))
+/** 這些玩家自 fromDate（含）起的歷史（只選算「最近一個結算日變動」需要的欄位），一個聯盟最多十來人、一季不到幾百列 */
+export const listHistoryDeltasFor = (managerIds, fromDate) => inChunks(managerIds, (chunk) => pagedQuery(() => supabase
+  .from('manager_rating_history')
+  .select('manager_id, batch_date, delta, anchor_pull')
+  .in('manager_id', chunk)
+  .gte('batch_date', fromDate)
+  .order('batch_date', { ascending: true })
+  .order('id', { ascending: true })))
