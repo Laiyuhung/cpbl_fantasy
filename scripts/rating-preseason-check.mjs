@@ -7,7 +7,7 @@
 // 結束碼：0 = 沒有未通過項目；1 = 有未通過項目（請不要開啟開關）；2 = 無法執行（沒有設定連線、沒有 pg）。
 import fs from 'node:fs'
 import { evaluateChecks, renderReport, exitCodeOf } from './lib/rating-preseason-core.mjs'
-import { collectFacts } from './lib/rating-preseason-facts.mjs'
+import { collectFacts, SESSION_SETUP } from './lib/rating-preseason-facts.mjs'
 import { RATING_SEASON_START } from '../src/lib/shared/ratingInputs.js'
 import { RATING_EPOCH_DATE } from '../src/lib/shared/ratingReplay.js'
 
@@ -30,8 +30,8 @@ const client = new pg.Client({ connectionString: process.env.SUPABASE_DB_URL, ss
 await client.connect()
 let code = 0
 try {
-  await client.query('begin read only')
-  await client.query("set local statement_timeout = '30s'")
+  // 唯讀交易、逾時、row_security = off（受 RLS 過濾的查詢要明確失敗，不能靜默回空集合；見 SESSION_SETUP 的說明）
+  for (const statement of SESSION_SETUP) await client.query(statement)
   const facts = await collectFacts(async (sql, params) => (await client.query(sql, params)).rows)
   const checks = evaluateChecks(facts, { seasonStart: RATING_SEASON_START, epoch: RATING_EPOCH_DATE })
   const report = renderReport(checks, { today: facts.today })

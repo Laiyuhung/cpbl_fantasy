@@ -14,6 +14,22 @@ const APPLY_SIG = 'public.rating_apply_replay(bigint,bigint,date,jsonb,jsonb,jso
 const TICK_SIG = 'public.rating_settle_tick()'
 const TRIGGER_FN_SIG = 'public.trg_test_league_inherit_renewal()'
 
+/**
+ * 連線後、蒐集事實之前要依序執行的交易設定（呼叫端 scripts/rating-preseason-check.mjs 逐句執行）：
+ *   1. begin read only：唯讀交易，結束一律 rollback。
+ *   2. statement_timeout：單一查詢最多 30 秒。
+ *   3. set local row_security = off（#521）：這份檢查要看的是「有沒有資料」。若連線角色有 SELECT 權限、但表受 RLS 限制，查詢會「成功」回傳被過濾後的空集合，
+ *      savepoint 辨識不出來，ratings-empty、history-epoch 會誤報通過、總開關誤報「沒有這一列（預設關閉）」。
+ *      row_security = off 讓「會被 RLS 過濾的查詢」改成明確丟錯（query would be affected by row-level security policy），
+ *      由 savepoint 記進 queryErrors，對應項目標示「無法確認」。這不授予任何繞過 RLS 的權限；
+ *      對有 BYPASSRLS 的角色（Supabase 的 postgres、service_role）不受影響，查詢照常成功。
+ */
+export const SESSION_SETUP = Object.freeze([
+  'begin read only',
+  "set local statement_timeout = '30s'",
+  'set local row_security = off',
+])
+
 export const SQL = Object.freeze({
   today: "select to_char((now() at time zone 'Asia/Taipei')::date, 'YYYY-MM-DD') as today",
   // 「存在嗎」：to_regclass／to_regprocedure 找不到回 null（不丟錯）；整個 schema 不存在（例如沒有 cron、vault）也是 null。

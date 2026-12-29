@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { evaluateChecks, renderReport, exitCodeOf, REQUIRED_MIGRATIONS, ENABLE_SQL, DISABLE_SQL, EXPECTED_SCHEDULE } from '../scripts/lib/rating-preseason-core.mjs'
-import { collectFacts, SQL as FACTS_SQL } from '../scripts/lib/rating-preseason-facts.mjs'
+import { collectFacts, SESSION_SETUP, SQL as FACTS_SQL } from '../scripts/lib/rating-preseason-facts.mjs'
 import { WEEKLY_STAT_COLUMNS, RATING_SEASON_START } from '../src/lib/shared/ratingInputs.js'
 
 // 啟用前檢查（#498）的判定邏輯：事實 → 通過／未通過。純函式，不連資料庫。
@@ -138,9 +138,11 @@ test('必要的 migration 清單與 supabase/migrations 內的積分 migration �
 test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約', () => {
   const src = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
   const code = src.replace(/^\s*\/\/.*$/gm, '') // 註解不算（註解裡也會提到 begin read only）
-  assert.match(code, /client\.query\('begin read only'\)/)
+  // 唯讀交易的開始（begin read only）與逾時、row_security = off 都在 SESSION_SETUP（#521），腳本逐句執行
+  assert.equal(SESSION_SETUP[0], 'begin read only')
+  assert.match(code, /for \(const statement of SESSION_SETUP\) await client\.query\(statement\)/)
   assert.match(code, /client\.query\('rollback'\)/)
-  assert.ok(code.indexOf("client.query('begin read only')") < code.indexOf('collectFacts(async'), '先進入唯讀交易、再查詢')
+  assert.ok(code.indexOf('SESSION_SETUP) await client.query') < code.indexOf('collectFacts(async'), '先進入唯讀交易、再查詢')
   assert.doesNotMatch(code, /decrypted_secret/, '不讀 Vault 的內容（註解不算）')
   assert.doesNotMatch(src, /console\.\w+\([^)]*(process\.env\.SUPABASE_DB_URL|connectionString)/, '不印連線字串（只提示變數名稱可以）')
   assert.doesNotMatch(src, /(process\.stdout\.write|console\.\w+)\(\s*(process\.env|client\b)/, '不直接印環境變數或連線物件')
@@ -164,15 +166,27 @@ test('查詢只讀：每個查詢都是 select、沒有寫入或 DDL、Vault 只
 // 假的資料庫，模擬 PostgreSQL 的兩個關鍵行為：
 //   · 查詢不存在的資料表／函式會丟錯，而且錯誤之後交易被中止：後續任何查詢都丟 current transaction is aborted，直到 rollback to savepoint；
 //   · to_regclass／to_regprocedure 找不到只回 null（不丟錯）。
-function fakeDb({ present, failOn = null, ratings = [], history = [], denyTables = [], denySchemas = [] }) {
-  const state = { aborted: false, calls: [], errors: 0 }
+// rls：受 RLS 限制的資料表（連線角色有 SELECT 權限、但沒有 BYPASSRLS）。沒有 set local row_security = off 時，查詢「成功」但被過濾成空集合（靜默）；
+//   執行過 set local row_security = off 之後，同樣的查詢改成明確丟錯（query would be affected by row-level security policy），與 PostgreSQL 一致（#521）。
+function fakeDb({ present, failOn = null, ratings = [], history = [], denyTables = [], denySchemas = [], rls = [] }) {
+  const state = { aborted: false, calls: [], errors: 0, rowSecurityOff: false }
   const ABORTED = 'current transaction is aborted, commands ignored until end of transaction block'
   const q = async (sql) => {
     state.calls.push(sql)
     if (/^rollback to savepoint /.test(sql)) { state.aborted = false; return [] }
     if (state.aborted) { state.errors += 1; throw new Error(ABORTED) }
     if (/^(savepoint|release savepoint) /.test(sql)) return []
+    if (/^set local row_security = off$/i.test(sql.trim())) { state.rowSecurityOff = true; return [] }
+    if (/^(begin read only|set local statement_timeout)/i.test(sql.trim())) return []
     const fail = (msg) => { state.aborted = true; state.errors += 1; throw new Error(msg) }
+    for (const rel of rls) {
+      if (!new RegExp(`\\bfrom public\\.${rel}\\b`).test(sql)) continue
+      if (state.rowSecurityOff) fail(`query would be affected by row-level security policy for table "${rel}"`)
+      // 靜默過濾：成功，但是空集合
+      if (rel === 'system_settings') return []
+      if (rel === 'manager_ratings') return [{ n: 0, sum: 0 }]
+      return [{ n: 0 }]
+    }
     if (failOn && failOn.test(sql)) fail('permission denied for schema vault')
     // 權限不足（#517）：對 schema 沒有 USAGE（連 to_regclass 都失敗），或有 USAGE 但沒有資料表的 SELECT（讀資料才失敗）
     for (const schema of denySchemas) {
@@ -481,4 +495,70 @@ test('欄位與權限查詢用系統目錄（pg_attribute、aclexplode），不�
   assert.match(FACTS_SQL.historyColumns, /pg_attribute/)
   assert.match(FACTS_SQL.viewColumns, /pg_attribute/)
   assert.match(FACTS_SQL.publicGrants, /aclexplode/)
+})
+
+// ───────── RLS 靜默過濾（#521 必修 2）：連線角色有 SELECT 權限、但表受 RLS 限制 ─────────
+test('SESSION_SETUP：begin read only 開頭、30 秒逾時、set local row_security = off；腳本逐句執行它（不再自己寫死）', () => {
+  assert.equal(SESSION_SETUP[0], 'begin read only')
+  assert.ok(SESSION_SETUP.includes("set local statement_timeout = '30s'"))
+  assert.ok(SESSION_SETUP.includes('set local row_security = off'))
+  assert.ok(SESSION_SETUP.indexOf('set local row_security = off') > 0, 'set local 要在 begin 之後（交易內才有效）')
+  const script = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
+  assert.match(script, /for \(const statement of SESSION_SETUP\) await client\.query\(statement\)/)
+  assert.doesNotMatch(script.replace(/^\s*\/\/.*$/gm, ''), /client\.query\('begin read only'\)/, '不能在腳本裡另外寫死，漏掉 row_security')
+})
+
+test('RLS 靜默過濾：沒有 row_security = off 時，受 RLS 限制的角色查到空集合、三項誤報通過（問題重現）', async () => {
+  const db = fakeDb({ present: new Set(ALL), ratings: [510, 490], history: [1], rls: ['manager_ratings', 'manager_rating_history', 'system_settings'] })
+  const facts = await collectFacts(db.q) // 沒有執行 SESSION_SETUP
+  assert.deepEqual(facts.queryErrors, [], '查詢「成功」，savepoint 辨識不出來')
+  const s = by(evaluateChecks(facts, EVAL_OPTS))
+  assert.equal(s['ratings-empty'], 'pass', '實際有 2 筆積分、1 筆歷史，卻顯示 0 列通過')
+  assert.equal(s['history-epoch'], 'pass')
+  assert.equal(s.flag, 'pass')
+})
+
+test('RLS 靜默過濾：執行 SESSION_SETUP（含 row_security = off）後，受限的查詢明確失敗 → ratings-empty、history-epoch 未通過，flag 注意（無法確認），結束碼 1', async () => {
+  const db = fakeDb({ present: new Set(ALL), ratings: [510, 490], history: [1], rls: ['manager_ratings', 'manager_rating_history', 'system_settings'] })
+  for (const statement of SESSION_SETUP) await db.q(statement)
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false, 'savepoint 還原，交易恢復')
+  assert.deepEqual(facts.queryErrors.map((e) => e.id).sort(), ['flag', 'historyBefore', 'historyCount', 'ratingsCount'])
+  assert.ok(facts.queryErrors.every((e) => /row-level security/.test(e.message)))
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const s = by(checks)
+  const d = (id) => checks.find((c) => c.id === id).detail
+  assert.equal(s['ratings-empty'], 'fail')
+  assert.match(d('ratings-empty'), /無法確認（權限不足或查詢失敗：query would be affected by row-level security policy/)
+  assert.equal(s['history-epoch'], 'fail')
+  assert.match(d('history-epoch'), /無法確認/)
+  assert.equal(s.flag, 'warn')
+  assert.match(d('flag'), /無法確認/)
+  assert.equal(s.queries, 'fail')
+  assert.equal(exitCodeOf(checks), 1)
+  assert.doesNotMatch(d('queries'), /\bselect\b/i, '錯誤摘要不含完整 SQL')
+})
+
+test('有 BYPASSRLS 的角色（Supabase 的 postgres）不受 row_security = off 影響：照常查得到資料、沒有 queryErrors', async () => {
+  const db = fakeDb({ present: new Set(ALL), ratings: [510, 490], history: [1] }) // 沒有 RLS 限制
+  for (const statement of SESSION_SETUP) await db.q(statement)
+  const facts = await collectFacts(db.q)
+  assert.deepEqual(facts.queryErrors, [])
+  assert.equal(facts.ratingsCount, 2)
+  assert.equal(facts.historyCount, 1)
+})
+
+// ───────── 總開關無法確認時的標題（#521 建議 2）─────────
+test('總開關 rating_enabled：無法確認時標題是中性的「狀態」，不能寫「維持關閉」；確認是關閉時才寫「維持關閉」', () => {
+  const base = { ...good(), ratingEnabled: null }
+  const unreadableFlag = evaluateChecks({ ...base, queryErrors: [{ id: 'flag', message: 'permission denied for table system_settings' }] }, EVAL_OPTS).find((c) => c.id === 'flag')
+  assert.equal(unreadableFlag.status, 'warn')
+  assert.equal(unreadableFlag.title, '總開關 rating_enabled 狀態')
+  assert.match(unreadableFlag.detail, /無法確認/)
+  const noTable = evaluateChecks({ ...base, exists: { ...(good().exists || {}), system_settings: false } }, EVAL_OPTS).find((c) => c.id === 'flag')
+  assert.equal(noTable.title, '總開關 rating_enabled 狀態')
+  assert.doesNotMatch(noTable.title, /維持關閉/)
+  const confirmedOff = evaluateChecks({ ...good(), ratingEnabled: false }, EVAL_OPTS).find((c) => c.id === 'flag')
+  assert.equal(confirmedOff.status, 'pass')
+  assert.match(confirmedOff.title, /維持關閉/)
 })

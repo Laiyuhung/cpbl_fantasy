@@ -165,8 +165,9 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
 
   // 總開關（flag）無法確認時維持「注意」（既有的例外）：不顯示「沒有這一列（預設關閉）」或「維持關閉」
   const flagWhy = unreadable({ queries: ['flag'], objects: ['system_settings'] })
-  if (flagWhy) cannotConfirm('flag', '總開關 rating_enabled 維持關閉（開啟前）', `system_settings ${flagWhy}，無法確認開關目前的值`, 'warn')
-  else if (missing('system_settings')) cannotConfirm('flag', '總開關 rating_enabled 維持關閉（開啟前）', 'system_settings 資料表不存在，無法確認開關目前的值', 'warn')
+  // 無法確認時標題不能寫「維持關閉」（會讓人以為已確認是關閉的）：改成中性的「狀態」（#521）
+  if (flagWhy) cannotConfirm('flag', '總開關 rating_enabled 狀態', `system_settings ${flagWhy}，無法確認開關目前的值`, 'warn')
+  else if (missing('system_settings')) cannotConfirm('flag', '總開關 rating_enabled 狀態', 'system_settings 資料表不存在，無法確認開關目前的值', 'warn')
   else if (f.ratingEnabled === true) out.push(item('flag', '總開關 rating_enabled', f.today < seasonStart ? 'warn' : 'info', f.today < seasonStart ? '已開啟，但賽季還沒開始（沒有對戰就什麼都不算，無害）' : '已開啟'))
   else out.push(item('flag', '總開關 rating_enabled 維持關閉（開啟前）', 'pass', f.ratingEnabled === false ? 'value_bool = false' : '沒有這一列（預設關閉）'))
 

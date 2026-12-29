@@ -8,6 +8,7 @@ import { installFakeDb, requestScope, quiet } from './fake-postgrest.mjs'
 const db = installFakeDb()
 after(() => db.restore())
 const { initDraft, reorderDraft } = await import('../src/lib/server/domains/draft/index.js')
+const { resetReorderRpcProbe } = await import('../src/lib/server/domains/draft/service.js')
 const { getActiveRosterLimit } = await import('../src/lib/shared/rosterSlots.js')
 const { validateDraftSequence, sequenceToRounds } = await import('../src/lib/shared/draftSequence.js')
 
@@ -19,6 +20,8 @@ const ROUNDS = getActiveRosterLimit(ROSTER)
 let rpcCalls
 function setup({ orderType, columnMissing = false, picks = 0 } = {}) {
   rpcCalls = []
+  db.calls.length = 0
+  resetReorderRpcProbe()
   const settings = { league_id: L, league_name: '測試聯盟', roster_positions: ROSTER, live_draft_time: null, live_draft_pick_time: '1 Minute' }
   if (!columnMissing) settings.draft_order_type = orderType
   db.tables = {
@@ -138,7 +141,7 @@ function statefulReorder(initial) {
   }
 }
 
-test('reorderDraft：順位 A → B → A → B，每一次真的有改變的儲存都會通知（去重鍵含儲存時間，互不相同）', async () => {
+test('reorderDraft（舊函式相容路徑，migration 20270173 之前）：順位 A → B → A → B，每一次真的有改變的儲存都會通知（去重鍵含儲存時間，互不相同）', async () => {
   setup({ orderType: 'commissioner' })
   const A = [...M]
   const B = [M[1], M[0], ...M.slice(2)]
@@ -157,7 +160,7 @@ test('reorderDraft：順位 A → B → A → B，每一次真的有改變的儲
   assert.ok(keys.every((k) => /^draft-order:/.test(k)))
 })
 
-test('reorderDraft：同一份順序重複送出（順序沒有變）不通知，但仍呼叫資料庫（冪等）', async () => {
+test('reorderDraft（舊函式相容路徑）：同一份順序重複送出（順序沒有變）不通知，但仍呼叫資料庫（冪等）', async () => {
   setup({ orderType: 'commissioner' })
   const B = [M[1], M[0], ...M.slice(2)]
   statefulReorder(M)
@@ -170,7 +173,7 @@ test('reorderDraft：同一份順序重複送出（順序沒有變）不通知�
   assert.equal(out.unchanged, true)
 })
 
-test('reorderDraft：讀不到資料庫寫下的儲存時間（欄位不存在）時，改用呼叫當下的時間當去重鍵', async () => {
+test('reorderDraft（舊函式相容路徑）：讀不到資料庫寫下的儲存時間（欄位不存在）時，改用呼叫當下的時間當去重鍵', async () => {
   setup({ orderType: 'snake', picks: 6 * ROUNDS })
   const before = Date.now()
   await run(() => reorderDraft(L, M[0], { managerOrder: [M[1], M[0], ...M.slice(2)] }))
