@@ -5,7 +5,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 // #519：選秀順位方式的用字與說明。全站只用「S型」（前後不加空格，不寫「蛇形」「蛇行」「S 型」）；
-// 說明不能誤導：產生順序時第 1 輪隨機排列，但選秀開始前 12 小時由系統自動產生時，第 1 輪依加入先後。
+// 說明不能誤導：手動產生與選秀開始前 12 小時系統自動產生，第 1 輪都是隨機排列，並照聯盟的選秀順位方式（#511、#525）。
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
 const read = (rel) => readFileSync(path.join(ROOT, rel), 'utf8').replace(/\r\n/g, '\n')
 
@@ -39,14 +39,16 @@ test('產生選秀順序的說明：順序方式沒有重複的「（順序）�
   assert.match(page, /第 1 輪的順位隨機決定，之後每一輪都照同一個順序。/)
 })
 
-test('盟主決定尚未產生順序時的說明不誤導：手動產生第 1 輪先隨機排列；選秀開始前 12 小時自動產生時第 1 輪依加入先後', () => {
+test('盟主決定尚未產生順序時的說明不誤導：手動產生與自動產生的第 1 輪都先隨機排列，不再寫依加入先後（#511、#525）', () => {
   const page = read('src/app/league/[leagueId]/league_settings/page.js')
   assert.doesNotMatch(page, /先隨機產生第 1 輪的順位/)
-  assert.match(page, /按「產生選秀順序」時，第 1 輪會先隨機排列；選秀開始前 12 小時系統自動產生時，第 1 輪依加入先後。/)
+  assert.match(page, /按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。/)
+  assert.doesNotMatch(page, /第 1 輪依加入先後/)
   const guide = read('src/lib/shared/guideContent.js')
-  assert.match(guide, /按下時系統會把成員隨機排出第 1 輪的順位（選秀開始前 12 小時由系統自動產生的，第 1 輪依加入先後，見下方說明）/)
-  // 教學的自動產生說明仍然存在（依加入先後、不是隨機）
-  assert.match(guide, /自動產生的順位是依加入聯盟的先後排列/)
+  assert.match(guide, /按下時系統會把成員隨機排出第 1 輪的順位（選秀開始前 12 小時由系統自動產生的，第 1 輪也是隨機的，見下方說明）/)
+  assert.match(guide, /自動產生會照聯盟設定的選秀順位方式/)
+  assert.doesNotMatch(guide, /依加入聯盟的先後排列/)
+  assert.doesNotMatch(guide, /第 1 輪依加入先後/)
 })
 
 test('產生順序 route 的註解不再寫「隨機蛇形順位」，改成依聯盟的選秀順位方式', () => {

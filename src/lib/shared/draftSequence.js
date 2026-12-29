@@ -31,6 +31,15 @@ export const DRAFT_ORDER_DESCRIPTIONS = {
   commissioner: `盟主決定：${COMMISSIONER_RULE_TEXT}`,
 }
 
+// 選秀前 12 小時系統自動產生選秀順序（auto_generate_draft_picks）的說明，設定頁在「還沒產生順序」時顯示（#511）。
+// 自動產生與手動按「產生選秀順序」同一套規則：照聯盟的順位方式，第 1 輪的基準順序隨機（不再依加入先後）；
+// 盟主決定而盟主還沒排時預設用S型。12 對照 GUIDE_FACTS.draftAutoGenerateHours 與資料庫函式的視窗。
+export const DRAFT_AUTO_GENERATE_NOTES = {
+  snake: '選秀開始前 12 小時若還沒產生順序，系統會自動依S型產生，第 1 輪的順序是隨機的。',
+  linear: '選秀開始前 12 小時若還沒產生順序，系統會自動依順序產生，第 1 輪的順序是隨機的，之後每一輪都照同一個順序。',
+  commissioner: '選秀開始前 12 小時若還沒產生順序，系統會自動產生：第 1 輪的順序是隨機的，盟主還沒排序時預設用S型。自動產生之後，盟主仍可以在選秀開始前調整第 1 輪的順序。',
+}
+
 // 盟主決定的狀態（draft_order_decided_at 非 null＝盟主已排定）
 export const COMMISSIONER_DECIDED_TEXT = '盟主已排定'
 export const COMMISSIONER_UNDECIDED_TEXT = '尚未排序，將使用預設S型'

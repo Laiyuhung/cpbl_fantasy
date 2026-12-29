@@ -17,7 +17,7 @@ import StatName from '@/components/StatName';
 import { errMsg } from '@/lib/client/clientError'
 import { getDraftPicks, initDraft } from '@/lib/client/api/draft'
 import DraftOrderEditor from '@/components/league/DraftOrderEditor'
-import { normalizeDraftOrderType, draftOrderBadge, isOrderDecided, COMMISSIONER_RULE_TEXT, COMMISSIONER_DECIDED_TEXT, COMMISSIONER_UNDECIDED_TEXT } from '@/lib/shared/draftSequence'
+import { normalizeDraftOrderType, draftOrderBadge, isOrderDecided, COMMISSIONER_RULE_TEXT, COMMISSIONER_DECIDED_TEXT, COMMISSIONER_UNDECIDED_TEXT, DRAFT_AUTO_GENERATE_NOTES } from '@/lib/shared/draftSequence'
 import { setLeagueFinalized } from '@/lib/client/api/standings'
 import { updateNickname, removeMember, changeMemberRole } from '@/lib/client/api/membership'
 import { responseOf } from '@/lib/client/apiFetch'
@@ -1042,19 +1042,12 @@ export default function LeagueSettingsPage() {
                 產生選秀順序
               </button>
               <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                {orderType === 'linear' ? '第 1 輪的順位隨機決定，之後每一輪都照同一個順序。' : orderType === 'commissioner' ? '按「產生選秀順序」時，第 1 輪會先隨機排列；選秀開始前 12 小時系統自動產生時，第 1 輪依加入先後。產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
+                {orderType === 'linear' ? '按「產生選秀順序」時，第 1 輪的順位隨機決定，之後每一輪都照同一個順序。' : orderType === 'commissioner' ? '按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
               </p>
             </div>
-            {orderType === 'linear' && (
-              <p data-testid="draft-order-auto-warning" className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
-                請在選秀開始前 12 小時之前自己按「產生選秀順序」：系統自動產生的順位一律是S型、依加入先後，不會照「{draftOrderBadge(orderType)}」。
-              </p>
-            )}
-            {orderType === 'commissioner' && (
-              <p data-testid="draft-order-auto-warning" className="mt-3 rounded-xl bg-amber-500/10 px-4 py-2.5 text-xs leading-relaxed text-amber-900 dark:text-amber-100 sm:text-sm">
-                盟主沒有排序時，系統預設用S型：請在選秀開始前 12 小時之前自己按「產生選秀順序」並排好順位；沒有產生的話，系統會自動以S型產生（目前依加入先後排列）。
-              </p>
-            )}
+            <p data-testid="draft-order-auto-note" className="mt-3 rounded-xl bg-slate-500/10 px-4 py-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
+              {DRAFT_AUTO_GENERATE_NOTES[orderType]}
+            </p>
             </>
           ) : (
             <div className="w-full">
