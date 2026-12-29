@@ -33,6 +33,7 @@ import JoinRequestsPanel from '@/components/overview/JoinRequestsPanel';
 import InvitesPanel from '@/components/overview/InvitesPanel';
 import RenewBanner from '@/components/overview/RenewBanner';
 import MemberGrid from '@/components/overview/MemberGrid';
+import RatingPanel from '@/components/overview/RatingPanel';
 import ScheduleTable from '@/components/overview/ScheduleTable';
 import FinalizeReminderModal from '@/components/overview/FinalizeReminderModal';
 import { getLeagueOverview, fetchLeagueStatusOnly } from '@/lib/client/api/leagueRead';
@@ -1099,6 +1100,8 @@ export default function LeaguePage() {
                 scoringType={leagueSettings?.scoring_type}
               />
 
+              <RatingPanel leagueId={leagueId} myManagerId={myManagerId} />
+
               <ActivityFeed
                 groupedTransactions={groupedTransactions}
                 waiverResults={waiverResults}
@@ -1253,6 +1256,8 @@ export default function LeaguePage() {
           myManagerId={myManagerId}
           inviteButton={memberInviteButton}
         />
+
+        <RatingPanel leagueId={leagueId} myManagerId={myManagerId} />
 
         <ScheduleTable scheduleData={scheduleData} />
       </div>
