@@ -205,6 +205,18 @@ test('選秀時間比開季早 2 天：建立與編輯聯盟的驗證、欄位�
   }
 })
 
+test('建立／續開截止天數（最晚開始計分日的前 N 天）：教學的數字與程式、教學提到的入口與說明文字一致（#507）', () => {
+  const n = GUIDE_FACTS.createCutoffDays
+  const cutoff = read('src/lib/shared/createCutoff.js')
+  assert.match(cutoff, new RegExp(`export const CREATE_CUTOFF_DAYS = ${n}\\b`))
+  // 教學寫的「本賽季已停止加入聯盟」就是被擋時顯示的訊息開頭
+  assert.match(cutoff, /本賽季已停止加入聯盟/)
+  // 伺服器端確實在建立、續開與加入各自把關
+  assert.match(read('src/lib/server/createLeagueGate.js'), /loadCreateCutoff/)
+  assert.match(read('src/lib/server/domains/membership/renew.js'), /season-closed/)
+  assert.match(read('src/lib/server/domains/membership/join.js'), /assertJoinSeasonOpen/)
+})
+
 test('積分制權重：範圍、小數位數、預設值與表單驗證一致', () => {
   const { weightMin: lo, weightMax: hi, weightDefault: def } = GUIDE_FACTS
   for (const f of ['src/components/leagueForm/CreateLeagueForm.js', 'src/app/league/[leagueId]/edit_league_settings/page.js']) {
