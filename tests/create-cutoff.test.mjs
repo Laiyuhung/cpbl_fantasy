@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { createCutoff, createClosedMessage, createCutoffHint, joinClosedMessage, CREATE_CUTOFF_DAYS } from '../src/lib/shared/createCutoff.js'
 
 // #507：最晚可選開始計分日（options 最晚的一天）的前 5 天起停止建立與續開；過了最晚可選日才收掉「加入」。
@@ -107,3 +108,25 @@ test('加入被擋的說明：寫明已停止加入與最晚開始計分日', ()
   assert.match(msg, /本賽季已停止加入聯盟/)
   assert.match(msg, /2027\.4\.17/)
 })
+
+// #514：網站管理員在已截止的建立頁，只能看到琥珀色「已停止」橫幅，不能同時看到「0 天後停止」的灰色提醒。
+test('createCutoffHint：已截止（closed: true）不顯示提醒，即使 daysLeft 是 0 或在 5 天內', () => {
+  assert.equal(createCutoffHint({ closed: true, cutoffDate: '2027-04-12', daysLeft: 0 }), '')
+  assert.equal(createCutoffHint({ closed: true, cutoffDate: '2027-04-12', daysLeft: 3 }), '')
+  assert.match(createCutoffHint({ closed: false, cutoffDate: '2027-04-12', daysLeft: 3 }), /^3 天後/)
+  assert.equal(createCutoffHint({ closed: false, cutoffDate: '2027-04-12', daysLeft: 6 }), '', '超過 5 天不提醒')
+})
+
+test('接線：建立頁把實際的 closed 傳給 createCutoffHint（不是寫死 false）', () => {
+  const src = readFileSync(new URL('../src/app/create_league/page.js', import.meta.url), 'utf8')
+  const call = src.match(/createCutoffHint\(\{[^}]*\}\)/)
+  assert.ok(call, '找不到 createCutoffHint 呼叫')
+  assert.match(call[0], /closed:\s*Boolean\(info\.closed\)/)
+  assert.doesNotMatch(call[0], /closed:\s*false/)
+})
+
+test('接線：加入頁因賽季截止（joinBlocked）也要模糊內容並擋住點擊，與既有原因一致', () => {
+  const src = readFileSync(new URL('../src/app/league/[leagueId]/join/page.js', import.meta.url), 'utf8')
+  assert.match(src, /joinBlockedReason \|\| joinBlocked \? 'pointer-events-none blur-sm'/)
+})
+
