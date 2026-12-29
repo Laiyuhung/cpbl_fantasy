@@ -10,9 +10,15 @@ import { STANDARD_CATEGORIES, computeWeeklyP, skillProvider, startingSlots } fro
 // 這是「賽季第一個週起始日」的下限而不是精確日期：2027 賽季開季前要確認它（季前檢查 #498）；之後每個賽季開始時往後調。
 export const RATING_SEASON_START = '2027-01-01'
 
+// 實力分只採用「有對戰的週」：regular_season 與 playoffs（#501，與 #488 的前置確認完全一致）。
+// v_weekly_manager_stats 還有 preparation（沒有對戰的備戰週，2026 賽季約 500 列）與 makeup（補賽週，6 列）：球隊在那幾週仍在管理陣容、
+// 成績也是真的，但 #488 的校正（迴歸、門檻、池的大小）從來沒有用這兩種週驗證過；離線重放兩種做法的最終戰績分最大只差 3.13 分，
+// 所以選「與驗證過的資料一致」，刻意不納入。repo 在查詢條件就篩掉（少讀資料），這裡再防禦一次（沒有 week_type 欄位的列照舊採用）。
+export const RATING_WEEK_TYPES = Object.freeze(['regular_season', 'playoffs'])
+
 // 實力分要從 v_weekly_manager_stats 讀的欄位：身分與週別、活躍／比率門檻用的 b_pa、b_ab、p_outs，加上標準類別
 export const WEEKLY_STAT_COLUMNS = Object.freeze([
-  'league_id', 'manager_id', 'week_start', 'week_end', 'b_pa', 'b_ab', 'p_outs',
+  'league_id', 'manager_id', 'week_start', 'week_end', 'week_type', 'b_pa', 'b_ab', 'p_outs',
   ...new Set([...STANDARD_CATEGORIES.batter, ...STANDARD_CATEGORIES.pitcher]),
 ])
 
@@ -32,6 +38,9 @@ const byId = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 export function buildSkillInputs({ weeklyRows, leagueSettings, leagueMembers, testLeagueIds, seasonStart = RATING_SEASON_START, opts }) {
   const excluded = testLeagueIds instanceof Set ? testLeagueIds : new Set(testLeagueIds || [])
 
+  // 測試聯盟有兩處排除：這裡（成員：不進聯盟隊數與 LSI 的成員名單）與下面（每週成績：不進球隊週的池）。
+  // 兩處互為備援——只拿掉其中一處，replay 的結果不會變（沒有成員就沒有聯盟隊數，那些球隊週整隊中性；成績排除了成員名單也不會被讀到），
+  // 行為都正確，所以兩處各自有獨立的測試（tests/rating-settle-skill.test.mjs「測試聯盟的兩處排除各自生效」）。
   const membersByLeague = new Map()
   for (const m of leagueMembers || []) {
     if (excluded.has(m.league_id)) continue
@@ -45,7 +54,8 @@ export function buildSkillInputs({ weeklyRows, leagueSettings, leagueMembers, te
 
   const teamWeeks = []
   for (const r of weeklyRows || []) {
-    if (excluded.has(r.league_id)) continue
+    if (excluded.has(r.league_id)) continue // 測試聯盟的第二處排除（見上面的說明）
+    if (r.week_type !== undefined && r.week_type !== null && !RATING_WEEK_TYPES.includes(r.week_type)) continue
     const weekStart = dateOf(r.week_start)
     if (!weekStart || (seasonStart && weekStart < seasonStart)) continue
     teamWeeks.push({

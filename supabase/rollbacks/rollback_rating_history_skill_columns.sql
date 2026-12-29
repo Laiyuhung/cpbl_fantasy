@@ -72,6 +72,8 @@ end;
 $$;
 revoke all on function public.rating_apply_replay(bigint, bigint, date, jsonb, jsonb, jsonb) from public, anon, authenticated;
 grant execute on function public.rating_apply_replay(bigint, bigint, date, jsonb, jsonb, jsonb) to service_role;
+-- 函式註解也還原成 20270169 的版本（20270170 把它改成提到 PR 4b；還原後不應再出現）
+comment on function public.rating_apply_replay(bigint, bigint, date, jsonb, jsonb, jsonb) is '玩家戰績分整批重寫：同一個交易內刪除歷史、寫回、更新、移除，並用 advisory lock 與讀取指紋避免交錯（#491）';
 
 alter table public.manager_rating_history
   drop column if exists lsi_multiplier,

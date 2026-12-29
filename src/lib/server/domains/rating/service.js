@@ -21,13 +21,35 @@ import * as realRepo from './repo.js'
 //      並在鎖內用「讀取歷史時記下的列數與最大 id」確認這段時間沒有別的結算改過資料（不同回傳 stale）：
 //      stale 會立刻重新讀取、重放一次（最多 MAX_ATTEMPTS 次），仍然 stale 就略過本次，下一次執行會重新比對。
 //
-// 不處理（留給之後的 PR）：季末拉回、顯示。
+// 季末拉回（#484，PR 5）：每年 1 月 1 日當賽季邊界，重放時把所有已有積分的玩家往 500 拉回 25%（ratingReplay.js 的 seasonRegression）；
+// 2027 賽季內沒有邊界，所以對 2027 年的結算沒有影響。邊界當天起，manager_ratings 會在下一次結算時被更新（只更新目前戰績分，歷史列不變）。
+//
+// 不處理（留給之後的 PR）：顯示。
 
-// 單次重寫的歷史列上限。每場對戰 2 列、每季約 3200 場 ≈ 6400 列；每列 JSON 約 0.7 KB（含 lsi_multiplier、anchor_pull 兩欄，
-// UUID 與結果指紋佔大半），整季全部重寫約 4.7 MB，也遠低於上限；平常只重寫「第一個有差異的結算日」之後的列（通常是最近一兩週，< 0.5 MB）。
-// 只有「很多季之前的資料被改動、得從很早的結算日重寫」才可能碰到。超過時明確失敗，不要送出可能被閘道擋下的超大請求。
+// 單次重寫的大小保護（#501）。每場對戰 2 列、每季約 3200 場 ≈ 6400 列；每列 JSON 約 0.74 KB（含 lsi_multiplier、anchor_pull 兩欄，
+// UUID 與結果指紋佔大半），整季全部重寫實測約 4.75 MB；平常只重寫「第一個有差異的結算日」之後的列（通常是最近一兩週，< 0.5 MB）。
+// 只有「很多季之前的資料被改動、得從很早的結算日重寫」才可能碰到。rating_apply_replay 是單一交易，沒辦法分段送，
+// 所以超過時明確失敗（寫進 cron_business_runs），不要送出可能被閘道擋下的超大請求。
+//   · MAX_REWRITE_BYTES：以位元組估算的主要上限（8 MB；整季約 4.75 MB，留一倍左右的空間給名單變多或欄位變寬）。
+//     閘道實際的請求大小上限沒有在正式環境驗證過（#498 季前檢查要求開季前實際送一次接近整季大小的請求）。
+//   · MAX_REWRITE_ROWS：列數上限，保留作第二道保護（估算失準或欄位變得很窄時）。
+export const MAX_REWRITE_BYTES = 8 * 1024 * 1024
 export const MAX_REWRITE_ROWS = 20000
 export const MAX_ATTEMPTS = 2
+
+/**
+ * 估算要送出的歷史列序列化後的位元組數。便宜：不把整批序列化（寫入時 supabase 還會再序列化一次），
+ * 只序列化均勻抽樣的 sampleSize 列（列的欄位固定、大小幾乎一致），再乘上列數；加 1% 的陣列分隔符號與 10% 的安全邊際。
+ * 抽樣用「等距取列」，不隨機，結果可重現。
+ */
+export function estimateRewriteBytes(dbRows, sampleSize = 64) {
+  const n = dbRows.length
+  if (n === 0) return 0
+  const take = Math.min(sampleSize, n)
+  let bytes = 0
+  for (let i = 0; i < take; i++) bytes += Buffer.byteLength(JSON.stringify(dbRows[Math.floor((i * n) / take)]), 'utf8') + 1
+  return Math.ceil((bytes / take) * n * 1.1)
+}
 
 const toMatchup = (row, scoringTypes) => ({
   id: row.id,
@@ -69,8 +91,9 @@ const unwrap = (result, what) => {
 }
 
 // 資料異常的數量（>0 才寫進 cron_business_runs 的 detail，讓排程健康頁看得到；pg_net 不保存網站的回應，只看 route 回應是看不到的）
-const anomalyNote = ({ skipped, unknownScoring }) => {
+const anomalyNote = ({ skipped, unknownScoring, seasonEvents }) => {
   const parts = []
+  if (seasonEvents > 0) parts.push(`已套用季末拉回 ${seasonEvents} 次`)
   if (skipped > 0) parts.push(`略過 ${skipped} 場（勝者不是雙方或自己對自己）`)
   if (unknownScoring > 0) parts.push(`找不到計分方式 ${unknownScoring} 場`)
   return parts.length ? `；${parts.join('；')}` : ''
@@ -95,7 +118,10 @@ const skillNote = (skill) => {
  * 離線驗證 2026 資料時用；正式結算不要改。
  * 回傳 async ({ now }) => 結果摘要；不會丟錯（失敗回 { ok: false, error }，並盡量記進 cron_business_runs）。
  */
-export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag, epoch = RATING_EPOCH_DATE, seasonStart = RATING_SEASON_START } = {}) {
+export function createSettleRatings({
+  repo = realRepo, readFlagFn = readFlag, epoch = RATING_EPOCH_DATE, seasonStart = RATING_SEASON_START,
+  maxRewriteBytes = MAX_REWRITE_BYTES, maxRewriteRows = MAX_REWRITE_ROWS, // 大小保護的上限也可以覆寫（測試用小數字，不用造出幾十 MB 的假資料）
+} = {}) {
   const record = async (entry) => {
     try {
       await repo.logCronRun(entry)
@@ -134,7 +160,9 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag, ep
       const memberRows = unwrap(await repo.listLeagueMembers(), '讀取聯盟成員')
       skillInputs = buildSkillInputs({ weeklyRows, leagueSettings, leagueMembers: memberRows, testLeagueIds, seasonStart })
     }
-    const computed = replay(settleable, skillInputs ? { skill: skillInputs.provider } : undefined)
+    // 季末拉回（#484 第四節）：每年 1 月 1 日當作賽季邊界，把所有已有積分的玩家往 500 拉回 25%（見 ratingReplay.js 的 seasonRegression 說明）；
+    // 2027 賽季內沒有任何邊界（第一個邊界是 2028-01-01），所以 2027 的結果與沒有這個功能時完全相同。
+    const computed = replay(settleable, { ...(skillInputs ? { skill: skillInputs.provider } : {}), seasonRegression: { today, epoch } })
     const skill = skillInputs
       ? {
           ...skillRunStats(computed.rows, skillInputs.provider),
@@ -165,19 +193,26 @@ export function createSettleRatings({ repo = realRepo, readFlagFn = readFlag, ep
       ratingsRemoved: 0,
       skipped: computed.skipped.length,
       unknownScoring,
+      seasonEvents: computed.seasonEvents.length,
       skill,
     }
     if (!fromBatch && !upsert.length && !remove.length) return { status: 'unchanged', ...base }
 
     const fresh = fromBatch ? computed.rows.filter((r) => r.batchDate >= fromBatch) : []
-    if (fresh.length > MAX_REWRITE_ROWS) {
-      throw new Error(`要重寫的歷史列有 ${fresh.length} 列，超過單次上限 ${MAX_REWRITE_ROWS}（從 ${fromBatch} 起）；請改成分次處理後再執行`)
+    const freshDb = fresh.map(historyToDb)
+    const estimatedBytes = estimateRewriteBytes(freshDb)
+    if (estimatedBytes > maxRewriteBytes) {
+      const mb = (n) => (n / 1024 / 1024).toFixed(2)
+      throw new Error(`要重寫的歷史列約 ${mb(estimatedBytes)} MB（${fresh.length} 列），超過單次上限 ${mb(maxRewriteBytes)} MB（從 ${fromBatch} 起）；請改成分次處理後再執行`)
+    }
+    if (fresh.length > maxRewriteRows) {
+      throw new Error(`要重寫的歷史列有 ${fresh.length} 列，超過單次上限 ${maxRewriteRows}（從 ${fromBatch} 起）；請改成分次處理後再執行`)
     }
     const applied = unwrap(await repo.applyReplay({
       expectedCount,
       expectedMaxId,
       fromDate: fromBatch,
-      history: fresh.map(historyToDb),
+      history: freshDb,
       upsert: upsert.map(ratingToDb),
       remove,
     }), '寫入結算')
