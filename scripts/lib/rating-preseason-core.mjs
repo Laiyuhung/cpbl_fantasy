@@ -42,8 +42,9 @@ const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
  *   vault                     { 名稱: boolean }（只看存不存在）
  *   viewColumns               v_weekly_manager_stats 的欄位名稱
  *   recentRuns                { n, failed, last }（近 7 天 rating-settle 的 cron_business_runs）
- *   exists                    { 物件名: boolean }（資料表、函式、cron、vault 存不存在；沒有這個欄位時視為都存在）。
- *                             物件不存在時對應的檢查會「未通過」並說明是哪個物件不存在（migration 未套用時也要能完整報告，#508）
+ *   exists                    { 物件名: true | false | null }（資料表、函式、cron、vault 存不存在；沒有這個欄位時視為都存在）。
+ *                             false＝確定不存在；null＝無法確認（存在檢查本身失敗，例如權限不足），原因在 queryErrors（id 是 exists.<名稱>）。
+ *                             兩者對應的檢查都會「未通過」，但說明不同：不存在 → 說明是哪個物件不存在；無法確認 → 寫「無法確認（權限不足或查詢失敗：…）」，不能寫成不存在（#512）
  *   queryErrors               [{ id, message }]（有查詢意外失敗；已用 savepoint 還原，其他檢查照常）
  * 回傳 [{ id, title, status: 'pass' | 'fail' | 'warn' | 'info', detail }]
  */
@@ -51,6 +52,11 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
   const out = []
   const f = facts
   const missing = (k) => f.exists?.[k] === false // 明確知道「不存在」才算；沒有 exists 欄位時不判斷
+  const unknown = (k) => f.exists?.[k] === null // 存在檢查本身失敗（權限不足等）：無法確認，不是「不存在」
+  const unknownWhy = (k) => {
+    const e = (f.queryErrors || []).find((x) => x.id === `exists.${k}`)
+    return `無法確認（權限不足或查詢失敗：${e ? e.message : '原因不明'}）`
+  }
 
   const missingMig = REQUIRED_MIGRATIONS.filter((v) => !(f.migrations || []).includes(v))
   out.push(item('migrations', '所有積分 migration 已套用並登記', ok(missingMig.length === 0), missingMig.length ? `缺少：${missingMig.join('、')}` : `${REQUIRED_MIGRATIONS.length} 個都已登記`))
@@ -71,25 +77,27 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
 
   const p = f.funcPriv || {}
   out.push(item('func-apply', 'rating_apply_replay 只有 service_role 能執行（anon、authenticated 不行）', ok(!missing('apply_replay') && p.applyReplay?.service_role === true && p.applyReplay?.anon === false && p.applyReplay?.authenticated === false),
-    missing('apply_replay') ? '函式不存在（20270169 尚未套用？）' : `service_role=${p.applyReplay?.service_role}、anon=${p.applyReplay?.anon}、authenticated=${p.applyReplay?.authenticated}`))
+    unknown('apply_replay') ? `rating_apply_replay ${unknownWhy('apply_replay')}` : missing('apply_replay') ? '函式不存在（20270169 尚未套用？）' : `service_role=${p.applyReplay?.service_role}、anon=${p.applyReplay?.anon}、authenticated=${p.applyReplay?.authenticated}`))
   const ownerMissing = [missing('tick') && 'rating_settle_tick（20270168）', missing('trigger_fn') && 'trg_test_league_inherit_renewal（20270167）'].filter(Boolean)
-  out.push(item('func-owner-only', 'rating_settle_tick 與續聯盟觸發器函式只有擁有者能執行（service_role 不行）', ok(ownerMissing.length === 0 && p.tick?.service_role === false && p.triggerFn?.service_role === false),
-    ownerMissing.length ? `函式不存在：${ownerMissing.join('、')}` : `tick.service_role=${p.tick?.service_role}、triggerFn.service_role=${p.triggerFn?.service_role}`))
+  const ownerUnknown = [unknown('tick') && `rating_settle_tick ${unknownWhy('tick')}`, unknown('trigger_fn') && `trg_test_league_inherit_renewal ${unknownWhy('trigger_fn')}`].filter(Boolean)
+  out.push(item('func-owner-only', 'rating_settle_tick 與續聯盟觸發器函式只有擁有者能執行（service_role 不行）', ok(ownerMissing.length === 0 && ownerUnknown.length === 0 && p.tick?.service_role === false && p.triggerFn?.service_role === false),
+    ownerMissing.length || ownerUnknown.length ? [ownerMissing.length ? `函式不存在：${ownerMissing.join('、')}` : '', ownerUnknown.join('；')].filter(Boolean).join('；') : `tick.service_role=${p.tick?.service_role}、triggerFn.service_role=${p.triggerFn?.service_role}`))
 
   const cron = f.cron
   out.push(item('cron', `排程 rating-settle 存在、active、每天台灣 01:10（${EXPECTED_SCHEDULE}）`, ok(Boolean(cron) && cron.active === true && cron.schedule === EXPECTED_SCHEDULE),
-    cron ? `${cron.schedule}、active=${cron.active}` : missing('cron_job') ? '找不到 pg_cron（cron.job 不存在）' : '找不到排程（20270168 尚未套用？）'))
+    cron ? `${cron.schedule}、active=${cron.active}` : unknown('cron_job') ? `cron.job ${unknownWhy('cron_job')}` : missing('cron_job') ? '找不到 pg_cron（cron.job 不存在）' : '找不到排程（20270168 尚未套用？）'))
   out.push(item('trigger', '續聯盟自動繼承測試標記的觸發器存在', ok(f.triggerExists === true), f.triggerExists ? 'test_league_inherit_renewal' : '找不到觸發器'))
 
   const missingVault = VAULT_SECRETS.filter((n) => f.vault?.[n] !== true)
   out.push(item('vault', 'Vault 設定存在（只檢查存在與否，不印內容；cpbl_cron_secret 要與網站的 CPBL_INGEST_SECRET 一致，這一點無法由資料庫檢查，請用推播排程正常運作佐證）', ok(missingVault.length === 0),
-    missingVault.length ? (missing('vault_secrets') ? '找不到 Vault（vault.secrets 不存在）' : `缺少：${missingVault.join('、')}`) : VAULT_SECRETS.join('、')))
+    missingVault.length ? (unknown('vault_secrets') ? `vault.secrets ${unknownWhy('vault_secrets')}` : missing('vault_secrets') ? '找不到 Vault（vault.secrets 不存在）' : `缺少：${missingVault.join('、')}`) : VAULT_SECRETS.join('、')))
 
   const need = [...new Set([...WEEKLY_STAT_COLUMNS])]
   const missingCols = need.filter((c) => !(f.viewColumns || []).includes(c))
   out.push(item('view-columns', 'v_weekly_manager_stats 有實力分需要的欄位（week_start、week_end、week_type、b_pa、b_ab、p_outs 與標準類別）', ok(missingCols.length === 0), missingCols.length ? `缺少：${missingCols.join('、')}` : `${need.length} 個欄位都在`))
 
-  out.push(item('test-league', '測試聯盟名單（test_league）', f.testLeagueCount > 0 ? 'info' : 'warn', `${f.testLeagueCount} 個（請確認名單正確；2027 新建的全新測試聯盟要在後台「聯盟監控」手動標記）`))
+  out.push(item('test-league', '測試聯盟名單（test_league）', f.testLeagueCount > 0 ? 'info' : 'warn',
+    unknown('test_league') ? `test_league ${unknownWhy('test_league')}` : missing('test_league') ? 'test_league 資料表不存在' : `${f.testLeagueCount} 個（請確認名單正確；2027 新建的全新測試聯盟要在後台「聯盟監控」手動標記）`))
   out.push(item('history-epoch', `歷史表沒有結算日早於 ${epoch} 的列（不回補 2026）`, f.tables?.manager_rating_history === false ? 'warn' : ok(f.historyBeforeEpoch === 0), f.tables?.manager_rating_history === false ? '資料表不存在，無法確認（見「兩張積分資料表存在」）' : `${f.historyBeforeEpoch} 列`))
 
   if (missingTables.length) out.push(item('ratings-empty', '積分表為空（所有帳號起點 500，第一場結算時才有列）', 'warn', '資料表不存在，無法確認（見「兩張積分資料表存在」）'))
@@ -101,6 +109,7 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
     `${seasonStart}（今天 ${f.today}）。請確認不會讀到 2026 的週成績；每個新賽季開始時往後調`))
 
   if (f.ratingEnabled === true) out.push(item('flag', '總開關 rating_enabled', f.today < seasonStart ? 'warn' : 'info', f.today < seasonStart ? '已開啟，但賽季還沒開始（沒有對戰就什麼都不算，無害）' : '已開啟'))
+  else if (unknown('system_settings') || missing('system_settings')) out.push(item('flag', '總開關 rating_enabled 維持關閉（開啟前）', 'warn', unknown('system_settings') ? `system_settings ${unknownWhy('system_settings')}，無法確認開關目前的值` : 'system_settings 資料表不存在，無法確認開關目前的值'))
   else out.push(item('flag', '總開關 rating_enabled 維持關閉（開啟前）', 'pass', f.ratingEnabled === false ? 'value_bool = false' : '沒有這一列（預設關閉）'))
 
   const r = f.recentRuns || { n: 0, failed: 0, last: null }

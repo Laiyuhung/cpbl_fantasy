@@ -56,7 +56,7 @@ export const SQL = Object.freeze({
 /**
  * 唯讀蒐集事實。q(sql, params) → rows（呼叫端包 pg client；必須已在唯讀交易內）。
  * 回傳的 facts 欄位見 rating-preseason-core.mjs 的 evaluateChecks；另有：
- *   exists        { 名稱: boolean }  各個物件存不存在（物件不存在時，對應欄位是空值／預設值）
+ *   exists        { 名稱: true | false | null }  各個物件存不存在：true 存在、false 確定不存在、null 無法確認（存在檢查本身失敗；物件不存在或無法確認時，對應欄位是空值／預設值）
  *   queryErrors   [{ id, message }]   有查詢意外失敗（已用 savepoint 還原，其他檢查不受影響）
  */
 export async function collectFacts(q, { epoch = RATING_EPOCH_DATE } = {}) {
@@ -79,8 +79,13 @@ export async function collectFacts(q, { epoch = RATING_EPOCH_DATE } = {}) {
   const one = async (id, sql, params) => (await safe(id, sql, params))?.[0] ?? null
 
   const today = (await one('today', SQL.today))?.today ?? null
+  // 三種結果：true＝存在、false＝確定不存在、null＝無法確認（存在檢查本身失敗，例如對 vault schema 沒有 USAGE 權限；原因在 queryErrors，id 是 exists.<名稱>）。
+  // 「無法確認」不能當成「不存在」：報告要分開說，維護者才不會去重裝一個其實已經存在的東西（#512）。
   const has = {}
-  for (const [k, sql] of Object.entries(SQL.exists)) has[k] = (await one(`exists.${k}`, sql))?.e === true
+  for (const [k, sql] of Object.entries(SQL.exists)) {
+    const row = await one(`exists.${k}`, sql)
+    has[k] = row === null ? null : row.e === true
+  }
 
   const migrations = has.schema_migrations ? ((await safe('migrations', SQL.migrations, [REQUIRED_MIGRATIONS])) || []).map((r) => r.version) : []
   const tableRows = (await safe('tables', SQL.tables, [RATING_TABLES])) || []

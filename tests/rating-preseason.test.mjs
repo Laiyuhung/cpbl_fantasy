@@ -274,6 +274,55 @@ test('collectFacts：某個查詢意外失敗時，用 savepoint 隔離，其他
   for (const c of checks) if (!['queries', 'vault'].includes(c.id)) assert.notEqual(c.status, 'fail', `${c.id} 不該連帶失敗`)
 })
 
+test('collectFacts：存在檢查本身失敗（Vault 存在但沒有 USAGE 權限）→ 「無法確認」，不能寫成「不存在」（#512 建議 2）', async () => {
+  const db = fakeDb({ present: new Set(ALL), failOn: /to_regclass\('vault\.secrets'\)/ })
+  const facts = await collectFacts(db.q)
+  assert.equal(db.state.aborted, false, 'savepoint 還原，交易恢復')
+  assert.equal(facts.exists.vault_secrets, null, '無法確認是 null，不是 false')
+  assert.equal(facts.exists.cron_job, true, '其他物件的判斷不受影響')
+  assert.deepEqual(facts.queryErrors.map((e) => e.id), ['exists.vault_secrets'])
+  assert.deepEqual([...facts.migrations].sort(), [...REQUIRED_MIGRATIONS].sort(), '後續查詢正常')
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const vault = checks.find((c) => c.id === 'vault')
+  assert.equal(vault.status, 'fail')
+  assert.match(vault.detail, /vault\.secrets 無法確認（權限不足或查詢失敗：.*permission denied/)
+  assert.doesNotMatch(vault.detail, /不存在/, '不能說 Vault 不存在')
+  assert.equal(by(checks).queries, 'fail', '原始錯誤仍列在「查詢都成功執行」')
+  assert.equal(exitCodeOf(checks), 1)
+  assert.equal(by(checks).migrations, 'pass')
+})
+
+test('evaluateChecks：exists 為 null（無法確認）與 false（不存在）的說明不同，兩者都未通過', () => {
+  const facts = {
+    today: '2026-12-29', migrations: [...REQUIRED_MIGRATIONS], tables: { manager_ratings: true, manager_rating_history: true },
+    historyColumns: [{ column_name: 'lsi_multiplier', is_nullable: 'NO', column_default: '1' }, { column_name: 'anchor_pull', is_nullable: 'NO', column_default: '0' }],
+    rls: { manager_ratings: true, manager_rating_history: true }, publicGrants: 0,
+    funcPriv: { applyReplay: { service_role: null, anon: null, authenticated: null }, tick: { service_role: null }, triggerFn: { service_role: false } },
+    cron: null, triggerExists: true, ratingEnabled: null, testLeagueCount: 0, historyBeforeEpoch: 0, ratingsCount: 0, historyCount: 0, ratingsSum: 0,
+    vault: { cpbl_app_url: false, cpbl_cron_secret: false }, viewColumns: WEEKLY_STAT_COLUMNS, recentRuns: { n: 1, failed: 0, last: 'x' },
+    exists: { apply_replay: null, tick: false, trigger_fn: true, cron_job: null, vault_secrets: false, system_settings: null, test_league: null },
+    queryErrors: [
+      { id: 'exists.apply_replay', message: 'permission denied for schema public' },
+      { id: 'exists.cron_job', message: 'permission denied for schema cron' },
+      { id: 'exists.system_settings', message: 'permission denied for table system_settings' },
+    ],
+  }
+  const checks = evaluateChecks(facts, EVAL_OPTS)
+  const d = (id) => checks.find((c) => c.id === id).detail
+  assert.match(d('func-apply'), /無法確認（權限不足或查詢失敗：permission denied for schema public）/)
+  assert.doesNotMatch(d('func-apply'), /函式不存在/)
+  assert.match(d('func-owner-only'), /函式不存在：rating_settle_tick（20270168）/, 'false 仍說「不存在」')
+  assert.doesNotMatch(d('cron'), /不存在|找不到/)
+  assert.match(d('cron'), /cron\.job 無法確認（權限不足或查詢失敗：permission denied for schema cron）/)
+  assert.match(d('vault'), /vault\.secrets 不存在/, 'false 仍說「不存在」')
+  assert.match(d('flag'), /system_settings 無法確認（權限不足或查詢失敗：permission denied for table system_settings）/)
+  assert.match(d('test-league'), /test_league 無法確認（權限不足或查詢失敗：原因不明）/, '沒有對應的錯誤紀錄時寫「原因不明」')
+  const s = by(checks)
+  for (const id of ['func-apply', 'func-owner-only', 'cron', 'vault']) assert.equal(s[id], 'fail', `${id} 應該未通過`)
+  assert.equal(s.flag, 'warn')
+  assert.equal(exitCodeOf(checks), 1)
+})
+
 test('collectFacts：每個查詢都先包 savepoint、成功就 release', async () => {
   const db = fakeDb({ present: new Set(ALL) })
   await collectFacts(db.q)

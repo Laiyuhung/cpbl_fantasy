@@ -246,6 +246,38 @@ test('輪詢器：歸零後 2 分鐘內每 5 秒，之後退回每 30 秒（#508
   env.watcher.stop()
 })
 
+test('輪詢器：timer 在放棄時間前排好、觸發時已超過 30 分鐘 → 不送請求（#512 必修）', async () => {
+  // 歸零後 29 分 59 秒才建立：排程當下還在窗口內，30 秒後的 timer 會在 30 分 29 秒觸發
+  const env = makeEnv({ params: { ...base }, now: T0 + 30 * MIN - 1000 })
+  assert.equal(pending(env), 1, '排程當下還在窗口內，有一個計時器')
+  await env.advance(MIN) // 跨過放棄時間，timer 觸發
+  assert.equal(env.state.fetchCalls, 0, '超過放棄時間後的 timer 不能再送出請求')
+  assert.equal(pending(env), 0, '之後沒有計時器')
+  await env.advance(60 * MIN)
+  assert.equal(env.state.fetchCalls, 0)
+  env.watcher.stop()
+})
+
+test('輪詢器：放棄時間邊界——剛好 30 分鐘仍輪詢，30 分鐘 + 1 毫秒不送請求', async () => {
+  const exact = makeEnv({ params: { ...base }, now: T0 + 30 * MIN - 30 * 1000 }) // 30 秒後的 timer 剛好落在歸零後 30 分鐘整
+  await exact.advance(30 * 1000)
+  assert.equal(exact.state.fetchCalls, 1, '剛好 30 分鐘整仍要輪詢')
+  exact.watcher.stop()
+  const late = makeEnv({ params: { ...base }, now: T0 + 30 * MIN - 30 * 1000 + 1 }) // timer 落在 30 分鐘 + 1 毫秒
+  await late.advance(30 * 1000)
+  assert.equal(late.state.fetchCalls, 0, '30 分鐘 + 1 毫秒不可再送請求')
+  late.watcher.stop()
+})
+
+test('輪詢器：timer 觸發時狀態已被呼叫端改成 drafting now（沒有呼叫 reschedule）→ 不送請求', async () => {
+  const env = makeEnv({ params: { ...base }, now: T0 - 20 * MIN })
+  assert.equal(pending(env), 1)
+  env.state.params.status = 'drafting now' // 呼叫端更新了狀態，但還沒呼叫 reschedule
+  await env.advance(40 * 1000)
+  assert.equal(env.state.fetchCalls, 0)
+  env.watcher.stop()
+})
+
 test('輪詢器：讀到 drafting now 就通知並停止，不再多打（即使 React 還沒把新狀態傳進 getParams）', async () => {
   const env = makeEnv({ params: { ...base }, now: T0 - 20 * MIN, fetchImpl: (s) => (s.now >= T0 - 15 * MIN ? 'drafting now' : 'pre-draft') })
   await env.advance(10 * MIN) // 前 5 分鐘 pre-draft，之後變成 drafting now

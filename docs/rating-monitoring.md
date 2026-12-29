@@ -22,10 +22,10 @@ from public.manager_ratings;
 
 ```sql
 select count(*) as players_all,                                                      -- 所有已參賽帳號
-       round(avg(rating)::numeric, 6) as mean_all,                                   -- 所有已參賽帳號（不篩選）的平均：恆為 500（與第 1 節同一件事）
+       round(avg(rating)::numeric, 6) as mean_all,                                   -- 所有已參賽帳號（不篩選）的平均：有資料時恆為 500（與第 1 節同一件事）；manager_ratings 完全沒有資料時是 NULL（開季前正常）
        count(*) filter (where games >= 10) as players_10plus,                        -- 滿 10 場（走出定位期）的玩家數
        round((avg(rating) filter (where games >= 10))::numeric, 2) as mean_10plus,   -- 只含滿 10 場的玩家：不會恆為 500，只是分布的參考
-       round((avg(rating) filter (where last_batch_date >= current_date - 60))::numeric, 2) as mean_active, -- 近 60 天有結算過的玩家（僅觀察）：棄坑的人帶著偏低分數留在池子裡，略高於 500 是正常的
+       round((avg(rating) filter (where last_batch_date >= current_date - 60))::numeric, 2) as mean_active, -- 近 60 天有結算過的玩家（僅觀察；不要求滿 10 場，所以沒有人滿 10 場時仍可能有值）；沒有人在近 60 天內結算過時是 NULL。棄坑的人帶著偏低分數留在池子裡，略高於 500 是正常的
        round((stddev_pop(rating) filter (where games >= 10))::numeric, 1) as sd,     -- 以下分布都只看滿 10 場的玩家（定位期不計）
        round((min(rating) filter (where games >= 10))::numeric, 1) as min,
        round((percentile_cont(0.1) within group (order by rating) filter (where games >= 10))::numeric, 1) as p10,
@@ -36,9 +36,10 @@ from public.manager_ratings;
 ```
 
 怎麼看：
-- `mean_all` 不是約 500 → 守恆壞了，照第 1 節處理。
+- `mean_all` 不是約 500 → 守恆壞了，照第 1 節處理。`mean_all` 是 NULL 代表 `manager_ratings` 是空的（還沒有任何結算），開季前正常，不是錯誤。
 - `mean_10plus`、`mean_active` 偏離 500 **不是錯誤**：前者只含「已走出定位期」的玩家，後者只含近期還有打的玩家。
-- 還沒有人滿 10 場時（開季前幾週），`players_10plus` 是 0，帶 `filter` 的欄位會是空值（null），這是正常的。
+- 還沒有人滿 10 場時（開季前幾週），`players_10plus` 是 0，`mean_10plus`、`sd`、`min`、`p10`、`p50`、`p90`、`max` 這些只看滿 10 場玩家的欄位會是 NULL，這是正常的。
+- **`mean_active` 不受這個影響**：它只篩選「近 60 天有結算」，不要求滿 10 場，所以還沒有人滿 10 場時它仍可能有值（反過來，玩家都滿 10 場但 60 天內都沒有結算時，`mean_active` 是 NULL）。不要把它當成「已走出定位期」的指標。
 
 注意：錨點拉回會壓縮分布（2026 離線驗證標準差約 50.6 → 40.4）。調整等級分數段時用「含錨點拉回」的這個分布，不要用純 Elo 的想像。
 

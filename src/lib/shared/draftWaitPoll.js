@@ -153,6 +153,9 @@ export function createDraftStatusWatcher({ getParams, fetchStatus, onStatus, get
   const poll = async () => {
     timer = null
     if (stopped || hidden() || inflight) return schedule()
+    // timer 是「排程當下」算好的；觸發時可能已過了放棄時間，或狀態已被呼叫端改掉（不經過 reschedule）。
+    // 送請求前用「現在」重新確認，不再輪詢就不打（schedule() 會視情況停止或排到下一個窗口）。
+    if (nextPollDelay(current(), opts) === null) return schedule()
     inflight = true
     try {
       const status = await fetchStatus()
