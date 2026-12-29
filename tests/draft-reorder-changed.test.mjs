@@ -198,6 +198,50 @@ test('新函式之後又還原成舊函式（rollback）：不丟錯，當作有
   assert.equal(notifications().length, 0)
 })
 
+// #521 審查建議：上一個測試是「新版 A→B、還原成舊函式後 B→C」，順位真的有變，看不出「第一次儲存『相同順位』」會怎樣。
+// 已知限制（不修）：已經探測為新版時，伺服器不會在呼叫前預讀舊順序（那正是 #521 要消除的 3 步競態）。rollback 後第一次呼叫打到舊函式，
+//   回傳沒有 changed，伺服器這時才知道函式被還原了，但「呼叫前的順序」已經來不及讀——只能保守地當成有改變，這一次若順位其實沒變就會多通知一次。
+//   之後已切回舊做法（每次先預讀舊順序再比較），不再多通知。只發生在「rollback 後的第一次儲存、而且存的是相同順位」，而 rollback 本身是緊急情況，可接受。
+//   要消除它只能每次 RPC 前都預讀順位（重新引入併發競態與多一次查詢）或改 migration，兩者都不做。
+test('rollback 後第一次儲存相同順位（B→B）：已知限制——多通知一次；第二次起恢復舊版預讀比較不再通知；接著 B→C 正常通知', async () => {
+  installNewFunction(A)
+  await run(() => reorderDraft(L, M[0], { managerOrder: B })) // 1. 新版 A→B（探測前先預讀一次，之後確定是新版）
+  assert.equal(notifications().length, 5, '新版 A→B 有改變，通知 5 位成員（操作者除外）')
+
+  // 確認已探測到新版：同一函式下再存一次 B→B，不再預讀舊順序，且 changed=false 不通知
+  rpcCalls = []
+  db.calls.length = 0
+  const sameOnNew = await run(() => reorderDraft(L, M[0], { managerOrder: B }))
+  assert.equal(reads('draft_picks').length, 0, '探測到新版後不再預讀 draft_picks')
+  assert.equal(sameOnNew.unchanged, true)
+  assert.equal(notifications().length, 0)
+
+  // 2. 資料庫 rollback 至舊函式；現有順位仍是 B
+  installOldFunction(B)
+  rpcCalls = []
+  db.calls.length = 0
+
+  // 3. 第一次儲存 B→B：已知限制，多通知一次（沒有預讀，舊函式又沒回 changed，只能保守地當成有改變）
+  const firstSame = await run(() => reorderDraft(L, M[0], { managerOrder: B }))
+  assert.equal(reads('draft_picks').length, 0, '這一次沒有預讀舊順序（已探測為新版時不預讀）')
+  assert.equal(firstSame.unchanged, undefined, '被當成有改變')
+  assert.equal(notifications().length, 5, '已知限制：多通知一次')
+
+  // 4. 第二次儲存 B→B：已恢復舊版預讀比較，不再通知
+  rpcCalls = []
+  db.calls.length = 0
+  const secondSame = await run(() => reorderDraft(L, M[0], { managerOrder: B }))
+  assert.ok(reads('draft_picks').length >= 1, '恢復先預讀舊順序')
+  assert.equal(secondSame.unchanged, true)
+  assert.equal(notifications().length, 0, '不再多通知')
+
+  // 5. B→C：正常通知
+  rpcCalls = []
+  const toC = await run(() => reorderDraft(L, M[0], { managerOrder: C }))
+  assert.equal(notifications().length, 5)
+  assert.equal(toC.unchanged, undefined)
+})
+
 test('資料庫拒絕（ok:false）：丟出狀態碼與 code，不通知，也不影響探測狀態', async () => {
   installNewFunction(A)
   db.rpc.draft_reorder = () => ({ ok: false, status: 400, error: '已經有球員被選走，不能再調整選秀順位', code: 'DRAFT_STARTED' })

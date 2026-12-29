@@ -195,6 +195,12 @@ const orderKey = (ids) => {
  *   · 同一份順序重複送出（網路重送、連按、兩個請求同時送同一份）：後執行的請求看到的「修改前」已經是新順序，changed 為 false，不通知。
  * 部署順序相容：migration 20270173 還沒套用（回傳沒有 changed）時，退回舊做法——先讀舊的第 1 輪順序、事後讀 draft_order_decided_at。
  *   舊做法有上述的併發缺陷，只在套用 migration 之前使用；探測結果記在 reorderRpcReportsChange，已確定是新函式後就不再多讀一次。
+ * 已知限制（#521 審查；不修，已評估）：migration 被 rollback 之後的「第一次」儲存，若存的剛好是「相同順位」，會多通知一次。
+ *   原因：已探測為新版時不會在 RPC 前預讀舊順序；舊函式回傳沒有 changed，伺服器這時才知道函式被還原，但「呼叫前的順序」已讀不到，只能保守地當成有改變。
+ *   之後已切回舊做法（先預讀再比較），第二次起不再多通知。
+ *   消除它只有兩條路，都不採用：(1) 每次 RPC 前都預讀順位——多一次查詢，而且重新引入 #521 要消除的「讀舊順序／RPC／讀儲存時間」三步併發競態；
+ *   (2) 修改 migration 20270173——維護者規定本輪不改 migration。rollback 本身是緊急狀況，只影響「rollback 後第一次、存相同順位」，成本是多一封通知，可接受。
+ *   tests/draft-reorder-changed.test.mjs 有 B→B（第一次多通知、第二次不通知）→ B→C 的案例固定這個行為。
  */
 let reorderRpcReportsChange = null // null＝還不知道；true＝draft_reorder 會回 changed（20270173 已套用）；false＝舊函式
 /** 測試用：清除「資料庫函式是不是新版」的探測結果 */

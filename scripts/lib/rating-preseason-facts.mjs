@@ -9,6 +9,7 @@
 //   3. 其餘每個查詢再各包一層 savepoint：萬一還是失敗（權限、版本差異），只還原那個 savepoint、記進 queryErrors，其他檢查照常跑。
 import { REQUIRED_MIGRATIONS, RATING_TABLES, VAULT_SECRETS } from './rating-preseason-core.mjs'
 import { RATING_EPOCH_DATE } from '../../src/lib/shared/ratingReplay.js'
+import { safeErrorSummary } from './rating-safe-error.mjs'
 
 const APPLY_SIG = 'public.rating_apply_replay(bigint,bigint,date,jsonb,jsonb,jsonb)'
 const TICK_SIG = 'public.rating_settle_tick()'
@@ -80,7 +81,8 @@ export const SQL = Object.freeze({
  * 唯讀蒐集事實。q(sql, params) → rows（呼叫端包 pg client；必須已在唯讀交易內）。
  * 回傳的 facts 欄位見 rating-preseason-core.mjs 的 evaluateChecks；另有：
  *   exists        { 名稱: true | false | null }  各個物件存不存在：true 存在、false 確定不存在、null 無法確認（存在檢查本身失敗；物件不存在或無法確認時，對應欄位是空值／預設值）
- *   queryErrors   [{ id, message }]   有查詢意外失敗（已用 savepoint 還原，其他檢查不受影響）
+ *   queryErrors   [{ id, code, summary }]   有查詢意外失敗（已用 savepoint 還原，其他檢查不受影響）。code＝固定格式的錯誤代碼（SQLSTATE 或 Node 代碼，沒有就是 null）、
+ *                 summary＝內建的安全說明；**沒有原始錯誤訊息**（可能含連線字串、密碼、SQL），見 rating-safe-error.mjs（#521）
  */
 export async function collectFacts(q, { epoch = RATING_EPOCH_DATE } = {}) {
   const queryErrors = []
@@ -95,7 +97,8 @@ export async function collectFacts(q, { epoch = RATING_EPOCH_DATE } = {}) {
       return rows
     } catch (e) {
       await q(`rollback to savepoint ${name}`).catch(() => {})
-      queryErrors.push({ id, message: String(e?.message || e).split('\n')[0].slice(0, 200) })
+      // 只留「查詢 id、安全代碼、內建說明」：不留原始錯誤訊息（可能含連線字串、密碼、SQL；見 rating-safe-error.mjs）
+      queryErrors.push({ id, ...safeErrorSummary(e) })
       return null
     }
   }

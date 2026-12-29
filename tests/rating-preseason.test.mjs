@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { evaluateChecks, renderReport, exitCodeOf, REQUIRED_MIGRATIONS, ENABLE_SQL, DISABLE_SQL, EXPECTED_SCHEDULE } from '../scripts/lib/rating-preseason-core.mjs'
 import { collectFacts, SESSION_SETUP, SQL as FACTS_SQL } from '../scripts/lib/rating-preseason-facts.mjs'
+import { safeErrorSummary } from '../scripts/lib/rating-safe-error.mjs'
 import { WEEKLY_STAT_COLUMNS, RATING_SEASON_START } from '../src/lib/shared/ratingInputs.js'
 
 // 啟用前檢查（#498）的判定邏輯：事實 → 通過／未通過。純函式，不連資料庫。
@@ -135,8 +136,10 @@ test('必要的 migration 清單與 supabase/migrations 內的積分 migration �
   assert.deepEqual([...files].sort(), [...REQUIRED_MIGRATIONS].sort())
 })
 
-test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約', () => {
-  const src = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
+test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約（流程在 rating-preseason-run.mjs，入口腳本負責環境變數）', () => {
+  const entry = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
+  const runner = fs.readFileSync(new URL('../scripts/lib/rating-preseason-run.mjs', import.meta.url), 'utf8')
+  const src = entry + '\n' + runner
   const code = src.replace(/^\s*\/\/.*$/gm, '') // 註解不算（註解裡也會提到 begin read only）
   // 唯讀交易的開始（begin read only）與逾時、row_security = off 都在 SESSION_SETUP（#521），腳本逐句執行
   assert.equal(SESSION_SETUP[0], 'begin read only')
@@ -146,8 +149,8 @@ test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit 
   assert.doesNotMatch(code, /decrypted_secret/, '不讀 Vault 的內容（註解不算）')
   assert.doesNotMatch(src, /console\.\w+\([^)]*(process\.env\.SUPABASE_DB_URL|connectionString)/, '不印連線字串（只提示變數名稱可以）')
   assert.doesNotMatch(src, /(process\.stdout\.write|console\.\w+)\(\s*(process\.env|client\b)/, '不直接印環境變數或連線物件')
-  assert.match(src, /process\.exit\(code\)/)
-  assert.match(src, /process\.exit\(2\)/)
+  assert.match(entry, /process\.exit\(code\)/)
+  assert.match(entry, /process\.exit\(2\)/)
 })
 
 test('查詢只讀：每個查詢都是 select、沒有寫入或 DDL、Vault 只讀名稱不讀內容', () => {
@@ -174,11 +177,11 @@ function fakeDb({ present, failOn = null, ratings = [], history = [], denyTables
   const q = async (sql) => {
     state.calls.push(sql)
     if (/^rollback to savepoint /.test(sql)) { state.aborted = false; return [] }
-    if (state.aborted) { state.errors += 1; throw new Error(ABORTED) }
+    if (state.aborted) { state.errors += 1; throw Object.assign(new Error(ABORTED), { code: '25P02' }) }
     if (/^(savepoint|release savepoint) /.test(sql)) return []
     if (/^set local row_security = off$/i.test(sql.trim())) { state.rowSecurityOff = true; return [] }
     if (/^(begin read only|set local statement_timeout)/i.test(sql.trim())) return []
-    const fail = (msg) => { state.aborted = true; state.errors += 1; throw new Error(msg) }
+    const fail = (msg, code = '42501') => { state.aborted = true; state.errors += 1; throw Object.assign(new Error(msg), { code }) }
     for (const rel of rls) {
       if (!new RegExp(`\\bfrom public\\.${rel}\\b`).test(sql)) continue
       if (state.rowSecurityOff) fail(`query would be affected by row-level security policy for table "${rel}"`)
@@ -199,8 +202,8 @@ function fakeDb({ present, failOn = null, ratings = [], history = [], denyTables
     m = sql.match(/to_regprocedure\('public\.(\w+)\(/)
     if (m) return [{ e: present.has(`public.${m[1]}`) }]
     // 查詢不存在的東西：丟錯並中止交易
-    for (const rel of sql.matchAll(/\b(?:from|join) ((?:public|cron|vault)\.\w+)/g)) if (!present.has(rel[1])) fail(`relation "${rel[1]}" does not exist`)
-    for (const fn of sql.matchAll(/has_function_privilege\('\w+', '(public\.\w+)\(/g)) if (!present.has(fn[1])) fail(`function ${fn[1]} does not exist`)
+    for (const rel of sql.matchAll(/\b(?:from|join) ((?:public|cron|vault)\.\w+)/g)) if (!present.has(rel[1])) fail(`relation "${rel[1]}" does not exist`, '42P01')
+    for (const fn of sql.matchAll(/has_function_privilege\('\w+', '(public\.\w+)\(/g)) if (!present.has(fn[1])) fail(`function ${fn[1]} does not exist`, '42883')
     if (/^select to_char\(\(now\(\)/.test(sql)) return [{ today: '2026-12-29' }]
     if (/from public\.schema_migrations/.test(sql)) return [...present].filter((x) => /^2027\d+_/.test(x)).map((version) => ({ version }))
     if (/aclexplode/.test(sql)) return [{ n: 0 }]
@@ -282,12 +285,14 @@ test('collectFacts：某個查詢意外失敗時，用 savepoint 隔離，其他
   assert.equal(db.state.aborted, false, 'rollback to savepoint 之後交易恢復')
   assert.equal(facts.queryErrors.length, 1)
   assert.equal(facts.queryErrors[0].id, 'vault')
-  assert.match(facts.queryErrors[0].message, /permission denied/)
+  assert.equal(facts.queryErrors[0].code, '42501')
+  assert.equal(facts.queryErrors[0].summary, '權限不足')
+  assert.equal('message' in facts.queryErrors[0], false, '不留原始錯誤訊息')
   assert.deepEqual([...facts.migrations].sort(), [...REQUIRED_MIGRATIONS].sort(), '失敗前後的其他查詢都有結果')
   const checks = evaluateChecks(facts, EVAL_OPTS)
   const s = by(checks)
   assert.equal(s.queries, 'fail')
-  assert.match(checks.find((c) => c.id === 'queries').detail, /vault：permission denied/)
+  assert.match(checks.find((c) => c.id === 'queries').detail, /vault：權限不足（42501）/)
   assert.equal(s.vault, 'fail')
   assert.equal(exitCodeOf(checks), 1)
   for (const c of checks) if (!['queries', 'vault'].includes(c.id)) assert.notEqual(c.status, 'fail', `${c.id} 不該連帶失敗`)
@@ -304,7 +309,7 @@ test('collectFacts：存在檢查本身失敗（Vault 存在但沒有 USAGE 權�
   const checks = evaluateChecks(facts, EVAL_OPTS)
   const vault = checks.find((c) => c.id === 'vault')
   assert.equal(vault.status, 'fail')
-  assert.match(vault.detail, /vault\.secrets 無法確認（權限不足或查詢失敗：.*permission denied/)
+  assert.match(vault.detail, /vault\.secrets 無法確認（權限不足或查詢失敗：權限不足（42501））/)
   assert.doesNotMatch(vault.detail, /不存在/, '不能說 Vault 不存在')
   assert.equal(by(checks).queries, 'fail', '原始錯誤仍列在「查詢都成功執行」')
   assert.equal(exitCodeOf(checks), 1)
@@ -321,20 +326,20 @@ test('evaluateChecks：exists 為 null（無法確認）與 false（不存在）
     vault: { cpbl_app_url: false, cpbl_cron_secret: false }, viewColumns: WEEKLY_STAT_COLUMNS, recentRuns: { n: 1, failed: 0, last: 'x' },
     exists: { apply_replay: null, tick: false, trigger_fn: true, cron_job: null, vault_secrets: false, system_settings: null, test_league: null },
     queryErrors: [
-      { id: 'exists.apply_replay', message: 'permission denied for schema public' },
-      { id: 'exists.cron_job', message: 'permission denied for schema cron' },
-      { id: 'exists.system_settings', message: 'permission denied for table system_settings' },
+      err('exists.apply_replay'),
+      err('exists.cron_job'),
+      err('exists.system_settings'),
     ],
   }
   const checks = evaluateChecks(facts, EVAL_OPTS)
   const d = (id) => checks.find((c) => c.id === id).detail
-  assert.match(d('func-apply'), /無法確認（權限不足或查詢失敗：permission denied for schema public）/)
+  assert.match(d('func-apply'), /無法確認（權限不足或查詢失敗：權限不足（42501））/)
   assert.doesNotMatch(d('func-apply'), /函式不存在/)
   assert.match(d('func-owner-only'), /函式不存在：rating_settle_tick（20270168）/, 'false 仍說「不存在」')
   assert.doesNotMatch(d('cron'), /不存在|找不到/)
-  assert.match(d('cron'), /cron\.job 無法確認（權限不足或查詢失敗：permission denied for schema cron）/)
+  assert.match(d('cron'), /cron\.job 無法確認（權限不足或查詢失敗：權限不足（42501））/)
   assert.match(d('vault'), /vault\.secrets 不存在/, 'false 仍說「不存在」')
-  assert.match(d('flag'), /system_settings 無法確認（權限不足或查詢失敗：permission denied for table system_settings）/)
+  assert.match(d('flag'), /system_settings 無法確認（權限不足或查詢失敗：權限不足（42501））/)
   assert.match(d('test-league'), /test_league 無法確認（權限不足或查詢失敗：原因不明）/, '沒有對應的錯誤紀錄時寫「原因不明」')
   const s = by(checks)
   for (const id of ['func-apply', 'func-owner-only', 'cron', 'vault']) assert.equal(s[id], 'fail', `${id} 應該未通過`)
@@ -357,7 +362,7 @@ test('collectFacts：每個查詢都先包 savepoint、成功就 release', async
 // 前兩種「無法確認」：未通過（總開關 flag 是注意），文字統一寫「無法確認（權限不足或查詢失敗：…）」；第三種照原本的語意（0 列、沒有這一列＝預設關閉、缺少…）。
 const UNCONFIRMED = /無法確認（權限不足或查詢失敗：/
 const withErrors = (over, errors) => ({ ...good(), ...over, queryErrors: errors })
-const err = (id, message = 'permission denied for table x') => ({ id, message })
+const err = (id, code = '42501') => ({ id, ...safeErrorSummary({ code }) })
 const detailOf = (checks, id) => checks.find((c) => c.id === id).detail
 
 // 每一項：哪個查詢失敗 → 受影響的檢查、預期狀態、「誤報」時才會出現的字樣
@@ -388,7 +393,7 @@ for (const c of UNREADABLE_CASES) {
     const item = checks.find((x) => x.id === c.check)
     assert.equal(item.status, c.status, `${c.check} 的狀態`)
     assert.match(item.detail, UNCONFIRMED)
-    assert.match(item.detail, /permission denied for table x/, '附安全的錯誤摘要')
+    assert.match(item.detail, /權限不足（42501）/, '附安全的錯誤摘要（內建說明與代碼）')
     assert.doesNotMatch(item.detail, c.bad, '不能把預設值當成查詢結果')
     assert.equal(by(checks).queries, 'fail', '原始錯誤仍列在「查詢都成功執行」')
     assert.equal(exitCodeOf(checks), 1)
@@ -401,11 +406,11 @@ test('#517：存在檢查失敗（exists 為 null）而被跳過的檢查，同�
     manager_ratings: 'ratings-empty', manager_rating_history: 'ratings-empty', test_league: 'test-league',
   }
   for (const [object, check] of Object.entries(objects)) {
-    const checks = evaluateChecks({ ...good(), exists: { [object]: null }, queryErrors: [err(`exists.${object}`, 'permission denied for schema public')] }, EVAL_OPTS)
+    const checks = evaluateChecks({ ...good(), exists: { [object]: null }, queryErrors: [err(`exists.${object}`)] }, EVAL_OPTS)
     const item = checks.find((x) => x.id === check)
     assert.equal(item.status, check === 'flag' ? 'warn' : 'fail', `${object} → ${check}`)
     assert.match(item.detail, UNCONFIRMED, `${object} → ${check}`)
-    assert.match(item.detail, /permission denied for schema public/)
+    assert.match(item.detail, /權限不足（42501）/)
   }
 })
 
@@ -430,9 +435,9 @@ test('#517／#518：所有「無法確認」的文字與狀態規則一致（同
 
 test('#518：test_league 的四種狀態——無法確認＝未通過、明確不存在＝注意、成功查得空名單＝注意、非空名單＝資訊', () => {
   const run = (over, errors = []) => { const checks = evaluateChecks({ ...good(), ...over, queryErrors: errors }, EVAL_OPTS); return checks.find((x) => x.id === 'test-league') }
-  const unknownItem = run({ exists: { test_league: null }, testLeagueCount: 0 }, [err('exists.test_league', 'permission denied for schema public')])
+  const unknownItem = run({ exists: { test_league: null }, testLeagueCount: 0 }, [err('exists.test_league')])
   assert.equal(unknownItem.status, 'fail')
-  assert.match(unknownItem.detail, /test_league 無法確認（權限不足或查詢失敗：permission denied for schema public）/)
+  assert.match(unknownItem.detail, /test_league 無法確認（權限不足或查詢失敗：權限不足（42501））/)
   assert.doesNotMatch(unknownItem.detail, /不存在/, '不能寫成資料表不存在')
   const noReason = run({ exists: { test_league: null }, testLeagueCount: 0 })
   assert.equal(noReason.status, 'fail')
@@ -465,7 +470,7 @@ test('#517 重現 1（假資料庫）：有 schema USAGE、沒有資料表 SELEC
   for (const id of ['migrations', 'cron', 'vault', 'test-league', 'history-epoch', 'ratings-empty', 'runs']) {
     assert.equal(s[id], 'fail', `${id} 要未通過`)
     assert.match(detailOf(checks, id), UNCONFIRMED, id)
-    assert.match(detailOf(checks, id), /permission denied for table/, id)
+    assert.match(detailOf(checks, id), /權限不足（42501）/, id)
   }
   assert.equal(s.flag, 'warn')
   assert.match(detailOf(checks, 'flag'), /無法確認開關目前的值/)
@@ -503,7 +508,7 @@ test('SESSION_SETUP：begin read only 開頭、30 秒逾時、set local row_secu
   assert.ok(SESSION_SETUP.includes("set local statement_timeout = '30s'"))
   assert.ok(SESSION_SETUP.includes('set local row_security = off'))
   assert.ok(SESSION_SETUP.indexOf('set local row_security = off') > 0, 'set local 要在 begin 之後（交易內才有效）')
-  const script = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
+  const script = fs.readFileSync(new URL('../scripts/lib/rating-preseason-run.mjs', import.meta.url), 'utf8')
   assert.match(script, /for \(const statement of SESSION_SETUP\) await client\.query\(statement\)/)
   assert.doesNotMatch(script.replace(/^\s*\/\/.*$/gm, ''), /client\.query\('begin read only'\)/, '不能在腳本裡另外寫死，漏掉 row_security')
 })
@@ -524,12 +529,12 @@ test('RLS 靜默過濾：執行 SESSION_SETUP（含 row_security = off）後，�
   const facts = await collectFacts(db.q)
   assert.equal(db.state.aborted, false, 'savepoint 還原，交易恢復')
   assert.deepEqual(facts.queryErrors.map((e) => e.id).sort(), ['flag', 'historyBefore', 'historyCount', 'ratingsCount'])
-  assert.ok(facts.queryErrors.every((e) => /row-level security/.test(e.message)))
+  assert.ok(facts.queryErrors.every((e) => e.code === '42501' && e.summary === '受列級安全（RLS）限制，無法讀取'), 'RLS 擋住：代碼 42501 與內建說明（不留原始訊息）')
   const checks = evaluateChecks(facts, EVAL_OPTS)
   const s = by(checks)
   const d = (id) => checks.find((c) => c.id === id).detail
   assert.equal(s['ratings-empty'], 'fail')
-  assert.match(d('ratings-empty'), /無法確認（權限不足或查詢失敗：query would be affected by row-level security policy/)
+  assert.match(d('ratings-empty'), /無法確認（權限不足或查詢失敗：受列級安全（RLS）限制，無法讀取（42501）/)
   assert.equal(s['history-epoch'], 'fail')
   assert.match(d('history-epoch'), /無法確認/)
   assert.equal(s.flag, 'warn')
@@ -551,7 +556,7 @@ test('有 BYPASSRLS 的角色（Supabase 的 postgres）不受 row_security = of
 // ───────── 總開關無法確認時的標題（#521 建議 2）─────────
 test('總開關 rating_enabled：無法確認時標題是中性的「狀態」，不能寫「維持關閉」；確認是關閉時才寫「維持關閉」', () => {
   const base = { ...good(), ratingEnabled: null }
-  const unreadableFlag = evaluateChecks({ ...base, queryErrors: [{ id: 'flag', message: 'permission denied for table system_settings' }] }, EVAL_OPTS).find((c) => c.id === 'flag')
+  const unreadableFlag = evaluateChecks({ ...base, queryErrors: [err('flag')] }, EVAL_OPTS).find((c) => c.id === 'flag')
   assert.equal(unreadableFlag.status, 'warn')
   assert.equal(unreadableFlag.title, '總開關 rating_enabled 狀態')
   assert.match(unreadableFlag.detail, /無法確認/)

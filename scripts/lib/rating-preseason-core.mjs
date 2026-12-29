@@ -2,6 +2,7 @@
 // scripts/rating-preseason-check.mjs 負責「唯讀地蒐集事實」，這裡負責「事實 → 通過／未通過」。
 import { WEEKLY_STAT_COLUMNS, RATING_SEASON_START } from '../../src/lib/shared/ratingInputs.js'
 import { RATING_EPOCH_DATE } from '../../src/lib/shared/ratingReplay.js'
+import { describeSafe } from './rating-safe-error.mjs'
 
 // 啟用前必須已套用並登記的 migration（之後新增積分 migration 時，在這裡加一行並更新 #498 的清單）
 export const REQUIRED_MIGRATIONS = Object.freeze([
@@ -23,6 +24,8 @@ export const DISABLE_SQL = `update public.system_settings set value_bool = false
 const item = (id, title, status, detail = '') => ({ id, title, status, detail })
 const ok = (cond) => (cond ? 'pass' : 'fail')
 const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
+// 查詢 id 只接受固定格式（英數、點、底線）；其他字元一律不輸出
+const safeId = (id) => (typeof id === 'string' && /^[A-Za-z0-9_.]{1,60}$/.test(id) ? id : '?')
 
 /**
  * facts（唯讀查詢的結果，欄位見 scripts/rating-preseason-check.mjs 的 collectFacts）：
@@ -45,7 +48,7 @@ const isDate = (s) => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s)
  *   exists                    { 物件名: true | false | null }（資料表、函式、cron、vault 存不存在；沒有這個欄位時視為都存在）。
  *                             false＝確定不存在；null＝無法確認（存在檢查本身失敗，例如權限不足），原因在 queryErrors（id 是 exists.<名稱>）。
  *                             兩者對應的檢查都會「未通過」，但說明不同：不存在 → 說明是哪個物件不存在；無法確認 → 寫「無法確認（權限不足或查詢失敗：…）」，不能寫成不存在（#512）
- *   queryErrors               [{ id, message }]（有查詢意外失敗；已用 savepoint 還原，其他檢查照常）
+ *   queryErrors               [{ id, code, summary }]（有查詢意外失敗；已用 savepoint 還原，其他檢查照常）。只有查詢 id、安全代碼與內建說明，沒有原始錯誤訊息（#521）
  * 回傳 [{ id, title, status: 'pass' | 'fail' | 'warn' | 'info', detail }]
  */
 export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch = RATING_EPOCH_DATE } = {}) {
@@ -54,7 +57,8 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
   const errs = f.queryErrors || []
   const missing = (k) => f.exists?.[k] === false // 明確知道「不存在」才算；沒有 exists 欄位時不判斷
   const unknown = (k) => f.exists?.[k] === null // 存在檢查本身失敗（權限不足等）：無法確認，不是「不存在」
-  const reasonOf = (e) => `無法確認（權限不足或查詢失敗：${e ? e.message : '原因不明'}）`
+  // 錯誤只顯示「內建說明（代碼）」；不信任也不輸出 queryErrors 裡的任何原始訊息（可能含連線字串、密碼、SQL；見 rating-safe-error.mjs，#521）
+  const reasonOf = (e) => `無法確認（權限不足或查詢失敗：${e ? describeSafe(e) : '原因不明'}）`
   const unknownWhy = (k) => reasonOf(errs.find((x) => x.id === `exists.${k}`))
   // 這一項需要的事實有沒有「讀不到」（#517）：資料查詢失敗（queryErrors 有該查詢的 id），或存在檢查失敗（exists[k] === null → 後面的查詢被跳過）。
   // 「讀不到」不能當成「查得到而且是空的」：回「無法確認（…）」說明，呼叫端把這一項標成未通過（總開關 flag 是注意），不顯示通過、0 列、缺少設定或預設關閉。
@@ -178,7 +182,7 @@ export function evaluateChecks(facts, { seasonStart = RATING_SEASON_START, epoch
   else out.push(item('runs', RUNS_TITLE, r.n === 0 ? 'warn' : r.failed > 0 ? 'fail' : 'pass',
     r.n === 0 ? '沒有紀錄：網站尚未部署，或排程尚未執行' : `${r.n} 筆、失敗 ${r.failed} 筆、最近一筆 ${r.last}`))
   // 有查詢意外失敗：事實不完整，不能當作通過（上面各項已盡量用「無法確認」說明；這一項把原始錯誤列出來）
-  if (errs.length) out.push(item('queries', '檢查用的查詢都成功執行', 'fail', errs.map((e) => `${e.id}：${e.message}`).join('；')))
+  if (errs.length) out.push(item('queries', '檢查用的查詢都成功執行', 'fail', errs.map((e) => `${safeId(e.id)}：${describeSafe(e)}`).join('；')))
   return out
 }
 
