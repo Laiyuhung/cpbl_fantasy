@@ -1,6 +1,6 @@
 // 玩家積分（issue #484）啟用前檢查（#498 的清單）：只讀，不寫入任何資料。
 //   npm run rating:preseason                    # 清單報告印到標準輸出
-//   npm run rating:preseason -- --out report.md # 寫到檔案
+//   npm run --silent rating:preseason -- --out report.md # 寫到檔案（--silent：npm 不回顯指令，你輸入的路徑不會被印出來）
 // 請用上面的 npm 指令（帶 --no-warnings）：直接 `node scripts/rating-preseason-check.mjs` 時，Node 會因為匯入 src/lib/shared 的檔案
 //   （package.json 沒有 "type"）在 stderr 印出 MODULE_TYPELESS_PACKAGE_JSON 警告，內容含專案的絕對路徑（#528）。
 //   警告在載入靜態 import 時就發出，早於這個檔案的任何程式碼，所以只能從指令列關掉。

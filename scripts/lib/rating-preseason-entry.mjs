@@ -22,8 +22,9 @@ export const MISSING_PG_MESSAGE = '需要 pg：請先在專案資料夾執行 np
  * @param {Record<string, string|undefined>} o.env 會被修改
  * @returns {{ ok: true } | { ok: false, message: string }} message 是固定文字＋安全摘要（例如「無法讀取 .env.local：路徑是資料夾（EISDIR）」）
  */
-export function loadEnvFiles({ exists, readText, env, files = ENV_FILES }) {
-  for (const file of files) {
+export function loadEnvFiles({ exists, readText, env }) {
+  // 檔名只用固定清單（不接受呼叫端傳入），錯誤訊息裡的檔名因此不可能是絕對路徑（Codex 審查 #529）
+  for (const file of ENV_FILES) {
     let text
     try {
       if (!exists(file)) continue

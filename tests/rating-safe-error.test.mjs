@@ -88,6 +88,26 @@ test('代碼只接受白名單：已知的 SQLSTATE（完整代碼或已知類�
   assert.equal(formatSafeError(Object.assign(new Error('lock not available'), { code: '55P03' })), GENERIC_SUMMARY)
 })
 
+test('SQLSTATE 類別白名單固定是這 13 類（逐類用代表性代碼驗證）；其他 1283 種兩碼前綴一律不輸出代碼', () => {
+  // 預期清單寫死在測試裡，不從被測模組動態讀取：類別被誤刪或誤加都會失敗（Codex 審查 #529 建議 3）
+  const EXPECTED_CLASSES = {
+    '08': '連線失敗', '22': '資料格式錯誤', '23': '資料約束錯誤', '25': '交易狀態錯誤', '28': '認證失敗', '40': '交易衝突（可重試）',
+    '42': '語法或物件錯誤', '53': '資源不足', '54': '超出資料庫限制', '57': '操作被中止或資料庫無法使用', '58': '系統錯誤',
+    XX: '資料庫內部錯誤', P0: '資料庫函式錯誤',
+  }
+  assert.equal(Object.keys(EXPECTED_CLASSES).length, 13)
+  for (const [cls, summary] of Object.entries(EXPECTED_CLASSES)) {
+    const code = `${cls}ZZZ` // 不在 BY_SQLSTATE 裡的代表性代碼，只能靠類別辨識
+    assert.equal(safeCode(code), code, cls)
+    assert.deepEqual(safeErrorSummary(Object.assign(new Error('x'), { code })), { code, summary }, cls)
+    assert.equal(describeSafe({ code, summary }), `${summary}（${code}）`, cls)
+  }
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const accepted = []
+  for (const a of chars) for (const b of chars) if (safeCode(`${a}${b}ZZZ`)) accepted.push(`${a}${b}`)
+  assert.deepEqual(accepted.sort(), Object.keys(EXPECTED_CLASSES).sort(), '只有這 13 類會被當成代碼')
+})
+
 test('白名單內的每個代碼都有內建說明（不會出現「有代碼但用通用說明」）', () => {
   const src = fs.readFileSync(new URL('../scripts/lib/rating-safe-error.mjs', import.meta.url), 'utf8')
   const block = (name) => src.slice(src.indexOf(`const ${name} = {`), src.indexOf('}', src.indexOf(`const ${name} = {`)))
