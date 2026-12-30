@@ -55,9 +55,17 @@ test('靜態：finish_draft_for_league 的本體＝20270171 DRAFT END 迴圈本�
 
 // ───────────── 等價：同一份資料、同一個亂數種子，兩個資料庫的結果完全相同 ─────────────
 /** 用 JS 產生固定的 UUID，兩個資料庫寫入完全相同的資料 */
+// 開始計分日用「台灣今天」往前後推算（#535 審查）：寫死日期的話，過了那天收尾案例就會在同一次呼叫被開季（in season）
+const twDate = (ms, days) => {
+  const d = new Date(ms + 8 * 3600_000)
+  d.setUTCDate(d.getUTCDate() + days)
+  return `${d.getUTCFullYear()}.${d.getUTCMonth() + 1}.${d.getUTCDate()}`
+}
 function buildPlan() {
   const leagues = []
-  const add = (name, { teams, rounds, status, lastPickAgo, liveDraftIn = null, startScoring = '2027.3.29', unfreeze = '1 day', weeks = 4, picked = true }) => {
+  const now = Date.now()
+  const future = twDate(now, 30) // 收尾案例：開始計分日在 30 天後，收尾後停在 post-draft & pre-season
+  const add = (name, { teams, rounds, status, lastPickAgo, liveDraftIn = null, startScoring = future, unfreeze = '1 day', weeks = 4, picked = true }) => {
     const members = Array.from({ length: teams }, () => randomUUID())
     const players = Array.from({ length: teams * rounds }, () => randomUUID())
     leagues.push({ name, id: randomUUID(), members, players, teams, rounds, status, lastPickAgo, liveDraftIn, startScoring, unfreeze, weeks, picked })
@@ -67,9 +75,9 @@ function buildPlan() {
   add('收尾：6 隊、解凍 2 天', { teams: 6, rounds: 2, status: 'drafting now', lastPickAgo: 16, unfreeze: '2 days' })
   add('不收尾：最後一手 5 分鐘前', { teams: 4, rounds: 2, status: 'drafting now', lastPickAgo: 5 })
   add('開放選秀室：選秀前 10 分鐘', { teams: 4, rounds: 2, status: 'pre-draft', liveDraftIn: '10 minutes', picked: false })
-  add('開季：post-draft 且開始計分日已過', { teams: 4, rounds: 2, status: 'post-draft & pre-season', startScoring: '2026.1.1', picked: false })
+  add('開季：post-draft 且開始計分日已過', { teams: 4, rounds: 2, status: 'post-draft & pre-season', startScoring: twDate(now, -1), picked: false })
   const extraPlayers = Array.from({ length: 6 }, () => randomUUID()) // 沒被任何聯盟選走的球員（進 Waiver）
-  return { leagues, extraPlayers, now: Date.now() }
+  return { leagues, extraPlayers, now }
 }
 
 async function applyPlan(db, plan) {
@@ -209,4 +217,17 @@ test('migration：沒套用 20270171 時明確報錯；可重複套用；只有 
   } finally {
     await db.close()
   }
+})
+
+test('靜態比對在 CRLF 換行下也成立：readRepo 統一成 LF（Windows 的 git 可能取出 CRLF，#535 審查）', async () => {
+  const { normalizeEol } = await import('./pglite-league-fixture.mjs')
+  for (const text of [OLD, MIG, ROLLBACK]) {
+    const crlf = text.replace(/\n/g, '\r\n')
+    assert.notEqual(crlf, text)
+    assert.equal(normalizeEol(crlf), text)
+  }
+  // 用 CRLF 版本走一次同樣的比對：先統一換行，再取函式與迴圈本體
+  const oldLifecycle = fnSql(normalizeEol(OLD.replace(/\n/g, '\r\n')), 'update_league_lifecycle')
+  const finish = fnSql(normalizeEol(MIG.replace(/\n/g, '\r\n')), 'finish_draft_for_league')
+  assert.ok(finish.includes(loopBody(oldLifecycle)))
 })
