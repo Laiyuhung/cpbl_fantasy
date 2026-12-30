@@ -1,7 +1,7 @@
 # 玩家積分系統（#484）監控查詢
 
 給維護者在 Supabase SQL Editor 直接貼上使用的唯讀查詢（全部是 `select`，不會改任何資料）。開啟總開關前的檢查請用
-`node scripts/rating-preseason-check.mjs`（見 issue #498）；這份文件是「開啟之後」每天、每週要看的東西。
+`npm run rating:preseason`（見 issue #498；寫到檔案用 `npm run rating:preseason -- --out report.md`）；這份文件是「開啟之後」每天、每週要看的東西。
 
 > 「已參賽帳號」＝ `manager_ratings` 裡有一列的玩家（第一場結算時才會有列，沒打過的帳號不在表內，視為 500）。
 

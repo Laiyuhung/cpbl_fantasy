@@ -3,15 +3,14 @@
 // 為什麼要有這個（審查發現）：pg 與 Node 的錯誤訊息可能含連線字串（帳號、密碼、主機）、被執行的 SQL、token、金鑰、檔案路徑。
 //   以前只取訊息第一行、截斷到 200 字元，短 SQL、連線網址、密碼仍會原樣進 queryErrors 與報告（stdout、stderr、--out 檔）。
 // 做法：**完全不輸出原始 error.message、stack、detail、hint、query、where、檔案路徑**。只輸出兩樣東西：
-//   1. code：固定格式的錯誤代碼（PostgreSQL SQLSTATE 5 碼，或 Node／TLS 的大寫代碼）。只接受符合格式的字串，
-//      所以不可能把訊息內容當成代碼輸出。
+//   1. code：已知的錯誤代碼（PostgreSQL SQLSTATE 5 碼且屬於下面列出的代碼或類別，或 BY_NODE 清單裡的 Node／TLS 代碼）。
+//      只看格式還不夠：任何 E 開頭的大寫字串、任何 5 碼大寫英數都符合格式（例如 'EXAMPLE_SECRET_KEY_123'、'ABCDE'），
+//      所以改成白名單，不認得的代碼一律不輸出（#528）。
 //   2. summary：從「內建的固定說明清單」挑出來的繁體中文說明；沒有對應就用通用說明。
 //   訊息文字只用來「分類」（例如判斷是不是 RLS 擋住、是不是逾時），絕不會被輸出。
 // 純函式、沒有相依，可在測試直接 import。
 
 const SQLSTATE = /^[0-9A-Z]{5}$/
-// Node 的 errno 風格（ECONNREFUSED…）或 ERR_ 開頭的代碼；其他字串（例如被塞進去的 token）一律不當代碼
-const NODE_CODE = /^(E[A-Z0-9_]{2,29}|ERR_[A-Z0-9_]{1,30})$/
 
 // PostgreSQL SQLSTATE 的固定說明（完整代碼）
 const BY_SQLSTATE = {
@@ -80,11 +79,17 @@ export const KNOWN_SUMMARIES = new Set([
   GENERIC_SUMMARY, GENERIC_CONNECT_SUMMARY, GENERIC_FILE_SUMMARY,
 ])
 
-/** 代碼格式檢查：只有固定格式的字串才算代碼（訊息內容不可能被當成代碼輸出） */
-export const safeCode = (c) => (typeof c === 'string' && (SQLSTATE.test(c) || NODE_CODE.test(c) || Object.hasOwn(BY_NODE, c)) ? c : null)
+/** SQLSTATE 只接受「有固定說明的完整代碼」或「類別（前兩碼）在 BY_CLASS 裡」的代碼 */
+const isKnownSqlState = (c) => SQLSTATE.test(c) && (Object.hasOwn(BY_SQLSTATE, c) || Object.hasOwn(BY_CLASS, c.slice(0, 2)))
 
 /**
- * 錯誤 → { code, summary }。summary 一定來自內建清單；code 只有固定格式或 null。
+ * 代碼白名單（#528）：只有已知的 SQLSTATE（見 isKnownSqlState）或 BY_NODE 的鍵才算代碼，其他字串一律 null。
+ * 這樣就算有人把 token、金鑰塞進 error.code，只要不是清單裡的固定代碼，就不會被印出來。
+ */
+export const safeCode = (c) => (typeof c === 'string' && (isKnownSqlState(c) || Object.hasOwn(BY_NODE, c)) ? c : null)
+
+/**
+ * 錯誤 → { code, summary }。summary 一定來自內建清單；code 只有白名單內的代碼或 null。
  * fallback：沒有任何線索時用的通用說明（連線階段用 GENERIC_CONNECT_SUMMARY、檔案操作用 GENERIC_FILE_SUMMARY）。
  */
 export function safeErrorSummary(err, { fallback = GENERIC_SUMMARY } = {}) {
@@ -96,7 +101,7 @@ export function safeErrorSummary(err, { fallback = GENERIC_SUMMARY } = {}) {
     if (code === '42501' && /row-level security/i.test(text)) return { code, summary: '受列級安全（RLS）限制，無法讀取' }
     return { code, summary: BY_SQLSTATE[code] }
   }
-  if (code && SQLSTATE.test(code) && BY_CLASS[code.slice(0, 2)]) return { code, summary: BY_CLASS[code.slice(0, 2)] }
+  if (code && BY_CLASS[code.slice(0, 2)]) return { code, summary: BY_CLASS[code.slice(0, 2)] }
   // 沒有（可辨識的）代碼：用訊息分類，只決定要用哪一句內建說明
   if (/row-level security/i.test(text)) return { code, summary: '受列級安全（RLS）限制，無法讀取' }
   if (/password authentication|authentication failed/i.test(text)) return { code, summary: '認證失敗' }

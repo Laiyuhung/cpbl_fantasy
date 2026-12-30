@@ -86,6 +86,7 @@ npm run dev                  # http://localhost:3000
 | `npm run api:sweep -- snapshot <檔案>` / `compare <檔案>` | API 契約掃描：重構前存基準、重構後比對（需設定 `SWEEP_MANAGER_NAME`，只打 GET） |
 | `node --no-warnings --conditions=react-server scripts/test-live-sync.mjs` | 即時同步測試（記憶體假資料庫，不碰正式資料庫） |
 | `npm run cpbl:ingest -- --dry-run` | 列出會抓哪些比賽（不打官網） |
+| `npm run rating:preseason` | 玩家積分開啟前的唯讀檢查（#498；需要 `.env.local` 的 `SUPABASE_DB_URL`，寫到檔案加 `-- --out report.md`） |
 | `node scripts/gen-api-list.mjs` | 重新產生 [docs/api-routes.md](docs/api-routes.md) |
 | `node scripts/gen-route-map.mjs` | 重新產生 [docs/architecture/route-map.md](docs/architecture/route-map.md)（API route 與領域的對照，有測試檢查是否過期） |
 | `npm run preview` / `npm run deploy` | Cloudflare 本機預覽／部署（需要 Cloudflare 帳號；Windows 上 OpenNext 不完全相容，建議用 WSL 或交給 Cloudflare Workers Builds 在 Linux 上建置） |

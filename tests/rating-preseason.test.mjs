@@ -136,10 +136,11 @@ test('必要的 migration 清單與 supabase/migrations 內的積分 migration �
   assert.deepEqual([...files].sort(), [...REQUIRED_MIGRATIONS].sort())
 })
 
-test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約（流程在 rating-preseason-run.mjs，入口腳本負責環境變數）', () => {
+test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit code 契約（流程在 rating-preseason-run.mjs，環境變數與 pg 在 rating-preseason-entry.mjs）', () => {
   const entry = fs.readFileSync(new URL('../scripts/rating-preseason-check.mjs', import.meta.url), 'utf8')
+  const entryLib = fs.readFileSync(new URL('../scripts/lib/rating-preseason-entry.mjs', import.meta.url), 'utf8')
   const runner = fs.readFileSync(new URL('../scripts/lib/rating-preseason-run.mjs', import.meta.url), 'utf8')
-  const src = entry + '\n' + runner
+  const src = entry + '\n' + entryLib + '\n' + runner
   const code = src.replace(/^\s*\/\/.*$/gm, '') // 註解不算（註解裡也會提到 begin read only）
   // 唯讀交易的開始（begin read only）與逾時、row_security = off 都在 SESSION_SETUP（#521），腳本逐句執行
   assert.equal(SESSION_SETUP[0], 'begin read only')
@@ -150,7 +151,7 @@ test('腳本只讀：唯讀交易、結束 rollback、不印連線字串、exit 
   assert.doesNotMatch(src, /console\.\w+\([^)]*(process\.env\.SUPABASE_DB_URL|connectionString)/, '不印連線字串（只提示變數名稱可以）')
   assert.doesNotMatch(src, /(process\.stdout\.write|console\.\w+)\(\s*(process\.env|client\b)/, '不直接印環境變數或連線物件')
   assert.match(entry, /process\.exit\(code\)/)
-  assert.match(entry, /process\.exit\(2\)/)
+  assert.match(entryLib, /return 2/, '讀不到 .env 檔、沒有連線設定、沒有 pg 都回 2（行為測試在 tests/rating-preseason-entry.test.mjs）')
 })
 
 test('查詢只讀：每個查詢都是 select、沒有寫入或 DDL、Vault 只讀名稱不讀內容', () => {
