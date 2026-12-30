@@ -468,16 +468,16 @@
 
 ## 4. PR 拆分、migration 編號、測試計畫、風險
 
-> 目前最新 migration 為 `20270172`；`20270173`～`20270175` 已預留給其他 PR，**本專案從 `20270176` 起編**。所有 SQL 由維護者自己在 Supabase 執行，PR 合併並審過後才貼；每支附 rollback 與可重複執行。
+> 目前最新 migration 為 `20270172`；`20270173`～`20270175` 已預留給其他 PR，`20270176` 已被 #532（自動產生前清殘留 Waiver）使用，**本專案從 `20270177` 起編**；P2 修改 `auto_generate_draft_picks` 時要以 `20270176` 的定義為基底。所有 SQL 由維護者自己在 Supabase 執行，PR 合併並審過後才貼；每支附 rollback 與可重複執行。
 
 | PR | 內容 | migration（預留） | 依賴 |
 |---|---|---|---|
-| **P1**（建議先做） | 抽出 `finish_draft_for_league`：`update_league_lifecycle` 的 DRAFT END 迴圈本體搬成函式，行為完全不變；抽出前後等價測試 | `20270176_finish_draft_function.sql` | 無（若採方案 A 則整個 PR 省略） |
-| **P2** | 設定模型：`Draft Type = 'Manual Entry'`（含 check 約束）、`manual_draft_deadline` 欄位、規則／歷史頁／續開（期限不沿用）、`leagueSettingsSchema`、labels、鎖定原因骨架、期限驗證；**建立與編輯表單先不列出「手動登錄」選項**（P5 才公開，見下方部署順序）；`unfinalize_league_teams`（修正解鎖缺口，即時選秀受益）與 PATCH finalized 改用；**即時選秀防線與取鎖順序**：`_draft_build_picks` 抽出、`draft_init`／`draft_make_pick`／`draft_tick_league`／`auto_generate_draft_picks`／`draft_reorder` 加 `draft_type` 檢查、統一取鎖順序與鎖內重查（2.5.1、2.5.2），`initDraft` 與 `/draft/queue` 的網站端檢查 | `20270177_manual_draft_settings.sql`（欄位、約束、`unfinalize_league_teams`、即時選秀函式的防線與取鎖順序） | 無 |
-| **P3** | 離線登錄資料庫：三張表（含 `draft_id`）、`offline_draft_start/save/submit/discard`、設定觸發器、`transfer_league_manager` 改取 `league_join` 並在鎖內檢查登錄列（2.5.3）、`offlineDraftRules.js` 與 JS↔SQL 對照測試（先不接畫面與 API） | `20270178_offline_draft_tables.sql`、`20270179_offline_draft_functions.sql` | P2（解鎖函式、期限欄位）；P1（若採 B2） |
+| **P1**（建議先做） | 抽出 `finish_draft_for_league`：`update_league_lifecycle` 的 DRAFT END 迴圈本體搬成函式，行為完全不變；抽出前後等價測試 | `20270177_finish_draft_function.sql` | 無（若採方案 A 則整個 PR 省略） |
+| **P2** | 設定模型：`Draft Type = 'Manual Entry'`（含 check 約束）、`manual_draft_deadline` 欄位、規則／歷史頁／續開（期限不沿用）、`leagueSettingsSchema`、labels、鎖定原因骨架、期限驗證；**建立與編輯表單先不列出「手動登錄」選項**（P5 才公開，見下方部署順序）；`unfinalize_league_teams`（修正解鎖缺口，即時選秀受益）與 PATCH finalized 改用；**即時選秀防線與取鎖順序**：`_draft_build_picks` 抽出、`draft_init`／`draft_make_pick`／`draft_tick_league`／`auto_generate_draft_picks`／`draft_reorder` 加 `draft_type` 檢查、統一取鎖順序與鎖內重查（2.5.1、2.5.2），`initDraft` 與 `/draft/queue` 的網站端檢查 | `20270178_manual_draft_settings.sql`（欄位、約束、`unfinalize_league_teams`、即時選秀函式的防線與取鎖順序） | 無 |
+| **P3** | 離線登錄資料庫：三張表（含 `draft_id`）、`offline_draft_start/save/submit/discard`、設定觸發器、`transfer_league_manager` 改取 `league_join` 並在鎖內檢查登錄列（2.5.3）、`offlineDraftRules.js` 與 JS↔SQL 對照測試（先不接畫面與 API） | `20270179_offline_draft_tables.sql`、`20270180_offline_draft_functions.sql` | P2（解鎖函式、期限欄位）；P1（若採 B2） |
 | **P4** | 領域與 API：service／repo／routes、通知、移轉擋（`transferBlock`）、後台監控、route 權限測試、gen-api-list／route-map | 無 | P3 |
 | **P5** | 畫面：設定頁區塊、編輯器、預覽與送出、概覽頁面板、手機版；**建立與編輯表單公開「手動登錄」選項** | 無 | P4 |
-| **P6** | 提醒排程與逾期處理、教學章節、`FUNCTIONS.md`／`rule-owners.md` | `20270180_offline_draft_reminders.sql` | P4 |
+| **P6** | 提醒排程與逾期處理、教學章節、`FUNCTIONS.md`／`rule-owners.md` | `20270181_offline_draft_reminders.sql` | P4 |
 | **P7** | 整合驗收：ZZ 假帳號與測試聯盟，順位方式×登錄情境跑完整流程（登錄→送出→`post-draft & pre-season`→開季前鎖定規則），外籍規則邊界、併發、放棄草稿、續開 | 無 | P1～P6 |
 
 **部署順序**：P2 雖然加入 `Manual Entry` 這個值，但在 P5 之前**不在建立與編輯表單列出**（`leagueSettingsSchema` 的選項清單維持只有 `Live Draft`，資料庫 check 約束先允許兩個值）。否則 P2 上線後就能建立手動登錄聯盟，卻要到 P3～P5 才有登錄功能，這些聯盟會卡在 `pre-draft`、沒有排程會處理。若某個 PR 之後要暫停，選項就一直保持隱藏。
