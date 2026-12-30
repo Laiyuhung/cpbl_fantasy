@@ -35,23 +35,25 @@
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
 | `draft_tick_all` | 每 10 秒掃描所有進行中的選秀，逐一呼叫 draft_tick_league | 排程 draft-tick |
-| `draft_tick_league` | 單一聯盟的選秀「滴答」：時間到就自動選人、推進輪次（也是網站在選秀室會呼叫的入口） | 程式；函式 draft_tick_all |
+| `draft_tick_league` | 單一聯盟的選秀「滴答」：時間到就自動選人、推進輪次（也是網站在選秀室會呼叫的入口）。手動登錄聯盟直接回 `manual_entry`（第二道防線，#503 P2，20270178） | 程式；函式 draft_tick_all |
 | `draft_choose_player` | 自動選秀要選誰：先取願望清單，再依 2026 球季 Z 分數排名，並遵守洋將上限 | 函式 draft_tick_league |
 | `draft_pick_duration_seconds` | 把「每次選秀時限」設定文字轉成秒數 | 函式 draft_init、draft_make_pick、draft_notify_progress、draft_tick_league |
 | `draft_roster_layout` | 選秀結束後，依守位資格把每隊球員自動排進先發／板凳 | 函式 repair_draft_roster_positions、update_league_lifecycle |
 | `_draft_match_try` | draft_roster_layout 內部用的二分圖配對（遞迴） | 函式 draft_roster_layout |
 | `repair_draft_roster_positions` | 【手動工具】對已經選完的聯盟重跑一次陣容排位 | 手動 |
-| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序：**依 league_settings.draft_order_type**（snake／linear；commissioner 在自動路徑時盟主還沒排，預設 snake），第 1 輪基準順序用 `order by random()` 隨機決定（不再依 joined_at）；產生時把 draft_order_decided_at 清成 null，Waiver 初始順位依第 1 輪倒序（寫入前先清掉該聯盟殘留的 Waiver 順位，避免撞上 uniq_league_rank，#532／20270176；選秀結束時 update_league_lifecycle 的 G-0 會以第 1 輪倒序重寫）（#511，20270174） | 函式 run_draft_maintenance（排程 draft-maintenance） |
+| `auto_generate_draft_picks` | 選秀開始前 12 小時內，為還沒有籤表的聯盟產生選秀順序：**依 league_settings.draft_order_type**（snake／linear；commissioner 在自動路徑時盟主還沒排，預設 snake），第 1 輪基準順序用 `order by random()` 隨機決定（不再依 joined_at）；產生時把 draft_order_decided_at 清成 null，Waiver 初始順位依第 1 輪倒序（寫入前先清掉該聯盟殘留的 Waiver 順位，避免撞上 uniq_league_rank，#532／20270176；選秀結束時 update_league_lifecycle 的 G-0 會以第 1 輪倒序重寫）（#511，20270174）。20270178（#503 P2）起不處理手動登錄聯盟，依 league_id 排序，每個聯盟先取 league_join → draft_tick 再重查條件 | 函式 run_draft_maintenance（排程 draft-maintenance） |
 | `fn_reset_failed_drafts` | 選秀開始超過 30 分鐘卻沒有人選，視為失敗，重置籤表與 Waiver 順位並記錄；同時把 draft_order_decided_at 清成 null（順序已刪除，「盟主已排」不再成立，#519，20270174）。全專案唯一會刪除 draft_picks 的路徑 | 函式 run_draft_maintenance（排程 draft-maintenance） |
 | `run_draft_maintenance` | 合併：先 fn_reset_failed_drafts，再 auto_generate_draft_picks（排程 draft-maintenance，每 30 分鐘） | 排程 draft-maintenance |
 | `assert_draft_grid` | 選秀時間必須落在整點或半點（:00／:30） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
 | `assert_draft_slot_free` | 選秀時間不能和別的聯盟撞（觸發器檢查用） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
 | `trg_draft_reschedule_slots_slot` | 觸發器：改期時段寫入前檢查 | 觸發器 draft_reschedule_slots |
 | `trg_league_settings_draft_slot` | 觸發器：聯盟設定改選秀時間時檢查 | 觸發器 league_settings |
+| `trg_league_settings_draft_guard` | 觸發器：已經產生籤表時不能改 draft_type（DRAFT_TYPE_LOCKED，#524 審查、#503 P2，20270178；之後 P3 會加上登錄草稿期間的設定鎖定） | 觸發器 league_settings（league_settings_draft_guard_trg） |
 | `update_draft_roster_updated_at` | 觸發器：draft_roster_assignments 更新時間 | 觸發器 draft_roster_assignments |
-| `draft_init` | 產生選秀順序：不給 p_pick_sequence＝依傳入的隊伍順序與輪數寫入 draft_picks（snake）；給了＝照網站端算好的整份序列（目前用在順序 linear，檢查長度、成員、每輪每人一次）。並設定開始時間，並把 league_settings.draft_order_decided_at 清成 null；已經產生過就拒絕（DRAFT_EXISTS）（#503、#511，20270172） | 程式 |
-| `draft_reorder` | 選秀開始前調整順位：與選秀引擎同一把鎖，檢查 pre-draft、已產生順序、沒有人被選走、成員集合相同；調整第 1 輪順序（linear 其他輪同一順序、snake 與 commissioner 其他輪依 S型連動），成功後把 draft_order_decided_at 設為現在（盟主已排）。不動 deadline。20270173（#521）起只更新「真的會變」的順位，並回傳 `changed`（有任何順位改變）、`changed_picks`、`saved_at`（儲存時間，用 clock_timestamp()）、`previous_first_round`，網站依此決定要不要通知（在同一個交易鎖內比較，兩個請求交錯也不會重複通知或漏通知）；舊函式沒有這些欄位時網站退回舊做法（#503、#511、#521，20270172、20270173） | 程式 |
-| `draft_make_pick` | 玩家在選秀室選人：鎖定該聯盟、驗證輪到誰／球員還沒被選／洋將上限，寫入選秀結果並推進到下一順位 | 程式 |
+| `draft_init` | 產生選秀順序：不給 p_pick_sequence＝依傳入的隊伍順序與輪數寫入 draft_picks（snake）；給了＝照網站端算好的整份序列（目前用在順序 linear，檢查長度、成員、每輪每人一次）。並設定開始時間，並把 league_settings.draft_order_decided_at 清成 null；已經產生過就拒絕（DRAFT_EXISTS）（#503、#511，20270172）。20270178（#503 P2）起取鎖順序 league_join → draft_tick，鎖內重查已鎖定隊伍（NOT_FINALIZED），手動登錄聯盟回 409 MANUAL_ENTRY_LEAGUE；寫入籤表改呼叫 `_draft_build_picks` | 程式 |
+| `_draft_build_picks` | 檢查整份序列並寫入空籤表（從 draft_init 抽出，內容不變；不取鎖、不檢查選秀方式）。revoke all，任何角色都不能直接呼叫，只給 draft_init（與之後的手動登錄開始）在內部用（#503 P2，20270178） | 函式 draft_init |
+| `draft_reorder` | 選秀開始前調整順位：與選秀引擎同一把鎖，檢查 pre-draft、已產生順序、沒有人被選走、成員集合相同；調整第 1 輪順序（linear 其他輪同一順序、snake 與 commissioner 其他輪依 S型連動），成功後把 draft_order_decided_at 設為現在（盟主已排）。不動 deadline。20270173（#521）起只更新「真的會變」的順位，並回傳 `changed`（有任何順位改變）、`changed_picks`、`saved_at`（儲存時間，用 clock_timestamp()）、`previous_first_round`，網站依此決定要不要通知（在同一個交易鎖內比較，兩個請求交錯也不會重複通知或漏通知）；舊函式沒有這些欄位時網站退回舊做法（#503、#511、#521，20270172、20270173）。20270178 起取鎖順序 league_join → draft_tick | 程式 |
+| `draft_make_pick` | 玩家在選秀室選人：鎖定該聯盟、驗證輪到誰／球員還沒被選／洋將上限，寫入選秀結果並推進到下一順位。手動登錄聯盟回 409 MANUAL_ENTRY_LEAGUE（#503 P2，20270178） | 程式 |
 | `reorder_draft_queue` | 重新排列自己的選秀待選清單（一次最多 500 筆） | 程式 |
 | `draft_broadcast` | 用 Supabase Realtime 對 draft-room-<聯盟> 頻道廣播「選秀有變動」，選秀室收到後重新讀取；失敗只記警告 | 函式 trg_draft_picks_broadcast_del、trg_draft_picks_broadcast_ins、trg_draft_picks_broadcast_row、trg_league_statuses_broadcast |
 | `draft_notify_progress` | 選秀進度通知：輪到你、快輪到你（含選秀開始）時發通知給對應玩家 | 函式 trg_draft_notify_pick、trg_draft_notify_start |
@@ -139,6 +141,7 @@
 | `join_league` | 加入聯盟：鎖定該聯盟，檢查狀態（選秀前）、隊伍名單是否已鎖定（已鎖定回 403）、重複加入、人數上限（別人尚未回覆的待處理邀請也占名額），建立成員資料 | 程式 |
 | `remove_league_member` | 退出／移除成員：隊伍名單已鎖定時不行，不能移除管理員本人 | 程式 |
 | `finalize_league_teams` | 鎖定隊伍名單（只有選秀前可以；成員人數必須是偶數）；已鎖定時直接回傳 alreadyFinalized，這個函式不會解除鎖定；鎖定後新成員不能加入、成員不能退出 | 程式 |
+| `unfinalize_league_teams` | 解除鎖定隊伍名單（#503 P2，20270178）：取 league_join 鎖，只有選秀前、而且還沒有籤表才刪鎖定紀錄（已有籤表回 409 DRAFT_EXISTS）；本來就沒鎖定回 alreadyUnfinalized | 程式 |
 | `transfer_league_manager` | 把某位成員的隊伍整個轉給另一位玩家（對戰、陣容、選秀順位、交易等相關資料的擁有者逐表改成新玩家）；管理員不能被移轉、新玩家不能已在聯盟內或在相關資料表已有資料，回傳各表更新結果 | 函式 accept_league_transfer_request；程式 |
 | `accept_league_transfer_request` | 接受「隊伍移轉請求」：驗證請求仍有效、未過期、是被指定的新玩家，再呼叫 transfer_league_manager | 程式 |
 

@@ -96,10 +96,10 @@ test('選秀前（沒有選秀順序）：什麼都可以改', () => {
   for (const change of Object.values(CHANGES)) assert.deepEqual(violate('pre-draft', change), [])
 })
 
-test('選秀順序已產生：只鎖「選秀時間」「每次選秀時限」與「選秀順位方式」', () => {
+test('選秀順序已產生：只鎖「選秀方式」「選秀時間」「每次選秀時限」與「選秀順位方式」（選秀方式 #503 P2 加入）', () => {
   for (const [key, change] of Object.entries(CHANGES)) {
     const v = violate('pre-draft', change, { hasDraftOrder: true })
-    const expected = expectedKeys(key).filter((k) => k === 'Live Draft Time' || k === 'Live Draft Pick Time' || k === 'Draft Order Type')
+    const expected = expectedKeys(key).filter((k) => k === 'Live Draft Time' || k === 'Live Draft Pick Time' || k === 'Draft Order Type' || k === 'Draft Type')
     assert.deepEqual(v.map((x) => x.key).sort(), expected, key)
     assert.ok(v.every((x) => x.reason === 'draft-order'))
   }

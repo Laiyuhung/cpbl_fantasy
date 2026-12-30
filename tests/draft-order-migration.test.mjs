@@ -163,12 +163,15 @@ test('設定：draft_order_decided_at 由伺服器維護，不是使用者填的
   // 20270172 建立欄位並由 draft_init／draft_reorder 寫入；20270173（#521）把 draft_reorder 改成回傳 changed／saved_at，儲存時間改用 clock_timestamp()；
   // 20270174（#511、#519）：自動產生籤表與重置選秀也把它清成 null（都是資料庫函式，網站程式不寫）
   // 20270176（#532）：auto_generate_draft_picks 的新定義沿用 20270174 的本體（同樣把它清成 null），只多了先刪殘留 Waiver
-  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql', '20270176_auto_generate_clear_stale_waiver.sql'])
+  // 20270178（#503 P2）：draft_init、draft_reorder、auto_generate_draft_picks 的新定義（取鎖順序與手動登錄防線），寫入方式不變
+  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql', '20270176_auto_generate_clear_stale_waiver.sql', '20270178_manual_draft_settings.sql'])
 })
 
-test('formToRow／rowToForm：只有線上即時選秀才存順位方式，其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {
+test('formToRow／rowToForm：線上即時選秀與手動登錄才存順位方式（#503 P2），其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {
   const f = defaultSettings({ startScoring: '2027.3.27', playoffsStart: '2027.8.28', leagueName: 'L' })
   for (const t of DRAFT_ORDER_TYPES) { f.general['Draft Order Type'] = t; assert.equal(formToRow(f).draft_order_type, t) }
+  f.general['Draft Order Type'] = 'linear'; f.general['Draft Type'] = 'Manual Entry'
+  assert.equal(formToRow(f).draft_order_type, 'linear', '手動登錄也用順位方式決定第 1 輪順序（設計文件 2.2）')
   f.general['Draft Order Type'] = 'commissioner'; f.general['Draft Type'] = 'Snake Draft'
   assert.equal(formToRow(f).draft_order_type, 'snake')
   f.general['Draft Order Type'] = 'zigzag'; f.general['Draft Type'] = 'Live Draft'
@@ -206,8 +209,9 @@ test('設定鎖定：選秀順序一旦產生，順位方式鎖定；選秀後�
 
 test('伺服器 PUT /api/league-settings：用 omitUnchangedDraftOrderType 包 formToRow（建立與編輯都是）', () => {
   const src = read('src/app/api/league-settings/route.js')
-  assert.match(src, /\.\.\.omitUnchangedDraftOrderType\(formToRow\(settings\)\)/)
-  assert.match(src, /omitUnchangedDraftOrderType\(formToRow\(settings\), currentSettings\)/)
+  // #503 P2：外面再包一層 omitUnchangedManualDraftDeadline（同樣是 migration 還沒套用時的相容處理）
+  assert.match(src, /\.\.\.omitUnchangedManualDraftDeadline\(omitUnchangedDraftOrderType\(formToRow\(settings\)\)\)/)
+  assert.match(src, /omitUnchangedManualDraftDeadline\(omitUnchangedDraftOrderType\(formToRow\(settings\), currentSettings\), currentSettings\)/)
 })
 
 test('通知：選秀順位調整用既有的「draft」種類（已登記、有個別開關），說明文字有提到，沒有重新亂排', () => {

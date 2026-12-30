@@ -3,6 +3,7 @@ import { fieldLabel, optionLabel } from '@/components/leagueForm/labels'
 import { SCORING_TYPE_LABELS } from '@/components/overview/shared'
 import { Panel, fmtDay } from './ui'
 import { draftOrderLabel } from '@/lib/shared/draftSequence'
+import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
 import StatName from '@/components/StatName'
 
 // 聯盟設定：當年的計分方式、計分項目、陣容、規則。（資料取自聯盟設定，賽季結束後不會再改）
@@ -50,6 +51,9 @@ export default function SettingsTab({ data }) {
               ))}
               {group === 'General' && s.live_draft_time && (
                 <div className="flex items-start justify-between gap-4 px-4 py-2.5 text-sm sm:px-6"><dt className="text-slate-500 dark:text-slate-400">{fieldLabel('Live Draft Time')}</dt><dd className="text-right font-bold text-slate-900 dark:text-white">{fmtDay(s.live_draft_time)}</dd></div>
+              )}
+              {group === 'General' && s.draft_type === 'Manual Entry' && s.manual_draft_deadline && (
+                <div className="flex items-start justify-between gap-4 px-4 py-2.5 text-sm sm:px-6"><dt className="text-slate-500 dark:text-slate-400">{fieldLabel('Manual Draft Deadline')}</dt><dd className="text-right font-bold text-slate-900 dark:text-white">{manualDeadlineFromIso(s.manual_draft_deadline)}</dd></div>
               )}
             </dl>
           </Panel>

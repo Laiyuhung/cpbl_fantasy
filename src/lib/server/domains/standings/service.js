@@ -166,6 +166,30 @@ export async function setTeamsFinalized(leagueId, userId, isFinalized) {
     return { data: result.record, message: '隊伍已鎖定' }
   }
 
+  // 解除鎖定：資料庫 unfinalize_league_teams 取 league_join 鎖（與鎖定、加入、退出、產生籤表同一把），鎖內重查狀態與「沒有籤表」（#503 P2）。
+  // 已經產生選秀順序就不能再解除（以前只有畫面隱藏開關，直接呼叫 API 會留下「已解除鎖定但有籤表」，之後成員一變就和籤表對不上）。
+  const { data: result, error } = await repo.unfinalizeTeamsRpc(leagueId, userId)
+  if (error && isMissingFunction(error)) return unfinalizeWithoutRpc(leagueId)
+  if (error) {
+    console.error('Error unfinalizing league teams:', error)
+    throw new ApiError(500, '解除鎖定失敗，請稍後再試')
+  }
+  if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '解除鎖定失敗，請稍後再試', result?.code ? { code: result.code } : undefined)
+  if (result.alreadyUnfinalized) return { alreadyUnfinalized: true, message: '隊伍本來就沒有鎖定' }
+  return { message: '隊伍已解除鎖定' }
+}
+
+// 資料庫函式不存在：PostgREST 回 PGRST202，Postgres 直接回 42883
+const isMissingFunction = (e) => !!e && (e.code === 'PGRST202' || e.code === '42883')
+
+// migration 20270178 還沒套用時的退回路徑：網站端先檢查有沒有籤表再刪（不在同一把鎖內，套用 migration 後就不會走到這裡）
+async function unfinalizeWithoutRpc(leagueId) {
+  const { count, error: countError } = await repo.countDraftPicks(leagueId)
+  if (countError) {
+    console.error('Error counting draft picks:', countError)
+    throw new ApiError(500, '解除鎖定失敗，請稍後再試')
+  }
+  if (count > 0) throw new ApiError(409, '已經產生選秀順序，不能再解除鎖定隊伍', { code: 'DRAFT_EXISTS' })
   const { error } = await repo.deleteFinalized(leagueId)
   if (error) {
     console.error('Error deleting finalized status:', error)

@@ -177,8 +177,9 @@ test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、伺服�
     const re = new RegExp(`'${f.key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}': \\{ label: '([^']+)'`)
     assert.equal(labels.match(re)?.[1], f.label, `${f.key} 的畫面名稱`)
   }
-  // 選秀順序一旦產生，選秀時間與每次選秀時限鎖定（規則在共用的 leagueSettingsLock.js）
-  assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Draft Order Type', 'Live Draft Pick Time', 'Live Draft Time'])
+  // 選秀順序一旦產生，選秀方式、選秀時間、每次選秀時限與順位方式鎖定（規則在共用的 leagueSettingsLock.js；選秀方式 #503 P2 加入）
+  assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Draft Order Type', 'Draft Type', 'Live Draft Pick Time', 'Live Draft Time'])
+  assert.ok(read('src/lib/shared/guideContentPhase3.js').includes('「選秀方式」「選秀時間」「每次選秀時限」與「選秀順位方式」也會鎖定'))
   // 編輯頁與伺服器都用 shared/leagueSettingsLock.js 的同一份規則（不再各寫一份）
   assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, key \}\)/)
   assert.doesNotMatch(page, /postDraftRestrictedFields/)

@@ -11,6 +11,10 @@ import { TRADE_DEADLINE_OPTIONS, DEFAULT_TRADE_DEADLINE } from '@/lib/shared/tra
 import { BATTER_STAT_CATEGORIES, PITCHER_STAT_CATEGORIES } from '@/lib/shared/statCategories'
 import { taiwanDateTimeToUtc, shiftToTaiwan } from '@/lib/shared/taiwanDate'
 import { DRAFT_ORDER_TYPES, DEFAULT_DRAFT_ORDER_TYPE, normalizeDraftOrderType } from '@/lib/shared/draftSequence'
+import { manualDeadlineToIso, manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
+
+/** 資料庫接受的選秀方式（league_settings_draft_type_check，20270178）。'Manual Entry'＝手動登錄（#503／#511） */
+export const DRAFT_TYPES = ['Live Draft', 'Manual Entry']
 
 /** 把 datetime-local 字串視為台灣時間（+08:00），存成 ISO（UTC）；格式不對回 null */
 export function toTaiwanIso(dt) {
@@ -43,10 +47,14 @@ const get = (section, label) => (s) => s[section][label]
 const FIELDS = [
   { section: 'general', label: 'League Name', column: 'league_name', toDb: get('general', 'League Name') },
   { section: 'general', label: 'Draft Type', column: 'draft_type', toDb: get('general', 'Draft Type') },
-  // 選秀順位方式（#503）：只有線上即時選秀有意義，其他選秀方式一律存預設的S型；資料庫欄位是 not null default 'snake'
-  { section: 'general', label: 'Draft Order Type', column: 'draft_order_type', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? normalizeDraftOrderType(s.general['Draft Order Type']) : DEFAULT_DRAFT_ORDER_TYPE), fromDb: (v, base) => normalizeDraftOrderType(pick(v, base)) },
+  // 選秀順位方式（#503）：線上即時選秀與手動登錄共用（手動登錄用來決定第 1 輪順序＝Waiver 順位，設計文件 2.2）；
+  // 其他選秀方式一律存預設的S型；資料庫欄位是 not null default 'snake'
+  { section: 'general', label: 'Draft Order Type', column: 'draft_order_type', toDb: (s) => (DRAFT_TYPES.includes(s.general['Draft Type']) ? normalizeDraftOrderType(s.general['Draft Order Type']) : DEFAULT_DRAFT_ORDER_TYPE), fromDb: (v, base) => normalizeDraftOrderType(pick(v, base)) },
   { section: 'general', label: 'Live Draft Pick Time', column: 'live_draft_pick_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? s.general['Live Draft Pick Time'] : null) },
   { section: 'general', label: 'Live Draft Time', column: 'live_draft_time', toDb: (s) => (s.general['Draft Type'] === 'Live Draft' ? toTaiwanIso(s.general['Live Draft Time']) : null), fromDb: (v, _base, o) => (o.keepDates ? (o.liveDraftTime ?? fromTaiwanIso(v)) : '') }, // 續開：新賽季的選秀時間要重新選；編輯頁：資料庫時間轉成台灣時間的表單格式
+  // 手動登錄的登錄期限（#503／#511，20270178）：表單是台灣日期 'YYYY-MM-DD'，存當天 23:59 的時間點；線上即時選秀存 null。
+  // 續開不沿用（和選秀時間一樣要重選）；編輯頁轉回台灣日期。
+  { section: 'general', label: 'Manual Draft Deadline', column: 'manual_draft_deadline', toDb: (s) => (s.general['Draft Type'] === 'Manual Entry' ? manualDeadlineToIso(s.general['Manual Draft Deadline']) : null), fromDb: (v, _base, o) => (o.keepDates ? manualDeadlineFromIso(v) : '') },
   { section: 'general', label: 'Max Teams', column: 'max_teams', toDb: (s) => parseInt(s.general['Max Teams']), fromDb: str },
   { section: 'general', label: 'Scoring Type', column: 'scoring_type', toDb: get('general', 'Scoring Type') },
 
@@ -105,6 +113,31 @@ export function omitUnchangedDraftOrderType(row, currentRow = null) {
 }
 
 /**
+ * 伺服器檢查選秀方式：值有改變（建立聯盟時 current 傳 null）就必須是目前表單可選的選項（SETTING_OPTIONS['Draft Type']）。
+ * 「手動登錄」在畫面完成（#503 P5）之前不開放，直接呼叫 API 也不能建立手動登錄聯盟，避免卡在選秀前、沒有登錄功能可用。
+ * 沒有改變就不檢查（舊資料不受影響）。回傳錯誤訊息或 null。
+ */
+export function draftTypeChangeError(next, current = null) {
+  if (current !== null && current !== undefined && next === current) return null
+  if (SETTING_OPTIONS['Draft Type'].includes(next)) return null
+  return `選秀方式只能選：${SETTING_OPTIONS['Draft Type'].map((v) => (v === 'Live Draft' ? '線上即時選秀' : v)).join('、')}`
+}
+
+/**
+ * 寫進資料庫前，拿掉「沒有值、原本也沒有值」的 manual_draft_deadline（#503／#511）。
+ *   欄位是 20270178 migration 才新增的；線上即時選秀一律是 null，不送這個欄位，網站先部署、migration 還沒套用時建立與編輯照常運作。
+ *   建立聯盟傳 currentRow = null；編輯傳目前的 league_settings 列（原本有值、現在要清成 null 時仍然要送）。
+ */
+export function omitUnchangedManualDraftDeadline(row, currentRow = null) {
+  if (!row || !('manual_draft_deadline' in row)) return row
+  if (row.manual_draft_deadline !== null && row.manual_draft_deadline !== undefined) return row
+  if (currentRow?.manual_draft_deadline !== null && currentRow?.manual_draft_deadline !== undefined) return row
+  const rest = { ...row }
+  delete rest.manual_draft_deadline
+  return rest
+}
+
+/**
  * league_settings 的一列 → 表單設定物件。base＝表單預設值，資料庫那欄是空的就用預設。
  * opts.keepDates：true（編輯頁）沿用資料庫的開始計分日／季後賽開始日／選秀時間（選秀時間轉成台灣時間；opts.liveDraftTime 可覆寫）；
  *   false（續開）這三個一律用預設／留空，由表單依新賽季決定。
@@ -125,7 +158,7 @@ export function rowToForm(row, base, opts = {}) {
  */
 export function defaultSettings({ startScoring = '', playoffsStart = '', leagueName = '' } = {}) {
   return {
-    general: { 'League Name': leagueName, 'Draft Type': 'Live Draft', 'Draft Order Type': DEFAULT_DRAFT_ORDER_TYPE, 'Live Draft Pick Time': '1 Minute', 'Live Draft Time': '', 'Max Teams': '6', 'Scoring Type': 'Head-to-Head' },
+    general: { 'League Name': leagueName, 'Draft Type': 'Live Draft', 'Draft Order Type': DEFAULT_DRAFT_ORDER_TYPE, 'Live Draft Pick Time': '1 Minute', 'Live Draft Time': '', 'Manual Draft Deadline': '', 'Max Teams': '6', 'Scoring Type': 'Head-to-Head' },
     acquisitions: { 'Trade Deadline': DEFAULT_TRADE_DEADLINE, 'Max Acquisitions per Week': '6' },
     waivers: { 'Waiver Players Time': '2 days', [ALLOW_DIRECT_TO_NA_KEY]: 'No', 'Post Draft Waiver Time': '1 day' },
     trading: { 'Trade Review': 'League votes', 'Trade Reject Time': '2 days', 'Trade Reject percentage needed': '50%' },
@@ -142,9 +175,11 @@ export function defaultSettings({ startScoring = '', playoffsStart = '', leagueN
 /** 每個設定的下拉選項。'Start Scoring On'、'Playoffs start' 是依賽季表動態決定的，由頁面傳入（這裡留空，不寫死年份）。 */
 export const SETTING_OPTIONS = {
   'League Name': [],
+  // 「手動登錄」（'Manual Entry'）要等畫面完成（#503 P5）才加進來；在那之前建立與編輯表單、伺服器都只接受線上即時選秀
   'Draft Type': ['Live Draft'],
   'Draft Order Type': DRAFT_ORDER_TYPES,
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
+  'Manual Draft Deadline': [],
   'Max Teams': ['4', '6', '8', '10'],
   'Scoring Type': ['Head-to-Head', 'Head-to-Head One Win', 'Head-to-Head Fantasy Points'],
   'Trade Deadline': TRADE_DEADLINE_OPTIONS,

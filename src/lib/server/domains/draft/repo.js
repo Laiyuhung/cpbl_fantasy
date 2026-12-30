@@ -29,6 +29,8 @@ export const countPicks = (leagueId) => supabase.from('draft_picks').select('*',
 export const findFinalized = (leagueId) => supabase.from('league_finalized_status').select('id').eq('league_id', leagueId).single()
 export const listMembersByJoin = (leagueId) => supabase.from('league_members').select('manager_id, nickname').eq('league_id', leagueId).order('joined_at', { ascending: true })
 // 用 select('*')：draft_order_type 是 20270172 才新增的欄位，欄位還不存在時不能因為明確選它而整個讀取失敗（#503）
+// 選秀方式（手動登錄聯盟不能用待選清單，#503／#511）
+export const findDraftType = (leagueId) => supabase.from('league_settings').select('draft_type').eq('league_id', leagueId).maybeSingle()
 export const findInitSettings = (leagueId) => supabase.from('league_settings').select('*').eq('league_id', leagueId).single()
 // 產生順位、設定狀態與第 1 順位時限：資料庫 draft_init 在同一個交易內完成（#113）。
 // S型（預設）與盟主決定（盟主還沒排＝預設S型）不送 p_pick_sequence：與 20270172 之前的三個參數完全相同，migration 還沒套用時也能用；順序才送整份序列（#503、#511）
