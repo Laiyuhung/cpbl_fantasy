@@ -7,7 +7,7 @@ import { DRAFT_AUTO_GENERATE_NOTES, DRAFT_ORDER_TYPES } from '../src/lib/shared/
 import { GUIDE_FACTS } from '../src/lib/shared/guideContent.js'
 
 // #511（自動產生籤表依順位方式、基準順序改隨機）與 #519 第 2 項（重置選秀時清 draft_order_decided_at）。
-//   這裡是「靜態」檢查（讀 SQL 與原始碼文字）；函式的行為用 PGlite 在本機實跑過（PR 描述有指令與結果，含變異驗證）。
+//   這裡是「靜態」檢查（讀 SQL 與原始碼文字）；函式的行為（S型偶數輪反序、已選過的聯盟不重置等）由 tests/auto-generate-behavior.test.mjs 用 PGlite 實跑（#526）。
 const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const read = (f) => readFileSync(join(ROOT, f), 'utf8').replace(/\r\n/g, '\n')
 const MIG = read('supabase/migrations/20270174_auto_generate_order_type.sql')
