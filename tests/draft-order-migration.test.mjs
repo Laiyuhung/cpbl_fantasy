@@ -162,7 +162,8 @@ test('設定：draft_order_decided_at 由伺服器維護，不是使用者填的
   const writers = readdirSync(new URL('../supabase/migrations/', import.meta.url)).filter((f) => f >= '20270172' && read(`supabase/migrations/${f}`).includes('draft_order_decided_at'))
   // 20270172 建立欄位並由 draft_init／draft_reorder 寫入；20270173（#521）把 draft_reorder 改成回傳 changed／saved_at，儲存時間改用 clock_timestamp()；
   // 20270174（#511、#519）：自動產生籤表與重置選秀也把它清成 null（都是資料庫函式，網站程式不寫）
-  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql'])
+  // 20270176（#532）：auto_generate_draft_picks 的新定義沿用 20270174 的本體（同樣把它清成 null），只多了先刪殘留 Waiver
+  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql', '20270176_auto_generate_clear_stale_waiver.sql'])
 })
 
 test('formToRow／rowToForm：只有線上即時選秀才存順位方式，其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {
