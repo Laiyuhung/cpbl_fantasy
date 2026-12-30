@@ -11,6 +11,7 @@
     "start": "next start",
     "lint": "eslint . --max-warnings 118",
     "cpbl:ingest": "node --no-warnings --conditions=react-server scripts/cpbl-ingest.mjs",
+    "rating:preseason": "node --no-warnings scripts/rating-preseason-check.mjs",
     "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
     "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
     "test": "node --no-warnings --conditions=react-server --import ./tests/register.mjs --test tests/*.test.mjs",

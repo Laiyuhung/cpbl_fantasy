@@ -69,14 +69,58 @@ test('沒有代碼時，只用訊息「分類」（絕不輸出訊息）：逾�
   for (const m of [`${FAKE_URL}`, FAKE_SQL, `${FAKE_JWT}`]) assertClean(JSON.stringify(safeErrorSummary(new Error(m))), 'noCode')
 })
 
-test('代碼只接受固定格式：SQLSTATE（5 碼）、Node errno 或 ERR_ 開頭的代碼；其他字串（例如被塞進去的 token、密碼）不會被當成代碼輸出', () => {
-  for (const bad of [`password=${FAKE_PASSWORD}`, FAKE_TOKEN, FAKE_JWT, FAKE_URL, 'a long message with spaces', '', 'lower5', 'ABCDEFGH123456789012345678901234567890XYZ', null, undefined, 12345, {}, []]) {
+test('代碼只接受白名單：已知的 SQLSTATE（完整代碼或已知類別）與 Node／TLS 代碼清單；其他字串（例如被塞進去的 token、密碼）不會被當成代碼輸出', () => {
+  // #528：以前只看格式，任何 E 開頭 3～30 字的大寫字串、任何 5 碼大寫英數都會被當成代碼原樣輸出
+  const shapedLikeCodes = ['EXAMPLE_SECRET_KEY_123', 'ESECRETTOKEN', 'E_ZZ_FAKE_TOKEN', 'ERR_ZZ_FAKE_SECRET', 'ERR_SOMETHING_NEW', 'ABCDE', 'ZZ999', 'SK123', '99ZZZ', 'AB000']
+  for (const bad of [`password=${FAKE_PASSWORD}`, FAKE_TOKEN, FAKE_JWT, FAKE_URL, 'a long message with spaces', '', 'lower5', 'ABCDEFGH123456789012345678901234567890XYZ', null, undefined, 12345, {}, [], ...shapedLikeCodes, 'constructor', 'toString', '__proto__', 'hasOwnProperty']) {
     assert.equal(safeCode(bad), null, String(bad))
     const r = safeErrorSummary(Object.assign(new Error('x'), { code: bad }))
     assert.equal(r.code, null)
     assertClean(JSON.stringify(r))
   }
-  for (const good of ['42501', '3F000', 'XX000', 'ECONNREFUSED', 'EPIPE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT']) assert.equal(safeCode(good), good)
+  for (const bad of shapedLikeCodes) {
+    assert.equal(formatSafeError(Object.assign(new Error('x'), { code: bad })), GENERIC_SUMMARY, `${bad} 不可出現在輸出`)
+    assert.equal(describeSafe({ code: bad, summary: '權限不足' }), '權限不足', `${bad} 不可出現在報告`)
+  }
+  for (const good of ['42501', '3F000', 'XX000', 'P0001', '08006', '22P02', '53200', 'ECONNREFUSED', 'EPIPE', 'ERR_TLS_CERT_ALTNAME_INVALID', 'DEPTH_ZERO_SELF_SIGNED_CERT']) assert.equal(safeCode(good), good)
+  // 真實存在、但類別不在清單裡的 SQLSTATE 也不輸出代碼（說明改用通用說明）；要顯示就把類別加進 BY_CLASS
+  assert.equal(safeCode('55P03'), null)
+  assert.equal(formatSafeError(Object.assign(new Error('lock not available'), { code: '55P03' })), GENERIC_SUMMARY)
+})
+
+test('SQLSTATE 類別白名單固定是這 13 類（逐類用代表性代碼驗證）；其他 1283 種兩碼前綴一律不輸出代碼', () => {
+  // 預期清單寫死在測試裡，不從被測模組動態讀取：類別被誤刪或誤加都會失敗（Codex 審查 #529 建議 3）
+  const EXPECTED_CLASSES = {
+    '08': '連線失敗', '22': '資料格式錯誤', '23': '資料約束錯誤', '25': '交易狀態錯誤', '28': '認證失敗', '40': '交易衝突（可重試）',
+    '42': '語法或物件錯誤', '53': '資源不足', '54': '超出資料庫限制', '57': '操作被中止或資料庫無法使用', '58': '系統錯誤',
+    XX: '資料庫內部錯誤', P0: '資料庫函式錯誤',
+  }
+  assert.equal(Object.keys(EXPECTED_CLASSES).length, 13)
+  for (const [cls, summary] of Object.entries(EXPECTED_CLASSES)) {
+    const code = `${cls}ZZZ` // 不在 BY_SQLSTATE 裡的代表性代碼，只能靠類別辨識
+    assert.equal(safeCode(code), code, cls)
+    assert.deepEqual(safeErrorSummary(Object.assign(new Error('x'), { code })), { code, summary }, cls)
+    assert.equal(describeSafe({ code, summary }), `${summary}（${code}）`, cls)
+  }
+  const chars = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+  const accepted = []
+  for (const a of chars) for (const b of chars) if (safeCode(`${a}${b}ZZZ`)) accepted.push(`${a}${b}`)
+  assert.deepEqual(accepted.sort(), Object.keys(EXPECTED_CLASSES).sort(), '只有這 13 類會被當成代碼')
+})
+
+test('白名單內的每個代碼都有內建說明（不會出現「有代碼但用通用說明」）', () => {
+  const src = fs.readFileSync(new URL('../scripts/lib/rating-safe-error.mjs', import.meta.url), 'utf8')
+  const block = (name) => src.slice(src.indexOf(`const ${name} = {`), src.indexOf('}', src.indexOf(`const ${name} = {`)))
+  const keys = (name) => [...block(name).matchAll(/^\s+'?([0-9A-Z_]+)'?:/gm)].map((m) => m[1])
+  const nodeCodes = keys('BY_NODE')
+  const sqlCodes = keys('BY_SQLSTATE')
+  assert.ok(nodeCodes.length >= 15 && sqlCodes.length >= 10)
+  for (const code of [...nodeCodes, ...sqlCodes]) {
+    assert.equal(safeCode(code), code, code)
+    const { summary } = safeErrorSummary(Object.assign(new Error('x'), { code }))
+    assert.notEqual(summary, GENERIC_SUMMARY, code)
+    assert.ok(KNOWN_SUMMARIES.has(summary), code)
+  }
 })
 
 test('未知錯誤用安全的通用說明：沒有 message、字串、數字、null、物件，或塞滿敏感資料的錯誤', () => {
@@ -289,7 +333,7 @@ test('最外層防線：未處理的例外與 rejection 只輸出安全說明並
 // ───────── 原始碼守門：輸出路徑不能再碰原始錯誤訊息 ─────────
 test('原始碼守門：只有 rating-safe-error.mjs 可以讀 error.message／stack／detail／hint／query；其他檢查腳本不可以', () => {
   const strip = (src) => src.replace(/^\s*\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '')
-  for (const f of ['scripts/rating-preseason-check.mjs', 'scripts/lib/rating-preseason-run.mjs', 'scripts/lib/rating-preseason-facts.mjs', 'scripts/lib/rating-preseason-core.mjs']) {
+  for (const f of ['scripts/rating-preseason-check.mjs', 'scripts/lib/rating-preseason-entry.mjs', 'scripts/lib/rating-preseason-run.mjs', 'scripts/lib/rating-preseason-facts.mjs', 'scripts/lib/rating-preseason-core.mjs']) {
     const code = strip(fs.readFileSync(new URL(`../${f}`, import.meta.url), 'utf8'))
     assert.doesNotMatch(code, /\b(e|ex|err|error|cause)\??\.(message|stack|detail|hint|where|query|internalQuery|cause)\b/, `${f} 不可輸出原始錯誤欄位`)
     assert.doesNotMatch(code, /console\.\w+\([^)]*(\berr\b|\be\b|\berror\b)[^)]*\)/, `${f} 不可直接印錯誤物件`)
