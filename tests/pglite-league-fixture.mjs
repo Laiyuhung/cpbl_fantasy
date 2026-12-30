@@ -7,7 +7,9 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PGlite } from '@electric-sql/pglite'
 
-export const readRepo = (f) => readFileSync(fileURLToPath(new URL(`../${f}`, import.meta.url)), 'utf8')
+/** 換行統一成 LF：Windows 上 git 可能把 SQL 取出成 CRLF（core.autocrlf），靜態比對用的固定字串都是 LF（#535 審查） */
+export const normalizeEol = (text) => text.replace(/\r\n/g, '\n')
+export const readRepo = (f) => normalizeEol(readFileSync(fileURLToPath(new URL(`../${f}`, import.meta.url)), 'utf8'))
 
 export const LEAGUE_SCHEMA = `
 create role anon nologin;
