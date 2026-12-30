@@ -10,6 +10,7 @@ import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCateg
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
 import { formToRow, toTaiwanIso, omitUnchangedDraftOrderType, omitUnchangedManualDraftDeadline, draftTypeChangeError } from '@/lib/shared/leagueSettingsSchema'
 import { manualDeadlineError } from '@/lib/shared/manualDraftDeadline'
+import { hasOfflineDraft } from '@/lib/server/domains/offlineDraft'
 import { POST_DRAFT_STATUSES, hasDraftOrderFromPicks, lockedSettingViolations, lockedViolationMessage } from '@/lib/shared/leagueSettingsLock'
 import { ApiError } from '@/lib/shared/apiError'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
@@ -349,9 +350,19 @@ export async function PUT(request) {
           console.error('Failed to read league settings for lock check:', lockOldError);
           return NextResponse.json({ success: false, error: '讀取聯盟設定失敗，請稍後再試' }, { status: 500 });
         }
+        // 手動登錄已開始（登錄草稿存在）：另外鎖選秀方式、順位方式、隊伍數、名單配置與外籍上限（#503／#511；資料庫觸發器也會擋）
+        let offlineDraftExists = false;
+        if (lockOldRow.draft_type === 'Manual Entry') {
+          try {
+            offlineDraftExists = await hasOfflineDraft(league_id);
+          } catch (e) {
+            console.error('Failed to read offline draft for lock check:', e);
+            return NextResponse.json({ success: false, error: '讀取選秀資料失敗，請稍後再試' }, { status: 500 });
+          }
+        }
         let violations;
         try {
-          violations = lockedSettingViolations({ status: statusRow?.status, hasDraftOrder, oldRow: lockOldRow, newSettings: settings });
+          violations = lockedSettingViolations({ status: statusRow?.status, hasDraftOrder, hasOfflineDraft: offlineDraftExists, oldRow: lockOldRow, newSettings: settings });
         } catch (e) {
           return NextResponse.json({ success: false, error: '設定內容格式不正確' }, { status: 400 });
         }
@@ -482,6 +493,10 @@ export async function PUT(request) {
       // 資料庫觸發器（20270178）：讀鎖定狀態之後才有人產生籤表，又要改選秀方式
       if (String(error?.message || '').includes('DRAFT_TYPE_LOCKED')) {
         return NextResponse.json({ success: false, error: '選秀順序剛剛已經產生，不能再修改選秀方式，請重新整理頁面' }, { status: 409 });
+      }
+      // 資料庫觸發器（20270180）：讀鎖定狀態之後才有人開始登錄
+      if (String(error?.message || '').includes('OFFLINE_DRAFT_LOCKED')) {
+        return NextResponse.json({ success: false, error: '手動登錄剛剛已經開始，選秀方式、順位方式、隊伍數、名單配置與外籍上限不能修改，請重新整理頁面' }, { status: 409 });
       }
       return NextResponse.json(
         { success: false, error: '更新失敗' },

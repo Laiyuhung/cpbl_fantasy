@@ -74,3 +74,18 @@ export function manualDeadlineError({ date, startScoringOn, postDraftWaiverTime,
   }
   return null
 }
+
+/**
+ * 硬停止（決定 5.2）：開始計分日前 1 天（台灣日期）起不能送出登錄。回傳那一天 'YYYY-MM-DD'；開始計分日格式不對回 null。
+ * 與資料庫 offline_draft_submit 相同（(now() at time zone 'Asia/Taipei')::date >= 開始計分日 - 1）。
+ */
+export function manualDraftHardStopDate(startScoringOn) {
+  const start = startScoringToDate(startScoringOn)
+  return start ? addTaiwanDays(start, -1) : null
+}
+
+/** 現在是否已經過了硬停止（開始計分日格式不對也當成已停止，與資料庫相同） */
+export function isPastManualDraftHardStop(startScoringOn, now = Date.now()) {
+  const stop = manualDraftHardStopDate(startScoringOn)
+  return !stop || taiwanDateOfMs(now) >= stop
+}

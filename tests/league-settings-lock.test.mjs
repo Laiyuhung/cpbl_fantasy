@@ -283,7 +283,7 @@ test('PUT：不是管理員 → 照舊 403（不是鎖定規則）', async () =>
 test('編輯頁與伺服器都用同一份規則，沒有各寫一份', () => {
   const page = readFileSync(new URL('../src/app/league/[leagueId]/edit_league_settings/page.js', import.meta.url), 'utf8')
   const route = readFileSync(new URL('../src/app/api/league-settings/route.js', import.meta.url), 'utf8')
-  assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, key \}\)/)
+  assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, hasOfflineDraft, key \}\)/) // hasOfflineDraft：手動登錄已開始（#503 P4）
   assert.doesNotMatch(page, /postDraftRestrictedFields/)
   assert.match(route, /lockedSettingViolations\(\{/)
   assert.match(route, /hasDraftOrderFromPicks\(pickRows\)/)
