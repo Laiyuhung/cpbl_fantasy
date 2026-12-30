@@ -24,6 +24,8 @@ import { isNaSlotLabel } from '@/lib/shared/rosterSlots';
 import { notify } from '@/lib/client/notice';
 import { isForeigner } from '@/lib/shared/playerStatus'
 import GuideHelpLink from '@/components/GuideHelpLink'
+import OfflineDraftPage from '@/components/offlineDraft/OfflineDraftPage'
+import { getOfflineDraft } from '@/lib/client/api/offlineDraft'
 
 // ── 版面小元件與常數（只管外觀）────────────────────────────────────────
 const TEAM_ABBR = { '統一獅': 'UL', '富邦悍將': 'FG', '樂天桃猿': 'RM', '中信兄弟': 'B', '味全龍': 'W', '台鋼雄鷹': 'TSG' };
@@ -67,7 +69,8 @@ const formatTime = (seconds) => {
     return seconds;
 };
 
-export default function DraftPage() {
+// 即時線上選秀的選秀室（手動登錄聯盟改顯示 OfflineDraftPage，見檔案最後的 DraftPage）
+function LiveDraftRoom() {
     const params = useParams();
     const leagueId = params.leagueId;
     const router = useRouter();
@@ -1959,4 +1962,21 @@ export default function DraftPage() {
             `}</style>
         </div>
     );
+}
+
+// /league/[leagueId]/draft：手動登錄聯盟（#503／#511）顯示登錄頁，其他聯盟照舊是即時選秀室。
+// 先讀一次登錄狀態判斷選秀方式；讀取失敗時照舊顯示選秀室（即時選秀的行為不受影響）。
+export default function DraftPage() {
+    const params = useParams();
+    const leagueId = params.leagueId;
+    const [mode, setMode] = useState(null); // null＝判斷中；'manual'；'live'
+    useEffect(() => {
+        let active = true;
+        getOfflineDraft(leagueId)
+            .then((d) => { if (active) setMode(d?.draftType === 'Manual Entry' ? 'manual' : 'live'); })
+            .catch(() => { if (active) setMode('live'); });
+        return () => { active = false; };
+    }, [leagueId]);
+    if (mode === null) return <PageLoader text="載入中…" />;
+    return mode === 'manual' ? <OfflineDraftPage leagueId={leagueId} /> : <LiveDraftRoom />;
 }

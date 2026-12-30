@@ -19,6 +19,7 @@ import {
   FormHero, SectionNav, SchedulePreviewCard, ActionBar, Notice, SuccessOverlay, StateScreen, PRIMARY_BTN, GHOST_BTN,
 } from '@/components/leagueForm/ui';
 import GuideHelpLink from '@/components/GuideHelpLink';
+import { manualDeadlineError } from '@/lib/shared/manualDraftDeadline';
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
@@ -584,6 +585,10 @@ export default function CreateLeagueForm({
         errors.push('❌ Draft time conflict: at most 2 leagues can draft in the same time slot');
       }
     }
+    if (settings.general['Draft Type'] === 'Manual Entry') {
+      const deadlineError = manualDeadlineError({ date: settings.general['Manual Draft Deadline'], startScoringOn: settings.scoring['Start Scoring On'], postDraftWaiverTime: settings.waivers['Post Draft Waiver Time'] });
+      if (deadlineError) errors.push(`❌ ${deadlineError.message}`);
+    }
     if (!settings.acquisitions['Trade Deadline']) errors.push('❌ Trade Deadline is required');
     if (!settings.acquisitions['Max Acquisitions per Week']) errors.push('❌ Max Acquisitions per Week is required');
     if (!settings.waivers['Waiver Players Time']) errors.push('❌ Waiver Players Time is required');
@@ -739,8 +744,10 @@ export default function CreateLeagueForm({
   const isHidden = (section, key) =>
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'trading' && key === 'Trade Reject percentage needed' && settings.trading['Trade Review'] !== 'League votes') ||
-    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key)) ||
-    // 登錄期限只有手動登錄用（#503／#511；「手動登錄」要到 P5 才會出現在選項裡，在那之前一律隱藏）
+    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time'].includes(key)) ||
+    // 順位方式：線上即時選秀與手動登錄都用（手動登錄決定第 1 輪順序＝Waiver 順位）
+    (section === 'general' && key === 'Draft Order Type' && !['Live Draft', 'Manual Entry'].includes(settings.general['Draft Type'])) ||
+    // 登錄期限只有手動登錄用（#503／#511）
     (section === 'general' && key === 'Manual Draft Deadline' && settings.general['Draft Type'] !== 'Manual Entry');
 
   const blocked = isSaving || createLeagueDisabled || quotaDisabled;

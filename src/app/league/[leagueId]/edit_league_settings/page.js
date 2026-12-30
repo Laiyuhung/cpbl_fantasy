@@ -17,6 +17,7 @@ import { getLeagueSettingsBootstrap } from '@/lib/client/api/leagueRead';
 import { isSettingLocked } from '@/lib/shared/leagueSettingsLock';
 import { errMsg } from '@/lib/client/clientError'
 import GuideHelpLink from '@/components/GuideHelpLink'
+import { manualDeadlineError } from '@/lib/shared/manualDraftDeadline'
 
 const SECTION_KEYS = ['general', 'acquisitions', 'waivers', 'trading', 'roster', 'scoring', 'playoffs', 'league'];
 
@@ -285,6 +286,7 @@ const EditLeagueSettingsPage = () => {
   const [hasDraftOrder, setHasDraftOrder] = useState(false);
   const [hasOfflineDraft, setHasOfflineDraft] = useState(false); // 手動登錄已開始（#503／#511）
   const [originalDraftTime, setOriginalDraftTime] = useState(''); // 載入時的選秀時間；沒改動的舊時間不用符合整點／半點
+  const [originalManualBasis, setOriginalManualBasis] = useState({}); // 載入時的登錄期限與它的依據（#503／#511）；沒改動就不重新檢查
   const [startScoringOptions, setStartScoringOptions] = useState(null); // 開始計分日可選項：取自 schedule_week 對戰週前 4 週（null＝還沒載入）
   const [playoffsStartOptions, setPlayoffsStartOptions] = useState([]); // 季後賽開始日可選項：對戰週倒數第 7～倒數第 1 週
   const [weekStarts, setWeekStarts] = useState([]); // 目標賽季全部對戰週的第一天：檢查季後賽＋準備週放不放得下
@@ -652,6 +654,16 @@ const EditLeagueSettingsPage = () => {
       }
     }
 
+    // 手動登錄的登錄期限：期限、開始計分日或選秀後 Waiver 期間有改動才檢查（與伺服器相同；沒動的舊期限不擋）
+    if (settings.general['Draft Type'] === 'Manual Entry') {
+      const changed = settings.general['Manual Draft Deadline'] !== originalManualBasis.deadline
+        || settings.scoring['Start Scoring On'] !== originalManualBasis.start
+        || settings.waivers['Post Draft Waiver Time'] !== originalManualBasis.waiver
+        || originalManualBasis.draftType !== 'Manual Entry';
+      const deadlineError = changed ? manualDeadlineError({ date: settings.general['Manual Draft Deadline'], startScoringOn: settings.scoring['Start Scoring On'], postDraftWaiverTime: settings.waivers['Post Draft Waiver Time'] }) : null;
+      if (deadlineError) errors.push(`❌ ${deadlineError.message}`);
+    }
+
     // Validate Trade Deadline
     if (!settings.acquisitions['Trade Deadline']) {
       errors.push('❌ Trade Deadline is required');
@@ -833,6 +845,7 @@ const EditLeagueSettingsPage = () => {
         const loaded = mapDbToSettings(payload.settings);
         setSettings(loaded);
         setOriginalDraftTime(loaded.general['Live Draft Time'] || '');
+        setOriginalManualBasis({ draftType: loaded.general['Draft Type'], deadline: loaded.general['Manual Draft Deadline'] || '', start: loaded.scoring['Start Scoring On'] || '', waiver: loaded.waivers['Post Draft Waiver Time'] || '' });
         setOriginalCategories({ batter: loaded.scoring['Batter Stat Categories'] || [], pitcher: loaded.scoring['Pitcher Stat Categories'] || [] });
         setOriginalSeasonDates({ start: loaded.scoring['Start Scoring On'] || '', playoffsStart: loaded.playoffs['Playoffs start'] || '', playoffs: loaded.playoffs['Playoffs'] || '' });
         setStatus(payload.status || '');
@@ -916,8 +929,10 @@ const EditLeagueSettingsPage = () => {
       ['Playoffs start', 'Playoff Reseeding', 'Lock Eliminated Teams'].includes(key)) ||
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
-      ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key)) ||
-    // 登錄期限只有手動登錄用（#503／#511；「手動登錄」要到 P5 才會出現在選項裡，在那之前一律隱藏）
+      ['Live Draft Pick Time', 'Live Draft Time'].includes(key)) ||
+    // 順位方式：線上即時選秀與手動登錄都用（手動登錄決定第 1 輪順序＝Waiver 順位）
+    (section === 'general' && key === 'Draft Order Type' && !['Live Draft', 'Manual Entry'].includes(settings.general['Draft Type'])) ||
+    // 登錄期限只有手動登錄用（#503／#511）
     (section === 'general' && key === 'Manual Draft Deadline' && settings.general['Draft Type'] !== 'Manual Entry');
 
   // 開始計分日、季後賽開始日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期、舊的 2026 交易截止日）不在清單裡時也要列出，下拉選單才不會顯示成空白

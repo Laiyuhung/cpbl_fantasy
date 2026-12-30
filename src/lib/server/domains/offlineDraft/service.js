@@ -60,6 +60,8 @@ export async function getOfflineDraft(leagueId, { userId, role, isSiteAdmin = fa
     hardStopDate: manualDraftHardStopDate(s.start_scoring_on),
     pastHardStop: isPastManualDraftHardStop(s.start_scoring_on),
     rounds: getActiveRosterLimit(s.roster_positions || {}),
+    foreignerActiveLimit: s.foreigner_active_limit ?? null,
+    foreignerOnTeamLimit: s.foreigner_on_team_limit ?? null,
     totalTeams: members.length,
     isAdmin,
   }
