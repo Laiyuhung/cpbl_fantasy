@@ -416,3 +416,36 @@ test('managers：遮蔽信箱、驗證信摘要', async () => {
   assert.deepEqual(await call(managersRoute.GET, req('/api/admin/managers')), { status: 500, body: { success: false, error: '讀取玩家列表失敗' } })
 })
 
+
+test('#503 後台聯盟監控：手動登錄、選秀前、還沒送出的聯盟回傳 manual_draft（逾期、已過硬停止）；其他聯盟是 null', async () => {
+  const { manualDraftMonitor } = svc
+  const now = new Date('2027-03-10T12:00:00+08:00')
+  const manual = { draft_type: 'Manual Entry', manual_draft_deadline: '2027-03-08T23:59:00+08:00', start_scoring_on: '2027.3.28' }
+  assert.deepEqual(manualDraftMonitor(manual, 'pre-draft', undefined, now), { state: 'none', deadline: '2027-03-08', overdue: true, pastHardStop: false })
+  assert.deepEqual(manualDraftMonitor(manual, 'pre-draft', 'draft', now), { state: 'draft', deadline: '2027-03-08', overdue: true, pastHardStop: false })
+  assert.equal(manualDraftMonitor({ ...manual, manual_draft_deadline: '2027-03-10T23:59:00+08:00' }, 'pre-draft', 'draft', now).overdue, false, '期限當天 23:59 前不算逾期')
+  assert.equal(manualDraftMonitor({ ...manual, start_scoring_on: '2027.3.11' }, 'pre-draft', 'draft', now).pastHardStop, true, '開始計分日前 1 天起')
+  assert.equal(manualDraftMonitor({ ...manual, start_scoring_on: '2027.3.12' }, 'pre-draft', 'draft', now).pastHardStop, false)
+  assert.deepEqual(manualDraftMonitor(manual, 'pre-draft', 'submitted', now), { state: 'submitted', deadline: '2027-03-08', overdue: false, pastHardStop: false })
+  assert.equal(manualDraftMonitor({ ...manual, manual_draft_deadline: null }, 'pre-draft', null, now).deadline, null)
+  assert.equal(manualDraftMonitor({ ...manual, manual_draft_deadline: null }, 'pre-draft', null, now).overdue, false)
+  assert.equal(manualDraftMonitor(manual, 'post-draft & pre-season', 'submitted', now), null)
+  assert.equal(manualDraftMonitor({ ...manual, draft_type: 'Live Draft' }, 'pre-draft', null, now), null)
+})
+
+test('#503 leagues GET：手動登錄聯盟讀草稿列狀態，表還沒建（錯誤）時當作還沒開始；線上選秀聯盟不查', async () => {
+  asSiteAdmin()
+  db.tables.league_settings = [
+    { league_id: L, league_name: '手動', draft_type: 'Manual Entry', manual_draft_deadline: '2020-01-01T23:59:00+08:00', start_scoring_on: '2099.3.28', created_at: '2026-12-01' },
+    { league_id: L2, league_name: '線上', draft_type: 'Live Draft', start_scoring_on: '2099.3.28', created_at: '2026-12-02' },
+  ]
+  db.tables.league_statuses = [{ league_id: L, status: 'pre-draft' }, { league_id: L2, status: 'pre-draft' }]
+  db.tables.league_offline_drafts = [{ league_id: L, state: 'draft' }]
+  let body = await (await leaguesRoute.GET(req('/api/admin/leagues'))).json()
+  const byId = Object.fromEntries(body.leagues.map((l) => [l.league_id, l]))
+  assert.deepEqual(byId[L].manual_draft, { state: 'draft', deadline: '2020-01-01', overdue: true, pastHardStop: false })
+  assert.equal(byId[L2].manual_draft, null)
+  delete db.tables.league_offline_drafts
+  body = await (await leaguesRoute.GET(req('/api/admin/leagues'))).json()
+  assert.equal(body.leagues.find((l) => l.league_id === L).manual_draft.state, 'none')
+})

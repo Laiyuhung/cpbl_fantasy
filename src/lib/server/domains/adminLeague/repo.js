@@ -11,7 +11,7 @@ import { pagedQuery } from '@/lib/server/pagedQuery'
 // ── 聯盟列表（後台聯盟監控）──
 export const listLeagueSettings = () => supabase
   .from('league_settings')
-  .select('league_id, league_name, draft_type, scoring_type, max_teams, live_draft_time, start_scoring_on, playoffs, created_at')
+  .select('league_id, league_name, draft_type, scoring_type, max_teams, live_draft_time, manual_draft_deadline, start_scoring_on, playoffs, created_at')
   .order('created_at', { ascending: false })
 export const listStatuses = (leagueIds) => supabase.from('league_statuses').select('league_id, status').in('league_id', leagueIds)
 export const listMembersOf = (leagueIds) => supabase.from('league_members').select('league_id, manager_id, nickname, role').in('league_id', leagueIds)
@@ -23,6 +23,8 @@ export const listSchedulesOf = (leagueIds) => supabase
   .in('league_id', leagueIds)
   .order('week_number', { ascending: true })
 export const listTestLeagueIds = () => supabase.from('test_league').select('league_id')
+/** 手動登錄的草稿列（#503；表還沒建時回錯誤，service 當作沒有） */
+export const listOfflineDraftsOf = (leagueIds) => supabase.from('league_offline_drafts').select('league_id, state').in('league_id', leagueIds)
 
 // ── 單一聯盟 ──
 /** 聯盟是否存在（找不到時 .single() 會回 error） */

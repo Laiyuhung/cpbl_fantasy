@@ -5,7 +5,7 @@
 
 ## 排程一覽
 
-> 目前正式庫共 18 個 pg_cron 排程（盤點日 2026-12-26；下表已含 #417 新增的 purge-unverified-accounts，套用 migration 20270163 後為 19 個；#484 的 rating-settle 套用 migration 20270168 後為 20 個）。每個排程的白話說明、時間（台灣時間）與失敗時的影響，**以 `src/lib/shared/cronJobInfo.js` 為準**（後台「排程健康」頁顯示的就是它），這裡只列資料庫實際的設定，避免兩處分叉。
+> 目前正式庫共 18 個 pg_cron 排程（盤點日 2026-12-26；下表已含 #417 新增的 purge-unverified-accounts，套用 migration 20270163 後為 19 個；#484 的 rating-settle 套用 migration 20270168 後為 20 個；#503 的 offline-draft-reminders 套用 migration 20270181 後為 21 個）。每個排程的白話說明、時間（台灣時間）與失敗時的影響，**以 `src/lib/shared/cronJobInfo.js` 為準**（後台「排程健康」頁顯示的就是它），這裡只列資料庫實際的設定，避免兩處分叉。
 
 | 排程 | 時間（UTC，台灣＝+8） | 執行 |
 |---|---|---|
@@ -19,6 +19,7 @@
 | matchup-rollover | `2 16 * * *` | `select public.run_matchup_refresh_logged();` |
 | notifications-purge | `50 19 * * *` | `delete from public.notifications where created_at < now() - interval '60 days'` |
 | notify-push | `* * * * *` | `select public.notify_push_tick()` |
+| offline-draft-reminders | `0 1 * * *` | `select public.offline_draft_run_reminders();` |
 | playoff-cycle | `5 */2 * * *` | `select public.run_playoff_cycle();` |
 | purge-cron-run-history | `20 19 * * *` | `DELETE FROM cron.job_run_details WHERE end_time < now() - interval '3 days'` |
 | purge-unverified-accounts | `55 19 * * *` | `select public.purge_unverified_accounts();` |
@@ -146,6 +147,7 @@
 | `offline_draft_save` | 手動登錄：儲存草稿（整份取代）。R0（draft_id、revision 等）＋規則 R1～R7，有任何違規就整份拒絕（422，回傳全部違規）；revision +1，稽核記錄增減與移動 | 程式（P4 起） |
 | `offline_draft_submit` | 手動登錄：送出。硬停止（開始計分日前 1 天起）、R9（每隊剛好 rounds 人）、R10（重新檢查可選與外籍）；先刪空籤表再一次 insert 寫入 draft_picks（不觸發輪到你選秀通知），同一個交易呼叫 finish_draft_for_league | 程式（P4 起） |
 | `offline_draft_discard` | 手動登錄：放棄草稿（draft_id、revision 都要相同）。刪草稿列、內容、空籤表；稽核保留 | 程式（P4 起） |
+| `offline_draft_run_reminders` | 手動登錄的期限提醒（#503 P6，20270181）。每天台灣 09:00，對手動登錄、pre-draft、還沒送出的聯盟，依台灣日期發 draft 通知給管理員與共同管理員：期限前 3 天／前 1 天／當天、逾期第 2／4／6 天、硬停止前 1 天與當天（一天最多一種，硬停止優先）；去重鍵 `offline-remind:<聯盟>:<draft_id 或 none>:<事件>:<日期>`。不刪草稿、不送出 | 排程 offline-draft-reminders |
 | `_offline_draft_entries_ok`、`_offline_draft_violations`、`_offline_draft_entries_json`、`_offline_draft_state_error` | 手動登錄的內部函式：格式檢查、規則 R1～R7／R9（與 src/lib/shared/offlineDraftRules.js 逐字相同，有對照測試）、草稿內容、R0 檢查。revoke all，任何角色都不能直接呼叫 | 函式 offline_draft_* |
 | `transfer_league_manager` | 把某位成員的隊伍整個轉給另一位玩家（對戰、陣容、選秀順位、交易等相關資料的擁有者逐表改成新玩家）；管理員不能被移轉、新玩家不能已在聯盟內或在相關資料表已有資料，回傳各表更新結果 | 函式 accept_league_transfer_request；程式 |
 | `accept_league_transfer_request` | 接受「隊伍移轉請求」：驗證請求仍有效、未過期、是被指定的新玩家，再呼叫 transfer_league_manager | 程式 |

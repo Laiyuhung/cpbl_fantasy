@@ -147,6 +147,9 @@ export default function LeagueMonitorPanel() {
         }
     };
 
+    // 手動登錄逾期或已過硬停止、還沒送出的聯盟（manual_draft 由 API 算好）
+    const manualAlerts = leagues.filter(l => l.manual_draft && (l.manual_draft.overdue || l.manual_draft.pastHardStop));
+
     // Unique statuses for filter dropdown
     const allStatuses = [...new Set(leagues.map(l => l.status))].sort();
 
@@ -287,6 +290,24 @@ export default function LeagueMonitorPanel() {
                         </div>
                     ))}
                 </div>
+
+                {/* 手動登錄逾期（#503）：沒有排程會收尾手動登錄的聯盟，逾期與已過硬停止的要人工追 */}
+                {manualAlerts.length > 0 && (
+                    <div role="alert" className="mb-6 rounded-2xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 shadow-sm dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+                        <div className="mb-2 font-bold">手動登錄逾期未送出（{manualAlerts.length}）</div>
+                        <ul className="space-y-1">
+                            {manualAlerts.map((l) => (
+                                <li key={l.league_id} className="flex flex-wrap items-center gap-x-2">
+                                    <a href={`/admin/league-monitor/${l.league_id}`} target="_blank" rel="noopener noreferrer" className="font-semibold underline">{l.league_name || l.league_id}</a>
+                                    <span>管理員 {l.commissioner}</span>
+                                    <span>{l.manual_draft.state === 'draft' ? '登錄中' : '還沒開始登錄'}</span>
+                                    <span>期限 {l.manual_draft.deadline || '未設定'}</span>
+                                    {l.manual_draft.pastHardStop && <span className="font-bold">已過開始計分日前 1 天，不能再送出，需要網站管理員處理</span>}
+                                </li>
+                            ))}
+                        </ul>
+                    </div>
+                )}
 
                 {/* Filters */}
                 <div className="bg-white/90 dark:bg-slate-900/70 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm p-4 mb-6 flex flex-wrap items-center gap-3">
