@@ -1,18 +1,19 @@
 'use client'
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { SectionHeading, SURFACE } from '@/components/overview/shared'
 import { TierLegend, RankCell } from '@/components/overview/RatingPanel'
 import TierBadge from '@/components/rating/TierBadge'
 import { getLeaderboard, setRatingPrivacy } from '@/lib/client/api/rating'
 import { errMsg } from '@/lib/client/clientError'
-import { LEADERBOARD_TIER_KEYS } from '@/lib/shared/ratingLeaderboard'
+import { LEADERBOARD_TIER_KEYS, correctedPage } from '@/lib/shared/ratingLeaderboard'
 import { deltaDisplay, DELTA_TONE_CLASSES, PROVISIONAL_GAMES } from '@/lib/shared/ratingTiers'
 
 // 全站積分排行頁的內容（#484 PR 7）。資料來自 GET /api/ratings/leaderboard。
 //   · 「我的名次」卡片：已上榜顯示名次與前 N%；定位期顯示「定位中 n/10」與目前積分；可以選擇不在榜單顯示自己。
 //   · 榜單：只有完成 10 場的玩家；等級篩選、分頁。名次是全站名次（含選擇隱藏的人），所以篩選或隱藏後名次會跳號。
 //   · 開季初榜單會很空：空狀態要說清楚怎麼來。
+//   · 讀取一律不用瀏覽器快取（見 getLeaderboard）；頁碼超過總頁數時（有人剛隱藏、最後一頁空了）自動回到最後一頁再讀。
 // 版面依「區塊自己的寬度」切換（container query，@xl＝36rem），與總覽頁的 RatingPanel 一致。
 
 const ROW_GRID = 'grid items-center gap-x-3 gap-y-1 grid-cols-[2rem_minmax(0,1fr)_auto] @xl:grid-cols-[2.5rem_minmax(0,1fr)_8rem_4.5rem_3.5rem_4.5rem]'
@@ -171,14 +172,17 @@ export default function Leaderboard() {
   const [attempt, setAttempt] = useState(0)
   const [saving, setSaving] = useState(false)
   const [privacyError, setPrivacyError] = useState('')
-  const freshRef = useRef(false) // 剛改完「不在排行榜顯示」：下一次讀取略過瀏覽器的 60 秒快取
 
   useEffect(() => {
     const controller = new AbortController()
-    const fresh = freshRef.current
-    freshRef.current = false
-    getLeaderboard({ tier: tier || undefined, page, fresh, signal: controller.signal })
-      .then((json) => { setData(json); setPhase('ready') })
+    getLeaderboard({ tier: tier || undefined, page, signal: controller.signal })
+      .then((json) => {
+        // 要求的頁已經不存在（例如共 51 人、在第 2 頁的人選擇隱藏後只剩 50 人）：換到最後一頁重讀，不顯示空榜
+        const fix = correctedPage(page, json)
+        if (fix !== null && fix !== page) { setPage(fix); return }
+        setData(json)
+        setPhase('ready')
+      })
       .catch((err) => {
         if (err?.name === 'AbortError') return
         setErrorText(errMsg(err, '暫時讀不到積分排行。'))
@@ -197,7 +201,8 @@ export default function Leaderboard() {
     setPrivacyError('')
     try {
       await setRatingPrivacy(next)
-      freshRef.current = true
+      // 改完回第一頁重讀：自己可能剛好是最後一頁唯一的人，隱藏後那一頁就不存在了
+      setPage(1)
       setAttempt((n) => n + 1)
     } catch (err) {
       setPrivacyError(errMsg(err, '儲存失敗，請稍後再試'))

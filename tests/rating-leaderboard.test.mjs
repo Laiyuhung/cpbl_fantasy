@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { RATING_DEFAULTS, TIERS } from '../src/lib/shared/rating.js'
 import {
   LEADERBOARD_MIN_GAMES, LEADERBOARD_PAGE_SIZE_DEFAULT, LEADERBOARD_PAGE_SIZE_MAX, LEADERBOARD_TIER_KEYS,
-  percentileOf, rankEligible, parseLeaderboardQuery, selectPage, buildMe,
+  percentileOf, rankEligible, parseLeaderboardQuery, selectPage, buildMe, correctedPage,
 } from '../src/lib/shared/ratingLeaderboard.js'
 import { classContrast } from '../src/lib/shared/ratingTiers.js'
 
@@ -115,6 +115,23 @@ test('一頁：隱藏者不在列表、名次不重新編號（會跳號）；�
   assert.equal(selectPage(null, {}).listTotal, 0)
 })
 
+test('換頁修正：要求的頁超過總頁數就回最後一頁；有效的頁不換；不合法的頁回第 1 頁', () => {
+  assert.equal(correctedPage(2, { pages: 1 }), 1)
+  assert.equal(correctedPage(5, { pages: 3 }), 3)
+  assert.equal(correctedPage(3, { pages: 3 }), null)
+  assert.equal(correctedPage(1, { pages: 1 }), null)
+  assert.equal(correctedPage(2, { pages: 0 }), 1) // 伺服器保證 pages ≥ 1；萬一不是也不會停在不存在的頁
+  assert.equal(correctedPage(2, {}), 1)
+  for (const bad of [0, -1, NaN, 'x']) assert.equal(correctedPage(bad, { pages: 2 }), 1)
+  // 51 人、每頁 50：第 51 名隱藏後第 2 頁變空
+  const rows = Array.from({ length: 51 }, (_, i) => row(100 + i, 900 - i))
+  const before = selectPage(rankEligible(rows).ranked, { page: 2, pageSize: 50 })
+  assert.equal(correctedPage(2, before), null)
+  const after = selectPage(rankEligible(rows, { hiddenIds: [id(150)] }).ranked, { page: 2, pageSize: 50 })
+  assert.deepEqual([after.rows.length, after.pages], [0, 1])
+  assert.equal(correctedPage(2, after), 1)
+})
+
 test('我的名次：已上榜有名次與前 N%；隱藏的我也有名次與前 N%（隱藏不影響自己看到的名次）', () => {
   const { ranked, total } = rankEligible([row(1, 600), row(2, 580), row(3, 560)], { hiddenIds: [id(2)] })
   const me = buildMe({ meId: id(2), ranked, total, ratingRow: null, hidden: true })
@@ -210,6 +227,23 @@ test('Leaderboard 元件：用同一個 API 模組、空狀態文字與 #484 一
   assert.doesNotMatch(src, /聯盟強度|實力分|錨點|LSI/) // 與 #523 的原則一致：畫面文字不提算法
   assert.match(src, /role="switch"/)
   assert.match(src, /aria-checked=\{me\.hidden\}/)
+})
+
+test('Leaderboard 元件（PR #527 審查）：讀取不再分 fresh；頁碼超過總頁數先換頁再顯示；改完隱藏設定回第 1 頁重讀', () => {
+  const src = read('../src/components/rating/Leaderboard.js')
+  const code = src.split(/\r?\n/).filter((l) => !l.trim().startsWith('//')).join('\n')
+  assert.doesNotMatch(code, /fresh/)
+  // 讀到之後：先用 correctedPage 判斷，要換頁就 setPage 並 return，不把空的那一頁設成畫面資料
+  const then = code.slice(code.indexOf('.then((json)'), code.indexOf('.catch('))
+  assert.match(then, /correctedPage\(page, json\)/)
+  assert.ok(then.indexOf('setPage(fix)') > -1 && then.indexOf('setPage(fix)') < then.indexOf('setData(json)'), '換頁要在 setData 之前')
+  assert.match(then, /setPage\(fix\); return/)
+  // 改完隱藏設定：回第 1 頁並重讀
+  const toggle = code.slice(code.indexOf('const toggleHidden'), code.indexOf('}, [data, saving])'))
+  const afterSave = toggle.slice(toggle.indexOf('await setRatingPrivacy(next)'))
+  assert.match(afterSave, /setPage\(1\)/)
+  assert.match(afterSave, /setAttempt\(/)
+  assert.ok(afterSave.indexOf('setPage(1)') < afterSave.indexOf('catch'), '只在儲存成功後回第 1 頁')
 })
 
 // ── migration（靜態）──────────────────────────────────────────────────────────────────────

@@ -10,12 +10,12 @@ export function getLeagueRatings(leagueId, { signal } = {}) {
 /**
  * 全站積分排行（#484 PR 7）→ { hasData, total, listTotal, page, pageSize, pages, hasMore, tier,
  *   players: [{ rank, name, rating, games, tier, delta_last, isMe }], me, privacy: { available } }
- * fresh: true 時略過瀏覽器的 60 秒快取（剛改完「不在排行榜顯示」要立刻看到結果）。
+ * 一律 cache: 'no-store'：回應含「我的名次」與 isMe，網址卻不含身分，同一個瀏覽器換帳號後不能沿用快取。
  */
-export function getLeaderboard({ tier, page, pageSize, fresh = false, signal } = {}) {
+export function getLeaderboard({ tier, page, pageSize, signal } = {}) {
   return apiFetch('/api/ratings/leaderboard', {
     query: { tier, page, pageSize },
-    cache: fresh ? 'no-store' : undefined,
+    cache: 'no-store',
     signal,
     fallbackError: '讀取積分排行失敗',
   })

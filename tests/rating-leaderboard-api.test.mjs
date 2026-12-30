@@ -235,10 +235,11 @@ test('隱藏設定：欄位還沒建回 503「功能尚未啟用」（讀與寫�
 })
 
 // ── route 接線 ────────────────────────────────────────────────────────────────────────────
-test('排行 route：需要登入（access: session）、private 短快取、參數只取 tier／page／pageSize、不用 manager_id 之類的輸入', () => {
+test('排行 route：需要登入（access: session）、不快取（private, no-store）、參數只取 tier／page／pageSize、不用 manager_id 之類的輸入', () => {
   const src = read('../src/app/api/ratings/leaderboard/route.js')
   assert.match(src, /access:\s*'session'/)
-  assert.match(src, /'Cache-Control':\s*'private, max-age=60'/)
+  assert.match(src, /'Cache-Control':\s*'private, no-store'/)
+  assert.doesNotMatch(src, /max-age/)
   assert.match(src, /getLeaderboard\(userId,/)
   assert.match(src, /searchParams/)
   assert.doesNotMatch(src.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'), /user_id|managerId/)
@@ -252,4 +253,128 @@ test('隱藏設定 route：需要登入、身分取自 session（不收 user_id�
   assert.match(code, /getRatingPrivacy\(userId\)/)
   assert.doesNotMatch(code, /user_id|body\??\.(manager|user)/)
   assert.match(code, /'Cache-Control': 'no-store'/)
+})
+
+// ── 回歸：同一個瀏覽器換帳號、改完隱藏設定再切篩選（PR #527 審查第 1 點）─────────────────────────
+// 用真的 route handler 與真的前端 API 模組，中間放一個「照 HTTP 快取規則運作的瀏覽器快取」：
+// 快取只以網址為鍵（瀏覽器不會依登入身分分開存），回應允許快取（沒有 no-store）且前端沒帶 cache: 'no-store' 時就沿用舊回應。
+test('回歸：同一個瀏覽器先後用兩個帳號、改完隱藏再切篩選，每次的 me／isMe／hidden 都屬於當下登入的人', async () => {
+  const { _auth } = await import('../src/lib/server/handler.js')
+  const lbRoute = await import('../src/app/api/ratings/leaderboard/route.js')
+  const privacyRoute = await import('../src/app/api/user/rating-privacy/route.js')
+  const client = await import('../src/lib/client/api/rating.js')
+  const origSession = _auth.getSessionUserId
+  const dbFetch = globalThis.fetch
+  let session = A
+  const browserCache = new Map()
+  const served = [] // 實際打到伺服器的請求：[登入者, 網址]
+  globalThis.fetch = async (input, init = {}) => {
+    const url = String(input)
+    if (!url.startsWith('/api/')) return dbFetch(input, init) // 伺服器內部對資料庫的請求
+    const method = (init.method || 'GET').toUpperCase()
+    const bypass = init.cache === 'no-store' || init.cache === 'reload' || init.cache === 'no-cache'
+    if (method === 'GET' && !bypass && browserCache.has(url)) return browserCache.get(url).clone()
+    served.push([session, url])
+    const req = new Request(`http://localhost${url}`, { method, headers: init.headers, body: init.body })
+    const mod = url.startsWith('/api/ratings/leaderboard') ? lbRoute : privacyRoute
+    const res = await mod[method](req, { params: Promise.resolve({}) })
+    const cc = res.headers.get('cache-control') || ''
+    if (method === 'GET' && init.cache !== 'no-store' && !/no-store/.test(cc) && /max-age=\d*[1-9]/.test(cc)) browserCache.set(url, res.clone())
+    return res
+  }
+  _auth.getSessionUserId = async () => session
+  try {
+    await quiet(async () => {
+      const a = await client.getLeaderboard()
+      assert.deepEqual([a.me.rank, a.players.find((p) => p.isMe)?.name], [1, 'ZZ甲'])
+
+      session = C // 同一個瀏覽器、同一個網址，換成 C 登入
+      const c = await client.getLeaderboard()
+      assert.deepEqual([c.me.rank, c.me.hidden, c.players.find((p) => p.isMe)?.name], [3, false, 'ZZ丙'], '不能拿到前一個帳號（A）的名次')
+      assert.equal(c.players.filter((p) => p.isMe).length, 1)
+      const cGold = await client.getLeaderboard({ tier: 'gold' })
+      assert.deepEqual([cGold.me.rank, cGold.players.find((p) => p.isMe)?.name], [3, 'ZZ丙'])
+
+      // C 改成隱藏（假資料庫的寫入不會改表，這裡把表改成寫入後的樣子）
+      const saved = await client.setRatingPrivacy(true)
+      assert.equal(saved.hide, true)
+      db.tables.managers = db.tables.managers.map((m) => (m.manager_id === C ? { ...m, hide_from_leaderboard: true } : m))
+      for (const tier of [undefined, 'gold', undefined, 'silver']) { // 回到之前讀過的「全部」與「黃金」
+        const out = await client.getLeaderboard({ tier })
+        assert.equal(out.me.hidden, true, `tier=${tier ?? '全部'}：隱藏設定要是新的`)
+        assert.equal(out.me.rank, 3, '隱藏不改變自己的名次')
+        assert.equal(out.players.some((p) => p.isMe || p.name === 'ZZ丙'), false, `tier=${tier ?? '全部'}：隱藏後不在列表`)
+      }
+
+      session = A // 再換回 A
+      const a2 = await client.getLeaderboard()
+      assert.deepEqual([a2.me.rank, a2.me.hidden, a2.players.find((p) => p.isMe)?.name], [1, false, 'ZZ甲'])
+    })
+    // 每一次讀取都真的打到伺服器，而且是以當下登入的人打的
+    assert.equal(served.filter(([, u]) => u.startsWith('/api/ratings/leaderboard')).length, 8)
+  } finally {
+    globalThis.fetch = dbFetch
+    _auth.getSessionUserId = origSession
+  }
+})
+
+test('前端 API：getLeaderboard 每次都帶 cache: no-store（不管參數），不再有 fresh 選項', async () => {
+  const client = await import('../src/lib/client/api/rating.js')
+  const dbFetch = globalThis.fetch
+  const seen = []
+  globalThis.fetch = async (input, init = {}) => {
+    seen.push([String(input), init.cache])
+    return new Response(JSON.stringify({ success: true }), { status: 200, headers: { 'content-type': 'application/json' } })
+  }
+  try {
+    await client.getLeaderboard()
+    await client.getLeaderboard({ tier: 'gold', page: 2 })
+    await client.getLeaderboard({ fresh: false })
+  } finally {
+    globalThis.fetch = dbFetch
+  }
+  assert.deepEqual(seen.map(([, c]) => c), ['no-store', 'no-store', 'no-store'])
+  assert.doesNotMatch(read('../src/lib/client/api/rating.js'), /fresh/)
+})
+
+// ── 回歸：隱藏後最後一頁變空（PR #527 審查第 2 點）────────────────────────────────────────────
+const { correctedPage } = await import('../src/lib/shared/ratingLeaderboard.js')
+const crowd = (n) => Array.from({ length: n }, (_, i) => ({ manager_id: id(1000 + i), rating: 900 - i, games: 12, last_batch_date: '2027-04-11' }))
+const crowdNames = (n) => Array.from({ length: n }, (_, i) => ({ manager_id: id(1000 + i), name: `ZZ${i + 1}`, hide_from_leaderboard: false }))
+const hideIds = (ids) => { db.tables.managers = db.tables.managers.map((m) => (ids.includes(m.manager_id) ? { ...m, hide_from_leaderboard: true } : m)) }
+
+test('回歸：共 51 人、第 51 名在第 2 頁選擇隱藏 → 第 2 頁不存在了，回到第 1 頁且有 50 人', async () => {
+  db.tables = { manager_ratings: crowd(51), managers: crowdNames(51), manager_rating_history: [] }
+  const last = id(1050)
+  const before = await call(last, { page: '2' })
+  assert.deepEqual([before.page, before.pages, before.listTotal, before.players.length, before.players[0].isMe], [2, 2, 51, 1, true])
+  assert.equal(correctedPage(2, before), null, '頁碼有效時不換頁')
+  hideIds([last])
+  const after2 = await call(last, { page: '2' })
+  assert.deepEqual([after2.page, after2.pages, after2.listTotal, after2.players.length], [2, 1, 50, 0]) // 審查時看到的回應
+  const target = correctedPage(2, after2)
+  assert.equal(target, 1)
+  const fixed = await call(last, { page: String(target) })
+  assert.deepEqual([fixed.page, fixed.pages, fixed.listTotal, fixed.players.length, fixed.hasMore], [1, 1, 50, 50, false])
+  assert.deepEqual([fixed.me.rank, fixed.me.hidden, fixed.players.some((p) => p.isMe)], [51, true, false])
+})
+
+test('回歸：連續翻頁時別人隱藏使總頁數縮減（120 → 95 人、每頁 50），停在第 3 頁的人回到第 2 頁；之後往回翻也正常', async () => {
+  db.tables = { manager_ratings: crowd(120), managers: crowdNames(120), manager_rating_history: [] }
+  const viewer = id(1000)
+  const p1 = await call(viewer, {})
+  const p2 = await call(viewer, { page: '2' })
+  const p3 = await call(viewer, { page: '3' })
+  assert.deepEqual([p1.pages, p2.pages, p3.pages, p3.players.length], [3, 3, 3, 20])
+  hideIds(Array.from({ length: 25 }, (_, i) => id(1010 + i))) // 第 11～35 名選擇隱藏
+  const stale = await call(viewer, { page: '3' })
+  assert.deepEqual([stale.pages, stale.listTotal, stale.players.length], [2, 95, 0])
+  const target = correctedPage(3, stale)
+  assert.equal(target, 2)
+  const back = await call(viewer, { page: String(target) })
+  assert.deepEqual([back.page, back.pages, back.players.length, back.hasMore], [2, 2, 45, false])
+  assert.equal(back.players[back.players.length - 1].rank, 120, '名次仍是全站名次')
+  const first = await call(viewer, { page: '1' })
+  assert.deepEqual([first.players.length, first.hasMore, correctedPage(1, first)], [50, true, null])
+  assert.equal(first.players.some((p) => p.rank >= 11 && p.rank <= 35), false)
 })

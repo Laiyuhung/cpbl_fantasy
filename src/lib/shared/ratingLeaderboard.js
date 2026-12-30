@@ -96,6 +96,18 @@ export function selectPage(ranked, { tier = null, page = 1, pageSize = LEADERBOA
 }
 
 /**
+ * 讀到一頁之後該不該換頁：要求的頁碼超過總頁數（例如自己或別人剛選擇隱藏，最後一頁變空）就回到最後一頁。
+ *   requested：剛剛要求的頁碼；pages：伺服器回的總頁數（selectPage 保證至少 1）
+ * 回傳要改去的頁碼；頁碼有效、不用換時回 null。
+ */
+export function correctedPage(requested, { pages } = {}) {
+  const last = Math.max(1, Math.trunc(Number(pages)) || 1)
+  const p = Math.trunc(Number(requested))
+  if (!Number.isFinite(p) || p < 1) return 1
+  return p > last ? last : null
+}
+
+/**
  * 「我的名次」。
  *   ranked／total：rankEligible 的結果；ratingRow：我自己的 manager_ratings 列（沒有就是新帳號）；hidden：我是否選擇隱藏
  * 已上榜：{ provisional: false, rank, percentile, rating, games, tier, hidden, last_batch_date }
