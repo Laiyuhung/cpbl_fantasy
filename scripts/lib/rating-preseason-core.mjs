@@ -11,6 +11,7 @@ export const REQUIRED_MIGRATIONS = Object.freeze([
   '20270168_rating_settle_schedule',
   '20270169_rating_apply_replay',
   '20270170_rating_history_skill_columns',
+  '20270175_rating_hide_from_leaderboard',
 ])
 export const RATING_TABLES = Object.freeze(['manager_ratings', 'manager_rating_history'])
 export const VAULT_SECRETS = Object.freeze(['cpbl_app_url', 'cpbl_cron_secret'])

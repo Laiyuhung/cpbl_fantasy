@@ -86,3 +86,25 @@ export const listHistoryDeltasFor = (managerIds, fromDate) => inChunks(managerId
   .gte('batch_date', fromDate)
   .order('batch_date', { ascending: true })
   .order('id', { ascending: true })))
+
+// ── 全站積分排行（#484 PR 7）：一次查完整個榜單需要的資料，不是 N+1 ──
+/** 完成 minGames 場以上的玩家目前的戰績分（約數百列，用 pagedQuery 分頁讀完；排序鍵 manager_id 唯一） */
+export const listEligibleRatings = (minGames) => pagedQuery(() => supabase
+  .from('manager_ratings')
+  .select('manager_id, rating, games, last_batch_date')
+  .gte('games', minGames)
+  .order('manager_id', { ascending: true }))
+/** 自己的戰績分列（定位期或還沒有資料時不在上面的榜單裡；沒有列＝新帳號） */
+export const findRatingFor = (managerId) => supabase
+  .from('manager_ratings').select('manager_id, rating, games, last_batch_date').eq('manager_id', managerId).maybeSingle()
+/** 選擇不在排行榜顯示的玩家（只選 id，約一兩個人到幾十個）。欄位由 20270175 新增：還沒套用時回傳「欄位不存在」的錯誤，由 service 容錯 */
+export const listHiddenManagerIds = () => pagedQuery(() => supabase
+  .from('managers').select('manager_id').eq('hide_from_leaderboard', true).order('manager_id', { ascending: true }))
+/** 榜單這一頁的玩家名稱。只選 manager_id 與 name（顯示用的帳號名稱）：絕不選 email、密碼、token 等欄位 */
+export const listManagerNames = (managerIds) => inChunks(managerIds, (chunk) => supabase
+  .from('managers').select('manager_id, name').in('manager_id', chunk))
+/** 自己的「不在排行榜顯示」設定（20270175 之前沒有這個欄位） */
+export const findHideFlag = (managerId) => supabase
+  .from('managers').select('hide_from_leaderboard').eq('manager_id', managerId).maybeSingle()
+export const updateHideFlag = (managerId, hide) => supabase
+  .from('managers').update({ hide_from_leaderboard: hide }).eq('manager_id', managerId)
