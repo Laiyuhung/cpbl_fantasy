@@ -9,11 +9,16 @@ import { buildDraftSequence, validateDraftSequence } from '../src/lib/shared/dra
 //   1. S型／盟主決定（盟主未排）的偶數輪要反序：把反序分支的 manager_ids[team_count - t + 1] 改成 manager_ids[t]，靜態測試仍全過。
 //   2. 已經有人選過的聯盟不得被重置：把 dp.picked_at IS NOT NULL 改成 IS NULL，靜態測試仍全過。
 // 做法：在 PGlite（行程內的 PostgreSQL，不連任何外部資料庫）建立這兩支函式用到的最小資料表，
-//   直接套用 repo 裡的 migration 檔（supabase/migrations/20270174_auto_generate_order_type.sql），再呼叫函式看結果。
+//   依序套用 repo 裡的 migration 原檔（20270174_auto_generate_order_type.sql、20270176_auto_generate_clear_stale_waiver.sql），
+//   函式是最新的定義，再呼叫函式看結果。#532 的修正與還原（rollback）也在這裡驗證。
 //   第 1 輪是隨機的，所以不寫死結果：以實際產生的第 1 輪為基準，和手動路徑的 buildDraftSequence 逐順位比對。
 // 測試資料只有隨機 UUID，沒有任何真實帳號或聯盟。
 
-const MIGRATION = readFileSync(fileURLToPath(new URL('../supabase/migrations/20270174_auto_generate_order_type.sql', import.meta.url)), 'utf8')
+const readRepo = (f) => readFileSync(fileURLToPath(new URL(`../${f}`, import.meta.url)), 'utf8')
+const MIGRATION = readRepo('supabase/migrations/20270174_auto_generate_order_type.sql')
+// #532：自動產生前先清掉該聯盟殘留的 Waiver（auto_generate_draft_picks 的最新定義）
+const MIGRATION_532 = readRepo('supabase/migrations/20270176_auto_generate_clear_stale_waiver.sql')
+const ROLLBACK_532 = readRepo('supabase/rollbacks/rollback_auto_generate_clear_stale_waiver.sql')
 
 // 只建這兩支函式會讀寫的資料表。欄位型別、NOT NULL、預設值、唯一約束照 supabase/baseline/00000000_baseline.sql 與之後的 migration：
 //   · waiver_priority 有兩個唯一約束：(league_id, manager_id)（auto_generate 的 on conflict 鍵）與 uniq_league_rank (league_id, rank)
@@ -62,11 +67,12 @@ create table public.league_draft_reset (id uuid primary key default gen_random_u
 create table public.schema_migrations (version text primary key);
 `
 
-async function freshDb() {
+async function freshDb({ upTo532 = true } = {}) {
   const db = new PGlite()
   try {
     await db.exec(SCHEMA)
     await db.exec(MIGRATION)
+    if (upTo532) await db.exec(MIGRATION_532)
     return db
   } catch (e) {
     await db.close().catch(() => {})
@@ -209,7 +215,7 @@ test('自動產生：第 1 順位 deadline＝選秀開始時間＋每順位時�
   }
 })
 
-test('自動產生：成員已有 Waiver 列（順位不與 1..N 重疊）→ 走 on conflict 更新：同一列改成新的 1..N、updated_at 更新、id 與 created_at 不變', async () => {
+test('自動產生：成員已有舊的 Waiver 列（不與 1..N 重疊）→ 先清掉再依本次第 1 輪倒序寫入 1..N，不保留舊列（#532）', async () => {
   const db = await freshDb()
   try {
     const { leagueId, members } = await seedLeague(db, { type: 'snake', teams: 4, roster: ROSTER })
@@ -217,39 +223,116 @@ test('自動產生：成員已有 Waiver 列（順位不與 1..N 重疊）→ �
     for (const [i, m] of members.entries()) {
       await db.query('insert into waiver_priority (league_id, manager_id, rank, created_at, updated_at) values ($1, $2, $3, $4, $4)', [leagueId, m, 101 + i, old])
     }
-    const ids = Object.fromEntries((await db.query('select manager_id, id from waiver_priority where league_id = $1', [leagueId])).rows.map((r) => [r.manager_id, r.id]))
+    const oldIds = (await db.query('select id from waiver_priority where league_id = $1', [leagueId])).rows.map((r) => r.id)
     await db.query('select public.auto_generate_draft_picks()')
     const firstRound = (await picksOf(db, leagueId)).slice(0, 4).map((p) => p.manager_id)
     const waiver = await waiverOf(db, leagueId)
     assert.deepEqual(waiver.map((w) => w.manager_id), [...firstRound].reverse(), 'Waiver 依本次第 1 輪倒序')
-    assert.deepEqual(waiver.map((w) => w.rank), [1, 2, 3, 4], '舊順位（101 起）全部被改成 1..N')
-    assert.ok(waiver.every((w) => w.updated_at > old), 'updated_at 更新')
-    assert.ok(waiver.every((w) => w.created_at.getTime() === old.getTime()), 'created_at 不變（是更新，不是刪掉重建）')
-    const after = Object.fromEntries((await db.query('select manager_id, id from waiver_priority where league_id = $1', [leagueId])).rows.map((r) => [r.manager_id, r.id]))
-    assert.deepEqual(after, ids, '同一列（id 不變），沒有多出列')
+    assert.deepEqual(waiver.map((w) => w.rank), [1, 2, 3, 4], '舊順位（101 起）不保留，只有 1..N')
+    assert.ok(waiver.every((w) => w.created_at > old && w.updated_at > old), '是新寫入的列')
+    const newIds = (await db.query('select id from waiver_priority where league_id = $1', [leagueId])).rows.map((r) => r.id)
+    assert.equal(newIds.filter((id) => oldIds.includes(id)).length, 0, '舊列已刪除')
   } finally {
     await db.close()
   }
 })
 
-// 已知問題（不在本 PR 修；正式 SQL 不改）：還沒有籤表、但 waiver_priority 殘留著「與新順位 1..N 重疊」的列時，
-//   逐筆 upsert 會撞上 uniq_league_rank（deferrable initially immediate，函式沒有延後檢查），整個呼叫失敗。
-//   而 auto_generate_draft_picks() 一次處理所有符合條件的聯盟、在同一個交易裡，所以一個聯盟出錯，同一輪的其他聯盟也都不會產生。
-//   repo 內寫入 waiver_priority 的路徑（本函式、update_league_lifecycle 選秀結束段、transfer_league_manager、Waiver 處理）
-//   都發生在已有籤表或選秀結束之後，而唯一會刪籤表的 fn_reset_failed_drafts 會一起刪 Waiver，正常操作目前找不到進入這個狀態的路徑。
-//   這個測試固定目前的行為（失敗、不留下半份資料）；之後若修正 SQL，請一併改這個測試。
-test('已知問題：沒有籤表但殘留重疊的 Waiver 列（例如已不在聯盟的人占著第 1 順位）→ 呼叫以 23505 失敗，整個交易回滾，同一輪其他聯盟也不會產生', async () => {
+// #532：還沒有籤表、但 waiver_priority 殘留著與新順位 1..N 重疊的列時，20270174 的定義會撞上 uniq_league_rank（initially immediate），
+//   整個呼叫以 23505 失敗，同一輪的其他聯盟也一起回滾。20270176 在寫 Waiver 前先刪掉該聯盟的殘留列。
+async function seedStaleWaiverLeagues(db) {
+  // ① 已不在聯盟的人占著第 1 順位
+  const ghostLeague = await seedLeague(db, { type: 'snake', teams: 4, roster: ROSTER })
+  const ghost = await uuid(db)
+  await db.query('insert into waiver_priority (league_id, manager_id, rank) values ($1, $2, 1)', [ghostLeague.leagueId, ghost])
+  // ② 現有成員占著 1..N（第 1 個 upsert 要把某人改成 N，而 N 已被另一人占著；4 人時只有 1/24 的機率剛好不衝突，所以另外加 ①）
+  const swapped = await seedLeague(db, { type: 'snake', teams: 4, roster: ROSTER })
+  for (const [i, m] of swapped.members.entries()) await db.query('insert into waiver_priority (league_id, manager_id, rank) values ($1, $2, $3)', [swapped.leagueId, m, i + 1])
+  // ③ 沒有殘留的正常聯盟
+  const healthy = await seedLeague(db, { type: 'linear', teams: 4, roster: ROSTER })
+  return { ghostLeague, ghost, swapped, healthy }
+}
+
+test('#532：沒有籤表但殘留重疊的 Waiver 列（已不在聯盟的人、現有成員的舊順位）→ 照常產生，Waiver 只剩現有成員的 1..N；同一輪的正常聯盟不受影響', async () => {
   const db = await freshDb()
   try {
-    const stale = await seedLeague(db, { type: 'snake', teams: 4, roster: ROSTER })
-    const ghost = await uuid(db)
-    await db.query('insert into waiver_priority (league_id, manager_id, rank) values ($1, $2, 1)', [stale.leagueId, ghost])
-    const healthy = await seedLeague(db, { type: 'linear', teams: 4, roster: ROSTER })
-    await assert.rejects(db.query('select public.auto_generate_draft_picks()'), (e) => e.code === '23505' && /uniq_league_rank/.test(e.message))
-    for (const l of [stale, healthy]) assert.equal((await picksOf(db, l.leagueId)).length, 0, '沒有留下半份籤表')
-    assert.deepEqual((await waiverOf(db, stale.leagueId)).map((w) => [w.manager_id, w.rank]), [[ghost, 1]], 'Waiver 維持原狀')
-    assert.deepEqual(await waiverOf(db, healthy.leagueId), [])
+    const { ghostLeague, ghost, swapped, healthy } = await seedStaleWaiverLeagues(db)
+    // 對照：已經有籤表與 Waiver 的聯盟（不會被選到），清除只能碰「這一輪要產生的聯盟」
+    const drafted = await seedLeague(db, { type: 'snake', teams: 4, roster: ROSTER })
+    await db.query(`insert into draft_picks (league_id, round_number, pick_number, manager_id) values ($1, 1, 1, $2)`, [drafted.leagueId, drafted.members[0]])
+    for (const [i, m] of drafted.members.entries()) await db.query('insert into waiver_priority (league_id, manager_id, rank) values ($1, $2, $3)', [drafted.leagueId, m, i + 1])
+    const draftedWaiver = await waiverOf(db, drafted.leagueId)
+    await db.query('select public.auto_generate_draft_picks()')
+    assert.deepEqual(await waiverOf(db, drafted.leagueId), draftedWaiver, '已有籤表的聯盟：Waiver 完全不變')
+    for (const [label, l] of [['已不在聯盟的人占第 1 順位', ghostLeague], ['成員的舊順位', swapped], ['正常聯盟', healthy]]) {
+      const picks = await picksOf(db, l.leagueId)
+      assert.equal(picks.length, 4 * ROUNDS, `${label}：有籤表`)
+      const firstRound = picks.slice(0, 4).map((p) => p.manager_id)
+      const waiver = await waiverOf(db, l.leagueId)
+      assert.deepEqual(waiver.map((w) => w.manager_id), [...firstRound].reverse(), `${label}：Waiver 依本次第 1 輪倒序`)
+      assert.deepEqual(waiver.map((w) => w.rank), [1, 2, 3, 4], `${label}：Waiver 是 1..N`)
+    }
+    assert.ok(!(await waiverOf(db, ghostLeague.leagueId)).some((w) => w.manager_id === ghost), '不在聯盟的人的殘留列被刪掉')
+    // 已有籤表的聯盟不會被選到，Waiver 不會被這次的清除碰到
+    const waiverBefore = await waiverOf(db, healthy.leagueId)
+    await db.query('select public.auto_generate_draft_picks()')
+    assert.deepEqual(await waiverOf(db, healthy.leagueId), waiverBefore, '再跑一次：已有籤表的聯盟 Waiver 不變')
   } finally {
+    await db.close()
+  }
+})
+
+test('#532 修正前（只套用 20270174）：同樣的殘留會以 23505 失敗、整個呼叫回滾，同一輪所有聯盟都沒有籤表', async () => {
+  const db = await freshDb({ upTo532: false })
+  try {
+    const { ghostLeague, ghost, healthy } = await seedStaleWaiverLeagues(db)
+    await assert.rejects(db.query('select public.auto_generate_draft_picks()'), (e) => e.code === '23505' && /uniq_league_rank/.test(e.message))
+    for (const l of [ghostLeague, healthy]) assert.equal((await picksOf(db, l.leagueId)).length, 0, '沒有留下半份籤表')
+    assert.deepEqual((await waiverOf(db, ghostLeague.leagueId)).map((w) => [w.manager_id, w.rank]), [[ghost, 1]], 'Waiver 維持原狀')
+  } finally {
+    await db.close()
+  }
+})
+
+const fnDef = async (db) => (await db.query(`select pg_get_functiondef('public.auto_generate_draft_picks()'::regprocedure) as d`)).rows[0].d
+const registered = async (db) => (await db.query('select version from schema_migrations order by version')).rows.map((r) => r.version)
+
+test('#532 migration：沒套用 20270174 時明確報錯；可重複套用；rollback 還原成 20270174 的定義（連跑兩次也可以），之後可再套用', async () => {
+  // 前置檢查：只有資料表、沒有 20270174
+  const bare = new PGlite()
+  try {
+    await bare.exec(SCHEMA)
+    await assert.rejects(bare.exec(MIGRATION_532), /請先套用 20270174_auto_generate_order_type\.sql/)
+    assert.deepEqual(await registered(bare), [], '沒有登記')
+  } finally {
+    await bare.close()
+  }
+
+  const ref = await freshDb({ upTo532: false })
+  const db = await freshDb()
+  try {
+    const def174 = await fnDef(ref)
+    await db.exec(MIGRATION_532)
+    assert.deepEqual(await registered(db), ['20270174_auto_generate_order_type', '20270176_auto_generate_clear_stale_waiver'], '重複套用：登記仍各一筆')
+    const def176 = await fnDef(db)
+    assert.notEqual(def176, def174)
+    assert.match(def176, /DELETE FROM waiver_priority WHERE league_id = target_league\.league_id;/)
+    assert.match(def176, /SECURITY DEFINER/)
+    assert.match(def176, /SET search_path TO 'public', 'pg_temp'/)
+
+    await db.exec(ROLLBACK_532)
+    await db.exec(ROLLBACK_532)
+    assert.equal(await fnDef(db), def174, 'rollback 後與 20270174 的定義逐字相同')
+    assert.deepEqual(await registered(db), ['20270174_auto_generate_order_type'], 'rollback 刪掉登記')
+    const { healthy } = await seedStaleWaiverLeagues(db)
+    await assert.rejects(db.query('select public.auto_generate_draft_picks()'), (e) => e.code === '23505', 'rollback 後問題回來（證明還原的是舊行為）')
+    assert.equal((await picksOf(db, healthy.leagueId)).length, 0)
+
+    await db.exec(MIGRATION_532)
+    assert.equal(await fnDef(db), def176, '再套用：回到修正後的定義')
+    await db.query('select public.auto_generate_draft_picks()')
+    assert.equal((await picksOf(db, healthy.leagueId)).length, 4 * ROUNDS, '再套用後照常產生')
+  } finally {
+    await ref.close()
     await db.close()
   }
 })
@@ -360,8 +443,8 @@ test('重置失敗的選秀（對照組）：有籤表但一個都沒選、或�
   }
 })
 
-test('migration 可重複套用：同一個資料庫再套一次，登記仍只有一筆，函式行為不變', async () => {
-  const db = await freshDb()
+test('20270174 可重複套用：同一個資料庫再套一次，登記仍只有一筆，函式行為不變（20270176 的重複套用與還原見上面的 #532 測試）', async () => {
+  const db = await freshDb({ upTo532: false })
   try {
     await db.exec(MIGRATION)
     assert.deepEqual((await db.query('select version from schema_migrations')).rows, [{ version: '20270174_auto_generate_order_type' }])
@@ -372,4 +455,22 @@ test('migration 可重複套用：同一個資料庫再套一次，登記仍只�
   } finally {
     await db.close()
   }
+})
+
+test('#532 migration 檔：函式本體與 20270174 只差 4a-0 段（先刪殘留 Waiver）；rollback 的本體與 20270174 逐字相同；不含 grant／revoke', () => {
+  const body = (src) => {
+    const a = src.indexOf('CREATE OR REPLACE FUNCTION public.auto_generate_draft_picks(')
+    assert.ok(a >= 0)
+    return src.slice(a, src.indexOf('END;$function$;', a)).replace(/\r\n/g, '\n')
+  }
+  const b174 = body(MIGRATION)
+  const b176 = body(MIGRATION_532)
+  const block = b176.slice(b176.indexOf('        -- 4a-0.'), b176.indexOf('        -- 【新增】 4a.'))
+  assert.match(block, /^ {8}-- 4a-0\. [\s\S]*\n {8}DELETE FROM waiver_priority WHERE league_id = target_league\.league_id;\n\n {8}-{71}\n$/)
+  assert.equal(b176.replace(block, ''), b174, '除了 4a-0 段，其他逐字相同')
+  assert.equal(body(ROLLBACK_532), b174, 'rollback 還原成 20270174 的定義')
+  assert.ok(MIGRATION_532.indexOf('DELETE FROM waiver_priority') < MIGRATION_532.indexOf('INSERT INTO waiver_priority'), '先刪再寫')
+  for (const src of [MIGRATION_532, ROLLBACK_532]) assert.doesNotMatch(src.replace(/--[^\n]*/g, ''), /\b(grant|revoke)\b/i, '授權不變')
+  assert.match(ROLLBACK_532, /delete from public\.schema_migrations where version = '20270176_auto_generate_clear_stale_waiver';/)
+  assert.match(MIGRATION_532, /insert into public\.schema_migrations \(version\) values \('20270176_auto_generate_clear_stale_waiver'\) on conflict do nothing;/)
 })
