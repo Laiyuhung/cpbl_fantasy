@@ -211,18 +211,26 @@ test('子行程環境變數：不分大小寫排除連線設定與 Node 選項�
  * 用 npm run rating:preseason 的同一組 node 參數在暫存資料夾實跑入口腳本。
  * 一律掛 tests/pg-stub-loader.mjs：pg 換成假的模組（預設「找不到 pg」），所以任何子行程都不可能真的連線。
  */
-function runEntryProcess({ files = {}, dirs = [], env = {}, parentEnv = process.env, pgStub = 'missing' }) {
-  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'zz-preseason-'))
+/**
+ * extraArgs：接在腳本後面的參數；可以是函式 (cwd) => string[]，用來產生暫存資料夾裡的路徑（例如 --out）。
+ * afterRun：子行程結束後、刪暫存資料夾之前呼叫 (cwd)，用來檢查有沒有寫出檔案（#531）。
+ * prefix：暫存資料夾名稱的開頭（可以含空白，驗證路徑有空白時的行為）。
+ */
+function runEntryProcess({ files = {}, dirs = [], env = {}, parentEnv = process.env, pgStub = 'missing', extraArgs = [], afterRun, prefix = 'zz-preseason-' }) {
+  const cwd = fs.mkdtempSync(path.join(os.tmpdir(), prefix))
   try {
     for (const d of dirs) fs.mkdirSync(path.join(cwd, d))
     for (const [f, text] of Object.entries(files)) fs.writeFileSync(path.join(cwd, f), text)
     const [bin, ...args] = SCRIPT.split(' ')
     assert.equal(bin, 'node')
     const scriptArg = args.pop()
-    const nodeArgs = [...args, '--import', pathToFileURL(path.join(ROOT, 'tests/pg-stub-loader.mjs')).href, path.join(ROOT, scriptArg)]
+    const tail = typeof extraArgs === 'function' ? extraArgs(cwd) : extraArgs
+    const nodeArgs = [...args, '--import', pathToFileURL(path.join(ROOT, 'tests/pg-stub-loader.mjs')).href, path.join(ROOT, scriptArg), ...tail]
     const childEnv = buildChildEnv(parentEnv, { ...env, ZZ_PG_STUB: pgStub })
     const r = spawnSync(process.execPath, nodeArgs, { cwd, env: childEnv, encoding: 'utf8', timeout: 30_000 })
-    return { ...r, cwd }
+    const result = { ...r, cwd }
+    if (afterRun) afterRun(cwd, result)
+    return result
   } finally {
     fs.rmSync(cwd, { recursive: true, force: true })
   }
@@ -276,6 +284,34 @@ test('子行程：pg 載入成功（假的 Client）但連線被拒、或第一�
   for (const [pgStub, expected] of cases) {
     assertExactFailure(runEntryProcess({ files: { '.env.local': `SUPABASE_DB_URL=${FAKE_URL}\n` }, pgStub }), expected, `${pgStub}：`)
     assertExactFailure(runEntryProcess({ env: { SUPABASE_DB_URL: FAKE_URL }, pgStub }), expected, `${pgStub}（環境變數）：`)
+  }
+})
+
+test('子行程：帶 --out（含空白的暫存路徑，絕對與相對兩種寫法），連線被拒或第一個查詢失敗 → stderr 只有安全摘要、stdout 是空的、結束碼 2，而且沒有寫出報告檔（#531）', () => {
+  const cases = [
+    ['refuse', '無法連線資料庫：連線被拒絕（ECONNREFUSED）\n'],
+    ['query', '檢查中斷：資料庫內部錯誤（XX000）\n'],
+  ]
+  const outDir = 'out dir'
+  const outName = 'fake report.md'
+  for (const [pgStub, expected] of cases) {
+    for (const [style, outArg] of [['絕對路徑', (cwd) => path.join(cwd, outDir, outName)], ['相對路徑', () => path.join(outDir, outName)]]) {
+      for (const setup of [{ files: { '.env.local': `SUPABASE_DB_URL=${FAKE_URL}\n` } }, { env: { SUPABASE_DB_URL: FAKE_URL } }]) {
+        const label = `${pgStub}／${style}／${setup.files ? '.env.local' : '環境變數'}：`
+        let written = null
+        const r = runEntryProcess({
+          ...setup,
+          dirs: [outDir],
+          pgStub,
+          prefix: 'zz preseason out ',
+          extraArgs: (cwd) => ['--out', outArg(cwd)],
+          afterRun: (cwd) => { written = fs.readdirSync(path.join(cwd, outDir)) },
+        })
+        assert.ok(r.cwd.includes(' '), '暫存路徑含空白')
+        assertExactFailure(r, expected, label)
+        assert.deepEqual(written, [], `${label}沒有寫出報告檔`)
+      }
+    }
   }
 })
 
