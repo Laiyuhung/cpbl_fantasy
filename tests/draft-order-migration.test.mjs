@@ -164,7 +164,8 @@ test('設定：draft_order_decided_at 由伺服器維護，不是使用者填的
   // 20270174（#511、#519）：自動產生籤表與重置選秀也把它清成 null（都是資料庫函式，網站程式不寫）
   // 20270176（#532）：auto_generate_draft_picks 的新定義沿用 20270174 的本體（同樣把它清成 null），只多了先刪殘留 Waiver
   // 20270178（#503 P2）：draft_init、draft_reorder、auto_generate_draft_picks 的新定義（取鎖順序與手動登錄防線），寫入方式不變
-  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql', '20270176_auto_generate_clear_stale_waiver.sql', '20270178_manual_draft_settings.sql'])
+  // 20270180（#503 P3）：開始登錄與放棄草稿把它清成 null（與 draft_init 相同；都是資料庫函式）
+  assert.deepEqual(writers, ['20270172_draft_order_types.sql', '20270173_draft_reorder_changed.sql', '20270174_auto_generate_order_type.sql', '20270176_auto_generate_clear_stale_waiver.sql', '20270178_manual_draft_settings.sql', '20270180_offline_draft_functions.sql'])
 })
 
 test('formToRow／rowToForm：線上即時選秀與手動登錄才存順位方式（#503 P2），其他選秀方式一律 snake；舊資料（沒有欄位、null、已移除的 random）讀成 snake', () => {
