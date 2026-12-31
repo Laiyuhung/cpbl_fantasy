@@ -914,7 +914,9 @@ const EditLeagueSettingsPage = () => {
       ['Playoffs start', 'Playoff Reseeding', 'Lock Eliminated Teams'].includes(key)) ||
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' &&
-      ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key));
+      ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key)) ||
+    // 登錄期限只有手動登錄用（#503／#511；「手動登錄」要到 P5 才會出現在選項裡，在那之前一律隱藏）
+    (section === 'general' && key === 'Manual Draft Deadline' && settings.general['Draft Type'] !== 'Manual Entry');
 
   // 開始計分日、季後賽開始日的選項來自 schedule_week；聯盟目前的值（可能是舊賽季的日期、舊的 2026 交易截止日）不在清單裡時也要列出，下拉選單才不會顯示成空白
   const effectiveSettingOptions = buildSettingOptions({ startScoring: startScoringOptions || [], playoffsStart: playoffsStartOptions, current: settings });

@@ -1,0 +1,76 @@
+// 手動登錄選秀的「登錄期限」（#503／#511；設計文件 docs/design/offline-draft.md 2.9，決定 5.2、5.9）。純函式，前後端共用。
+//
+//   · 表單只選日期（台灣時間），截止時間是當天 23:59；資料庫 league_settings.manual_draft_deadline 存那個時間點（timestamptz）。
+//   · 期限必須晚於現在。
+//   · 上限：不晚於「開始計分日前 N 天」，N ＝ max(2, 選秀後 Waiver 天數 + 1)。
+//       - 2 天：與線上即時選秀「選秀時間至少在開始計分日 2 天前」一致，也避開「開始計分日前 1 天起不能送出」的硬停止。
+//       - 選秀後 Waiver 天數 + 1：送出後的解凍日＝送出當天（台灣日期）＋天數＋1，所以期限內送出時，解凍日不會晚於開始計分日（決定 5.9 的選項 ②）。
+//   · 這是「軟期限」：過了期限仍可儲存與送出，只做提醒（P3～P6）；這裡只負責設定時的檢查。
+//   · 不像即時選秀，沒有整點／半點與同時段容量限制。
+import { taiwanDateTimeToUtc, taiwanDateOfMs, addTaiwanDays } from '@/lib/shared/taiwanDate'
+
+export const MANUAL_DEADLINE_TIME = '23:59'
+/** 開始計分日前至少幾天（與即時選秀相同） */
+export const MANUAL_DEADLINE_MIN_DAYS_BEFORE_START = 2
+
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+
+/** 'YYYY-MM-DD'（台灣日期）→ 當天 23:59（台灣時間）的 ISO；格式不對回 null */
+export function manualDeadlineToIso(date) {
+  if (typeof date !== 'string' || !DATE_RE.test(date)) return null
+  const d = taiwanDateTimeToUtc(date, MANUAL_DEADLINE_TIME)
+  if (Number.isNaN(d.getTime())) return null
+  // 2027-02-30 之類的日期會被 Date 自動進位，轉回來不一樣就是不存在的日期
+  if (taiwanDateOfMs(d.getTime()) !== date) return null
+  return d.toISOString()
+}
+
+/** 資料庫的時間點 → 台灣日期 'YYYY-MM-DD'；空值或格式不對回 '' */
+export function manualDeadlineFromIso(iso) {
+  if (!iso) return ''
+  const ms = new Date(iso).getTime()
+  return Number.isNaN(ms) ? '' : taiwanDateOfMs(ms)
+}
+
+/** '1 day'／'2 days' → 1／2；與資料庫 finish_draft_for_league 相同：取第一段數字，沒有就是 0 */
+export function postDraftUnfreezeDays(value) {
+  const m = /\d+/.exec(String(value ?? ''))
+  return m ? parseInt(m[0], 10) : 0
+}
+
+/** 開始計分日（'YYYY.M.D'）→ 'YYYY-MM-DD'；格式不對回 null */
+export function startScoringToDate(startScoringOn) {
+  const m = /^(\d{4})\.(\d{1,2})\.(\d{1,2})$/.exec(String(startScoringOn ?? '').trim())
+  if (!m) return null
+  const date = `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`
+  return manualDeadlineToIso(date) ? date : null
+}
+
+/** 登錄期限最晚可以選哪一天（'YYYY-MM-DD'）；開始計分日格式不對回 null */
+export function latestManualDeadlineDate({ startScoringOn, postDraftWaiverTime }) {
+  const start = startScoringToDate(startScoringOn)
+  if (!start) return null
+  const daysBefore = Math.max(MANUAL_DEADLINE_MIN_DAYS_BEFORE_START, postDraftUnfreezeDays(postDraftWaiverTime) + 1)
+  return addTaiwanDays(start, -daysBefore)
+}
+
+/**
+ * 檢查登錄期限。回傳 null（通過）或 { code, message }（message 是給使用者看的中文）。
+ *   date               表單的日期 'YYYY-MM-DD'（台灣）
+ *   startScoringOn     開始計分日 'YYYY.M.D'
+ *   postDraftWaiverTime 選秀後 Waiver 期間（'1 day' 等）
+ *   now                現在（毫秒），測試用
+ */
+export function manualDeadlineError({ date, startScoringOn, postDraftWaiverTime, now = Date.now() }) {
+  if (!date) return { code: 'REQUIRED', message: '請選擇登錄期限' }
+  const iso = manualDeadlineToIso(date)
+  if (!iso) return { code: 'INVALID', message: '登錄期限不是有效的日期' }
+  if (new Date(iso).getTime() <= now) return { code: 'PAST', message: '登錄期限必須晚於現在' }
+  const latest = latestManualDeadlineDate({ startScoringOn, postDraftWaiverTime })
+  if (!latest) return { code: 'NO_START', message: '請先選擇開始計分日，才能設定登錄期限' }
+  if (date > latest) {
+    const n = Math.max(MANUAL_DEADLINE_MIN_DAYS_BEFORE_START, postDraftUnfreezeDays(postDraftWaiverTime) + 1)
+    return { code: 'TOO_LATE', message: `登錄期限最晚是 ${latest}（開始計分日前 ${n} 天，讓選秀後的 Waiver 在開始計分日前解凍）`, latest }
+  }
+  return null
+}

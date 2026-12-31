@@ -21,6 +21,7 @@ export const FIELD_META = {
   'Draft Type': { label: '選秀方式' },
   'Draft Order Type': { label: '選秀順位方式', hint: 'S型：奇數輪由第 1 順位排到最後、偶數輪反過來；順序：每輪都是同一個順序；盟主決定：第 1 輪由盟主排，之後各輪依S型，盟主沒排就預設S型。產生選秀順序後就不能修改' },
   'Live Draft Pick Time': { label: '每次選秀時限', hint: '輪到的玩家超過時間會自動選秀' },
+  'Manual Draft Deadline': { label: '登錄期限', hint: '手動登錄用：只選日期，當天 23:59 截止。最晚是開始計分日前 2 天；選秀後 Waiver 期間較長時再往前，讓 Waiver 在開始計分日前解凍。過了期限仍可登錄，只會提醒。' },
   'Live Draft Time': { label: '選秀時間', hint: '必須距離現在至少 48 小時，且比開季早 2 天以上。時間只能選整點或半點，同一時段最多 2 個聯盟選秀。' },
   'Max Teams': { label: '隊伍數' },
   'Scoring Type': { label: '計分方式', hint: '點旁邊的 i 可以看三種計分方式的差別' },
@@ -59,6 +60,7 @@ const MONTHS = { January: 1, February: 2, March: 3, April: 4, May: 5, June: 6, J
 
 const EXACT = {
   'Live Draft': '線上即時選秀',
+  'Manual Entry': '手動登錄',
   snake: DRAFT_ORDER_LABELS.snake,
   linear: DRAFT_ORDER_LABELS.linear,
   commissioner: DRAFT_ORDER_LABELS.commissioner,

@@ -40,6 +40,8 @@ globalThis.fetch = async (input, init = {}) => {
     return new Response(JSON.stringify({ code: '23505', message: 'duplicate key value violates unique constraint' }), { status: 409, headers: { 'content-type': 'application/json' } })
   }
   if (table === 'draft_queues') return new Response('[]', { status: 200, headers: { 'content-type': 'application/json' } })
+  // 加入待選清單前先確認不是手動登錄聯盟（#503 P2）：這裡是線上即時選秀聯盟
+  if (table === 'league_settings' && method === 'GET') return new Response(JSON.stringify([{ draft_type: 'Live Draft' }]), { status: 200, headers: { 'content-type': 'application/json' } })
   throw new Error(`Unexpected fixture table: ${table} ${method}`)
 }
 

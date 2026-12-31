@@ -146,8 +146,22 @@ export async function resetDraftTime(leagueId, newDraftTime) {
 }
 
 // ───────────── 初始化選秀／選人 ─────────────
+const MANUAL_ENTRY = 'Manual Entry'
+const MANUAL_ENTRY_INIT_MESSAGE = '手動登錄聯盟請用「開始登錄」，不能產生線上選秀順序'
+
+/** 手動登錄聯盟沒有選秀室，也不需要待選清單（#503／#511，設計文件 2.5.1） */
+async function assertNotManualEntry(leagueId) {
+  const { data, error } = await repo.findDraftType(leagueId)
+  if (error) throw dbFail(error)
+  if (data?.draft_type === MANUAL_ENTRY) throw new ApiError(409, '手動登錄聯盟沒有線上選秀，不需要待選清單', { code: 'MANUAL_ENTRY_LEAGUE' })
+}
 // 呼叫者已確認是聯盟管理員／共同管理員（且帶了 managerId）
 export async function initDraft(leagueId) {
+  const { data: settings } = await repo.findInitSettings(leagueId)
+  if (!settings) throw new ApiError(400, '找不到設定')
+  // 手動登錄聯盟沒有線上選秀（#503／#511）；資料庫 draft_init 也會擋（20270178），這裡先給清楚的訊息
+  if (settings.draft_type === MANUAL_ENTRY) throw new ApiError(409, MANUAL_ENTRY_INIT_MESSAGE, { code: 'MANUAL_ENTRY_LEAGUE' })
+
   const { count: pickCount } = await repo.countPicks(leagueId)
   if (pickCount > 0) throw new ApiError(400, '選秀順序已經產生過了', { code: 'DRAFT_EXISTS' })
 
@@ -156,8 +170,6 @@ export async function initDraft(leagueId) {
 
   const { data: members, error: membersError } = await repo.listMembersByJoin(leagueId)
   if (membersError || !members || members.length === 0) throw new ApiError(400, '沒有找到成員')
-  const { data: settings } = await repo.findInitSettings(leagueId)
-  if (!settings) throw new ApiError(400, '找不到設定')
 
   // 隨機選秀順序（第 1 輪的順位）；順位方式（S型／順序／盟主決定）決定其他輪怎麼排（#503、#511）
   const shuffled = shuffle(members)
@@ -321,6 +333,7 @@ export async function getQueue(leagueId, managerId) {
 }
 
 export async function addToQueue(leagueId, managerId, playerId) {
+  await assertNotManualEntry(leagueId)
   const { data: maxRankData } = await repo.maxQueueRank(leagueId, managerId)
   const nextRank = (maxRankData && maxRankData.length > 0) ? maxRankData[0].rank_order + 1 : 1
   const { error } = await repo.insertQueueItem({ league_id: leagueId, manager_id: managerId, player_id: playerId, rank_order: nextRank })
@@ -333,6 +346,7 @@ export async function addToQueue(leagueId, managerId, playerId) {
 export async function reorderQueue(leagueId, managerId, items) {
   if (!items || !Array.isArray(items)) throw new ApiError(400, '項目內容格式錯誤')
   if (items.length > MAX_QUEUE_ITEMS) throw new ApiError(400, `佇列項目太多（最多 ${MAX_QUEUE_ITEMS} 筆）`)
+  await assertNotManualEntry(leagueId)
   for (const item of items) {
     if (!item || typeof item.queue_id !== 'string' || !UUID_RE.test(item.queue_id) || !Number.isFinite(Number(item.rank_order))) throw new ApiError(400, '項目內容格式錯誤')
   }

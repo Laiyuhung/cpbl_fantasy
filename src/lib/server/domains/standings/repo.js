@@ -27,6 +27,10 @@ export const listWeeklyManagerStats = (leagueId, weekNumbers) => supabase.from('
 export const findLeagueStatus = (leagueId) => supabase.from('league_statuses').select('status').eq('league_id', leagueId).single()
 // 確認偶數人數、寫入鎖定紀錄由資料庫函式在同一個交易完成，並和「加入／退出聯盟」共用同一把聯盟鎖（#209）
 export const finalizeTeamsRpc = (leagueId, managerId) => supabase.rpc('finalize_league_teams', { p_league_id: leagueId, p_manager_id: managerId })
+// 解除鎖定（#503 P2，20270178）：資料庫在 league_join 鎖內重查「沒有籤表」才刪鎖定紀錄
+export const unfinalizeTeamsRpc = (leagueId, managerId) => supabase.rpc('unfinalize_league_teams', { p_league_id: leagueId, p_actor: managerId })
+// 以下兩個只給 migration 還沒套用時的退回路徑用
+export const countDraftPicks = (leagueId) => supabase.from('draft_picks').select('pick_id', { count: 'exact', head: true }).eq('league_id', leagueId)
 export const deleteFinalized = (leagueId) => supabase.from('league_finalized_status').delete().eq('league_id', leagueId)
 
 // ── 淘汰鎖定（原 lib/server/checkEliminated.js）──

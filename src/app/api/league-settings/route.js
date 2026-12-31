@@ -8,7 +8,8 @@ import { validateSeasonDates } from '@/lib/shared/startScoringOptions';
 import { TRADE_DEADLINE_OPTIONS, NO_TRADE_DEADLINE, isAllowedTradeDeadline } from '@/lib/shared/tradeDeadline';
 import { MAX_STAT_CATEGORIES, statCategoriesError } from '@/lib/shared/statCategories';
 import { checkCreateLeagueOpen } from '@/lib/server/createLeagueGate'
-import { formToRow, toTaiwanIso, omitUnchangedDraftOrderType } from '@/lib/shared/leagueSettingsSchema'
+import { formToRow, toTaiwanIso, omitUnchangedDraftOrderType, omitUnchangedManualDraftDeadline, draftTypeChangeError } from '@/lib/shared/leagueSettingsSchema'
+import { manualDeadlineError } from '@/lib/shared/manualDraftDeadline'
 import { POST_DRAFT_STATUSES, hasDraftOrderFromPicks, lockedSettingViolations, lockedViolationMessage } from '@/lib/shared/leagueSettingsLock'
 import { ApiError } from '@/lib/shared/apiError'
 import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings'
@@ -98,10 +99,20 @@ export async function POST(request) {
       return NextResponse.json({ success: false, error: `交易截止日必須是可選的日期（${TRADE_DEADLINE_OPTIONS.map((o) => (o === NO_TRADE_DEADLINE ? '無交易截止日' : o)).join('、')}）` }, { status: 400 });
     }
 
+    // 選秀方式：只能是目前可選的選項（「手動登錄」要到 #503 P5 畫面完成才開放）
+    {
+      const draftTypeError = draftTypeChangeError(settings?.general?.['Draft Type'], null);
+      if (draftTypeError) return NextResponse.json({ success: false, error: draftTypeError }, { status: 400 });
+    }
     // 網路選秀的時間：只能整點／半點、距離現在至少 48 小時，同一時段最多 2 個聯盟。
     if (settings?.general?.['Draft Type'] === 'Live Draft') {
       const check = await validateDraftTime(supabase, toTaiwanIso(settings.general['Live Draft Time']));
       if (!check.ok) return NextResponse.json({ success: false, error: check.error, conflicts: check.conflicts }, { status: check.status });
+    }
+    // 手動登錄的登錄期限：晚於現在、不晚於開始計分日前 max(2, 選秀後 Waiver 天數 + 1) 天（決定 5.2、5.9）
+    if (settings?.general?.['Draft Type'] === 'Manual Entry') {
+      const e = manualDeadlineError({ date: settings.general['Manual Draft Deadline'], startScoringOn: settings?.scoring?.['Start Scoring On'], postDraftWaiverTime: settings?.waivers?.['Post Draft Waiver Time'] });
+      if (e) return NextResponse.json({ success: false, error: e.message }, { status: 400 });
     }
 
     // 數據項目：打者、投手各至少 1 項、都是合法項目、合計最多 MAX_STAT_CATEGORIES（30）項（畫面也會限制，這裡不能只靠畫面）
@@ -158,7 +169,7 @@ export async function POST(request) {
 
     // 準備數據（表單標籤 → 資料庫欄位的對照在 leagueSettingsSchema.js）
     const leagueData = {
-      ...omitUnchangedDraftOrderType(formToRow(settings)),
+      ...omitUnchangedManualDraftDeadline(omitUnchangedDraftOrderType(formToRow(settings))),
       ...(renewFrom ? { renewed_from: renewFrom } : {}),
     };
 
@@ -386,11 +397,28 @@ export async function PUT(request) {
     }
 
     // 檢查 Scoring Type 是否改變
+    // 用 select('*')：manual_draft_deadline 是 20270178 才新增的欄位，欄位還不存在時不能因為明確選它而整個讀取失敗（#503）
     const { data: currentSettings } = await supabase
       .from('league_settings')
-      .select('scoring_type, live_draft_time, start_scoring_on, playoffs_start, playoffs, trade_end_date, batter_stat_categories, pitcher_stat_categories')
+      .select('*')
       .eq('league_id', league_id)
       .single();
+
+    // 選秀方式：有改變才檢查，只能改成目前可選的選項（「手動登錄」要到 #503 P5 才開放）
+    {
+      const draftTypeError = draftTypeChangeError(settings?.general?.['Draft Type'], currentSettings?.draft_type);
+      if (draftTypeError) return NextResponse.json({ success: false, error: draftTypeError }, { status: 400 });
+    }
+    // 手動登錄的登錄期限：期限、開始計分日或選秀後 Waiver 期間有改變才檢查（沒動的舊值不擋，管理員也可以延長期限）
+    if (settings?.general?.['Draft Type'] === 'Manual Entry') {
+      const newIso = formToRow(settings).manual_draft_deadline;
+      const sameDeadline = newIso && currentSettings?.manual_draft_deadline && new Date(currentSettings.manual_draft_deadline).getTime() === new Date(newIso).getTime();
+      const sameBasis = settings?.scoring?.['Start Scoring On'] === currentSettings?.start_scoring_on && settings?.waivers?.['Post Draft Waiver Time'] === currentSettings?.post_draft_players_unfreeze_time;
+      if (!(sameDeadline && sameBasis && currentSettings?.draft_type === 'Manual Entry')) {
+        const e = manualDeadlineError({ date: settings.general['Manual Draft Deadline'], startScoringOn: settings?.scoring?.['Start Scoring On'], postDraftWaiverTime: settings?.waivers?.['Post Draft Waiver Time'] });
+        if (e) return NextResponse.json({ success: false, error: e.message }, { status: 400 });
+      }
+    }
 
     // 賽季日期：開始計分日必須在可選清單內、季後賽要晚於開始計分日；兩個日期都沒改動就不檢查
     {
@@ -437,7 +465,7 @@ export async function PUT(request) {
         .eq('league_id', league_id);
     }
 
-    const leagueData = omitUnchangedDraftOrderType(formToRow(settings), currentSettings);
+    const leagueData = omitUnchangedManualDraftDeadline(omitUnchangedDraftOrderType(formToRow(settings), currentSettings), currentSettings);
 
     const { data, error } = await supabase
       .from('league_settings')
@@ -451,6 +479,10 @@ export async function PUT(request) {
       // 資料庫在寫入當下擋下的選秀時段（兩人同時搶同一個空位）
       const slotError = draftSlotDbError(error);
       if (slotError) return NextResponse.json({ success: false, error: slotError.error }, { status: slotError.status });
+      // 資料庫觸發器（20270178）：讀鎖定狀態之後才有人產生籤表，又要改選秀方式
+      if (String(error?.message || '').includes('DRAFT_TYPE_LOCKED')) {
+        return NextResponse.json({ success: false, error: '選秀順序剛剛已經產生，不能再修改選秀方式，請重新整理頁面' }, { status: 409 });
+      }
       return NextResponse.json(
         { success: false, error: '更新失敗' },
         { status: 500 }

@@ -739,7 +739,9 @@ export default function CreateLeagueForm({
   const isHidden = (section, key) =>
     (section === 'trading' && key !== 'Trade Review' && settings.trading['Trade Review'] === 'No review') ||
     (section === 'trading' && key === 'Trade Reject percentage needed' && settings.trading['Trade Review'] !== 'League votes') ||
-    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key));
+    (section === 'general' && settings.general['Draft Type'] !== 'Live Draft' && ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type'].includes(key)) ||
+    // 登錄期限只有手動登錄用（#503／#511；「手動登錄」要到 P5 才會出現在選項裡，在那之前一律隱藏）
+    (section === 'general' && key === 'Manual Draft Deadline' && settings.general['Draft Type'] !== 'Manual Entry');
 
   const blocked = isSaving || createLeagueDisabled || quotaDisabled;
   const isSuccessMessage = typeof saveMessage === 'string' && saveMessage.includes('✅');

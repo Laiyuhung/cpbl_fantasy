@@ -2,7 +2,10 @@
 // 使用教學（聯盟經理專區）都用這裡，不要各寫一份。純函式，前後端共用。
 //
 // 階段與規則：
-//   · 選秀前（pre-draft）：全部可改；但選秀順序一旦產生，「選秀時間」「每次選秀時限」與「選秀順位方式」鎖定。
+//   · 選秀前（pre-draft）：全部可改；但選秀順序一旦產生，「選秀方式」「選秀時間」「每次選秀時限」與「選秀順位方式」鎖定
+//     （選秀方式另有資料庫觸發器擋，20270178）。
+//   · 手動登錄開始後（登錄草稿存在，#503／#511）：OFFLINE_DRAFT_LOCKED_KEYS 鎖定，登錄期限不鎖（管理員可以延長）。
+//     草稿要到 P3 才有；這裡先把原因與欄位定好，呼叫端傳 hasOfflineDraft（還沒有草稿功能時一律 false）。
 //   · 選秀進行中、選秀後・開季前：POST_DRAFT_LOCKED_FIELDS 的 16 個欄位鎖定（改了會讓已選好的陣容、對戰表或計分前後不一致），其餘仍可改。
 //   · 賽季中、季後賽、已結束：只能改聯盟名稱（伺服器另外在 route 裡處理，這裡也回報為鎖定）。
 //   · 其他狀態（例如選秀時間被重置後）：沿用畫面原本的做法，不額外鎖定。
@@ -29,8 +32,11 @@ export const POST_DRAFT_LOCKED_FIELDS = [
   { key: 'Invite Permissions', label: '邀請權限' },
 ]
 
-/** 選秀順序產生後鎖定的三個欄位（順位方式已經決定了整份籤表，不能再改） */
-export const DRAFT_ORDER_LOCKED_KEYS = ['Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type']
+/** 選秀順序產生後鎖定的欄位（順位方式已經決定了整份籤表，不能再改；選秀方式改了籤表就沒有意義，#524 審查 ②、20270178） */
+export const DRAFT_ORDER_LOCKED_KEYS = ['Draft Type', 'Live Draft Pick Time', 'Live Draft Time', 'Draft Order Type']
+
+/** 手動登錄開始後（登錄草稿存在）鎖定的欄位（設計文件 2.8）：改了會讓草稿的輪數、隊伍與外籍規則和設定不一致 */
+export const OFFLINE_DRAFT_LOCKED_KEYS = ['Draft Type', 'Draft Order Type', 'Max Teams', 'Roster Positions', 'Foreigner On Team Limit', 'Foreigner Active Limit']
 
 /** 資料庫實際存的是 'in season'（有空格），還有 playoffs／post-season／finished，都視為賽季中（只能改名稱） */
 export const SEASON_STATUSES = ['in season', 'in-season', 'playoffs', 'post-season', 'finished']
@@ -50,12 +56,14 @@ export function hasDraftOrderFromPicks(picks) {
 
 /**
  * 這個欄位現在被鎖定嗎？回傳鎖定原因：'season'（賽季中只能改名稱）、'post-draft'（選秀後鎖定的欄位）、
- * 'draft-order'（選秀順序已產生）；沒有鎖回 null。
+ * 'offline-draft'（手動登錄已開始）、'draft-order'（選秀順序已產生）；沒有鎖回 null。
+ * 手動登錄開始時也會產生空籤表（hasDraftOrder 也是 true），所以 'offline-draft' 排在 'draft-order' 前面，訊息才會提示「先放棄草稿」。
  */
-export function settingLockReason({ status, hasDraftOrder = false, key }) {
+export function settingLockReason({ status, hasDraftOrder = false, hasOfflineDraft = false, key }) {
   if (key === 'League Name') return null // 聯盟名稱任何階段都可以改
   if (SEASON_STATUSES.includes(status)) return 'season'
   if (POST_DRAFT_STATUSES.includes(status) && POST_DRAFT_LOCKED_FIELDS.some((f) => f.key === key)) return 'post-draft'
+  if (hasOfflineDraft && OFFLINE_DRAFT_LOCKED_KEYS.includes(key)) return 'offline-draft'
   if (hasDraftOrder && DRAFT_ORDER_LOCKED_KEYS.includes(key)) return 'draft-order'
   return null
 }
@@ -71,7 +79,7 @@ function stable(v) {
   return String(v)
 }
 export function sameValue(column, a, b) {
-  if (column === 'live_draft_time' && !isNil(a) && !isNil(b)) {
+  if ((column === 'live_draft_time' || column === 'manual_draft_deadline') && !isNil(a) && !isNil(b)) {
     const ta = new Date(a).getTime(), tb = new Date(b).getTime()
     if (!Number.isNaN(ta) && !Number.isNaN(tb)) return ta === tb
   }
@@ -88,12 +96,12 @@ const LABEL_BY_KEY = Object.fromEntries(POST_DRAFT_LOCKED_FIELDS.map((f) => [f.k
  * 舊值先經過和編輯頁載入時相同的轉換（rowToForm → formToRow），所以空值會補預設、舊的 NA 格鍵會統一，
  * 編輯頁原樣送回來的值不會被誤判成改動。
  */
-export function lockedSettingViolations({ status, hasDraftOrder = false, oldRow, newSettings }) {
+export function lockedSettingViolations({ status, hasDraftOrder = false, hasOfflineDraft = false, oldRow, newSettings }) {
   const oldNorm = formToRow(rowToForm(oldRow || {}, defaultSettings(), { keepDates: true }))
   const newNorm = formToRow(newSettings)
   const out = []
   for (const f of LEAGUE_SETTINGS_FIELDS) {
-    const reason = settingLockReason({ status, hasDraftOrder, key: f.label })
+    const reason = settingLockReason({ status, hasDraftOrder, hasOfflineDraft, key: f.label })
     if (!reason || f.label === 'League Name') continue
     if (!sameValue(f.column, oldNorm[f.column], newNorm[f.column])) out.push({ key: f.label, label: LABEL_BY_KEY[f.label] || f.label, reason })
   }
@@ -104,8 +112,10 @@ export function lockedSettingViolations({ status, hasDraftOrder = false, oldRow,
 export function lockedViolationMessage(violations) {
   const draftOrder = violations.filter((v) => v.reason === 'draft-order').map((v) => v.label)
   const postDraft = violations.filter((v) => v.reason === 'post-draft').map((v) => v.label)
+  const offline = violations.filter((v) => v.reason === 'offline-draft').map((v) => v.label)
   const parts = []
   if (postDraft.length) parts.push(`選秀後這些設定已鎖定，不能修改：${postDraft.join('、')}`)
+  if (offline.length) parts.push(`手動登錄已經開始，這些設定不能修改（請先放棄草稿）：${offline.join('、')}`)
   if (draftOrder.length) parts.push(`選秀順序已產生，這些設定不能修改：${draftOrder.join('、')}`)
   return parts.join('；')
 }

@@ -26,6 +26,7 @@ import { isForeigner } from '@/lib/shared/playerStatus'
 import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, LEAVE_LEAGUE_AFTER_DRAFT_HINT, LEAVE_LEAGUE_GUIDE_HREF, canRemoveMember as canRemoveMemberNow, canLeaveLeague, showLeaveLeagueHint } from '@/lib/shared/memberRemoval'
 import GuideHelpLink from '@/components/GuideHelpLink'
 import { transferBlockedReason } from '@/lib/shared/teamTransfer'
+import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -950,6 +951,10 @@ export default function LeagueSettingsPage() {
               <InfoRow label={fieldLabel('Live Draft Pick Time')} value={show('Live Draft Pick Time', leagueSettings.live_draft_pick_time)} />
               <InfoRow label="選秀時間（台北）" value={formatTaiwanDateTime(leagueSettings.live_draft_time)} />
             </>
+          )}
+          {leagueSettings.draft_type === 'Manual Entry' && (
+            // 手動登錄（#503／#511）：登錄期限是台灣日期，當天 23:59 截止
+            <InfoRow label={fieldLabel('Manual Draft Deadline')} value={leagueSettings.manual_draft_deadline ? `${manualDeadlineFromIso(leagueSettings.manual_draft_deadline)} 23:59` : '—'} />
           )}
           <InfoRow label={fieldLabel('Max Teams')} value={leagueSettings.max_teams} />
           <InfoRow label={fieldLabel('Make League Publicly Viewable')} value={show('Make League Publicly Viewable', leagueSettings.make_league_publicly_viewable || 'No')} />
