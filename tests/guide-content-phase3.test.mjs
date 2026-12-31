@@ -181,7 +181,7 @@ test('聯盟經理專區：選秀後鎖定的欄位與編輯設定頁、伺服�
   assert.deepEqual([...DRAFT_ORDER_LOCKED_KEYS].sort(), ['Draft Order Type', 'Draft Type', 'Live Draft Pick Time', 'Live Draft Time'])
   assert.ok(read('src/lib/shared/guideContentPhase3.js').includes('「選秀方式」「選秀時間」「每次選秀時限」與「選秀順位方式」也會鎖定'))
   // 編輯頁與伺服器都用 shared/leagueSettingsLock.js 的同一份規則（不再各寫一份）
-  assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, key \}\)/)
+  assert.match(page, /isSettingLocked\(\{ status, hasDraftOrder, hasOfflineDraft, key \}\)/) // hasOfflineDraft：手動登錄已開始（#503 P4）
   assert.doesNotMatch(page, /postDraftRestrictedFields/)
   // 賽季中（含季後賽、已結束）只能改名稱，伺服器端也擋
   const route = read('src/app/api/league-settings/route.js')

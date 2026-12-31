@@ -283,6 +283,7 @@ const EditLeagueSettingsPage = () => {
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [categoryWeights, setCategoryWeights] = useState({ batter: {}, pitcher: {} });
   const [hasDraftOrder, setHasDraftOrder] = useState(false);
+  const [hasOfflineDraft, setHasOfflineDraft] = useState(false); // 手動登錄已開始（#503／#511）
   const [originalDraftTime, setOriginalDraftTime] = useState(''); // 載入時的選秀時間；沒改動的舊時間不用符合整點／半點
   const [startScoringOptions, setStartScoringOptions] = useState(null); // 開始計分日可選項：取自 schedule_week 對戰週前 4 週（null＝還沒載入）
   const [playoffsStartOptions, setPlayoffsStartOptions] = useState([]); // 季後賽開始日可選項：對戰週倒數第 7～倒數第 1 週
@@ -472,7 +473,7 @@ const EditLeagueSettingsPage = () => {
 
   const isFieldDisabled = (section, key) => {
     // 哪個階段哪些欄位鎖定：規則在 shared/leagueSettingsLock.js（伺服器儲存時用同一份逐欄檢查）
-    return isSettingLocked({ status, hasDraftOrder, key });
+    return isSettingLocked({ status, hasDraftOrder, hasOfflineDraft, key });
   };
 
   const handleMultiSelectChange = (section, key, option, checked) => {
@@ -838,6 +839,7 @@ const EditLeagueSettingsPage = () => {
         setCategoryWeights(payload.categoryWeights || { batter: {}, pitcher: {} });
         setBootstrapScheduleData(Array.isArray(payload.scheduleData) ? payload.scheduleData : []);
         setHasDraftOrder(Boolean(payload.hasDraftOrder));
+        setHasOfflineDraft(Boolean(payload.hasOfflineDraft));
         setDraftOrder(Array.isArray(payload.draftOrder) ? payload.draftOrder : []);
       } catch (err) {
         setError(errMsg(err, '載入聯盟設定失敗'));
@@ -936,7 +938,7 @@ const EditLeagueSettingsPage = () => {
       <div className="mx-auto max-w-6xl px-4 py-6 sm:py-8">
         <FormHero eyebrow="聯盟設定" title="編輯聯盟設定" subtitle="調整這個聯盟的規則。標示「已鎖定」的項目在目前階段不能再修改。" help={<GuideHelpLink topic="editLeagueSettings" />}>
           <Chip tone="cyan">目前階段：{STATUS_LABELS[status] || status || '未知'}</Chip>
-          {hasDraftOrder && <Chip tone="amber">選秀順序已產生</Chip>}
+          {hasOfflineDraft ? <Chip tone="amber">手動登錄進行中</Chip> : hasDraftOrder && <Chip tone="amber">選秀順序已產生</Chip>}
         </FormHero>
 
         <div className="mt-6 lg:grid lg:grid-cols-[13rem_minmax(0,1fr)] lg:gap-8">

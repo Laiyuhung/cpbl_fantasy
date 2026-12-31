@@ -13,6 +13,7 @@ import { loadLeagueSettings } from '@/lib/server/loaders/leagueSettings' // 聯�
 import { getPlayersList, getStartingStatus, getStatsSummary } from '@/lib/server/domains/player'
 import { getOwnerships, getRoster, getAcquisitionSummary, getWatched } from '@/lib/server/domains/roster'
 import { getPlayerRankings } from '@/lib/server/domains/standings'
+import { hasOfflineDraft, MANUAL_ENTRY } from '@/lib/server/domains/offlineDraft'
 import { listActiveTrades } from '@/lib/server/domains/trade'
 import * as repo from './repo'
 
@@ -141,6 +142,8 @@ export async function getSettingsBootstrap(leagueId, userId) {
 
   const draftPicks = draftPicksRes.data || []
   const hasDraftOrder = hasDraftOrderFromPicks(draftPicks) // 與儲存設定時伺服器的檢查共用同一個定義
+  // 手動登錄已開始（登錄草稿存在，#503／#511）：編輯頁另外鎖幾個欄位，與儲存時伺服器的檢查相同
+  const offlineDraftExists = settings.draft_type === MANUAL_ENTRY && hasDraftOrder ? await hasOfflineDraft(leagueId) : false
   const draftOrder = []
   if (draftPicks.length > 0) {
     const managerIds = [...new Set(draftPicks.map((pick) => pick.manager_id).filter(Boolean))]
@@ -165,6 +168,7 @@ export async function getSettingsBootstrap(leagueId, userId) {
     categoryWeights,
     scheduleData: scheduleRes.data || [],
     hasDraftOrder,
+    hasOfflineDraft: offlineDraftExists,
     draftOrder,
   }
 }

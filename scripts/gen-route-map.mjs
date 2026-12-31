@@ -16,6 +16,7 @@ const LEAGUE_DOMAIN = {
   membership: ['member', 'invite', 'invites', 'join', 'join-requests', 'renew-info'],
   leagueRead: ['overview-bootstrap', 'settings-bootstrap', 'roster-bootstrap', 'players-bootstrap', 'status'],
   rating: ['ratings'],
+  offlineDraft: ['offline-draft'], // 手動登錄選秀（#503／#511）
   player: ['player-basic', 'player-detail'],
 }
 const ADMIN_DOMAIN = {
