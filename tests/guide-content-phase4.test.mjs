@@ -115,14 +115,20 @@ test('不寫算法與分數段：沒有公式、權重、預期勝率、實力�
   }
 })
 
-test('不承諾排名、獎勵、百分比，也不提還沒推出的功能（全站排行頁、個人積分頁、通知）', () => {
+test('不承諾排名、獎勵、百分比；排行頁、我的積分紀錄、通知的說法綁到實際畫面（#545/#547）', () => {
   for (const [label, text] of [['章節', ratingText()], ['名詞表', glossaryRatingText()]]) {
-    for (const re of [/獎勵|獎品|獎金/, /前\s*\d+\s*%/, /前幾/, /全站排行/, /個人積分頁/, /推播|通知/]) {
+    for (const re of [/獎勵|獎品|獎金/, /前\s*\d+\s*%/, /前幾/]) {
       assert.doesNotMatch(text, re, `${label}不該出現 ${re}`)
     }
   }
-  // 只留一句不具名的預告
-  assert.ok(/之後會陸續推出更多顯示積分與等級的方式/.test(ratingText()))
+  const text = ratingText()
+  for (const t of ['積分排行', '我的積分紀錄', '不在排行榜顯示我', '積分結算']) assert.ok(text.includes(t), `教學要提到「${t}」`)
+  assert.ok(!/之後會陸續推出/.test(text), '功能都推出了，不再寫預告')
+  assert.ok(read('src/components/Navbar.js').includes('title="積分排行"'), '選單的名稱要叫積分排行')
+  assert.ok(read('src/components/rating/MyRatingPanel.js').includes('我的積分紀錄'))
+  assert.ok(read('src/components/rating/Leaderboard.js').includes('不在排行榜顯示我'))
+  assert.match(read('src/lib/shared/ratingNotify.js'), /積分結算/, '通知標題')
+  assert.match(read('src/lib/shared/ratingNotify.js'), /link: '\/rating'/, '通知連到積分排行頁')
 })
 
 test('名詞表有「積分」「定位期」「等級」，且數字取自 GUIDE_FACTS_P4', () => {
