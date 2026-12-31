@@ -108,3 +108,20 @@ export const findHideFlag = (managerId) => supabase
   .from('managers').select('hide_from_leaderboard').eq('manager_id', managerId).maybeSingle()
 export const updateHideFlag = (managerId, hide) => supabase
   .from('managers').update({ hide_from_leaderboard: hide }).eq('manager_id', managerId)
+
+// ── 個人積分頁（#484 PR 8）：只讀「自己的」歷史（一季約幾十列），再補最近幾天用到的聯盟名稱與暱稱 ──
+/** 自己自 fromDate（含）起的歷史（由舊到新；排序鍵 id 唯一，分頁穩定） */
+export const listHistoryOf = (managerId, fromDate) => pagedQuery(() => supabase
+  .from('manager_rating_history')
+  .select('id, matchup_id, manager_id, opponent_id, league_id, week_number, batch_date, rating_before, games_before, delta, anchor_pull, playoff, result')
+  .eq('manager_id', managerId)
+  .gte('batch_date', fromDate)
+  .order('batch_date', { ascending: true })
+  .order('id', { ascending: true }))
+/** 聯盟名稱 */
+export const listLeagueNames = (leagueIds) => inChunks(leagueIds, (chunk) => supabase
+  .from('league_settings').select('league_id, league_name').in('league_id', chunk))
+/** 這些聯盟裡指定玩家的聯盟內暱稱（只選 league_id、manager_id、nickname；不選 email 與帳號名稱） */
+export const listNicknamesIn = (leagueIds, managerIds) => inChunks(leagueIds, (chunk) => pagedQuery(() => supabase
+  .from('league_members').select('league_id, manager_id, nickname').in('league_id', chunk).in('manager_id', managerIds)
+  .order('league_id', { ascending: true }).order('manager_id', { ascending: true })))

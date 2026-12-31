@@ -30,3 +30,12 @@ export function getRatingPrivacy({ signal } = {}) {
 export function setRatingPrivacy(hide) {
   return apiFetch('/api/user/rating-privacy', { method: 'PATCH', body: { hide }, fallbackError: '儲存失敗，請稍後再試' })
 }
+
+/**
+ * 個人積分頁（#484 PR 8）→ { hasData, me: { rating, games, tier }, start, curve: [{ date, rating, change, games }],
+ *   recent: [{ date, change, pull, games: [{ leagueName, opponent, weekNumber, result, playoff, delta }] }] }
+ * no-store：內容因人而異，網址不含身分（與 getLeaderboard 同理）。
+ */
+export function getMyRating({ signal } = {}) {
+  return apiFetch('/api/ratings/me', { signal, cache: 'no-store', fallbackError: '讀取個人積分失敗' })
+}
