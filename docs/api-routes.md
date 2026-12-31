@@ -1,6 +1,6 @@
 # API 一覽表
 
-> 由 `node scripts/gen-api-list.mjs` 自動產生（共 161 支），請不要手動修改。
+> 由 `node scripts/gen-api-list.mjs` 自動產生（共 162 支），請不要手動修改。
 > 命名規則見 [api-naming.md](api-naming.md)。
 
 ## /api/admin（41）
@@ -277,11 +277,12 @@
 |---|---|
 | `/api/public-leagues` | GET |
 
-## /api/ratings（1）
+## /api/ratings（2）
 
 | 網址 | 方法 |
 |---|---|
 | `/api/ratings/leaderboard` | GET |
+| `/api/ratings/me` | GET |
 
 ## /api/register（1）
 
