@@ -83,7 +83,15 @@ test('#519 第 2 項守門：全專案會刪除 draft_picks 的 SQL 路徑只有
     const text = stripComments(readFileSync(join(dir, f), 'utf8'))
     if (/delete\s+from\s+(public\.)?draft_picks\b/i.test(text)) deleters.push(f)
   }
-  assert.deepEqual(deleters, ['20270174_auto_generate_order_type.sql'], `新的 migration 刪除了 draft_picks：${deleters.join(', ')}；請一併清掉 league_settings.draft_order_decided_at，並更新這個測試`)
+  // 20270180（#503 P3 手動登錄）：送出時刪空籤表再一次寫入完整籤表（順序不變、選秀同時完成）；放棄草稿時刪空籤表，並清掉 decided_at
+  assert.deepEqual(deleters, ['20270174_auto_generate_order_type.sql', '20270180_offline_draft_functions.sql'], `新的 migration 刪除了 draft_picks：${deleters.join(', ')}；請一併清掉 league_settings.draft_order_decided_at，並更新這個測試`)
+  {
+    const off = stripComments(readFileSync(join(dir, '20270180_offline_draft_functions.sql'), 'utf8'))
+    const discard = off.slice(off.indexOf('function public.offline_draft_discard('), off.indexOf('$$;', off.indexOf('function public.offline_draft_discard(')))
+    assert.match(discard, /delete from draft_picks where league_id = p_league_id;[\s\S]*update league_settings set draft_order_decided_at = null where league_id = p_league_id;/)
+    const submit = off.slice(off.indexOf('function public.offline_draft_submit('), off.indexOf('$$;', off.indexOf('function public.offline_draft_submit(')))
+    assert.match(submit, /delete from draft_picks where league_id = p_league_id;\n  insert into draft_picks/)
+  }
   // 網站程式（src）沒有刪除 draft_picks 的路徑
   const hits = []
   const walk = (d) => {

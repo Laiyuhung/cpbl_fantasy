@@ -48,7 +48,7 @@
 | `assert_draft_slot_free` | 選秀時間不能和別的聯盟撞（觸發器檢查用） | 函式 trg_draft_reschedule_slots_slot、trg_league_settings_draft_slot |
 | `trg_draft_reschedule_slots_slot` | 觸發器：改期時段寫入前檢查 | 觸發器 draft_reschedule_slots |
 | `trg_league_settings_draft_slot` | 觸發器：聯盟設定改選秀時間時檢查 | 觸發器 league_settings |
-| `trg_league_settings_draft_guard` | 觸發器：已經產生籤表時不能改 draft_type（DRAFT_TYPE_LOCKED，#524 審查、#503 P2，20270178；之後 P3 會加上登錄草稿期間的設定鎖定） | 觸發器 league_settings（league_settings_draft_guard_trg） |
+| `trg_league_settings_draft_guard` | 觸發器：已經產生籤表時不能改 draft_type（DRAFT_TYPE_LOCKED，#524 審查、#503 P2，20270178；20270180 起草稿存在時也鎖選秀方式、順位方式、隊伍數、名單配置、兩個外籍上限，並禁止設定線上選秀時間（OFFLINE_DRAFT_LOCKED）） | 觸發器 league_settings（league_settings_draft_guard_trg） |
 | `update_draft_roster_updated_at` | 觸發器：draft_roster_assignments 更新時間 | 觸發器 draft_roster_assignments |
 | `draft_init` | 產生選秀順序：不給 p_pick_sequence＝依傳入的隊伍順序與輪數寫入 draft_picks（snake）；給了＝照網站端算好的整份序列（目前用在順序 linear，檢查長度、成員、每輪每人一次）。並設定開始時間，並把 league_settings.draft_order_decided_at 清成 null；已經產生過就拒絕（DRAFT_EXISTS）（#503、#511，20270172）。20270178（#503 P2）起取鎖順序 league_join → draft_tick，鎖內重查已鎖定隊伍（NOT_FINALIZED），手動登錄聯盟回 409 MANUAL_ENTRY_LEAGUE；寫入籤表改呼叫 `_draft_build_picks` | 程式 |
 | `_draft_build_picks` | 檢查整份序列並寫入空籤表（從 draft_init 抽出，內容不變；不取鎖、不檢查選秀方式）。revoke all，任何角色都不能直接呼叫，只給 draft_init（與之後的手動登錄開始）在內部用（#503 P2，20270178） | 函式 draft_init |
@@ -141,7 +141,12 @@
 | `join_league` | 加入聯盟：鎖定該聯盟，檢查狀態（選秀前）、隊伍名單是否已鎖定（已鎖定回 403）、重複加入、人數上限（別人尚未回覆的待處理邀請也占名額），建立成員資料 | 程式 |
 | `remove_league_member` | 退出／移除成員：隊伍名單已鎖定時不行，不能移除管理員本人 | 程式 |
 | `finalize_league_teams` | 鎖定隊伍名單（只有選秀前可以；成員人數必須是偶數）；已鎖定時直接回傳 alreadyFinalized，這個函式不會解除鎖定；鎖定後新成員不能加入、成員不能退出 | 程式 |
-| `unfinalize_league_teams` | 解除鎖定隊伍名單（#503 P2，20270178）：取 league_join 鎖，只有選秀前、而且還沒有籤表才刪鎖定紀錄（已有籤表回 409 DRAFT_EXISTS）；本來就沒鎖定回 alreadyUnfinalized | 程式 |
+| `unfinalize_league_teams` | 解除鎖定隊伍名單（#503 P2，20270178）：取 league_join 鎖，只有選秀前、而且還沒有籤表才刪鎖定紀錄（已有籤表回 409 DRAFT_EXISTS）；本來就沒鎖定回 alreadyUnfinalized。20270180（P3）起手動登錄草稿存在時也拒絕（409 OFFLINE_DRAFT_STARTED） | 程式 |
+| `offline_draft_start` | 手動登錄：開始登錄（#503 P3，20270180）。取 league_join → draft_tick → 設定列，鎖內檢查手動登錄、選秀前、已鎖定、沒有草稿與籤表、沒有線上選秀時間；人數由 SQL 依名單配置計算；用 `_draft_build_picks` 建空籤表，建草稿列（新 draft_id、revision 1）與稽核 | 程式（P4 起） |
+| `offline_draft_save` | 手動登錄：儲存草稿（整份取代）。R0（draft_id、revision 等）＋規則 R1～R7，有任何違規就整份拒絕（422，回傳全部違規）；revision +1，稽核記錄增減與移動 | 程式（P4 起） |
+| `offline_draft_submit` | 手動登錄：送出。硬停止（開始計分日前 1 天起）、R9（每隊剛好 rounds 人）、R10（重新檢查可選與外籍）；先刪空籤表再一次 insert 寫入 draft_picks（不觸發輪到你選秀通知），同一個交易呼叫 finish_draft_for_league | 程式（P4 起） |
+| `offline_draft_discard` | 手動登錄：放棄草稿（draft_id、revision 都要相同）。刪草稿列、內容、空籤表；稽核保留 | 程式（P4 起） |
+| `_offline_draft_entries_ok`、`_offline_draft_violations`、`_offline_draft_entries_json`、`_offline_draft_state_error` | 手動登錄的內部函式：格式檢查、規則 R1～R7／R9（與 src/lib/shared/offlineDraftRules.js 逐字相同，有對照測試）、草稿內容、R0 檢查。revoke all，任何角色都不能直接呼叫 | 函式 offline_draft_* |
 | `transfer_league_manager` | 把某位成員的隊伍整個轉給另一位玩家（對戰、陣容、選秀順位、交易等相關資料的擁有者逐表改成新玩家）；管理員不能被移轉、新玩家不能已在聯盟內或在相關資料表已有資料，回傳各表更新結果 | 函式 accept_league_transfer_request；程式 |
 | `accept_league_transfer_request` | 接受「隊伍移轉請求」：驗證請求仍有效、未過期、是被指定的新玩家，再呼叫 transfer_league_manager | 程式 |
 
