@@ -383,3 +383,60 @@ test('is_tie = true 且 winner_manager_id 有值：視為和局（與 PR 1 報�
   assert.deepEqual(repo.state.history.map((r) => r.result), ['tie', 'tie'])
   assert.deepEqual(repo.state.ratings.map((r) => r.rating).sort(), [500, 500])
 })
+
+// ───────────── 結算通知（#484 PR 8）─────────────
+test('結算通知：每位玩家每次一則（system，連結 /rating），重跑不重複；沒有新結算日就不通知', async () => {
+  const { repo, settle } = make({ matchups: [season()[0]] })
+  const out = await settle({ now: afterDay(0) })
+  assert.equal(out.notified, 2)
+  assert.equal(out.notifyError, null)
+  const notices = repo.state.notifications
+  assert.equal(notices.length, 2)
+  const a = notices.find((n) => n.manager === 'ZZ-A')
+  assert.equal(a.kind, 'system')
+  assert.equal(a.link, '/rating')
+  assert.equal(a.dedupe, `rating:${day(0)}`)
+  const direct = settleMatchup({ ratingA: 500, ratingB: 500, gamesA: 0, gamesB: 0, scoringType: H2H, result: 'win', catShare: 0.8 })
+  const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1)
+  assert.equal(a.title, `積分結算 +${r1(direct.deltaA)}：目前 ${(500 + direct.deltaA).toFixed(2)} 分`)
+  assert.match(a.body, /結算 1 場（1勝），定位中 1\/10。$/)
+  assert.equal(notices.find((n) => n.manager === 'ZZ-B').title, `積分結算 −${r1(-direct.deltaB)}：目前 ${(500 + direct.deltaB).toFixed(2)} 分`)
+
+  const again = await settle({ now: afterDay(0) }) // 沒有變動：不寫、不通知
+  assert.equal(again.notified ?? 0, 0)
+  assert.equal(repo.state.notifications.length, 2)
+  assert.equal(repo.callsTo('notifyMany').length, 1)
+})
+
+test('結算通知：下一週只通知新結算的那一天；一次補結算多天只通知最新的一天', async () => {
+  const { repo, settle } = make({ matchups: season() })
+  await settle({ now: afterDay(0) })
+  assert.equal(repo.state.notifications.length, 4) // A、B、C、D 各一則（第 1 週）
+  await settle({ now: afterDay(2) }) // 第 2、3 週一起結算：每人只收到第 3 週那一則
+  const dates = repo.state.notifications.map((n) => n.dedupe)
+  assert.equal(dates.filter((d) => d === `rating:${day(1)}`).length, 0, '第 2 週沒有單獨通知')
+  assert.equal(dates.filter((d) => d === `rating:${day(2)}`).length, 4)
+  assert.equal(repo.state.notifications.length, 8)
+})
+
+test('結算通知：寫入失敗不影響結算（分數與歷史照寫），錯誤記在排程紀錄', async () => {
+  const { repo, settle } = make({ matchups: [season()[0]] })
+  repo.failNext('notifyMany')
+  const out = await settle({ now: afterDay(0) })
+  assert.equal(out.ok, true)
+  assert.equal(out.notified, 0)
+  assert.match(out.notifyError, /notifyMany 假失敗/)
+  assert.equal(repo.state.history.length, 2)
+  assert.equal(repo.state.ratings.length, 2)
+  assert.match(repo.state.cronRuns.at(-1).detail, /通知寫入失敗/)
+  assert.equal(repo.state.cronRuns.at(-1).ok, true)
+})
+
+test('結算通知：測試聯盟與開關關閉都不通知', async () => {
+  const t = make({ matchups: [dbMatchup({ id: 't1', league_id: 'LT', end_date: day(0), manager_id_a: 'ZZ-A', manager_id_b: 'ZZ-B', winner_manager_id: 'ZZ-A' })], testLeagues: ['LT'] })
+  await t.settle({ now: afterDay(0) })
+  assert.equal(t.repo.callsTo('notifyMany').length, 0)
+  const off = make({ matchups: [season()[0]] }, OFF)
+  await off.settle({ now: afterDay(0) })
+  assert.equal(off.repo.callsTo('notifyMany').length, 0)
+})
