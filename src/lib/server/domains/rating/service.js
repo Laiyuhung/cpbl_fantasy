@@ -4,6 +4,7 @@ import { friendlyError } from '@/lib/shared/apiError'
 import { getTaiwanDateString } from '@/lib/shared/taiwanDate'
 import { RATING_EPOCH_DATE, isSettleable, replay, firstDifferentBatch, diffRatings } from '@/lib/shared/ratingReplay'
 import { RATING_SEASON_START, buildSkillInputs, skillRunStats } from '@/lib/shared/ratingInputs'
+import { buildRatingNotifications } from '@/lib/shared/ratingNotify'
 import * as realRepo from './repo.js'
 
 // 玩家戰績分的每日結算（issue #484 PR 3，#491 起寫入改為單一交易）。公式全在 src/lib/shared/rating.js，這裡只做「讀資料 → 整批重放 → 和已存結果比對 → 只改有差的」。
@@ -91,9 +92,11 @@ const unwrap = (result, what) => {
 }
 
 // 資料異常的數量（>0 才寫進 cron_business_runs 的 detail，讓排程健康頁看得到；pg_net 不保存網站的回應，只看 route 回應是看不到的）
-const anomalyNote = ({ skipped, unknownScoring, seasonEvents }) => {
+const anomalyNote = ({ skipped, unknownScoring, seasonEvents, notified = 0, notifyError = null }) => {
   const parts = []
   if (seasonEvents > 0) parts.push(`已套用季末拉回 ${seasonEvents} 次`)
+  if (notified > 0) parts.push(`通知 ${notified} 人`)
+  if (notifyError) parts.push(`通知寫入失敗：${notifyError}`)
   if (skipped > 0) parts.push(`略過 ${skipped} 場（勝者不是雙方或自己對自己）`)
   if (unknownScoring > 0) parts.push(`找不到計分方式 ${unknownScoring} 場`)
   return parts.length ? `；${parts.join('；')}` : ''
@@ -219,7 +222,22 @@ export function createSettleRatings({
     const status = applied?.status
     if (status === 'busy' || status === 'stale') return { status, ...base }
     if (status !== 'applied') throw new Error(`寫入結算失敗：資料庫回應未預期（${JSON.stringify(applied)}）`)
-    return { status: 'applied', ...base, historyDeleted: applied.deleted ?? base.historyDeleted, historyWritten: applied.inserted ?? fresh.length, ratingsUpdated: upsert.length, ratingsRemoved: remove.length }
+    // 結算通知：寫入成功之後才發；失敗不影響結算（歷史與分數已經寫好），只記在 notifyError 讓排程紀錄看得到
+    let notified = 0
+    let notifyError = null
+    try {
+      const prevLast = new Map(storedRatings.filter((r) => r.lastBatchDate).map((r) => [r.managerId, r.lastBatchDate]))
+      const notices = buildRatingNotifications({ rows: computed.rows, ratings: computed.ratings, prevLast })
+      if (notices.length > 0) {
+        const sent = await repo.notifyMany(notices)
+        if (sent.error) throw new Error(sent.error.message || String(sent.error))
+        notified = Number(sent.data) || 0
+      }
+    } catch (e) {
+      notifyError = String(e?.message || e).slice(0, 200)
+      console.error('[rating-settle] 結算通知失敗', e)
+    }
+    return { status: 'applied', ...base, notified, notifyError, historyDeleted: applied.deleted ?? base.historyDeleted, historyWritten: applied.inserted ?? fresh.length, ratingsUpdated: upsert.length, ratingsRemoved: remove.length }
   }
 
   return async function settleRatings({ now = new Date() } = {}) {

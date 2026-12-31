@@ -100,6 +100,19 @@ export function createFakeRatingRepo({ matchups = [], scoring = {}, testLeagues 
       state.ratings = [...byManager.values()]
       return { data: { status: 'applied', deleted, inserted, upserted: upsert.length, removed: remove.length }, error: null }
     },
+    // 通知：與資料庫一樣以 (manager, dedupe) 去重；回傳實際新增的筆數
+    async notifyMany(rows) {
+      const fail = maybeFail('notifyMany', [rows])
+      if (fail) return { data: null, ...fail }
+      state.notifications ??= []
+      let n = 0
+      for (const r of clone(rows)) {
+        if (state.notifications.some((x) => x.manager === r.manager && x.dedupe === r.dedupe)) continue
+        state.notifications.push(r)
+        n++
+      }
+      return { data: n, error: null }
+    },
     async logCronRun(entry) {
       state.cronRuns.push(entry)
       return { error: null }

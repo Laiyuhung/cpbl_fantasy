@@ -125,3 +125,6 @@ export const listLeagueNames = (leagueIds) => inChunks(leagueIds, (chunk) => sup
 export const listNicknamesIn = (leagueIds, managerIds) => inChunks(leagueIds, (chunk) => pagedQuery(() => supabase
   .from('league_members').select('league_id, manager_id, nickname').in('league_id', chunk).in('manager_id', managerIds)
   .order('league_id', { ascending: true }).order('manager_id', { ascending: true })))
+
+/** 一次寫入多筆通知（資料庫 notify_many：總開關、個人偏好、dedupe 都在裡面；回傳實際新增的筆數） */
+export const notifyMany = (rows) => supabase.rpc('notify_many', { p_rows: rows })
