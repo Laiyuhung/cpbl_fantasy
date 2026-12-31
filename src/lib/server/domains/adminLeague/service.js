@@ -2,6 +2,7 @@ import 'server-only'
 import { ApiError, friendlyError } from '@/lib/shared/apiError'
 import { shiftToTaiwan, taiwanToday } from '@/lib/shared/taiwanDate'
 import { isUuid } from '@/lib/shared/queryInput'
+import { isPastManualDraftHardStop, manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
 import { getTeamHistory, teamOn } from '@/lib/server/playerTeams'
 import { clearTestLeagueCache } from '@/lib/server/testData'
 import { adjustQuota, getQuotaBalance, getQuotaHistory, isQuotaUuid, listQuotaManagers, parseAdjustment, MAX_QUOTA_ADJUST, QUOTA_REASON_LABEL } from '@/lib/server/domains/membership'
@@ -101,6 +102,11 @@ export function listLeagues() {
     const { data: testRows } = await repo.listTestLeagueIds()
     const testIds = new Set((testRows || []).map((r) => r.league_id))
 
+    const manualIds = leagues.filter((l) => l.draft_type === 'Manual Entry').map((l) => l.league_id)
+    const { data: offlineRows } = manualIds.length ? await repo.listOfflineDraftsOf(manualIds) : { data: [] }
+    const offlineState = {}
+    ;(offlineRows || []).forEach((r) => { offlineState[r.league_id] = r.state })
+
     const now = new Date()
     return {
       leagues: leagues.map((league) => ({
@@ -120,9 +126,29 @@ export function listLeagues() {
         is_finalized: finalizedSet.has(league.league_id),
         created_at: league.created_at,
         current_week: currentWeekOf(scheduleMap[league.league_id] || [], now),
+        manual_draft: manualDraftMonitor(league, statusMap[league.league_id], offlineState[league.league_id], now),
       })),
     }
   })
+}
+
+/**
+ * 手動登錄聯盟的登錄狀況（#503 設計 2.9 的後台監控）；不是手動登錄、或已經不在選秀前就回 null。
+ *   state：none（還沒開始）／draft（登錄中）／submitted
+ *   overdue：已過登錄期限（台灣日期，期限當天 23:59 之後）且還沒送出
+ *   pastHardStop：已到開始計分日前 1 天、還沒送出 → 不能再送出，要網站管理員處理
+ */
+export function manualDraftMonitor(league, status, offlineStateValue, now = new Date()) {
+  if (league?.draft_type !== 'Manual Entry' || status !== 'pre-draft') return null
+  const state = offlineStateValue || 'none'
+  const pending = state !== 'submitted'
+  const deadline = league.manual_draft_deadline || null
+  return {
+    state,
+    deadline: deadline ? manualDeadlineFromIso(deadline) : null,
+    overdue: pending && Boolean(deadline) && new Date(deadline).getTime() < now.getTime(),
+    pastHardStop: pending && isPastManualDraftHardStop(league.start_scoring_on, now.getTime()),
+  }
 }
 
 /** 後台手動改聯盟狀態。body: { leagueId, status } */

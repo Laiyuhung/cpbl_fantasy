@@ -316,3 +316,15 @@ test('教學引用的「畫面文字」都存在於原始碼', () => {
   assert.deepEqual(missing, [], '教學裡引用了程式裡找不到的畫面文字（改文案或更新教學）')
   assert.ok(seen.size > 30, `只檢查了 ${seen.size} 句`)
 })
+
+test('手動登錄（#503）：教學的期限天數、硬停止與提醒時間對照原始碼', () => {
+  const deadline = read('src/lib/shared/manualDraftDeadline.js')
+  assert.match(deadline, new RegExp(`MANUAL_DEADLINE_MIN_DAYS_BEFORE_START = ${GUIDE_FACTS.manualDeadlineMinDays}\\b`), '登錄期限最晚是開始計分日前 N 天')
+  assert.match(read('supabase/migrations/20270180_offline_draft_functions.sql'), new RegExp(`>= v_start - ${GUIDE_FACTS.manualHardStopDays} then`), '硬停止')
+  const [hh, mm] = GUIDE_FACTS.offlineReminderTime.split(':').map(Number)
+  const utcHour = (hh + 24 - 8) % 24
+  assert.match(read('supabase/migrations/20270181_offline_draft_reminders.sql'), new RegExp(`cron\\.schedule\\('offline-draft-reminders', '${mm} ${utcHour} \\* \\* \\*'`))
+  assert.match(read('src/lib/shared/cronJobInfo.js'), new RegExp(`'offline-draft-reminders': \\{[^}]*when: '每天 ${GUIDE_FACTS.offlineReminderTime}'`))
+  const page = read('src/components/offlineDraft/OfflineDraftPage.js')
+  for (const label of ['開始登錄', '儲存草稿', '預覽並送出', '我了解送出後無法修改', '確認送出', '放棄草稿', '其他管理員已經更新了草稿']) assert.ok(page.includes(label), `教學提到的「${label}」要和畫面一致`)
+})

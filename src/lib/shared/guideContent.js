@@ -44,6 +44,9 @@ export const GUIDE_FACTS = {
   draftMaintenanceMinutes: 30, // 排程 draft-maintenance 每 30 分鐘跑一次（20261214_consolidate_cron_jobs.sql、cronJobInfo.js）
   draftPollSeconds: 5, // 選秀室即時推送中斷時的輪詢間隔（draft/page.js 的 POLL_MS）
   draftDaysBeforeSeason: 2, // 選秀時間必須比開季日早 2 天以上（labels.js 的提示、CreateLeagueForm.js 的驗證）
+  manualDeadlineMinDays: 2, // 手動登錄的登錄期限最晚是開始計分日前 N 天（src/lib/shared/manualDraftDeadline.js MANUAL_DEADLINE_MIN_DAYS_BEFORE_START，#503 決定 5.9）
+  manualHardStopDays: 1, // 開始計分日前 N 天起不能送出手動登錄（offline_draft_submit 的 v_start - 1、manualDraftHardStopDate，決定 5.2）
+  offlineReminderTime: '09:00', // 排程 offline-draft-reminders 每天台灣時間（20270181：UTC '0 1 * * *'）
   createCutoffDays: 5, // 最晚開始計分日往前推幾天停止建立與續開聯盟（src/lib/shared/createCutoff.js 的 CREATE_CUTOFF_DAYS，#507）
   weightMin: -10, // 積分制的項目權重下限（CreateLeagueForm.js／edit_league_settings 的 validateWeight）
   weightMax: 10,
@@ -452,7 +455,7 @@ export const GUIDE_CHAPTERS = [
   {
     slug: 'draft',
     title: '選秀',
-    summary: '線上選秀的流程（順位方式：S型、順序、盟主決定）：鎖定隊伍、產生順序、調整順位、輪到你時怎麼選、時間到會怎樣、選完之後的陣容。',
+    summary: '線上選秀的流程（順位方式：S型、順序、盟主決定）：鎖定隊伍、產生順序、調整順位、輪到你時怎麼選、時間到會怎樣、選完之後的陣容；選秀在線下進行時，管理員怎麼把結果手動登錄到網站。',
     sections: [
       {
         id: 'prepare',
@@ -529,6 +532,34 @@ export const GUIDE_CHAPTERS = [
             ],
           },
           { t: 'note', tone: 'tip', text: '離開電腦之前，先把願望清單排好最保險；斷線或忘記回來時，系統也會照願望清單替你選。' },
+        ],
+      },
+      {
+        id: 'manual-entry',
+        heading: '選秀在線下進行：手動登錄（管理員）',
+        blocks: [
+          { t: 'p', text: '如果大家想在線下（例如聚會時）選秀，建立聯盟或到「聯盟設定」時把「選秀方式」選成「手動登錄」，選完後由管理員把結果登錄到網站。手動登錄的聯盟不會有線上選秀室，也不會自動產生選秀順序。' },
+          {
+            t: 'steps',
+            items: [
+              `設定「登錄期限」：只選日期，當天 23:59 截止，最晚是開始計分日前 ${F.manualDeadlineMinDays} 天（選秀後的 Waiver 期間較長時會再往前）。過了期限仍可登錄，只是會一直收到提醒。`,
+              '成員到齊後，在「聯盟設定」把隊伍名單鎖定（成員人數必須是偶數）。',
+              '到「選秀」頁按「開始登錄」。系統會隨機排出第 1 輪的順序，其他輪依「選秀順位方式」排列；開始後會通知所有成員，隊伍名單與選秀相關設定就不能再改。',
+              '依線下的結果，替每一隊每一輪選一位球員，可以分次「儲存草稿」。只有管理員和共同管理員看得到草稿內容，其他成員只看得到「登錄中」。',
+              '每隊人數要剛好等於總輪數，同一位球員不能出現兩次，外籍球員不能超過聯盟的上限；有問題的格子會標紅，存不進去。',
+              '全部填好後按「預覽並送出」，確認每一隊的名單，勾選「我了解送出後無法修改」再按「確認送出」。送出後選秀就完成，陣容直接建立，並通知所有成員。',
+            ],
+          },
+          {
+            t: 'list',
+            items: [
+              `開始計分日前 ${F.manualHardStopDays} 天起不能再送出，請在那之前完成；來不及時請聯絡網站管理員。`,
+              `還沒送出時，系統每天 ${F.offlineReminderTime} 會提醒管理員與共同管理員：登錄期限前 3 天、前 1 天、當天，期限過後第 2、4、6 天，以及不能送出的前一天與當天。`,
+              '多位管理員同時登錄時，後儲存的人會看到「其他管理員已經更新了草稿」，畫面會載入最新版本，剛才沒有儲存的內容不會保留。',
+              '要重來時可以按「放棄草稿」：草稿內容與第 1 輪順序都會刪除，之後可以重新開始登錄，也可以再次解除鎖定隊伍名單。',
+              '送出後網站上沒有修改選秀結果的功能，需要更正請聯絡網站管理員。',
+            ],
+          },
         ],
       },
       {
