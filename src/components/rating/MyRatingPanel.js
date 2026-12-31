@@ -17,7 +17,7 @@ const PAD = { l: 8, r: 8, t: 10, b: 10 }
 
 function Delta({ value }) {
   const d = deltaDisplay(value)
-  return <span className={`font-bold tabular-nums ${DELTA_TONE_CLASSES[d.tone]}`}>{d.arrow ? `${d.arrow} ${d.text}` : d.text}</span>
+  return <span className={`shrink-0 whitespace-nowrap font-bold tabular-nums ${DELTA_TONE_CLASSES[d.tone]}`}>{d.arrow ? `${d.arrow} ${d.text}` : d.text}</span>
 }
 
 /** 曲線：start 是第一個結算日前的分數，之後每個結算日一點 */
