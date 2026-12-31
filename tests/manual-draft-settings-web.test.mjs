@@ -89,14 +89,15 @@ test('omitUnchangedManualDraftDeadline：沒有值、原本也沒有值才不送
   assert.equal(schema.omitUnchangedManualDraftDeadline(null), null)
 })
 
-test('選秀方式：資料庫接受兩個值，但表單選項與伺服器只開放線上即時選秀（P5 才開放手動登錄）；沒改動的舊值不擋', () => {
+test('選秀方式：資料庫接受兩個值，表單選項與伺服器也開放手動登錄（#503 P5）；其他值擋下，沒改動的舊值不擋', () => {
   assert.deepEqual(schema.DRAFT_TYPES, ['Live Draft', 'Manual Entry'])
   assert.match(read('supabase/migrations/20270178_manual_draft_settings.sql'), /check \(draft_type is null or draft_type in \('Live Draft', 'Manual Entry'\)\)/)
-  assert.deepEqual(schema.SETTING_OPTIONS['Draft Type'], ['Live Draft'])
+  assert.deepEqual(schema.SETTING_OPTIONS['Draft Type'], schema.DRAFT_TYPES)
   assert.equal(schema.draftTypeChangeError('Live Draft'), null)
-  assert.match(schema.draftTypeChangeError('Manual Entry'), /選秀方式只能選：線上即時選秀/)
-  assert.match(schema.draftTypeChangeError('Manual Entry', 'Live Draft'), /選秀方式只能選/)
-  assert.equal(schema.draftTypeChangeError('Manual Entry', 'Manual Entry'), null, '已經是手動登錄（例如網站管理員手動設定）就不擋')
+  assert.equal(schema.draftTypeChangeError('Manual Entry'), null)
+  assert.equal(schema.draftTypeChangeError('Manual Entry', 'Live Draft'), null)
+  assert.match(schema.draftTypeChangeError('Snake Draft'), /選秀方式只能選：線上即時選秀、手動登錄/)
+  assert.equal(schema.draftTypeChangeError('Snake Draft', 'Snake Draft'), null, '沒改動的舊值不擋')
   assert.equal(schema.draftTypeChangeError('Live Draft', null), null)
   assert.ok(schema.draftTypeChangeError(undefined))
   // 伺服器建立與修改都檢查；登錄期限在選了手動登錄時檢查；觸發器擋下時回 409
@@ -105,7 +106,7 @@ test('選秀方式：資料庫接受兩個值，但表單選項與伺服器只�
   assert.match(route, /draftTypeChangeError\(settings\?\.general\?\.\['Draft Type'\], currentSettings\?\.draft_type\)/)
   assert.equal((route.match(/manualDeadlineError\(/g) || []).length, 2)
   assert.match(route, /DRAFT_TYPE_LOCKED/)
-  // 表單：登錄期限只有選了手動登錄才顯示（P5 之前選不到，所以一律隱藏）
+  // 表單：登錄期限只有選了手動登錄才顯示
   for (const f of ['src/components/leagueForm/CreateLeagueForm.js', 'src/app/league/[leagueId]/edit_league_settings/page.js']) {
     assert.match(read(f), /key === 'Manual Draft Deadline' && settings\.general\['Draft Type'\] !== 'Manual Entry'/, f)
   }

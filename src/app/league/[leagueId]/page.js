@@ -43,6 +43,7 @@ import { notify } from '@/lib/client/notice';
 import usePlayerTransactions from '@/hooks/usePlayerTransactions';
 import { shiftToTaiwan } from '@/lib/shared/taiwanDate'
 import { isForeigner } from '@/lib/shared/playerStatus'
+import OfflineDraftPanel from '@/components/offlineDraft/OfflineDraftPanel'
 
 export default function LeaguePage() {
   const params = useParams();
@@ -1229,6 +1230,9 @@ export default function LeaguePage() {
             isFinalized={Boolean(leagueSettings?.is_finalized)}
           />
         )}
+
+        {/* 手動登錄聯盟（#503／#511）：選秀前顯示登錄狀態與入口 */}
+        {leagueSettings?.draft_type === 'Manual Entry' && leagueStatus === 'pre-draft' && <OfflineDraftPanel leagueId={leagueId} />}
 
         {isLeagueAdmin && <JoinRequestsPanel leagueId={leagueId} onMembersChanged={() => setReloadTick((n) => n + 1)} />}
         {isLeagueAdmin && leagueStatus === 'pre-draft' && <InvitesPanel leagueId={leagueId} />}

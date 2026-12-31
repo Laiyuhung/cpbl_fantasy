@@ -120,7 +120,7 @@ export function omitUnchangedDraftOrderType(row, currentRow = null) {
 export function draftTypeChangeError(next, current = null) {
   if (current !== null && current !== undefined && next === current) return null
   if (SETTING_OPTIONS['Draft Type'].includes(next)) return null
-  return `選秀方式只能選：${SETTING_OPTIONS['Draft Type'].map((v) => (v === 'Live Draft' ? '線上即時選秀' : v)).join('、')}`
+  return `選秀方式只能選：${SETTING_OPTIONS['Draft Type'].map((v) => ({ 'Live Draft': '線上即時選秀', 'Manual Entry': '手動登錄' }[v] || v)).join('、')}`
 }
 
 /**
@@ -175,8 +175,8 @@ export function defaultSettings({ startScoring = '', playoffsStart = '', leagueN
 /** 每個設定的下拉選項。'Start Scoring On'、'Playoffs start' 是依賽季表動態決定的，由頁面傳入（這裡留空，不寫死年份）。 */
 export const SETTING_OPTIONS = {
   'League Name': [],
-  // 「手動登錄」（'Manual Entry'）要等畫面完成（#503 P5）才加進來；在那之前建立與編輯表單、伺服器都只接受線上即時選秀
-  'Draft Type': ['Live Draft'],
+  // 「手動登錄」（'Manual Entry'）在畫面完成時（#503 P5）開放；建立與編輯表單、伺服器都只接受這裡列的選項
+  'Draft Type': ['Live Draft', 'Manual Entry'],
   'Draft Order Type': DRAFT_ORDER_TYPES,
   'Live Draft Pick Time': ['30 Seconds', '1 Minute', '2 Minutes', '3 Minutes'],
   'Manual Draft Deadline': [],

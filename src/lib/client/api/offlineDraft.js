@@ -30,3 +30,8 @@ export function submitOfflineDraft(leagueId, { draftId, revision }) {
 export function discardOfflineDraft(leagueId, { draftId, revision }) {
   return apiFetch(`${base(leagueId)}/discard`, { body: { draftId, revision }, fallbackError: '放棄草稿失敗' })
 }
+
+/** 可選的球員（與選秀室同一個來源）→ { players } */
+export function getAvailablePlayers() {
+  return apiFetch('/api/playerslist', { query: { available: true }, fallbackError: '讀取球員失敗' })
+}

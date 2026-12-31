@@ -11,6 +11,7 @@ import StatName from '@/components/StatName'
 import { statZhLabel } from '@/lib/shared/statNames'
 import { SECTION_META, fieldLabel, fieldHint, optionLabel, translateError } from './labels'
 import { FormSection, FieldRow, INPUT, INPUT_INVALID, Notice } from './ui'
+import { manualDeadlineError, latestManualDeadlineDate } from '@/lib/shared/manualDraftDeadline'
 
 const NA_ALLOW_KEY = 'Allow non-major players from waivers or free agents to be added directly to the NA slot'
 
@@ -191,6 +192,20 @@ export default function LeagueSettingsSections({
           {live && !value && <p className="text-xs font-medium text-red-600 dark:text-red-400">請選擇選秀時間</p>}
           {live && value && !dateErrors.draftTimeError && draftTimeConflicts.length === 0 && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">✓ 這個時間可以安排</p>}
           {live && <DraftTimelineInline proposedTime={value || null} excludeLeagueId={excludeLeagueId} onConflictDetected={(conflicts) => onConflicts(conflicts || [])} />}
+        </div>
+      )
+    }
+    if (key === 'Manual Draft Deadline') {
+      // 手動登錄的登錄期限（#503／#511）：只選日期，當天 23:59 截止；上限依開始計分日與選秀後 Waiver 期間（決定 5.9）
+      const manual = settings.general['Draft Type'] === 'Manual Entry'
+      const basis = { startScoringOn: settings.scoring['Start Scoring On'], postDraftWaiverTime: settings.waivers['Post Draft Waiver Time'] }
+      const err = manual ? manualDeadlineError({ date: value, ...basis }) : null
+      const latest = latestManualDeadlineDate(basis)
+      return (
+        <div className="space-y-2">
+          <input type="date" value={value || ''} max={latest || undefined} disabled={!manual || disabled} onChange={(e) => set(e.target.value)} aria-label="登錄期限" className={`${INPUT} ${err && !disabled ? INPUT_INVALID : ''}`} />
+          {manual && err && !disabled && <p className="text-xs font-medium text-red-600 dark:text-red-400">{err.message}</p>}
+          {manual && !err && value && <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">✓ {value} 23:59 截止{latest ? `（最晚可選 ${latest}）` : ''}</p>}
         </div>
       )
     }

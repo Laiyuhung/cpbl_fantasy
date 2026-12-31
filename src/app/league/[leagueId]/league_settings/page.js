@@ -27,6 +27,7 @@ import { REMOVE_MEMBER_CONSEQUENCES, REMOVE_MEMBER_REINVITE_NOTE, LEAVE_LEAGUE_A
 import GuideHelpLink from '@/components/GuideHelpLink'
 import { transferBlockedReason } from '@/lib/shared/teamTransfer'
 import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
+import OfflineDraftPanel from '@/components/offlineDraft/OfflineDraftPanel'
 
 export default function LeagueSettingsPage() {
   const params = useParams();
@@ -1020,8 +1021,11 @@ export default function LeagueSettingsPage() {
         </SettingsCard>
       </div>
 
-      {/* 選秀管理 */}
-      {(hasDraftOrder || isAdminRole) && leagueSettings.draft_type === 'Live Draft' && (
+      {/* 手動登錄（#503／#511）：登錄狀態與入口 */}
+      {leagueSettings.draft_type === 'Manual Entry' && <OfflineDraftPanel leagueId={leagueId} />}
+
+      {/* 選秀管理（手動登錄聯盟只在登錄中、已有第 1 輪順序時顯示，讓盟主調整順位；產生順序的按鈕只給線上即時選秀） */}
+      {(((hasDraftOrder || isAdminRole) && leagueSettings.draft_type === 'Live Draft') || (hasDraftOrder && leagueSettings.draft_type === 'Manual Entry')) && (
         <SettingsCard title="選秀管理">
           {/* 已產生順序但還沒開始選時，下面的說明已經寫了「順位方式、幾輪」，不重複顯示標籤 */}
           <div className={`mb-5 flex flex-wrap items-center gap-2 ${hasDraftOrder && !draftOrder.some(p => p.player_id) ? 'hidden' : ''}`}>
