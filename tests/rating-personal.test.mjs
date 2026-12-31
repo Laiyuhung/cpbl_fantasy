@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 import { installFakeDb, requestScope, quiet } from './fake-postgrest.mjs'
 import { buildCurve, buildRecent, recentRefs, groupByDay, dayChange, CURVE_MAX_POINTS, RECENT_DAYS } from '../src/lib/shared/ratingPersonal.js'
 
+// 假資料庫與動態 import 必須放在所有 test() 之前：Node 22 的頂層 after() 會在「頂層 await 期間已排入的測試跑完」時就觸發，
+// 若放在中間，後面的服務測試會在 db.restore() 之後才執行而連到真的網路（CI 是 Node 22，會失敗）。
+const db = installFakeDb()
+after(() => db.restore())
+const { getMyRating } = await import('../src/lib/server/domains/rating/index.js')
+
 // 個人積分頁（#484 PR 8）：純函式與 GET /api/ratings/me 的服務。只用 ZZ 假資料。
 const L1 = '00000000-0000-4000-8000-0000000000a1'
 const L2 = '00000000-0000-4000-8000-0000000000a2'
@@ -66,10 +72,6 @@ test('recentRefs：只列最近幾天用到的聯盟與對手', () => {
   assert.deepEqual(recentRefs(history.slice(0, 1)).opponentIds, [OPP1])
 })
 
-// ───────────── 服務（假資料庫）─────────────
-const db = installFakeDb()
-after(() => db.restore())
-const { getMyRating } = await import('../src/lib/server/domains/rating/index.js')
 
 beforeEach(() => {
   db.calls.length = 0
