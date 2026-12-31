@@ -66,7 +66,8 @@
 
 | 函式 | 做什麼 | 誰呼叫 |
 |---|---|---|
-| `update_league_lifecycle` | 每分鐘檢查聯盟狀態轉換（選秀前→選秀中→季前→賽季中…；選秀開始前 30 分鐘開放選秀室），選秀結束後排位 | 排程 update-league-status-every-minute |
+| `update_league_lifecycle` | 每分鐘檢查聯盟狀態轉換（選秀前→選秀中→季前→賽季中…；選秀開始前 30 分鐘開放選秀室）；選秀最後一手超過 15 分鐘時呼叫 finish_draft_for_league 收尾 | 排程 update-league-status-every-minute |
+| `finish_draft_for_league` | 選秀結束收尾（#503 P1，20270177；原本寫在 update_league_lifecycle 內，原封不動搬出）：被選球員 On Team、其餘進 Waiver（解凍日＝完成當天＋天數＋1）、依 draft_roster_layout 寫整季陣容、Waiver 順位依第 1 輪倒序、排例行賽對戰、狀態改 post-draft & pre-season。不檢查狀態與 15 分鐘門檻（呼叫端負責）；只給 service_role | 函式 update_league_lifecycle（之後手動登錄送出也會呼叫） |
 | `update_matchup_scores` | 每小時重算所有對戰比分與勝負（排程 update-matchup-scores-job；網站也會呼叫） | 排程 update-matchup-scores-job；程式；函式 run_matchup_refresh |
 | `fn_compare_category_scores` | 比較單一項目的兩邊數值，決定得分或平手（update_matchup_scores／archive_matchup_categories 共用） | 函式 archive_matchup_categories、update_matchup_scores |
 | `archive_matchup_categories` | 賽季結束時把各項目的勝負封存 | 函式 archive_season |
