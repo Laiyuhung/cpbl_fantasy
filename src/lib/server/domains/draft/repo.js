@@ -40,6 +40,7 @@ export const draftInitRpc = (leagueId, totalRounds, managerOrder, pickSequence =
 })
 // 選秀開始前調整順位（#503、#511）：managerOrder＝調整後的第 1 輪順序。與選秀引擎同一把鎖；成功時資料庫同時設 draft_order_decided_at
 export const draftReorderRpc = (leagueId, managerOrder) => supabase.rpc('draft_reorder', { p_league_id: leagueId, p_manager_order: managerOrder })
+export const draftReorderRoundsRpc = (leagueId, rounds) => supabase.rpc('draft_reorder_rounds', { p_league_id: leagueId, p_rounds: rounds })
 // 調整順位的通知用（#519）：調整前的第 1 輪順序（pick_number 由小到大），以及資料庫在這次儲存時寫下的「盟主已排」時間（每次成功儲存都不一樣）
 export const listFirstRoundManagerIds = (leagueId) => supabase.from('draft_picks').select('manager_id').eq('league_id', leagueId).eq('round_number', 1).order('pick_number', { ascending: true })
 export const findOrderDecidedAt = (leagueId) => supabase.from('league_settings').select('draft_order_decided_at').eq('league_id', leagueId).maybeSingle()
