@@ -1051,7 +1051,7 @@ export default function LeagueSettingsPage() {
                 產生選秀順序
               </button>
               <p className="text-xs text-slate-500 dark:text-slate-400 sm:text-sm">
-                {orderType === 'linear' ? '按「產生選秀順序」時，第 1 輪的順位隨機決定，之後每一輪都照同一個順序。' : orderType === 'commissioner' ? '按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
+                {orderType === 'linear' ? '按「產生選秀順序」時，第 1 輪的順位隨機決定，之後每一輪都照同一個順序。' : orderType === 'commissioner' ? '按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整每一輪的順序。' : '隨機產生S型選秀順序。'}選秀會在「選秀時間」自動開始。
               </p>
             </div>
             <p data-testid="draft-order-auto-note" className="mt-3 rounded-xl bg-slate-500/10 px-4 py-2.5 text-xs leading-relaxed text-slate-700 dark:text-slate-200 sm:text-sm">
@@ -1064,6 +1064,9 @@ export default function LeagueSettingsPage() {
                 // 還沒開始選秀：只列出選秀順序，並說明輪數與順位方式的規則；主委／共同管理員可以調整順位（#503）
                 const firstRound = draftOrder.filter(item => item.round_number === 1).sort((a, b) => a.pick_number - b.pick_number);
                 const n = firstRound.length;
+                // 每一輪的順序（陣列的陣列，依輪次與順位）：盟主決定時每一輪都可能不同，編輯器與預覽用它切換輪次
+                const roundOrders = [...new Set(draftOrder.map((item) => item.round_number))].sort((a, b) => a - b)
+                  .map((r) => draftOrder.filter((item) => item.round_number === r).sort((a, b) => a.pick_number - b.pick_number).map((item) => item.manager_id));
                 return (
                   <div data-testid="draft-order-preview">
                     <p data-testid="draft-order-hint" className="mb-3 rounded-xl bg-cyan-500/10 px-4 py-3 text-sm leading-relaxed text-slate-700 dark:text-slate-200">
@@ -1073,7 +1076,7 @@ export default function LeagueSettingsPage() {
                       </>) : orderType === 'commissioner' ? (<>
                         <strong>盟主決定，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
                         {COMMISSIONER_RULE_TEXT}
-                        第 1 輪照下面的順序（1 → {n}），第 2 輪反過來（{n} → 1），第 3 輪再從 1 開始，依此類推。
+                        下面可以切換輪次，查看每一輪的順序。
                         <span data-testid="draft-order-decided" className={`ml-1 inline-block rounded-md px-2 py-0.5 text-xs font-bold ${orderDecided ? 'bg-emerald-500/15 text-emerald-800 dark:text-emerald-300' : 'bg-amber-500/15 text-amber-800 dark:text-amber-300'}`}>{orderDecided ? COMMISSIONER_DECIDED_TEXT : COMMISSIONER_UNDECIDED_TEXT}</span>
                       </>) : (<>
                         <strong>S型選秀，共 {totalRounds} 輪</strong>，每輪每位玩家選 1 位球員。
@@ -1086,6 +1089,7 @@ export default function LeagueSettingsPage() {
                       canEdit={isAdminRole && leagueStatus === 'pre-draft'}
                       decided={orderDecided}
                       firstRound={firstRound.map((item) => ({ manager_id: item.manager_id, nickname: item.member_profile?.nickname }))}
+                      rounds={roundOrders}
                       onSaved={async () => {
                         setLeagueSettings((cur) => (cur ? { ...cur, draft_order_decided_at: new Date().toISOString() } : cur)); // 儲存成功＝盟主已排（資料庫 draft_reorder 同時設 draft_order_decided_at）
                         await fetchDraftOrder();

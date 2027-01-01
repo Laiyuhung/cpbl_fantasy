@@ -221,7 +221,54 @@ let reorderRpcReportsChange = null // null＝還不知道；true＝draft_reorder
 /** 測試用：清除「資料庫函式是不是新版」的探測結果 */
 export const resetReorderRpcProbe = () => { reorderRpcReportsChange = null }
 
-export async function reorderDraft(leagueId, actorId, { managerOrder } = {}) {
+// 函式不存在（migration 20270183 還沒套用）：PostgREST 回 PGRST202，Postgres 直接回 42883
+const isMissingFunction = (e) => e && (e.code === 'PGRST202' || e.code === '42883' || /Could not find the function/i.test(e.message || ''))
+
+/**
+ * 盟主決定：一次儲存「每一輪」的順序（migration 20270183 的 draft_reorder_rounds）。
+ * 資料庫檢查：方式必須是盟主決定、pre-draft、已產生順序、沒人被選走、輪數正確、每輪每位成員剛好一次。
+ * 成功後的通知與 reorderDraft 相同（順位有改變才通知，去重鍵含內容雜湊與儲存時間）。
+ */
+async function reorderDraftRounds(leagueId, actorId, rounds) {
+  if (!Array.isArray(rounds) || rounds.length === 0 || rounds.length > 100
+    || !rounds.every((r) => Array.isArray(r) && r.length > 0 && r.length <= 50 && r.every(isUuid))) throw new ApiError(400, '順位資料不正確')
+  const { data: result, error } = await repo.draftReorderRoundsRpc(leagueId, rounds)
+  if (error) {
+    if (isMissingFunction(error)) throw new ApiError(503, '每一輪自訂順序的功能還沒啟用，請稍後再試', { code: 'ROUNDS_UNAVAILABLE' })
+    throw error
+  }
+  if (!result?.ok) throw new ApiError(result?.status || 500, result?.error || '調整順位失敗', result?.code ? { code: result.code } : undefined)
+  const savedAt = result.saved_at ? String(result.saved_at) : String(Date.now())
+  if (!result.changed) return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified: 0, unchanged: true }
+  const notified = await notifyOrderChanged(leagueId, actorId, `${orderKey(rounds.flat())}:${savedAt}`)
+  return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified }
+}
+
+// 通知所有成員（除了操作的人）：通知失敗不影響調整結果。回傳成功通知的人數。
+async function notifyOrderChanged(leagueId, actorId, key) {
+  const { data: members } = await repo.listMemberIds(leagueId)
+  const { data: league } = await repo.findLeagueName(leagueId)
+  let notified = 0
+  for (const m of members || []) {
+    if (m.manager_id === actorId) continue
+    try {
+      const { error: nErr } = await notify({
+        managerId: m.manager_id, leagueId, kind: 'draft',
+        title: `「${league?.league_name || '聯盟'}」選秀順位已調整`,
+        body: '管理員調整了選秀順位，請到聯盟設定查看最新順序',
+        link: `/league/${leagueId}/league_settings`, dedupe: `draft-order:${leagueId}:${key}`,
+      })
+      if (nErr) console.error('[draft-order] 通知失敗:', nErr)
+      else notified += 1
+    } catch (e) {
+      console.error('[draft-order] 通知失敗:', e)
+    }
+  }
+  return notified
+}
+
+export async function reorderDraft(leagueId, actorId, { managerOrder, rounds } = {}) {
+  if (rounds !== undefined && rounds !== null) return reorderDraftRounds(leagueId, actorId, rounds)
   if (!Array.isArray(managerOrder) || managerOrder.length === 0 || managerOrder.length > 50 || !managerOrder.every(isUuid)) throw new ApiError(400, '順位資料不正確')
   if (new Set(managerOrder).size !== managerOrder.length) throw new ApiError(400, '順位資料不正確：玩家不能重複')
   // 只有「還不能確定資料庫函式已是新版」時才先讀舊順序（舊函式相容路徑；讀不到就當作有改變，寧可多通知一次也不漏）
@@ -260,25 +307,7 @@ export async function reorderDraft(leagueId, actorId, { managerOrder } = {}) {
   }
 
   // 通知所有成員（除了操作的人）
-  const { data: members } = await repo.listMemberIds(leagueId)
-  const { data: league } = await repo.findLeagueName(leagueId)
-  const key = `${orderKey(managerOrder)}:${savedAt}`
-  let notified = 0
-  for (const m of members || []) {
-    if (m.manager_id === actorId) continue
-    try {
-      const { error: nErr } = await notify({
-        managerId: m.manager_id, leagueId, kind: 'draft',
-        title: `「${league?.league_name || '聯盟'}」選秀順位已調整`,
-        body: '管理員調整了選秀順位，請到聯盟設定查看最新順序',
-        link: `/league/${leagueId}/league_settings`, dedupe: `draft-order:${leagueId}:${key}`,
-      })
-      if (nErr) console.error('[draft-order] 通知失敗:', nErr)
-      else notified += 1
-    } catch (e) {
-      console.error('[draft-order] 通知失敗:', e)
-    }
-  }
+  const notified = await notifyOrderChanged(leagueId, actorId, `${orderKey(managerOrder)}:${savedAt}`)
   return { message: '選秀順位已更新', teams: result.teams, rounds: result.rounds, notified }
 }
 

@@ -83,9 +83,10 @@ export function initDraft(leagueId, managerId) {
 /**
  * 選秀開始前調整順位（主委／副主委，#503、#511）：
  *   managerOrder＝調整後的第 1 輪順序（順序：其他輪同一順序；S型、盟主決定：其他輪依S型連動）。成功後視為「盟主已排」。
+ *   rounds＝每一輪的順序（陣列的陣列）：只有「盟主決定」的聯盟可用，每一輪都照盟主排的。
  */
-export function reorderDraft(leagueId, managerId, { managerOrder } = {}) {
-  return apiFetch(`/api/league/${leagueId}/draft/order`, { body: { managerId, managerOrder }, fallbackError: '調整選秀順位失敗' })
+export function reorderDraft(leagueId, managerId, { managerOrder, rounds } = {}) {
+  return apiFetch(`/api/league/${leagueId}/draft/order`, { body: { managerId, managerOrder, rounds }, fallbackError: '調整選秀順位失敗' })
 }
 
 /** 全站選秀時程（建立／編輯聯盟時看）：時間線、提議時間的衝突、可用時段 → { timeline, conflicts, invalidSlot, availableSlots, ... } */

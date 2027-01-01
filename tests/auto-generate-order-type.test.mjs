@@ -128,7 +128,7 @@ test('文字：設定頁的自動產生說明依新行為（所有順位方式�
     assert.doesNotMatch(text, /依加入先後|加入順序|一律|蛇形|蛇行|S 型/, `${type}：不能是舊說法或舊用字`)
   }
   assert.match(DRAFT_AUTO_GENERATE_NOTES.commissioner, /盟主還沒排序時預設用S型/)
-  assert.match(DRAFT_AUTO_GENERATE_NOTES.commissioner, /盟主仍可以在選秀開始前調整第 1 輪的順序/)
+  assert.match(DRAFT_AUTO_GENERATE_NOTES.commissioner, /盟主仍可以在選秀開始前調整每一輪的順序/)
   assert.match(DRAFT_AUTO_GENERATE_NOTES.linear, /之後每一輪都照同一個順序/)
   assert.match(DRAFT_AUTO_GENERATE_NOTES.snake, /依S型/)
   assert.equal(GUIDE_FACTS.draftAutoGenerateHours, 12, '說明裡的 12 小時對照教學事實與資料庫函式的視窗')

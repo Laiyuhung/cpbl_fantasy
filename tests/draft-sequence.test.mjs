@@ -39,7 +39,7 @@ test('常數：三種方式（沒有每輪隨機）、預設S型、顯示名稱�
   for (const text of [...Object.values(DRAFT_ORDER_LABELS), ...Object.values(DRAFT_ORDER_BADGES), ...Object.values(DRAFT_ORDER_DESCRIPTIONS), COMMISSIONER_RULE_TEXT, COMMISSIONER_DECIDED_TEXT, COMMISSIONER_UNDECIDED_TEXT]) {
     assert.doesNotMatch(text, /蛇形|蛇行|S 型|線性|隨機/, `使用者看到的字只用「S型／順序／盟主決定」：${text}`)
   }
-  assert.equal(COMMISSIONER_RULE_TEXT, '第 1 輪順序由盟主決定，之後各輪依S型；盟主沒有排序時，系統預設用S型。')
+  assert.equal(COMMISSIONER_RULE_TEXT, '每一輪的順序都由盟主決定（也可以一鍵帶入S型或順序）；盟主沒有排序時，系統預設用S型。')
   assert.equal(COMMISSIONER_DECIDED_TEXT, '盟主已排定')
   assert.equal(COMMISSIONER_UNDECIDED_TEXT, '尚未排序，將使用預設S型')
 })
