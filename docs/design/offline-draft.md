@@ -135,7 +135,7 @@
 
 ### 1.9 通知機制
 
-- `notify()`（`src/lib/server/notify.js`）→ RPC `notify_one`（處理個人開關、靜音聯盟、總開關與 `dedupe` 去重）；種類清單在 `src/lib/shared/notificationKinds.js`（`trade`、`waiver`、`move`、`league`、`draft`、`highlight`、`system`；資料庫 check 約束同步）。`draft` 種類目前有「輪到你」「再 3 手」「順位已調整」。
+- `notify()`（`src/lib/server/notify.js`）→ RPC `notify_one`（處理個人開關、靜音聯盟、總開關與 `dedupe` 去重）；種類清單在 `src/lib/shared/notificationKinds.js`（`trade`、`waiver`、`move`、`league`、`draft`、`highlight`、`system`；資料庫 check 約束同步）。`draft` 種類目前有「輪到你」「再 3 順位」「順位已調整」。
 - 資料庫端的通知函式：`notify_one`、`notify_many`、`draft_notify_progress`。
 - 離線登錄**不需要新增種類**，沿用 `draft`（只要更新 `prefDesc`／`guideDesc` 文案與教學的通知表）。
 
