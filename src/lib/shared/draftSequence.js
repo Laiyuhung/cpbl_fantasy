@@ -1,7 +1,7 @@
 // 選秀順位方式（#503、#511）：S型、順序、盟主決定。整份選秀順序（每個 pick_number 輪到誰）一律在這裡算，資料庫不算洗牌。
 //   · snake（S型，預設，現行）：奇數輪 1→N，偶數輪 N→1。
 //   · linear（順序）：每輪都是 1→N。
-//   · commissioner（盟主決定）：第 1 輪的順序由盟主（與共同管理員）自己排，之後各輪依S型；盟主沒有排序時，系統預設用S型。
+//   · commissioner（盟主決定）：每一輪的順序都由盟主（與共同管理員）自己排（可一鍵帶入S型或順序）；盟主沒有排序時，系統預設用S型。
 //     「盟主已排」記在 league_settings.draft_order_decided_at（盟主明確儲存過順序的時間；null＝還沒排）。
 // 使用者看得到的名稱與說明都集中在這個檔案（全站用字：S型、順序、盟主決定）。
 // 純函式、沒有相依：測試可注入 rng（回傳 [0, 1) 的函式）讓結果可重現。
@@ -23,7 +23,7 @@ export const DRAFT_ORDER_BADGES = {
 }
 
 // 盟主決定的規則說明（沒有標籤前綴，接在「盟主決定」之後使用）
-export const COMMISSIONER_RULE_TEXT = '第 1 輪順序由盟主決定，之後各輪依S型；盟主沒有排序時，系統預設用S型。'
+export const COMMISSIONER_RULE_TEXT = '每一輪的順序都由盟主決定（也可以一鍵帶入S型或順序）；盟主沒有排序時，系統預設用S型。'
 
 export const DRAFT_ORDER_DESCRIPTIONS = {
   snake: 'S型：第 1 輪由第 1 順位排到最後，第 2 輪反過來，第 3 輪再從第 1 順位開始，依此類推。',
@@ -37,7 +37,7 @@ export const DRAFT_ORDER_DESCRIPTIONS = {
 export const DRAFT_AUTO_GENERATE_NOTES = {
   snake: '選秀開始前 12 小時若還沒產生順序，系統會自動依S型產生，第 1 輪的順序是隨機的。',
   linear: '選秀開始前 12 小時若還沒產生順序，系統會自動依順序產生，第 1 輪的順序是隨機的，之後每一輪都照同一個順序。',
-  commissioner: '選秀開始前 12 小時若還沒產生順序，系統會自動產生：第 1 輪的順序是隨機的，盟主還沒排序時預設用S型。自動產生之後，盟主仍可以在選秀開始前調整第 1 輪的順序。',
+  commissioner: '選秀開始前 12 小時若還沒產生順序，系統會自動產生：第 1 輪的順序是隨機的，盟主還沒排序時預設用S型。自動產生之後，盟主仍可以在選秀開始前調整每一輪的順序。',
 }
 
 // 盟主決定的狀態（draft_order_decided_at 非 null＝盟主已排定）
@@ -120,6 +120,32 @@ export function reorderDraftSequence({ type, currentSequence, newFirstRound, tea
   if ([...rounds[0]].sort().join(',') !== [...newFirstRound].sort().join(',')) throw new RangeError('成員必須與目前的選秀順序完全相同')
   return buildDraftSequence({ type, managerOrder: newFirstRound, rounds: rounds.length })
 }
+
+/** 檢查「每一輪的順序」：輪數 = rounds、每輪每位成員剛好一次。回傳錯誤訊息，沒問題回 ''（資料庫 draft_reorder_rounds 做同一套檢查）。 */
+export function validateRoundOrders({ roundOrders, members, rounds }) {
+  if (!Array.isArray(roundOrders) || !Array.isArray(members) || members.length === 0) return '順位資料不正確'
+  if (new Set(members).size !== members.length) return '玩家不能重複'
+  if (roundOrders.length !== rounds) return `輪數不正確：需要 ${rounds} 輪，收到 ${roundOrders.length} 輪`
+  const want = [...members].sort().join(',')
+  for (let i = 0; i < roundOrders.length; i++) {
+    const r = roundOrders[i]
+    if (!Array.isArray(r) || r.length !== members.length) return `第 ${i + 1} 輪的人數不正確`
+    if ([...r].sort().join(',') !== want) return `第 ${i + 1} 輪必須是每位玩家剛好一次`
+  }
+  return ''
+}
+
+/**
+ * 「一鍵帶入」：以第 1 輪為基準，把每一輪都重排成S型（偶數輪反序）或順序（每輪同一順序）。回傳每一輪的順序（陣列的陣列）。
+ * 盟主決定的編輯畫面用：帶入後每一輪還是可以再手動調整。
+ */
+export function fillRoundOrders({ type, firstRound, rounds }) {
+  if (type !== 'snake' && type !== 'linear') throw new RangeError('只能帶入S型或順序')
+  return sequenceToRounds(buildDraftSequence({ type, managerOrder: firstRound, rounds }), firstRound.length)
+}
+
+/** 兩份「每一輪的順序」是不是完全一樣 */
+export const sameRoundOrders = (a, b) => Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((r, i) => sameOrder(r, b[i]))
 
 /** 把清單裡第 index 個往前（delta = -1）或往後（delta = 1）移一格；超出範圍回傳原樣（新陣列，不改原陣列）。給「調整順位」的上移／下移按鈕用。 */
 export function moveItem(list, index, delta) {

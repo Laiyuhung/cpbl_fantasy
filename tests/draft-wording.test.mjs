@@ -42,7 +42,7 @@ test('產生選秀順序的說明：順序方式沒有重複的「（順序）�
 test('盟主決定尚未產生順序時的說明不誤導：手動產生與自動產生的第 1 輪都先隨機排列，不再寫依加入先後（#511、#525）', () => {
   const page = read('src/app/league/[leagueId]/league_settings/page.js')
   assert.doesNotMatch(page, /先隨機產生第 1 輪的順位/)
-  assert.match(page, /按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整第 1 輪的順序，之後各輪依S型。/)
+  assert.match(page, /按「產生選秀順序」時，第 1 輪會先隨機排列（預設S型），產生後盟主可以自己調整每一輪的順序。/)
   assert.doesNotMatch(page, /第 1 輪依加入先後/)
   const guide = read('src/lib/shared/guideContent.js')
   assert.match(guide, /按下時系統會把成員隨機排出第 1 輪的順位（選秀開始前 12 小時由系統自動產生的，第 1 輪也是隨機的，見下方說明）/)

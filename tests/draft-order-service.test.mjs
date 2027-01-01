@@ -201,7 +201,7 @@ test('route：與 draft/init 同一套（requireSelf、checkLeagueRole）、只�
   const src = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/order/route.js', import.meta.url), 'utf8')
   assert.match(src, /requireSelf\(claimed\)/)
   assert.match(src, /checkLeagueRole\(managerId, leagueId\)/)
-  assert.match(src, /reorderDraft\(leagueId, managerId, \{ managerOrder \}\)/)
+  assert.match(src, /reorderDraft\(leagueId, managerId, \{ managerOrder, rounds \}\)/)
   assert.doesNotMatch(src, /reshuffle/)
   assert.match(src, /label: 'draft\/order'/)
   const init = readFileSync(new URL('../src/app/api/league/[leagueId]/draft/init/route.js', import.meta.url), 'utf8')
