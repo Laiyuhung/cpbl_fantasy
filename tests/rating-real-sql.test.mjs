@@ -21,11 +21,13 @@ const { RATING_SEASON_START } = await import('../src/lib/shared/ratingInputs.js'
 // ── 夾具：只放結算會用到的最小資料庫 ─────────────────────────────────
 const ROLES = ['anon', 'authenticated', 'service_role']
 const ROLES_SQL = ROLES.map((r) => `do $$ begin if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if; end $$;`).join('\n')
-// 模擬 Supabase 在 public schema 的預設授權（新建的資料表與函式自動授權給三個角色）。沒有這兩行的話，migration 裡的 revoke 被拿掉也不會被發現（#558 審查）。
+// 模擬 Supabase 在 public schema 的預設授權（新建的資料表、函式、序列自動授權給三個角色）。沒有這些行的話，migration 裡的 revoke 被拿掉也不會被發現（#558 審查）。
+// 序列也要模擬：manager_rating_history.id 是 identity 欄位，它的序列同樣吃預設授權（見下方「已知缺口」測試）。
 // 副作用：預設授權會把權限先全給 service_role，migration 自己的 grant 被遮住，所以另有一個「沒有預設授權」的夾具專門驗證 grant（見下方權限測試）。
 const SUPABASE_DEFAULTS_SQL = `
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
 `
 const schemaSql = (defaults) => `${ROLES_SQL}${defaults ? SUPABASE_DEFAULTS_SQL : ''}
 create table if not exists public.schema_migrations (version text primary key, applied_at timestamptz not null default now());
@@ -367,6 +369,36 @@ test('權限：在模擬 Supabase 預設授權的前提下，anon／authenticate
   await db.close()
 })
 
+// 已知缺口（#558 審查 C2）：identity 序列沒有 revoke，anon／authenticated 可取用（風險：只能消耗 id，不能讀寫資料），待另開 migration 處理。
+// 20270166 只對兩張「資料表」revoke，沒有對 manager_rating_history.id 背後的 identity 序列 revoke；Supabase 的預設授權涵蓋序列，
+// 所以在模擬預設授權的夾具裡，anon／authenticated 對序列有 usage／select／update（可以 nextval 把 id 往前推、setval 改號碼，但讀寫不到兩張表）。
+// 這個測試如實記錄「目前」的權限，不是期望值：另開 migration 補上 revoke 之後，這裡會失敗，屆時把斷言改成 false 並移除「已知缺口」字樣。
+// service_role 的 true 是「模擬預設授權」的結果，不是 migration 自己授予的（沒有預設授權時 service_role 對序列沒有任何權限，也不需要：函式是 SECURITY DEFINER）。
+// PGlite 與真實 PostgreSQL 實測結果相同（真實 PostgreSQL 版本見下方併發測試區）。
+const SEQ_PRIVS = ['usage', 'select', 'update']
+const seqPrivileges = async (db) => {
+  const out = {}
+  for (const role of ROLES) {
+    out[role] = {}
+    for (const p of SEQ_PRIVS) {
+      out[role][p] = (await db.query(`select has_sequence_privilege($1, pg_get_serial_sequence('public.manager_rating_history', 'id'), $2) as ok`, [role, p])).rows[0].ok
+    }
+  }
+  return out
+}
+const SEQ_GAP_NOW = Object.fromEntries(ROLES.map((r) => [r, { usage: true, select: true, update: true }]))
+const assertSeqGap = async (db) => {
+  const { rows } = await db.query(`select pg_get_serial_sequence('public.manager_rating_history', 'id') as seq`)
+  assert.equal(rows[0].seq, 'public.manager_rating_history_id_seq', 'id 背後的 identity 序列')
+  assert.deepEqual(await seqPrivileges(db), SEQ_GAP_NOW, '已知缺口的現況改變了：若是另開 migration 補了 revoke，請把 anon／authenticated 改成 false 並移除「已知缺口」字樣')
+}
+
+test('已知缺口：identity 序列沒有 revoke，anon／authenticated 可取用（風險：只能消耗 id，不能讀寫資料），待另開 migration 處理（模擬預設授權；service_role 的權限也來自預設授權）', async () => {
+  const db = await miniDb()
+  await assertSeqGap(db)
+  await db.close()
+})
+
 test('權限：migration 自己授予 service_role 的權限（沒有預設授權的夾具）：兩張表四種權限與函式執行權；anon／authenticated 仍然全部沒有', async () => {
   const db = await miniDb({ defaults: false })
   const fn = 'public.rating_apply_replay(bigint,bigint,date,jsonb,jsonb,jsonb)'
@@ -434,6 +466,12 @@ test('真實 PostgreSQL：兩個結算同時寫同一份舊指紋 → 恰好一�
     assert.deepEqual(await counts(db), { h: 1, r: 1 })
     await db.close()
   }
+})
+
+test('真實 PostgreSQL：已知缺口（identity 序列沒有 revoke，anon／authenticated 可取用），權限與 PGlite 完全相同', { skip: skipReal }, async () => {
+  const db = await realMini()
+  await assertSeqGap(db)
+  await db.close()
 })
 
 test('historyFromDb 能讀回資料庫的列（日期是字串、數字是 number）：服務與 SQL 的型別對得上', async () => {
