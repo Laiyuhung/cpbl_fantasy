@@ -128,6 +128,11 @@ test('不承諾排名、獎勵、百分比；排行頁、我的積分紀錄、�
   assert.ok(!/之後會陸續推出/.test(text), '功能都推出了，不再寫預告')
   assert.ok(read('src/components/Navbar.js').includes('title="積分排行"'), '選單的名稱要叫積分排行')
   assert.ok(read('src/components/rating/MyRatingPanel.js').includes('我的積分紀錄'))
+  // 元件存在不等於有顯示（#545 漏掛、#554 審查發現）：/rating 頁必須真的掛上，而且在排行榜上方（教學寫「最上面是我的積分紀錄」）
+  const page = read('src/app/rating/page.js')
+  assert.match(page, /import MyRatingPanel from '@\/components\/rating\/MyRatingPanel'/)
+  const iMine = page.indexOf('<MyRatingPanel />'), iBoard = page.indexOf('<Leaderboard />')
+  assert.ok(iMine > 0 && iBoard > iMine, '<MyRatingPanel /> 要在 <Leaderboard /> 上方')
   assert.ok(read('src/components/rating/Leaderboard.js').includes('不在排行榜顯示我'))
   assert.match(read('src/lib/shared/ratingNotify.js'), /積分結算/, '通知標題')
   assert.match(read('src/lib/shared/ratingNotify.js'), /link: '\/rating'/, '通知連到積分排行頁')
