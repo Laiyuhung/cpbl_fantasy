@@ -36,12 +36,19 @@ create table public.league_transfer_requests (
   expires_at timestamptz not null default now() + interval '7 days',
   responded_at timestamptz
 );
+-- draft_choose_player（tick 逾時自動選人）會讀的東西：選擇的統計項目、加權表、球員排名的 view。
+-- view 做成空的 → 沒有排名資料，函式走「隨機選一位可選的」那條路（仍然是真的函式、真的鎖）。
+alter table public.league_settings add column batter_stat_categories text[], add column pitcher_stat_categories text[];
+create table public.league_stat_category_weights (league_id uuid not null, category_type text not null, category_name text not null, weight numeric not null default 1);
+create view public.v_batting_scoring as select null::uuid as player_id, null::text as time_window where false;
+create view public.v_pitching_scoring as select null::uuid as player_id, null::text as time_window where false;
 `
 
 export const BEFORE_P3 = [
   { sql: EXTRA_TABLES },
   ...[
     ['20261118_draft_realtime_and_autopick.sql', 'draft_pick_duration_seconds'],
+    ['20261206_draft_autopick_2026.sql', 'draft_choose_player'], // draft_tick_league 自動選人會呼叫（#551 審查：少了它 tick 逾時那條路徑會爆 function does not exist）
     ['20270172_draft_order_types.sql', 'draft_init'],
     ['20270173_draft_reorder_changed.sql', 'draft_reorder'],
     ['20270126_draft_functions.sql', 'draft_make_pick'],

@@ -15,7 +15,18 @@ try { ({ default: EmbeddedPostgres } = await import('embedded-postgres')) } catc
 const port = Number(process.env.LOCAL_PG_PORT || 54329)
 const dir = mkdtempSync(join(tmpdir(), 'cpbl-local-pg-'))
 const pg = new EmbeddedPostgres({ databaseDir: dir, user: 'postgres', password: 'pw', port, persistent: false })
-const stop = async () => { try { await pg.stop() } catch {} ; try { rmSync(dir, { recursive: true, force: true }) } catch {} ; process.exit(0) }
+// Windows 上 postgres 剛停、檔案還被佔用時 rmSync 會 EBUSY：等一下重試幾次，最後還刪不掉就印出路徑讓人手動清
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+const stop = async () => {
+  try { await pg.stop() } catch {}
+  for (let i = 0; i < 10; i++) {
+    try { rmSync(dir, { recursive: true, force: true }); break } catch (e) {
+      if (i === 9) console.error(`暫存資料夾沒刪掉，請手動刪除：${dir}（${e.code || e.message}）`)
+      else await sleep(500)
+    }
+  }
+  process.exit(0)
+}
 process.on('SIGINT', stop); process.on('SIGTERM', stop)
 await pg.initialise(); await pg.start()
 console.log(`READY  TEST_PG_URL=postgres://postgres:pw@localhost:${port}/postgres`)
