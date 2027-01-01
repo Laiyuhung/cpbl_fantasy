@@ -47,9 +47,23 @@ test('robots：disallow／allow 的每個路徑（除了 /）都真的存在於 
   }
 })
 
-test('metadata 描述是中文，並和 manifest 一致', () => {
-  assert.match(read('src/app/layout.js'), /description: '中華職棒 Fantasy 棒球'/)
+test('metadata 標題與描述是中文、帶關鍵字；不能在根 layout 設 canonical（會讓每一頁都指向首頁）', () => {
+  const layout = read('src/app/layout.js')
+  assert.match(layout, /default: 'CPBL Fantasy｜中華職棒 Fantasy 棒球'/)
+  assert.match(layout, /description: '[^']*中華職棒[^']*Fantasy[^']*'/)
+  assert.doesNotMatch(layout, /canonical/)
   assert.equal(JSON.parse(read('public/manifest.webmanifest')).description, '中華職棒 Fantasy 棒球')
+})
+
+test('sitemap 只列 robots 允許抓的公開頁，robots 指向 sitemap', async () => {
+  const { default: sitemap } = await import('../src/app/sitemap.js')
+  const { default: robots } = await import('../src/app/robots.js')
+  const urls = sitemap().map((x) => new URL(x.url).pathname)
+  assert.ok(urls.includes('/') && urls.includes('/guide') && urls.includes('/public_league'))
+  for (const p of urls) {
+    assert.equal(ROBOTS_DISALLOW.some((d) => p === d || p.startsWith(d + '/')) && !ROBOTS_ALLOW.some((a) => a !== '/' && (p === a || p.startsWith(a + '/'))), false, `${p} 不該出現在 sitemap`)
+  }
+  assert.match(robots().sitemap, /\/sitemap\.xml$/)
 })
 
 test('中間件只精確放行 /robots.txt（維護模式時搜尋引擎也拿得到；/robots.txt.bak 之類不跳過中間件）', () => {
