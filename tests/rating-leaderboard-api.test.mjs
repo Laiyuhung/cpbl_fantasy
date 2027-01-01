@@ -9,7 +9,7 @@ after(() => db.restore())
 const { getLeaderboard, getRatingPrivacy, setRatingPrivacy, createLeaderboardService } = await import('../src/lib/server/domains/rating/index.js')
 
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const [A, B, C, D, E, F, G, H, I] = [1, 2, 3, 4, 5, 6, 7, 8, 9].map(id)
+const [A, B, C, D, E, F, G, H, I, J] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(id)
 const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 
 const ratings = () => [
@@ -18,9 +18,10 @@ const ratings = () => [
   { manager_id: C, rating: 612.25, games: 12, last_batch_date: '2027-04-11' }, // gold
   { manager_id: D, rating: 480, games: 10, last_batch_date: '2027-04-04' }, // silver，剛好 10 場，與 I 同分
   { manager_id: I, rating: 480, games: 15, last_batch_date: '2027-04-11' }, // silver，與 D 同分（場數多的排前面）
-  { manager_id: E, rating: 530, games: 9, last_batch_date: '2027-04-11' }, // 定位期（9 場）：不上榜
+  { manager_id: E, rating: 530, games: 9, last_batch_date: '2027-04-11' }, // 只有 9 場也上榜（沒有定位期；門檻是完成 1 場）
   { manager_id: F, rating: 505, games: 30, last_batch_date: '2027-04-11' }, // silver
   { manager_id: G, rating: 400, games: 11, last_batch_date: '2027-04-11' }, // bronze
+  { manager_id: J, rating: 500, games: 0, last_batch_date: null }, // 0 場：有列但還沒有結算，不上榜
 ]
 const managers = () => [
   { manager_id: A, name: 'ZZ甲', email_address: 'zz-a@example.test', password: 'secret-hash-a', hide_from_leaderboard: false },
@@ -32,6 +33,7 @@ const managers = () => [
   { manager_id: G, name: 'ZZ庚', email_address: 'zz-g@example.test', password: 'x', hide_from_leaderboard: false },
   { manager_id: H, name: 'ZZ辛', email_address: 'zz-h@example.test', password: 'x', hide_from_leaderboard: false }, // 沒有任何積分列（新帳號）
   { manager_id: I, name: 'ZZ壬', email_address: 'zz-i@example.test', password: 'x', hide_from_leaderboard: false },
+  { manager_id: J, name: 'ZZ癸', email_address: 'zz-j@example.test', password: 'x', hide_from_leaderboard: false }, // 有積分列但 0 場
 ]
 const history = () => [
   { id: 1, manager_id: A, batch_date: '2027-04-04', delta: 9, anchor_pull: 0 },
@@ -50,20 +52,22 @@ beforeEach(() => {
 const call = (me, query = {}) => quiet(() => requestScope(() => getLeaderboard(me, query)))
 const selectOf = (table, nth = 0) => new Map(db.calls.filter((c) => c.table === table)[nth].params).get('select').replace(/\s+/g, '')
 
-test('榜單：只有完成 10 場的玩家；同分並列（場數多的在前）；隱藏者不在列表、但名次與人數照算（名次跳號）', async () => {
+test('榜單：完成 1 場以上就上榜（沒有定位期，0 場不上榜）；同分並列（場數多的在前）；隱藏者不在列表、但名次與人數照算（名次跳號）', async () => {
   const out = await call(A)
-  // 上榜 7 人：A 700.5、B 612.3（隱藏）、C 612.25、F 505、I 480、D 480、G 400；E 只有 9 場不上榜
-  assert.equal(out.total, 7)
-  assert.equal(out.listTotal, 6)
+  // 上榜 8 人：A 700.5、B 612.3（隱藏）、C 612.25、E 530、F 505、I 480、D 480、G 400；J 0 場、H 沒有列：不上榜
+  assert.equal(out.total, 8)
+  assert.equal(out.listTotal, 7)
   assert.deepEqual(out.players.map((p) => [p.name, p.rank, p.rating, p.games, p.tier]), [
     ['ZZ甲', 1, 700.5, 20, 'platinum'],
     ['ZZ丙', 3, 612.25, 12, 'gold'], // B（隱藏）占掉第 2 名
-    ['ZZ己', 4, 505, 30, 'silver'],
-    ['ZZ壬', 5, 480, 15, 'silver'], // D 與 I 同分：並列第 5，場數多的 I 在前
-    ['ZZ丁', 5, 480, 10, 'silver'],
-    ['ZZ庚', 7, 400, 11, 'bronze'], // 並列之後跳號
+    ['ZZ戊', 4, 530, 9, 'silver'], // 只有 9 場，一樣上榜、一樣有等級
+    ['ZZ己', 5, 505, 30, 'silver'],
+    ['ZZ壬', 6, 480, 15, 'silver'], // D 與 I 同分：並列第 6，場數多的 I 在前
+    ['ZZ丁', 6, 480, 10, 'silver'],
+    ['ZZ庚', 8, 400, 11, 'bronze'], // 並列之後跳號
   ])
-  assert.deepEqual(out.players.map((p) => p.isMe), [true, false, false, false, false, false])
+  assert.deepEqual(out.players.map((p) => p.isMe), [true, false, false, false, false, false, false])
+  assert.equal(out.players.some((p) => p.name === 'ZZ癸'), false, '0 場不上榜')
 })
 
 test('最近變動：只加總該玩家最近一個結算日（變動＋錨點拉回），沒有結算過的人是 null', async () => {
@@ -80,36 +84,41 @@ test('我的名次：已上榜有名次與前 N%；隱藏的人看得到自己�
   const hiddenMe = await call(B)
   assert.equal(hiddenMe.me.provisional, false)
   assert.equal(hiddenMe.me.rank, 2)
-  assert.equal(hiddenMe.me.percentile, 29) // 2 ÷ 7 = 28.6% → 進位 29
+  assert.equal(hiddenMe.me.percentile, 25) // 2 ÷ 8 = 25%
   assert.equal(hiddenMe.me.hidden, true)
   assert.equal(hiddenMe.players.some((p) => p.name === 'ZZ乙'), false)
   assert.equal(hiddenMe.players.some((p) => p.isMe), false)
   const top = await call(A)
-  assert.deepEqual([top.me.rank, top.me.percentile, top.me.hidden, top.me.tier], [1, 15, false, 'platinum'])
+  assert.deepEqual([top.me.rank, top.me.percentile, top.me.hidden, top.me.tier], [1, 13, false, 'platinum']) // 1 ÷ 8 = 12.5% → 進位 13
 })
 
-test('我的名次：定位期給目前積分與場數、沒有名次；沒有積分列的新帳號是 500／0 場；都不在榜上', async () => {
-  const prov = await call(E)
-  assert.deepEqual([prov.me.provisional, prov.me.rating, prov.me.games, prov.me.tier, 'rank' in prov.me], [true, 530, 9, 'provisional', false])
-  assert.equal(prov.me.delta_last, 1)
-  assert.equal(prov.total, 7) // 自己不算在上榜人數裡
+test('我的名次：9 場也上榜有名次；0 場（有列或沒有列的新帳號）是 500 分／白銀、尚未上榜、沒有名次', async () => {
+  const nine = await call(E)
+  assert.deepEqual([nine.me.provisional, nine.me.rating, nine.me.games, nine.me.tier, nine.me.rank, nine.me.percentile], [false, 530, 9, 'silver', 4, 50])
+  assert.equal(nine.me.delta_last, 1)
+  // provisional 旗標的語意是「尚未上榜」；等級仍是真實等級（0 場的 500 分是白銀）
+  const zeroRow = await call(J)
+  assert.deepEqual([zeroRow.me.provisional, zeroRow.me.rating, zeroRow.me.games, zeroRow.me.tier, 'rank' in zeroRow.me], [true, 500, 0, 'silver', false])
+  assert.equal(zeroRow.total, 8) // 自己不算在上榜人數裡
   const fresh = await call(H)
-  assert.deepEqual([fresh.me.provisional, fresh.me.rating, fresh.me.games, fresh.me.tier, fresh.me.delta_last], [true, 500, 0, 'provisional', null])
+  assert.deepEqual([fresh.me.provisional, fresh.me.rating, fresh.me.games, fresh.me.tier, fresh.me.delta_last], [true, 500, 0, 'silver', null])
 })
 
 test('等級篩選保留全站名次；分頁邊界', async () => {
   const silver = await call(A, { tier: 'silver' })
-  assert.deepEqual(silver.players.map((p) => [p.name, p.rank]), [['ZZ己', 4], ['ZZ壬', 5], ['ZZ丁', 5]])
-  assert.equal(silver.listTotal, 3)
+  assert.deepEqual(silver.players.map((p) => [p.name, p.rank]), [['ZZ戊', 4], ['ZZ己', 5], ['ZZ壬', 6], ['ZZ丁', 6]])
+  assert.equal(silver.listTotal, 4)
   assert.equal(silver.tier, 'silver')
   const none = await call(A, { tier: 'diamond' })
   assert.deepEqual([none.players.length, none.listTotal, none.hasData], [0, 0, true])
   const p1 = await call(A, { pageSize: '2' })
   const p3 = await call(A, { pageSize: '2', page: '3' })
   const p4 = await call(A, { pageSize: '2', page: '4' })
-  assert.deepEqual([p1.players.length, p1.pages, p1.hasMore], [2, 3, true])
-  assert.deepEqual([p3.players.length, p3.hasMore, p3.page], [2, false, 3])
-  assert.deepEqual([p4.players.length, p4.hasMore], [0, false])
+  const p5 = await call(A, { pageSize: '2', page: '5' })
+  assert.deepEqual([p1.players.length, p1.pages, p1.hasMore], [2, 4, true]) // 可見 7 人（隱藏的 B 不算）
+  assert.deepEqual([p3.players.length, p3.hasMore, p3.page], [2, true, 3])
+  assert.deepEqual([p4.players.length, p4.hasMore], [1, false])
+  assert.deepEqual([p5.players.length, p5.hasMore], [0, false])
 })
 
 test('不合法的查詢參數回 400', async () => {
@@ -118,11 +127,11 @@ test('不合法的查詢參數回 400', async () => {
   }
 })
 
-test('空榜：沒有人完成 10 場 → hasData: false、players 空，自己是定位中；total 為 0', async () => {
-  db.tables.manager_ratings = [{ manager_id: A, rating: 520, games: 3, last_batch_date: '2027-04-04' }]
+test('空榜：沒有人完成 1 場 → hasData: false、players 空，自己尚未上榜但有積分與等級；total 為 0', async () => {
+  db.tables.manager_ratings = [{ manager_id: A, rating: 520, games: 0, last_batch_date: null }]
   const out = await call(A)
   assert.deepEqual([out.hasData, out.total, out.listTotal, out.players.length, out.pages], [false, 0, 0, 0, 1])
-  assert.deepEqual([out.me.provisional, out.me.rating, out.me.games], [true, 520, 3])
+  assert.deepEqual([out.me.provisional, out.me.rating, out.me.games, out.me.tier], [true, 520, 0, 'silver'])
   db.tables.manager_ratings = []
   const empty = await call(A)
   assert.deepEqual([empty.hasData, empty.me.rating, empty.me.games], [false, 500, 0])
@@ -147,7 +156,7 @@ test('只選需要的欄位：managers 只讀 manager_id、name（與隱藏旗�
   assert.doesNotMatch(JSON.stringify(db.calls.map((c) => c.params)), /email|password|token/)
 })
 
-test('讀取量固定：與玩家人數無關（manager_ratings 1 次、managers 2 次、歷史 1 次）；定位期的我多讀自己 1 列；只讀不寫；名稱只查這一頁', async () => {
+test('讀取量固定：與玩家人數無關（manager_ratings 1 次、managers 2 次、歷史 1 次）；尚未上榜的我多讀自己 1 列；只讀不寫；名稱只查這一頁', async () => {
   await call(A, { pageSize: '2' })
   const count = (t) => db.calls.filter((c) => c.table === t).length
   assert.deepEqual([count('manager_ratings'), count('managers'), count('manager_rating_history')], [1, 2, 1])
@@ -156,7 +165,7 @@ test('讀取量固定：與玩家人數無關（manager_ratings 1 次、managers
   const inList = new Map(namesCall.params).get('manager_id') // in.(id1,id2)
   assert.equal(inList.split(',').length, 2, '只查這一頁的 2 位玩家')
   db.calls.length = 0
-  await call(E) // 定位期：多讀自己的 manager_ratings 一列
+  await call(H) // 尚未上榜（沒有結算過）：多讀自己的 manager_ratings 一列
   assert.equal(db.calls.filter((c) => c.table === 'manager_ratings').length, 2)
 })
 
@@ -190,7 +199,7 @@ test('欄位還沒建：讀榜單不壞（視為沒有人隱藏、privacy.availa
   for (const out of [a, b]) {
     assert.equal(out.success, true)
     assert.equal(out.privacy.available, false)
-    assert.equal(out.listTotal, 7) // 沒有人被隱藏
+    assert.equal(out.listTotal, 8) // 沒有人被隱藏
     assert.equal(out.me.hidden, false)
   }
   assert.equal(warns.length, 1, '不洗版：每個程序只記一次')

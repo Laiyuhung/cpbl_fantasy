@@ -41,15 +41,15 @@ beforeEach(() => {
 
 const call = (id = L) => quiet(() => requestScope(() => getLeagueRatings(id)))
 
-test('有資料：成員依戰績分排名、等級、最近變動；沒有 manager_ratings 列的成員補預設（500／0 場／定位中）', async () => {
+test('有資料：成員依戰績分排名、等級、最近變動；沒有 manager_ratings 列的成員補預設（500／0 場／白銀），不再有定位中', async () => {
   const out = await call()
   assert.equal(out.success, true)
   assert.equal(out.hasData, true)
   assert.equal(out.isTestLeague, false)
   assert.deepEqual(out.players.map((p) => [p.manager_id, p.nickname, p.rating, p.games, p.tier, p.rank, p.delta_last]), [
     [M1, 'ZZ一號', 534.5, 12, 'silver', 1, 7.5], // 最近結算日 4/11：6.5 + 1，不含 4/04 的 9
-    [M3, 'ZZ三號', 500, 0, 'provisional', 2, null],
-    [M2, 'ZZ二號', 480.25, 4, 'provisional', 3, -7],
+    [M3, 'ZZ三號', 500, 0, 'silver', 2, null],
+    [M2, 'ZZ二號', 480.25, 4, 'silver', 3, -7], // 只有 4 場也直接有等級
   ])
 })
 
@@ -61,12 +61,12 @@ test('不外洩個資：只回暱稱、分數、場數、等級、名次、變�
   for (const p of out.players) assert.deepEqual(Object.keys(p).sort(), ['delta_last', 'games', 'manager_id', 'nickname', 'rank', 'rating', 'tier'])
 })
 
-test('沒有任何人有已結算對戰：hasData: false，成員仍列出（500／定位中），不讀歷史表', async () => {
+test('全員 0 場：hasData: true（沒有定位期），成員列出（500／白銀），不讀歷史表', async () => {
   db.tables.manager_ratings = []
   const out = await call()
-  assert.equal(out.hasData, false)
+  assert.equal(out.hasData, true)
   assert.equal(out.players.length, 3)
-  assert.ok(out.players.every((p) => p.rating === 500 && p.games === 0 && p.tier === 'provisional' && p.rank === 1))
+  assert.ok(out.players.every((p) => p.rating === 500 && p.games === 0 && p.tier === 'silver' && p.rank === 1))
   assert.equal(db.calls.some((c) => c.table === 'manager_rating_history'), false)
 })
 
@@ -167,7 +167,7 @@ test('前端：RatingPanel 打 /ratings、沒有權限時整個區塊不顯示�
   const panel = readFileSync(new URL('../src/components/overview/RatingPanel.js', import.meta.url), 'utf8')
   assert.match(panel, /getLeagueRatings\(leagueId/)
   assert.match(panel, /!data\?\.hasData/)
-  assert.match(panel, /賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 \{PROVISIONAL_GAMES\} 場為定位期/)
+  assert.match(panel, /賽季開始後，每週對戰結算完成，這裡會顯示積分與等級。/)
   const page = readFileSync(new URL('../src/app/league/[leagueId]/page.js', import.meta.url), 'utf8')
   assert.equal((page.match(/<RatingPanel leagueId=\{leagueId\} myManagerId=\{myManagerId\} \/>/g) || []).length, 2, '賽季中與選秀前兩種畫面都要有')
 })

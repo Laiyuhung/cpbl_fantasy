@@ -5,10 +5,10 @@ import { SectionHeading, SURFACE } from './shared'
 import TierBadge from '@/components/rating/TierBadge'
 import { getLeagueRatings } from '@/lib/client/api/rating'
 import { TIERS } from '@/lib/shared/rating'
-import { tierRangeRows, deltaDisplay, DELTA_TONE_CLASSES, PROVISIONAL_GAMES, PROVISIONAL_KEY } from '@/lib/shared/ratingTiers'
+import { tierRangeRows, deltaDisplay, DELTA_TONE_CLASSES } from '@/lib/shared/ratingTiers'
 
 // 聯盟總覽的「玩家積分排行」（#484 PR 6）。資料來自 GET /api/league/[id]/ratings。
-// 開季初榜單會很空（前 10 場是定位期、而且 2027 賽季才開始結算），所以空狀態要講清楚怎麼來、怎麼算。
+// 開季初榜單會很空（2027 賽季才開始結算），所以空狀態要講清楚怎麼來、怎麼算。
 // 沒有權限（401／403／404）時整個區塊不顯示；其他錯誤顯示簡短訊息與重試。
 
 // 版面依「區塊自己的寬度」切換（container query，@xl＝36rem）：總覽頁右側有欄位時主欄只有約 550px，用視窗寬度（sm:）會太擠。
@@ -24,9 +24,8 @@ export function TierLegend() {
         <span aria-hidden className="text-slate-400 transition-transform group-open:rotate-180">⌄</span>
       </summary>
       <div className="px-3.5 pb-3.5 space-y-2 text-sm text-slate-600 dark:text-slate-300">
-        <p>每位玩家從 500 分起算；每週對戰結算後，積分變動依對戰結果與對手而定。完成 {PROVISIONAL_GAMES} 場已結算的對戰後才會顯示等級。</p>
+        <p>每位玩家從 500 分起算；每週對戰結算後，積分變動依對戰結果與對手而定；從一開始每個人就有積分與等級。</p>
         <ul className="space-y-1.5">
-          <li className="flex items-center gap-2"><TierBadge tier={PROVISIONAL_KEY} size="sm" showProgress={false} /><span>完成 {PROVISIONAL_GAMES} 場對戰前（定位期）</span></li>
           {rows.map((r) => (
             <li key={r.key} className="flex items-center gap-2"><TierBadge tier={r.key} size="sm" /><span>{r.range}</span></li>
           ))}
@@ -73,7 +72,7 @@ function EmptyBoard() {
         <TierBadge tier="diamond" iconOnly size="sm" />
       </div>
       <p className="font-bold text-slate-700 dark:text-slate-200">還沒有積分排行</p>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 {PROVISIONAL_GAMES} 場為定位期。</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級。</p>
       <div className="mt-4 text-left"><TierLegend /></div>
     </div>
   )

@@ -7,7 +7,7 @@ import * as realRepo from './repo.js'
 // 聯盟內的玩家積分排行（issue #484 PR 6）：GET /api/league/[leagueId]/ratings。
 // 只讀三樣東西，每樣都是「一個聯盟」的量，一次查完（不是每位玩家各查一次）：
 //   1. league_members：這個聯盟的成員與聯盟內暱稱（不回 email 與帳號名稱）。
-//   2. manager_ratings：成員目前的戰績分與場數（沒有列＝新帳號 500／0 場／定位中，由 buildLeagueBoard 補預設）。
+//   2. manager_ratings：成員目前的戰績分與場數（沒有列＝新帳號 500／0 場／白銀，由 buildLeagueBoard 補預設）。
 //   3. manager_rating_history：成員最近一個結算日的變動（自「成員中最早的最近結算日」起，一個聯盟一季不到幾百列）。
 // 不看 system_settings.rating_enabled：開關只管「要不要結算」，讀取永遠可以；沒有資料就是空狀態（hasData: false）。
 // 測試聯盟不計分，回傳空榜單（hasData: false、players: []），前端顯示「賽季開始後…」的說明，不假裝有排行。

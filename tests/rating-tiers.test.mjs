@@ -126,15 +126,16 @@ test('colorTokens：拆出淺色與深色的 bg／text／border', () => {
   assert.deepEqual(t.dark, { bg: 'sky-950', text: 'sky-200', border: 'sky-500' })
 })
 
-test('tierKeyOf：判定交給 rating.js 的 tierOf；定位期（未滿 10 場）一律定位中', () => {
+test('tierKeyOf：判定交給 rating.js 的 tierOf；沒有定位期，0 場也有真實等級（#484 2027-01-01 決定）', () => {
   assert.equal(PROVISIONAL_GAMES, 10)
   assert.equal(tierKeyOf(449.99, 10), 'bronze')
   assert.equal(tierKeyOf(450, 10), 'silver')
   assert.equal(tierKeyOf(550, 10), 'gold')
   assert.equal(tierKeyOf(650, 10), 'platinum')
   assert.equal(tierKeyOf(750, 10), 'diamond')
-  assert.equal(tierKeyOf(900, 9), 'provisional')
-  assert.equal(tierKeyOf(300, 0), 'provisional')
+  assert.equal(tierKeyOf(900, 9), 'diamond')
+  assert.equal(tierKeyOf(300, 0), 'bronze')
+  assert.equal(tierKeyOf(500, 0), 'silver')
   for (const [rating, games] of [[100, 30], [500, 12], [699, 40], [760, 10], [760, 3]]) {
     assert.equal(tierKeyOf(rating, games), tierOf(rating, games).key)
   }

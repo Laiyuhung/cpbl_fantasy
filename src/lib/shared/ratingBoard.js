@@ -57,7 +57,7 @@ export function rankWithTies(values) {
  *   deltas：Map（manager_id → 最近一個結算日的變動，來自 lastBatchDeltas）
  * 回傳 { hasData, players }：players 依戰績分由高到低（同分依完成場數多、暱稱、manager_id 排，順序穩定），
  * 每筆 { manager_id, nickname, rating, games, tier, rank, delta_last }。
- * hasData：聯盟裡至少有一位玩家有已結算的對戰（games > 0）。
+ * hasData：聯盟裡有成員就是 true（沒有定位期：每個人一開始就有 500 分與等級，0 場也顯示；只有「沒有成員」才是空榜）。
  */
 export function buildLeagueBoard({ members, ratings, deltas, tierOpts }) {
   const ratingOf = new Map((ratings || []).map((r) => [r.manager_id, r]))
@@ -85,5 +85,5 @@ export function buildLeagueBoard({ members, ratings, deltas, tierOpts }) {
     || cmp(String(a.manager_id), String(b.manager_id)))
   const ranks = rankWithTies(rows.map((p) => p.rating))
   const players = rows.map((p, i) => ({ ...p, rank: ranks[i] }))
-  return { hasData: players.some((p) => p.games > 0), players }
+  return { hasData: players.length > 0, players }
 }

@@ -8,7 +8,8 @@ import { TIERS } from './rating.js'
 // 只寫在教學裡、但必須和程式一致的事實
 export const GUIDE_FACTS_P4 = {
   startRating: 500, // rating.js RATING_DEFAULTS.startRating（新帳號的起始分數）
-  provisionalGames: 10, // rating.js RATING_DEFAULTS.provisionalGames（前 10 場已結算對戰為定位期）
+  placementGames: 0, // rating.js RATING_DEFAULTS.placementGames（0＝沒有定位期，一開始就有等級）
+  leaderboardMinGames: 1, // rating.js RATING_DEFAULTS.leaderboardMinGames（完成幾場已結算對戰後上全站排行榜）
   firstSeasonYear: 2027, // ratingReplay.js RATING_EPOCH_DATE = '2027-01-01'（從 2027 賽季起累計，2026 不回補）
   settleDelayDays: 1, // ratingReplay.js isSettleable：對戰結束日 < 台灣今天，也就是結束的隔天起才結算
   regressesEachSeason: true, // rating.js seasonRegression 存在，ratingReplay.js seasonBoundaries 每個新賽季邊界（每年 1 月 1 日）對所有玩家套用一次（教學只說「往起始分數靠攏一些」，不寫比例與日期）
@@ -21,10 +22,10 @@ const TIER_NAMES = TIERS.map((t) => t.name)
 export const GUIDE_CHAPTERS_P4 = [
   // ═════════════════════════════════════════════════════════════════
   // 16. 積分與等級（簡介）
-  //    依據：src/lib/shared/rating.js（起始分數 RATING_DEFAULTS.startRating、定位期場數 provisionalGames、TIERS 等級名稱）、
+  //    依據：src/lib/shared/rating.js（起始分數 RATING_DEFAULTS.startRating、placementGames／leaderboardMinGames、TIERS 等級名稱）、
   //    ratingReplay.js（RATING_EPOCH_DATE 起算、isSettleable 結束隔天起結算、測試聯盟不計）、
   //    src/components/overview/RatingPanel.js（總覽頁「玩家積分排行」區塊與空狀態說明）、
-  //    src/components/rating/TierBadge.js、src/lib/shared/ratingTiers.js（等級徽章與「定位中」）
+  //    src/components/rating/TierBadge.js、src/lib/shared/ratingTiers.js（等級徽章）
   //    src/app/rating/page.js、components/rating/{MyRatingPanel,Leaderboard}.js（積分排行頁、我的積分紀錄、不在排行榜顯示我）、
   //    src/lib/shared/ratingNotify.js（結算通知）
   //    ※ 不寫算法與分數段。
@@ -32,7 +33,7 @@ export const GUIDE_CHAPTERS_P4 = [
   {
     slug: 'rating',
     title: '積分與等級',
-    summary: '每位玩家都有一個跨聯盟的積分與等級：從哪裡看、前 10 場的定位期是什麼、什麼時候會更新。',
+    summary: '每位玩家都有一個跨聯盟的積分與等級：一開始就有的起始分與等級、從哪裡看、什麼時候會更新。',
     sections: [
       {
         id: 'what',
@@ -61,7 +62,7 @@ export const GUIDE_CHAPTERS_P4 = [
       },
       {
         id: 'tiers',
-        heading: '等級與定位期',
+        heading: '等級',
         blocks: [
           {
             t: 'p',
@@ -69,7 +70,7 @@ export const GUIDE_CHAPTERS_P4 = [
           },
           {
             t: 'p',
-            text: `剛開始的前 ${R.provisionalGames} 場對戰是定位期：這段期間只會顯示「定位中」與你完成了幾場，還不會顯示等級。完成 ${R.provisionalGames} 場之後，才會依你的積分顯示等級。`,
+            text: `每個人一開始就有積分與等級：新帳號的 ${R.startRating} 分也有對應的等級，第一場對戰結算之前就看得到，不用先打滿幾場才會出現。`,
           },
         ],
       },
@@ -89,7 +90,7 @@ export const GUIDE_CHAPTERS_P4 = [
           { t: 'p', text: '各等級的分數範圍可以在總覽頁積分排行下方的「等級說明」查看（點開就會展開）。' },
           {
             t: 'p',
-            text: '想看全站玩家的排名，點左側選單的「積分排行」（網址 /rating）：頁面最上面是「我的積分紀錄」，下面是全站排行榜。排行榜只列出已完成定位期的玩家，可以依等級篩選；排行榜有一個「不在排行榜顯示我」的開關，打開後其他人看不到你，你自己仍看得到自己的名次。',
+            text: '想看全站玩家的排名，點左側選單的「積分排行」（網址 /rating）：頁面最上面是「我的積分紀錄」，下面是全站排行榜。排行榜列出至少有 1 場已結算對戰的玩家，可以依等級篩選；排行榜有一個「不在排行榜顯示我」的開關，打開後其他人看不到你，你自己仍看得到自己的名次。',
           },
           {
             t: 'p',
@@ -122,7 +123,7 @@ export const GUIDE_CHAPTERS_P4 = [
           {
             t: 'list',
             items: [
-              `為什麼我顯示「定位中」？因為你完成的對戰場數還不到 ${R.provisionalGames} 場。`,
+              `為什麼我還沒有名次？因為你還沒有已結算的對戰；完成 ${R.leaderboardMinGames} 場已結算的對戰後，就會出現在全站排行榜上。`,
               '為什麼我的積分沒有馬上變？因為積分是對戰結束的隔天才結算。',
               '為什麼我贏了積分卻只加一點？每一場加減多少會依對戰的結果與對手而不同，不是固定的數字。',
               '輸了一定會被扣分嗎？多數情況會，但在類別制聯盟裡，如果雙方實力差距很大、對戰結果又很接近，也可能反過來（例如強的一方險勝卻沒加分、弱的一方小輸卻沒扣分）。這是正常的，不是系統出錯。',

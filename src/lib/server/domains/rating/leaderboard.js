@@ -10,7 +10,7 @@ import * as realRepo from './repo.js'
 //   2. managers 中選擇隱藏的玩家 id（只選 manager_id，幾個到幾十個）。
 //   3. managers 的 manager_id 與 name：只查「這一頁」的玩家（最多 100 筆）。
 //   4. manager_rating_history：只查這一頁玩家（與自己）最近一個結算日的變動。
-//   （定位期、還沒有資料的自己：再多查 manager_ratings 一列。）
+//   （還沒有結算對戰的自己：再多查 manager_ratings 一列。）
 // 不看 system_settings.rating_enabled：開關只管「要不要結算」，讀取永遠可以；沒有資料就是空榜（hasData: false）。
 // 名次與前 N% 以所有上榜玩家（含隱藏者）計算；隱藏的人不出現在列表，自己看得到自己的名次（規則在 ratingLeaderboard.js）。
 // 玩家名稱用 managers.name（註冊時自己取的顯示名稱，登入用的是 email；站內本來就會對聯盟成員與歷史頁顯示）。回傳不含 manager_id、email 等任何其他欄位。
@@ -54,7 +54,7 @@ export function createLeaderboardService({ repo = realRepo, warn = console.warn 
     const hidden = await readHidden()
     const { total, ranked } = rankEligible(ratingRows || [], { hiddenIds: hidden.ids })
 
-    // 自己不在榜上（定位期或還沒有資料）：多讀自己的一列，才能顯示「定位中 n/10」與目前積分
+    // 自己不在榜上（還沒有結算對戰）：多讀自己的一列，才能顯示目前積分、場數與等級
     let myRow = null
     if (!ranked.some((p) => p.manager_id === userId)) {
       const { data, error } = await repo.findRatingFor(userId)

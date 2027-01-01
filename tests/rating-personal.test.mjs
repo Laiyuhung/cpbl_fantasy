@@ -95,7 +95,7 @@ test('GET /api/ratings/me：自己的積分、等級、曲線與最近變動；�
   const out = await call()
   assert.equal(out.success, true)
   assert.equal(out.hasData, true)
-  assert.deepEqual(out.me, { rating: 511, games: 3, tier: 'provisional' })
+  assert.deepEqual(out.me, { rating: 511, games: 3, tier: 'silver' }) // 只有 3 場也直接有等級
   assert.equal(out.start, 500)
   assert.deepEqual(out.curve.map((p) => [p.date, p.rating]), [['2027-04-04', 509], ['2027-04-11', 511]])
   assert.deepEqual(out.recent[0].games.map((g) => [g.leagueName, g.opponent]), [['ZZ聯盟一', 'ZZ對手一'], ['ZZ聯盟二', 'ZZ對手二']])
@@ -108,11 +108,11 @@ test('不外洩個資：沒有 manager_id、email、別人的分數', async () =
   for (const id of [ME, OPP1, OPP2, STRANGER]) assert.doesNotMatch(text, new RegExp(id))
 })
 
-test('新帳號（沒有積分列、沒有歷史）：hasData: false、500 分、定位中，不查聯盟名稱與暱稱', async () => {
+test('新帳號（沒有積分列、沒有歷史）：hasData: false、500 分、白銀（沒有定位中），不查聯盟名稱與暱稱', async () => {
   db.tables.manager_ratings = []
   db.tables.manager_rating_history = []
   const out = await call()
-  assert.deepEqual(out, { success: true, hasData: false, me: { rating: 500, games: 0, tier: 'provisional' }, start: 500, curve: [], recent: [] })
+  assert.deepEqual(out, { success: true, hasData: false, me: { rating: 500, games: 0, tier: 'silver' }, start: 500, curve: [], recent: [] })
   const tables = new Set(db.calls.map((c) => c.table))
   assert.equal(tables.has('league_settings'), false)
   assert.equal(tables.has('league_members'), false)
