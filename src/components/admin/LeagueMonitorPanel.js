@@ -4,6 +4,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from '@/lib/client/navigation';
+import { buildDisplayRows } from '@/lib/shared/renewGroups';
 export default function LeagueMonitorPanel() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);
@@ -210,21 +211,7 @@ export default function LeagueMonitorPanel() {
 
     // 續開的盟串成一串：預設只列最新一季，往季收在「往季」展開裡；有搜尋或狀態篩選時改成平鋪，避免篩掉最新一季後找不到
     const grouping = filterStatus === 'all' && !searchTerm;
-    const byId = new Map(leagues.map(l => [l.league_id, l]));
-    const olderOf = (l) => {
-        const out = [];
-        const seen = new Set([l.league_id]);
-        let p = byId.get(l.renewed_from);
-        while (p && !seen.has(p.league_id)) { out.push(p); seen.add(p.league_id); p = byId.get(p.renewed_from); }
-        return out;
-    };
-    const renewedInto = new Set(leagues.map(l => l.renewed_from).filter(id => id && byId.has(id)));
-    const displayRows = [];
-    (grouping ? sortedLeagues.filter(l => !renewedInto.has(l.league_id)) : sortedLeagues).forEach(l => {
-        const older = grouping ? olderOf(l) : [];
-        displayRows.push({ league: l, older, child: false });
-        if (expanded.has(l.league_id)) older.forEach(o => displayRows.push({ league: o, older: [], child: true }));
-    });
+    const displayRows = buildDisplayRows(sortedLeagues, { grouping, expanded });
     const toggleExpand = (id) => setExpanded(prev => {
         const next = new Set(prev);
         if (next.has(id)) next.delete(id); else next.add(id);
@@ -438,7 +425,7 @@ export default function LeagueMonitorPanel() {
                                                             data-testid="toggle-older"
                                                             aria-expanded={expanded.has(league.league_id)}
                                                             onClick={() => toggleExpand(league.league_id)}
-                                                            className="ml-1 mt-1 rounded-full border border-cyan-300 px-2 py-0.5 text-[10px] font-bold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-400/40 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
+                                                            className="ml-1 mt-1 inline-flex min-h-[32px] items-center rounded-full border border-cyan-300 px-3 py-0.5 text-[10px] sm:min-h-0 sm:px-2 font-bold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-400/40 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
                                                         >
                                                             {expanded.has(league.league_id) ? '▾' : '▸'} 往季 {older.length}
                                                         </button>
