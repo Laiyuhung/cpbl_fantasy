@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { buildDisplayRows } from '../src/lib/shared/renewGroups.js'
+import { buildDisplayRows, seasonYear } from '../src/lib/shared/renewGroups.js'
 
 const L = (id, renewed_from = null) => ({ league_id: id, renewed_from })
 const ids = (rows) => rows.map((r) => `${r.child ? '>' : ''}${r.league.league_id}`)
@@ -46,9 +46,27 @@ test('正常鏈與異常環並存互不影響', () => {
   assert.deepEqual(ids(buildDisplayRows(rows, { expanded: new Set(['C']) })), ['C', '>B', '>A', 'X', 'Y'])
 })
 
-test('搜尋／篩選（grouping:false）平鋪，不收合', () => {
-  const rows = [L('B', 'A'), L('A')]
-  assert.deepEqual(ids(buildDisplayRows(rows, { grouping: false, expanded: new Set(['B']) })), ['B', 'A'])
+test('搜尋符合最新一季：只顯示那一串，往季維持收合', () => {
+  const rows = [L('C', 'B'), L('B', 'A'), L('A'), L('Z')]
+  assert.deepEqual(ids(buildDisplayRows(rows, { matchIds: new Set(['C']) })), ['C'])
+})
+
+test('搜尋符合的是往季：顯示那一串並自動展開；不相干的串不顯示', () => {
+  const rows = [L('C', 'B'), L('B', 'A'), L('A'), L('Z')]
+  assert.deepEqual(ids(buildDisplayRows(rows, { matchIds: new Set(['A']) })), ['C', '>B', '>A'])
+  assert.deepEqual(ids(buildDisplayRows(rows, { matchIds: new Set(['Z']) })), ['Z'])
+  assert.deepEqual(ids(buildDisplayRows(rows, { matchIds: new Set() })), [])
+})
+
+test('搜尋時環狀異常資料仍只出現一次、符合才顯示', () => {
+  const rows = [L('A', 'B'), L('B', 'A'), L('Z')]
+  assert.deepEqual(ids(buildDisplayRows(rows, { matchIds: new Set(['B']) })), ['B'])
+})
+
+test('賽季年份：優先開始計分日，沒有就用建立日', () => {
+  assert.equal(seasonYear({ start_scoring_on: '2026.3.28', created_at: '2025-12-01' }), '2026')
+  assert.equal(seasonYear({ start_scoring_on: null, created_at: '2027-01-02T00:00:00Z' }), '2027')
+  assert.equal(seasonYear({}), null)
 })
 
 test('排序：主列照傳入順序，展開的往季緊接主列', () => {

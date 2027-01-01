@@ -4,7 +4,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from '@/lib/client/navigation';
-import { buildDisplayRows } from '@/lib/shared/renewGroups';
+import { buildDisplayRows, seasonYear } from '@/lib/shared/renewGroups';
 export default function LeagueMonitorPanel() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);
@@ -170,7 +170,8 @@ export default function LeagueMonitorPanel() {
     });
 
     // Sort
-    const sortedLeagues = [...filteredLeagues].sort((a, b) => {
+    // 排序對全部聯盟做；搜尋／篩選只決定哪幾串要顯示（見 buildDisplayRows）
+    const sortedLeagues = [...leagues].sort((a, b) => {
         const key = sortConfig.key;
         let aVal = a[key];
         let bVal = b[key];
@@ -209,9 +210,11 @@ export default function LeagueMonitorPanel() {
         return <span className="text-cyan-700 dark:text-cyan-300 ml-1">{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>;
     };
 
-    // 續開的盟串成一串：預設只列最新一季，往季收在「往季」展開裡；有搜尋或狀態篩選時改成平鋪，避免篩掉最新一季後找不到
-    const grouping = filterStatus === 'all' && !searchTerm;
-    const displayRows = buildDisplayRows(sortedLeagues, { grouping, expanded });
+    // 續開的盟串成一串：預設只列最新一季，往季收在「往季」展開裡；有搜尋或狀態篩選時同樣串在一起：鏈上任何一季符合就顯示那一串，符合的是往季時自動展開
+    const filtering = filterStatus !== 'all' || !!searchTerm;
+    const displayRows = buildDisplayRows(sortedLeagues, { expanded, matchIds: filtering ? new Set(filteredLeagues.map(l => l.league_id)) : null });
+    // 畫面上這串是否展開：手動展開，或搜尋／篩選符合的是往季而自動展開
+    const expandedNow = (league, older) => expanded.has(league.league_id) || (filtering && older.some(o => filteredLeagues.some(f => f.league_id === o.league_id)));
     const toggleExpand = (id) => setExpanded(prev => {
         const next = new Set(prev);
         if (next.has(id)) next.delete(id); else next.add(id);
@@ -399,7 +402,7 @@ export default function LeagueMonitorPanel() {
                                             <tr key={league.league_id} className={`hover:bg-sky-50/50 dark:hover:bg-sky-500/15 transition-colors ${child ? 'bg-slate-50/70 dark:bg-white/[0.03]' : ''}`}>
                                                 {/* League Name */}
                                                 <td className={`px-3 py-3 ${child ? 'pl-8' : ''}`}>
-                                                    {child && <span className="mr-1 text-[10px] font-bold text-slate-400 dark:text-slate-500">↳ 往季</span>}
+                                                    {child && <span data-testid="past-season" className="mr-1 inline-block rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-white/10 dark:text-slate-300">↳ {seasonYear(league) ? `${seasonYear(league)} 賽季` : '往季'}</span>}
                                                     <button
                                                         onClick={() => router.push(`/league/${league.league_id}`)}
                                                         className="text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 font-semibold text-left hover:underline transition-colors max-w-[200px] truncate block"
@@ -423,11 +426,11 @@ export default function LeagueMonitorPanel() {
                                                         <button
                                                             type="button"
                                                             data-testid="toggle-older"
-                                                            aria-expanded={expanded.has(league.league_id)}
+                                                            aria-expanded={expandedNow(league, older)}
                                                             onClick={() => toggleExpand(league.league_id)}
                                                             className="ml-1 mt-1 inline-flex min-h-[32px] items-center rounded-full border border-cyan-300 px-3 py-0.5 text-[10px] sm:min-h-0 sm:px-2 font-bold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-400/40 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
                                                         >
-                                                            {expanded.has(league.league_id) ? '▾' : '▸'} 往季 {older.length}
+                                                            {expandedNow(league, older) ? '▾' : '▸'} 往季 {older.length === 1 && seasonYear(older[0]) ? seasonYear(older[0]) : older.length}
                                                         </button>
                                                     )}
                                                 </td>

@@ -5,9 +5,9 @@
 // 資料異常（自我引用、互相引用、環狀、兩筆續開同一個舊盟）不能讓聯盟消失或重複：
 //   不在任何正常續開鏈上的聯盟一律當主列平鋪。
 
-export function buildDisplayRows(rows, { grouping = true, expanded = new Set() } = {}) {
-  if (!grouping) return rows.map((league) => ({ league, older: [], child: false }))
-
+// matchIds（選填，Set）：有搜尋／篩選時傳入符合條件的聯盟 id。只要鏈上任何一季符合就顯示那一串；
+//   符合的是往季時，那一串自動展開（往季才看得到是哪一季符合）。不傳＝不篩選。
+export function buildDisplayRows(rows, { expanded = new Set(), matchIds = null } = {}) {
   const byId = new Map(rows.map((l) => [l.league_id, l]))
   // 有效的往季連結：指向列表內別的聯盟（自我引用不算）
   const prevOf = (l) => {
@@ -39,8 +39,18 @@ export function buildDisplayRows(rows, { grouping = true, expanded = new Set() }
   for (const l of rows) {
     if (claimed.has(l.league_id)) continue
     const older = olderOfHead.get(l.league_id) || []
+    if (matchIds && !matchIds.has(l.league_id) && !older.some((o) => matchIds.has(o.league_id))) continue
     out.push({ league: l, older, child: false })
-    if (expanded.has(l.league_id)) for (const o of older) out.push({ league: o, older: [], child: true })
+    const open = expanded.has(l.league_id) || (matchIds && older.some((o) => matchIds.has(o.league_id)))
+    if (open) for (const o of older) out.push({ league: o, older: [], child: true })
   }
   return out
+}
+
+/** 聯盟的賽季年份：優先看開始計分日（如 2026.3.28），沒有就用建立日的年份 */
+export function seasonYear(league) {
+  const m = /^(\d{4})/.exec(String(league?.start_scoring_on || ''))
+  if (m) return m[1]
+  const c = /^(\d{4})/.exec(String(league?.created_at || ''))
+  return c ? c[1] : null
 }
