@@ -37,6 +37,12 @@ test('shareGame：canShare 說不行、或根本沒有 share（電腦）→ 複�
   assert.equal(await shareGame({ origin: 'https://x.test', nav: { clipboard: { writeText: async () => { throw new Error('denied') } } } }), 'failed')
 })
 
+test('shareGame：電腦（preferSheet=false）即使有 navigator.share 也複製連結，不跳系統視窗', async () => {
+  const c = clip()
+  const r = await shareGame({ origin: 'https://x.test', preferSheet: false, nav: { ...c, share: async () => { throw new Error('電腦不該叫系統分享') }, canShare: () => true } })
+  assert.equal(r, 'copied'); assert.match(c.w[0], /https:\/\/x\.test\/$/)
+})
+
 test('按鈕放在側邊欄（桌面與手機抽屜共用）與首頁的社群卡片', () => {
   assert.match(read('src/components/Navbar.js'), /<ShareGameButton rail=\{rail\}/)
   assert.match(read('src/app/home/page.js'), /<ShareGameButton variant="card" \/>/)

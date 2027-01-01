@@ -8,12 +8,14 @@ export function buildShareData(origin) {
 }
 
 /**
+ * preferSheet：手機（觸控裝置）才叫出系統分享面板；電腦一律複製連結。
  * 回傳 'shared'（系統分享面板送出）、'cancelled'（使用者關掉面板，不算錯）、
  * 'copied'（已複製連結）或 'failed'（都不行，呼叫端提示手動複製）。
  */
-export async function shareGame({ origin, nav }) {
+export async function shareGame({ origin, nav, preferSheet = true }) {
   const data = buildShareData(origin)
-  if (nav && typeof nav.share === 'function' && (typeof nav.canShare !== 'function' || nav.canShare(data))) {
+  // preferSheet=false（電腦）：Windows／Mac 的 Chrome、Edge、Safari 也有 navigator.share，會跳出作業系統的分享視窗而不是複製，所以電腦直接複製連結
+  if (preferSheet && nav && typeof nav.share === 'function' && (typeof nav.canShare !== 'function' || nav.canShare(data))) {
     try {
       await nav.share(data)
       return 'shared'

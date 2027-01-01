@@ -9,7 +9,9 @@ const ICON_D = 'M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1
 
 export async function runShare() {
   const origin = window.location.origin
-  const result = await shareGame({ origin, nav: navigator })
+  // 手機（主要輸入是手指）叫出系統分享面板；電腦即使瀏覽器有 navigator.share 也改為複製連結
+  const touch = typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
+  const result = await shareGame({ origin, nav: navigator, preferSheet: touch })
   if (result === 'copied') notify({ type: 'success', title: '已複製邀請連結', message: '貼給朋友就能加入。' })
   else if (result === 'failed') notify({ type: 'error', title: '無法自動複製', message: `請手動複製：${buildShareData(origin).url}` }, 8000)
   return result
