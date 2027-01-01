@@ -20,15 +20,21 @@ const { RATING_SEASON_START } = await import('../src/lib/shared/ratingInputs.js'
 
 // ── 夾具：只放結算會用到的最小資料庫 ─────────────────────────────────
 const ROLES = ['anon', 'authenticated', 'service_role']
-const SCHEMA = `
-${ROLES.map((r) => `do $$ begin if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if; end $$;`).join('\n')}
+const ROLES_SQL = ROLES.map((r) => `do $$ begin if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if; end $$;`).join('\n')
+// 模擬 Supabase 在 public schema 的預設授權（新建的資料表與函式自動授權給三個角色）。沒有這兩行的話，migration 裡的 revoke 被拿掉也不會被發現（#558 審查）。
+// 副作用：預設授權會把權限先全給 service_role，migration 自己的 grant 被遮住，所以另有一個「沒有預設授權」的夾具專門驗證 grant（見下方權限測試）。
+const SUPABASE_DEFAULTS_SQL = `
+alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
+alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
+`
+const schemaSql = (defaults) => `${ROLES_SQL}${defaults ? SUPABASE_DEFAULTS_SQL : ''}
 create table if not exists public.schema_migrations (version text primary key, applied_at timestamptz not null default now());
 create table public.managers (manager_id uuid primary key, name text not null default 'ZZ');
 `
 const MIG_TABLES = readRepo('supabase/migrations/20270166_rating_tables.sql')
 const MIG_SKILL = readRepo('supabase/migrations/20270170_rating_history_skill_columns.sql')
-const setup = async (db, managerIds) => {
-  await db.exec(SCHEMA)
+const setup = async (db, managerIds, { defaults = true } = {}) => {
+  await db.exec(schemaSql(defaults))
   for (const id of managerIds) await db.query('insert into public.managers (manager_id) values ($1)', [id])
   await db.exec(MIG_TABLES)
   await db.exec(MIG_SKILL)
@@ -268,7 +274,7 @@ const histRow = (over = {}) => ({
   rating_before: 500, rating_after: 518, games_before: 0, expected: 0.5, score: 1, k: 36, delta: 18, playoff: false, scoring_type: 'Head-to-Head', result: 'win', fingerprint: 'fp', ...over,
 })
 const apply = async (db, { count = 0, maxId = 0, from = '2027-04-12', history = [], upsert = [], remove = [] } = {}) => (await db.query('select public.rating_apply_replay($1, $2, $3::date, $4::jsonb, $5::jsonb, $6::jsonb) as r', [count, maxId, from, JSON.stringify(history), JSON.stringify(upsert), JSON.stringify(remove)])).rows[0].r
-const miniDb = async () => { const db = new PGlite(); await setup(db, [M1, M2]); return db }
+const miniDb = async (opts) => { const db = new PGlite(); await setup(db, [M1, M2], opts); return db }
 const counts = async (db) => (await db.query('select (select count(*)::int from public.manager_rating_history) as h, (select count(*)::int from public.manager_ratings) as r')).rows[0]
 
 test('SQL 函式：正常寫入一批，回傳筆數；缺省的 lsi_multiplier／anchor_pull 用預設值 1 與 0（舊版網站程式照樣能呼叫）', async () => {
@@ -303,8 +309,12 @@ test('SQL 函式：寫到一半出錯（結果值不合法、重複鍵、結算�
   const bad = [
     ['result 不在 win／tie／loss', { history: [histRow(), histRow({ matchup_id: uuid('f', 2), result: 'xx' })] }],
     ['同一場同一人重複', { history: [histRow(), histRow()] }],
-    ['結算日早於起始日', { history: [histRow({ batch_date: '2027-04-05' })] }],
+    // 這一項在 delete 之前就拋錯（函式一開頭先檢查結算日），所以只驗證「拋錯時資料不動」，不驗證 delete 的還原；
+    // 真正驗 delete（與 insert、upsert）被還原的是下面其他案例：重複鍵、外鍵、result 不合法、以及 remove 不是 uuid。
+    ['結算日早於起始日（在 delete 之前就拋錯）', { history: [histRow({ batch_date: '2027-04-05' })] }],
     ['玩家不存在（外鍵）', { history: [histRow({ manager_id: uuid('9', 9) })] }],
+    // 合法的 history 與 upsert（戰績分 999）都已寫進去，最後一步 remove 的值不是 uuid 才拋錯：整個交易必須把前面的 delete／insert／upsert 全部還原
+    ['remove 不是 uuid（錯誤發生在 upsert 之後）', { history: [histRow()], remove: ['not-a-uuid'] }],
   ]
   for (const [name, extra] of bad) {
     await assert.rejects(() => apply(db, { ...args, upsert, ...extra }), name)
@@ -337,7 +347,7 @@ test('SQL 函式：刪除只動結算日 ≥ fromDate 的歷史；玩家帳號�
   await db.close()
 })
 
-test('權限：anon／authenticated 不能執行函式、不能讀寫兩張表；service_role 可以（RLS 與 revoke 真的生效）', async () => {
+test('權限：在模擬 Supabase 預設授權的前提下，anon／authenticated 不能執行函式、不能讀寫兩張表；service_role 能執行並有四種資料表權限；RLS 開啟', async () => {
   const db = await miniDb()
   const fn = 'public.rating_apply_replay(bigint,bigint,date,jsonb,jsonb,jsonb)'
   const can = async (role, sql) => (await db.query(sql.replace('$R', role))).rows[0].ok
@@ -348,10 +358,36 @@ test('權限：anon／authenticated 不能執行函式、不能讀寫兩張表�
     }
   }
   assert.equal(await can('service_role', `select has_function_privilege('$R', '${fn}', 'execute') as ok`), true)
-  for (const t of ['manager_ratings', 'manager_rating_history']) assert.equal(await can('service_role', `select has_table_privilege('$R', 'public.${t}', 'select') as ok`), true)
+  for (const t of ['manager_ratings', 'manager_rating_history']) {
+    for (const p of ['select', 'insert', 'update', 'delete']) assert.equal(await can('service_role', `select has_table_privilege('$R', 'public.${t}', '${p}') as ok`), true, `service_role 要有 ${p} ${t}`)
+  }
   // RLS 開啟
   const rls = (await db.query(`select relname, relrowsecurity from pg_class where relname in ('manager_ratings','manager_rating_history') order by relname`)).rows
   assert.deepEqual(rls.map((r) => r.relrowsecurity), [true, true])
+  await db.close()
+})
+
+test('權限：migration 自己授予 service_role 的權限（沒有預設授權的夾具）：兩張表四種權限與函式執行權；anon／authenticated 仍然全部沒有', async () => {
+  const db = await miniDb({ defaults: false })
+  const fn = 'public.rating_apply_replay(bigint,bigint,date,jsonb,jsonb,jsonb)'
+  const can = async (sql) => (await db.query(sql)).rows[0].ok
+  for (const t of ['manager_ratings', 'manager_rating_history']) {
+    for (const p of ['select', 'insert', 'update', 'delete']) {
+      assert.equal(await can(`select has_table_privilege('service_role', 'public.${t}', '${p}') as ok`), true, `migration 要授予 service_role ${p} ${t}`)
+      for (const role of ['anon', 'authenticated']) assert.equal(await can(`select has_table_privilege('${role}', 'public.${t}', '${p}') as ok`), false, `${role} 不能 ${p} ${t}`)
+    }
+  }
+  assert.equal(await can(`select has_function_privilege('service_role', '${fn}', 'execute') as ok`), true, 'migration 要授予 service_role 執行函式')
+  for (const role of ['anon', 'authenticated']) assert.equal(await can(`select has_function_privilege('${role}', '${fn}', 'execute') as ok`), false, `${role} 不能執行`)
+  await db.close()
+})
+
+test('函式屬性：SECURITY DEFINER 且固定 search_path = public, pg_temp（以資料庫目錄驗證；超級使用者執行時看不出差別）', async () => {
+  const db = await miniDb()
+  const { rows } = await db.query(`select prosecdef, proconfig from pg_proc where proname = 'rating_apply_replay' and pronamespace = 'public'::regnamespace`)
+  assert.equal(rows.length, 1)
+  assert.equal(rows[0].prosecdef, true, '要是 SECURITY DEFINER')
+  assert.ok((rows[0].proconfig || []).some((c) => /^search_path=public, pg_temp$/.test(c)), `search_path 要固定（實際：${JSON.stringify(rows[0].proconfig)}）`)
   await db.close()
 })
 
