@@ -1,7 +1,7 @@
 import StatusPage from '@/components/StatusPage'
 import AuthAwareLinks from '@/components/AuthAwareLinks'
 
-export const metadata = { title: '找不到頁面 | CPBL Fantasy' }
+export const metadata = { title: '找不到頁面' }
 
 // 打錯網址時顯示（取代 Next.js 預設的英文 404）。純靜態，不連資料庫；按鈕依登入狀態由 AuthAwareLinks 在掛載後決定。
 export default function NotFound() {

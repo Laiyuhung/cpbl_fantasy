@@ -3,7 +3,7 @@ import GuideShell from '@/components/guide/GuideShell'
 import { GUIDE_CHAPTERS, GUIDE_UPCOMING } from '@/lib/shared/guideContent'
 
 export const metadata = {
-  title: '使用教學｜CPBL Fantasy',
+  title: '使用教學',
   description: '從註冊、加入或建立聯盟、選秀到排陣容，一步一步看懂 CPBL Fantasy 怎麼玩。',
 }
 
