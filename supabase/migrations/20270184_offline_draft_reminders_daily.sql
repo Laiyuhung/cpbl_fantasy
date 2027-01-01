@@ -34,6 +34,7 @@ declare
   r record;
   v_deadline date;
   v_start date;
+  v_parts text[];
   v_stop date;
   v_event text;
   v_title text;
@@ -54,8 +55,15 @@ begin
   loop
     v_deadline := case when r.manual_draft_deadline is null then null else (r.manual_draft_deadline at time zone 'Asia/Taipei')::date end;
     v_start := null;
+    -- 嚴格解析：格式對但日期不存在（2027.2.30、2027.13.1、2030.0.0）用 make_date 會丟錯，只在這一個聯盟內接住並當成無法判讀，
+    -- 不讓一個壞資料使整批提醒回滾（to_date 對 2027.2.30 會丟錯、對 2030.0.0 會默默進位成別的日期；#556 複審）
     if r.start_scoring_on ~ '^\d{4}\.\d{1,2}\.\d{1,2}$' then
-      v_start := to_date(r.start_scoring_on, 'YYYY.MM.DD');
+      begin
+        v_parts := regexp_split_to_array(r.start_scoring_on, '\.');
+        v_start := make_date(v_parts[1]::int, v_parts[2]::int, v_parts[3]::int);
+      exception when others then
+        v_start := null;
+      end;
     end if;
     v_stop := case when v_start is null then null else v_start - 1 end;
     v_action := case when r.draft_id is null then '請開始登錄選秀結果' else '請完成並送出選秀結果' end;

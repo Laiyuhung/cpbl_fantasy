@@ -152,6 +152,22 @@ test('硬停止：當天只發一則「已不能送出」；之後不再發任�
   await db.close()
 })
 
+test('開始計分日是不存在的日期（2027.2.30、2027.13.1、2030.0.0、2030.1.0、格式錯）：只略過那個聯盟，不使整批失敗，也不被悄悄轉成別的日期；正常聯盟照常收到', async () => {
+  const db = await setupDb()
+  const good = await league(db, { deadline: deadlineAt(5) })
+  const bads = []
+  for (const start of ['2027.2.30', '2027.13.1', '2030.0.0', '2030.1.0', '2030.2.31', 'bad-date']) bads.push(await league(db, { deadline: deadlineAt(5), start }))
+  const sent = await run(db) // 不能丟例外（以前 2027.2.30 會 22008，整個交易回滾）
+  assert.equal(sent, 1, '只有正常聯盟發出 1 則')
+  assert.equal((await rows(db, good.leagueId)).length, 1)
+  for (const [i, l] of bads.entries()) assert.equal((await rows(db, l.leagueId)).length, 0, `異常聯盟 #${i + 1}`)
+  // 邊界：真的存在的日期（閏年 2028.2.29、月底 2027.2.28）不受影響，照常判讀（離硬停止很遠，期限前 5 天提醒）
+  const leap = await league(db, { deadline: deadlineAt(5), start: scoring(400) })
+  await run(db)
+  assert.equal((await rows(db, leap.leagueId)).length, 1)
+  await db.close()
+})
+
 test('migration：可重複套用；還原檔可還原成 3 天／1 天／當天版本（舊鍵含 draft_id）；還原後可重新套用', async () => {
   const db = await setupDb()
   await db.query(`insert into schema_migrations (version) values ('20270181_offline_draft_reminders') on conflict do nothing`)
@@ -181,5 +197,6 @@ test('migration 內容：前置檢查 20270181、只換函式不動排程、只�
   assert.match(MIG, /values \('20270184_offline_draft_reminders_daily'\)/)
   assert.doesNotMatch(FN, /delete from|update league_offline|offline_draft_submit\(|offline_draft_discard\(/i, '不自動刪草稿、不自動送出')
   assert.doesNotMatch(FN, /前 3 天/, '註解與訊息沒有過期的「前 3 天」')
+  assert.doesNotMatch(FN, /to_date\(/, '日期用 make_date 嚴格建立（to_date 會默默進位）')
   assert.match(ROLLBACK, /v_today = v_deadline - 3/); assert.doesNotMatch(ROLLBACK, /v_deadline - 7/)
 })
