@@ -125,6 +125,7 @@ export function listLeagues() {
         playoffs: league.playoffs,
         is_finalized: finalizedSet.has(league.league_id),
         created_at: league.created_at,
+        renewed_from: league.renewed_from || null,
         current_week: currentWeekOf(scheduleMap[league.league_id] || [], now),
         manual_draft: manualDraftMonitor(league, statusMap[league.league_id], offlineState[league.league_id], now),
       })),
