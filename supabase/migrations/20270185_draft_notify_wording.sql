@@ -1,6 +1,8 @@
 -- 選秀推播文字改版：「輪到你」「快輪到你」兩種 draft 通知的標題與內文（維護者 2027-01-01 確認的文案）。可重複執行。
 -- 還原：supabase/rollbacks/rollback_draft_notify_wording.sql（還原成 20270112 的文字）
--- 前置：必須先套用 20270112_draft_notify.sql（觸發器與 draft 通知種類已存在，這支只替換 draft_notify_progress 的函式本體）。
+-- 前置：20270112_draft_notify 已套用並登記在 schema_migrations（觸發器與 draft 通知種類已存在，這支只替換 draft_notify_progress 的函式本體）。
+--   20270112 原檔沒有寫登記，是 baseline/seed_schema_migrations.sql 補登記的；若找不到登記，先確認函式與觸發器是否已存在，
+--   已存在就只補登記，不要重跑 20270112（它也會改通知種類限制與偏好函式）。
 --
 -- 改了什麼（只有文字；簽章、觸發時機、收件人、連結、去重鍵 draft-turn:/draft-soon: 都不變）：
 --   · 快輪到你：標題「{聯盟}：再 3 手就輪到你選秀」→「{聯盟}：再 3 順位就輪到你」
@@ -16,7 +18,7 @@
 do $$
 begin
   if not exists (select 1 from public.schema_migrations where version = '20270112_draft_notify') then
-    raise exception '請先套用 20270112_draft_notify.sql';
+    raise exception '找不到 20270112_draft_notify 的登記：請先確認函式 draft_notify_progress 與觸發器 notify_draft_pick、notify_draft_start 是否已套用，再確認 schema_migrations 的登記（已套用就只補登記，不要重跑 20270112）';
   end if;
 end $$;
 

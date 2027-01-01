@@ -43,7 +43,7 @@ async function setupDb({ applied = true } = {}) {
 }
 const progress = (db, leagueId) => db.query('select public.draft_notify_progress($1)', [leagueId])
 const notes = async (db, leagueId) => (await db.query(
-  `select n.manager_id, n.title, n.body, n.link, n.dedupe_key, dp.pick_number
+  `select n.manager_id, n.kind, n.title, n.body, n.link, n.dedupe_key, dp.pick_number
      from notifications n left join draft_picks dp on n.dedupe_key in ('draft-turn:' || dp.pick_id, 'draft-soon:' || dp.pick_id)
     where n.league_id = $1 order by n.dedupe_key`, [leagueId])).rows
 const turnOf = (rows) => rows.filter((r) => r.dedupe_key.startsWith('draft-turn:'))
@@ -58,9 +58,9 @@ async function draft(db, { teams, rounds, picked = 0, pickTime = '1 Minute' }) {
   return { ...l, pickOf }
 }
 
-test('migration：前置條件沒登記 20270112 就擋下', async () => {
+test('migration：前置條件沒登記 20270112 就擋下，訊息提示先確認函式與觸發器、再確認登記', async () => {
   const db = await setupDb({ applied: false })
-  await assert.rejects(db.exec(MIG), /請先套用 20270112_draft_notify\.sql/)
+  await assert.rejects(db.exec(MIG), /找不到 20270112_draft_notify 的登記：請先確認函式 draft_notify_progress 與觸發器 notify_draft_pick、notify_draft_start 是否已套用，再確認 schema_migrations 的登記/)
   await db.close()
 })
 
@@ -75,6 +75,7 @@ test('選秀開始（1 Minute）：第 1 順位收到「輪到你選秀了」、
   assert.equal(rows.length, 2)
   assert.deepEqual(turnOf(rows).map(({ pick_number, ...r }) => r), [{
     manager_id: p1.manager_id,
+    kind: 'draft',
     title: 'ZZ 測試聯盟：輪到你選秀了',
     body: '第 1 順位（第 1 輪），你有 1 分鐘可以選，時間到自動選秀', // 1 Minute ＝ 60＋10 秒緩衝 ＝ 70 秒 → 整數除法 1 分鐘（原本邏輯）
     link: `/league/${l.leagueId}/draft`,
@@ -82,6 +83,7 @@ test('選秀開始（1 Minute）：第 1 順位收到「輪到你選秀了」、
   }])
   assert.deepEqual(soonOf(rows).map(({ pick_number, ...r }) => r), [{
     manager_id: p4.manager_id,
+    kind: 'draft',
     title: 'ZZ 測試聯盟：再 3 順位就輪到你',
     body: '你是第 4 順位（第 1 輪），現在輪到第 1 順位，可以先準備',
     link: `/league/${l.leagueId}/draft`,
@@ -96,11 +98,11 @@ test('維護者的例子：現在輪到第 8 順位 → 第 11 順位（第 2 �
   const l = await draft(db, { teams: 6, rounds: 3, picked: 7, pickTime: '30 Seconds' })
   await progress(db, l.leagueId)
   const rows = await notes(db, l.leagueId)
-  assert.deepEqual(turnOf(rows).map((r) => [r.pick_number, r.title, r.body]), [
-    [8, 'ZZ 測試聯盟：輪到你選秀了', '第 8 順位（第 2 輪），你有 40 秒可以選，時間到自動選秀'],
+  assert.deepEqual(turnOf(rows).map((r) => [r.pick_number, r.kind, r.title, r.body]), [
+    [8, 'draft', 'ZZ 測試聯盟：輪到你選秀了', '第 8 順位（第 2 輪），你有 40 秒可以選，時間到自動選秀'],
   ])
-  assert.deepEqual(soonOf(rows).map((r) => [r.pick_number, r.title, r.body]), [
-    [11, 'ZZ 測試聯盟：再 3 順位就輪到你', '你是第 11 順位（第 2 輪），現在輪到第 8 順位，可以先準備'],
+  assert.deepEqual(soonOf(rows).map((r) => [r.pick_number, r.kind, r.title, r.body]), [
+    [11, 'draft', 'ZZ 測試聯盟：再 3 順位就輪到你', '你是第 11 順位（第 2 輪），現在輪到第 8 順位，可以先準備'],
   ])
   await db.close()
 })
@@ -143,9 +145,9 @@ test('rollback：還原成 20270112 的文字並取消登記', async () => {
   const l = await draft(db, { teams: 6, rounds: 3, picked: 7, pickTime: '1 Minute' })
   await progress(db, l.leagueId)
   const rows = await notes(db, l.leagueId)
-  assert.deepEqual(rows.map((r) => [r.title, r.body]).sort(), [
-    ['ZZ 測試聯盟：再 3 手就輪到你選秀', '你是第 2 輪（總第 11 順位），現在輪到第 8 順位，可以先準備'],
-    ['ZZ 測試聯盟：輪到你選秀了', '第 2 輪（總第 8 順位），每手 1 分鐘，時間到會自動幫你選'],
+  assert.deepEqual(rows.map((r) => [r.kind, r.title, r.body]).sort(), [
+    ['draft', 'ZZ 測試聯盟：再 3 手就輪到你選秀', '你是第 2 輪（總第 11 順位），現在輪到第 8 順位，可以先準備'],
+    ['draft', 'ZZ 測試聯盟：輪到你選秀了', '第 2 輪（總第 8 順位），每手 1 分鐘，時間到會自動幫你選'],
   ].sort())
   const { rows: mig } = await db.query(`select version from schema_migrations where version = '20270185_draft_notify_wording'`)
   assert.equal(mig.length, 0)
@@ -160,9 +162,24 @@ test('只改文字：新版函式除了字串與註解之外和 20270112 相同�
   assert.match(fnOf(MIG), /'draft-turn:' \|\| v_cur\.pick_id::text/)
   assert.match(fnOf(MIG), /'draft-soon:' \|\| v_soon\.pick_id::text/)
   assert.equal(fnOf(ROLLBACK), fnOf(ORIGINAL))
-  assert.match(MIG, /revoke all on function public\.draft_notify_progress\(uuid\) from public, anon, authenticated;/)
-  assert.match(ROLLBACK, /revoke all on function public\.draft_notify_progress\(uuid\) from public, anon, authenticated;/)
 })
+
+// 權限：實際查資料庫（不是比對 SQL 文字，註解掉 revoke 也會被抓到）。
+//   create or replace 會保留既有權限，所以先 drop 再執行，確認是這一份檔案自己的 revoke 把 PUBLIC 預設的 execute 拿掉。
+const canExec = async (db, role) => (await db.query(`select has_function_privilege($1, 'public.draft_notify_progress(uuid)', 'execute') as ok`, [role])).rows[0].ok
+for (const [name, sqlOf] of [['migration', () => MIG], ['rollback', () => ROLLBACK]]) {
+  test(`權限：${name} 新建的 draft_notify_progress，anon、authenticated 都不能執行`, async () => {
+    const db = await setupDb()
+    await db.exec('drop function public.draft_notify_progress(uuid)')
+    await db.exec('create function public.draft_notify_progress(p_league uuid) returns void language plpgsql as $$ begin end $$')
+    assert.equal(await canExec(db, 'anon'), true, '前提：沒有 revoke 時 PUBLIC 預設可以執行')
+    await db.exec('drop function public.draft_notify_progress(uuid)')
+    await db.exec(sqlOf())
+    assert.equal(await canExec(db, 'anon'), false)
+    assert.equal(await canExec(db, 'authenticated'), false)
+    await db.close()
+  })
+}
 
 test('通知設定與說明頁的「選秀」描述改成「再 3 順位」，不再寫「再 3 手」「時間到會自動幫你選」', () => {
   const k = NOTIFICATION_KINDS.find((x) => x.id === 'draft')
