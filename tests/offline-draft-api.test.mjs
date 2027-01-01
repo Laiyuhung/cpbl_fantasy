@@ -92,6 +92,17 @@ test('開始登錄（順序）：送整份序列，長度＝隊數 × 每隊人�
   assert.deepEqual(body.p_pick_sequence, buildDraftSequence({ type: 'linear', managerOrder: body.p_manager_order, rounds: 3 }))
 })
 
+test('開始登錄：已過硬停止（開始計分日前 1 天起）回 409 HARD_STOP，不呼叫資料庫、不通知；開始計分日無法判讀也一樣', async () => {
+  for (const start of ['2020.1.2', '下週']) {
+    setup({ start })
+    await assert.rejects(() => run(() => svc.startOfflineDraft(L, M[0])), (e) => e.status === 409 && e.extra?.code === 'HARD_STOP', start)
+    assert.ok(!calls.some((c) => c.fn === 'start' || c.fn === 'notify'), start)
+  }
+  setup({ start: '2099.1.2' }) // 離硬停止還很久：可以開始
+  await run(() => svc.startOfflineDraft(L, M[0]))
+  assert.ok(calls.some((c) => c.fn === 'start'))
+})
+
 test('開始登錄：不是手動登錄回 409 且不呼叫資料庫；資料庫拒絕時帶代碼、不通知；函式不存在回 503', async () => {
   setup({ draftType: 'Live Draft' })
   await assert.rejects(() => run(() => svc.startOfflineDraft(L, M[0])), (e) => e.status === 409 && e.extra?.code === 'NOT_MANUAL_ENTRY')

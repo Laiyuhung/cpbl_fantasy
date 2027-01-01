@@ -223,7 +223,6 @@ export default function OfflineDraftPage({ leagueId }) {
       <h1 className="mb-1 text-xl font-black text-slate-900 dark:text-white">手動登錄選秀</h1>
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">這個聯盟的選秀在線下進行，由管理員把結果登錄到網站。送出後選秀就完成，陣容會直接建立。</p>
       <StatusSummary info={info} />
-      {info.pastHardStop && info.state === 'draft' && <p className="mt-3 text-sm font-bold text-red-700 dark:text-red-300">已經到了開始計分日的前 1 天，不能再送出登錄，請聯絡網站管理員。</p>}
     </div>
   )
 
@@ -259,7 +258,7 @@ export default function OfflineDraftPage({ leagueId }) {
             開始登錄前要先在聯盟設定鎖定隊伍名單。開始後會隨機產生第 1 輪順序（決定 Waiver 順位），隊伍數、名單配置與外籍上限會鎖定，直到送出或放棄草稿。
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={PRIMARY} disabled={busy === 'start'} onClick={onStart}>{busy === 'start' ? '處理中…' : '開始登錄'}</button>
+            <button type="button" className={PRIMARY} disabled={busy === 'start' || info.pastHardStop} onClick={onStart}>{busy === 'start' ? '處理中…' : '開始登錄'}</button>
             <Link href={`/league/${leagueId}/league_settings`} className={GHOST}>到聯盟設定</Link>
           </div>
         </div>

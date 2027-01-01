@@ -5,9 +5,15 @@
 -- 改了什麼（只有 offline_draft_run_reminders 一支函式；簽章不變）：
 --   · 期限前 7 天、6 天、5 天、4 天、3 天、2 天：每天一則「登錄期限還有 N 天」（事件 d-7 … d-2，去重鍵 …:d-N:<台灣日期>）。
 --   · 期限前 1 天、期限當天、逾期第 2／4／6 天、硬停止前 1 天與當天：與 20270181 完全相同。
---   · 一天只發一種的優先順序不變：硬停止當天 > 硬停止前 1 天 > 期限當天 > 前 1 天 > 前 7～2 天 > 逾期。
+--   · 一天只發一種的優先順序不變：硬停止當天 > 硬停止前 1 天 > 期限當天 > 前 1 天 > 前 7～2 天 > 逾期（硬停止之後不發）。
 --   · 對象、通知種類、連結、不自動刪草稿也不自動送出：都不變。已經送出的聯盟不會被提醒。
 --   · 沒有設定期限就沒有 d-N 事件（與以前相同）。
+--   · 去重鍵改成 offline-remind:<聯盟>:<事件>:<台灣日期>（拿掉 draft_id）：同一聯盟、同一管理員、同一事件、同一天只會有一則，
+--     不會因為當天「開始登錄、放棄草稿、重新建立草稿」而改變（以前的鍵含 draft_id 或 none，同一天開始草稿後重跑會多發一則；#556 審查）。
+--     部署當天的相容：若同一天已經用舊格式（offline-remind:<聯盟>:<draft_id 或 none>:<事件>:<日期>）發過，就不再發（用 like 比對舊格式）。
+--   · 硬停止（開始計分日前 1 天起不能送出）之後不再發任何提醒，包含逾期提醒（以前逾期第 2／4／6 天可能落在硬停止之後，
+--     內容卻寫「過了期限仍可登錄」，與事實相反）；只有硬停止當天發一則「已不能送出」。
+--     開始計分日無法判讀（資料庫 offline_draft_submit 也會拒絕送出）時同樣不發提醒，請網站管理員處理。
 -- 只在資料庫內完成，不呼叫網站；推播由 notify_one 依各人的通知設定決定。
 
 do $$
@@ -54,7 +60,10 @@ begin
     v_stop := case when v_start is null then null else v_start - 1 end;
     v_action := case when r.draft_id is null then '請開始登錄選秀結果' else '請完成並送出選秀結果' end;
 
-    -- 一天只發一種，優先順序：硬停止當天 > 硬停止前 1 天 > 期限當天 > 前 1 天 > 前 3 天 > 逾期
+    -- 開始計分日無法判讀、或已過硬停止當天：不能再送出，不發「請送出」「仍可登錄」這類提醒
+    if v_stop is null or v_today > v_stop then continue; end if;
+
+    -- 一天只發一種，優先順序：硬停止當天 > 硬停止前 1 天 > 期限當天 > 前 1 天 > 前 7～2 天 > 逾期
     v_event := null;
     if v_stop is not null and v_today = v_stop then
       v_event := 'hardstop';
@@ -89,10 +98,18 @@ begin
       where league_id = r.league_id and role in ('Commissioner', 'Co-Commissioner')
       order by manager_id
     loop
+      -- 部署當天的相容：同一天已經用舊格式（含 draft_id 或 none）發過就不再發
+      if exists (
+        select 1 from notifications n
+        where n.manager_id = v_admin.manager_id
+          and n.dedupe_key like 'offline-remind:' || r.league_id || ':%:' || v_event || ':' || v_today
+      ) then
+        continue;
+      end if;
       perform public.notify_one(
         v_admin.manager_id, r.league_id, 'draft', v_title, v_body,
         '/league/' || r.league_id || '/draft',
-        'offline-remind:' || r.league_id || ':' || coalesce(r.draft_id::text, 'none') || ':' || v_event || ':' || v_today
+        'offline-remind:' || r.league_id || ':' || v_event || ':' || v_today
       );
       v_sent := v_sent + 1;
     end loop;
