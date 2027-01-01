@@ -128,6 +128,11 @@ test('不承諾排名、獎勵、百分比；排行頁、我的積分紀錄、�
   assert.ok(!/之後會陸續推出/.test(text), '功能都推出了，不再寫預告')
   assert.ok(read('src/components/Navbar.js').includes('title="積分排行"'), '選單的名稱要叫積分排行')
   assert.ok(read('src/components/rating/MyRatingPanel.js').includes('我的積分紀錄'))
+  // 元件存在不等於有顯示（#545 漏掛、#554 審查發現）：/rating 頁必須真的掛上，而且在排行榜上方（教學寫「最上面是我的積分紀錄」）
+  const page = read('src/app/rating/page.js')
+  assert.match(page, /import MyRatingPanel from '@\/components\/rating\/MyRatingPanel'/)
+  const iMine = page.indexOf('<MyRatingPanel />'), iBoard = page.indexOf('<Leaderboard />')
+  assert.ok(iMine > 0 && iBoard > iMine, '<MyRatingPanel /> 要在 <Leaderboard /> 上方')
   assert.ok(read('src/components/rating/Leaderboard.js').includes('不在排行榜顯示我'))
   assert.match(read('src/lib/shared/ratingNotify.js'), /積分結算/, '通知標題')
   assert.match(read('src/lib/shared/ratingNotify.js'), /link: '\/rating'/, '通知連到積分排行頁')
@@ -186,4 +191,16 @@ test('教學與總覽頁積分排行一致：等級說明不寫聯盟強度、�
   const text = ratingText()
   assert.ok(text.includes('寬版面的欄位標題叫「戰績分」'), '教學要說明欄位標題只在寬版面')
   assert.ok(text.includes('總覽頁積分排行下方的「等級說明」'), '教學要指向「等級說明」')
+})
+
+test('總覽的積分排行：有成員就列出（全員 0 場也是），教學不能再說「只會顯示說明文字」是因為還沒結算（#550）', async () => {
+  const { buildLeagueBoard } = await import('../src/lib/shared/ratingBoard.js')
+  const out = buildLeagueBoard({ members: [{ manager_id: 'A', nickname: 'a' }, { manager_id: 'B', nickname: 'b' }], ratings: [], deltas: new Map() })
+  assert.equal(out.hasData, true)
+  assert.ok(out.players.every((p) => p.rating === RATING_DEFAULTS.startRating && p.games === 0))
+  const text = ratingText()
+  assert.ok(!text.includes('還沒有任何一週結算完成時'), '舊說法：還沒結算時只顯示說明文字')
+  assert.ok(text.includes('只有聯盟還沒有成員，或是測試用的聯盟'), '空狀態只剩沒有成員與測試聯盟')
+  assert.ok(text.includes('尚未上榜'), '我的名次未上榜時顯示「尚未上榜」')
+  assert.ok(read('src/components/rating/Leaderboard.js').includes('尚未上榜'))
 })
