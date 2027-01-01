@@ -89,3 +89,40 @@ export function isPastManualDraftHardStop(startScoringOn, now = Date.now()) {
   const stop = manualDraftHardStopDate(startScoringOn)
   return !stop || taiwanDateOfMs(now) >= stop
 }
+
+/** 登錄期限前幾天開始在頁面上醒目標示（與資料庫提醒 offline_draft_run_reminders 的每日提醒同一個範圍，20270184） */
+export const DEADLINE_BANNER_DAYS = 7
+
+const daysBetween = (fromDate, toDate) => Math.round((Date.parse(`${toDate}T00:00:00Z`) - Date.parse(`${fromDate}T00:00:00Z`)) / 86400000)
+
+/**
+ * 頁面上的「登錄期限」醒目標示。沒有要顯示（沒設定期限、已送出、離期限還超過 7 天）回 null。
+ *   deadline  league_settings.manual_draft_deadline（ISO 時間點）
+ *   state     'none'（尚未開始）｜'draft'（登錄中）｜'submitted'（已送出）
+ *   isAdmin   管理員看到「請完成並送出」，其他成員看到「管理員還沒送出」
+ *   pastHardStop  已到硬停止（開始計分日前 1 天起不能送出，isPastManualDraftHardStop）：優先於一般期限與逾期提醒；
+ *                 管理員看到「無法再送出，請聯絡網站管理員」，一般成員看到「已超過登錄期限，請聯絡聯盟管理員」；
+ *                 這時不能出現「仍可登錄」「請開始登錄」「請完成並送出」（事實上已經送不出去）
+ * 回傳 { tone: 'warn'｜'danger', daysLeft（逾期為負數）, title, detail }。期限當天與前 1 天、逾期都是 danger（紅），前 7～2 天是 warn（黃）。
+ * 用台灣日期算天數：期限是「當天 23:59」，所以期限當天 daysLeft = 0，仍是「今天 23:59 截止」。
+ */
+export function deadlineBanner({ deadline, state, isAdmin = false, pastHardStop = false, now = Date.now() }) {
+  if (state === 'submitted') return null
+  if (pastHardStop) {
+    return isAdmin
+      ? { tone: 'danger', daysLeft: null, hardStop: true, title: '已經不能再送出選秀結果', detail: '已經到了開始計分日的前 1 天，無法再送出登錄，請聯絡網站管理員處理' }
+      : { tone: 'danger', daysLeft: null, hardStop: true, title: '已超過登錄期限', detail: '選秀結果已經不能再送出，請聯絡聯盟管理員' }
+  }
+  if (!deadline) return null
+  const date = manualDeadlineFromIso(deadline)
+  if (!date) return null
+  const daysLeft = daysBetween(taiwanDateOfMs(now), date)
+  if (daysLeft > DEADLINE_BANNER_DAYS) return null
+  const md = `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`
+  const todo = state === 'draft' ? '請完成並送出選秀結果' : '請開始登錄選秀結果'
+  const who = isAdmin ? todo : '管理員還沒送出選秀結果'
+  if (daysLeft < 0) return { tone: 'danger', daysLeft, title: `已逾期 ${-daysLeft} 天`, detail: `登錄期限是 ${md} 23:59，${who}（過了期限仍可登錄，但請盡快完成）` }
+  if (daysLeft === 0) return { tone: 'danger', daysLeft, title: '今天 23:59 是登錄期限', detail: who }
+  if (daysLeft === 1) return { tone: 'danger', daysLeft, title: '登錄期限是明天', detail: `${md} 23:59 截止，${who}` }
+  return { tone: 'warn', daysLeft, title: `登錄期限還有 ${daysLeft} 天`, detail: `${md} 23:59 截止，${who}` }
+}

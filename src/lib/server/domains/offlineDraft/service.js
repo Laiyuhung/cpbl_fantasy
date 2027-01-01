@@ -123,6 +123,8 @@ export async function startOfflineDraft(leagueId, actorId) {
   if (membersRes.error) throw dbFail(membersRes.error)
   const settings = settingsRes.data
   if (settings.draft_type !== MANUAL_ENTRY) throw new ApiError(409, '這個聯盟不是手動登錄', { code: 'NOT_MANUAL_ENTRY' })
+  // 已過硬停止（開始計分日前 1 天起不能送出，offline_draft_submit 也會拒絕）：現在開始登錄只會鎖住隊伍名單與規則卻送不出去，所以不讓開始
+  if (isPastManualDraftHardStop(settings.start_scoring_on)) throw new ApiError(409, '開始計分日前 1 天起不能再開始登錄，請聯絡網站管理員', { code: 'HARD_STOP' })
   const members = membersRes.data || []
   if (members.length === 0) throw new ApiError(400, '沒有找到成員')
 

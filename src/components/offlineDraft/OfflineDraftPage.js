@@ -13,6 +13,7 @@ import { getOfflineDraft, startOfflineDraft, saveOfflineDraft, submitOfflineDraf
 import { validateOfflineDraft } from '@/lib/shared/offlineDraftRules'
 import { gridFromEntries, entriesFromGrid, sameEntries, ownerMap, teamSummaries, violationsByCell, searchPlayers } from '@/lib/shared/offlineDraftEditor'
 import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
+import DeadlineBanner from '@/components/offlineDraft/DeadlineBanner'
 
 const CARD = 'rounded-2xl border border-beige-300/70 bg-beige-100 p-4 shadow-sm dark:border-white/10 dark:bg-slate-900/70 sm:p-6'
 const BTN = 'inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50'
@@ -218,10 +219,10 @@ export default function OfflineDraftPage({ leagueId }) {
 
   const header = (
     <div className={CARD}>
+      <DeadlineBanner info={info} className="mb-4" />
       <h1 className="mb-1 text-xl font-black text-slate-900 dark:text-white">手動登錄選秀</h1>
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">這個聯盟的選秀在線下進行，由管理員把結果登錄到網站。送出後選秀就完成，陣容會直接建立。</p>
       <StatusSummary info={info} />
-      {info.pastHardStop && info.state === 'draft' && <p className="mt-3 text-sm font-bold text-red-700 dark:text-red-300">已經到了開始計分日的前 1 天，不能再送出登錄，請聯絡網站管理員。</p>}
     </div>
   )
 
@@ -257,7 +258,7 @@ export default function OfflineDraftPage({ leagueId }) {
             開始登錄前要先在聯盟設定鎖定隊伍名單。開始後會隨機產生第 1 輪順序（決定 Waiver 順位），隊伍數、名單配置與外籍上限會鎖定，直到送出或放棄草稿。
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className={PRIMARY} disabled={busy === 'start'} onClick={onStart}>{busy === 'start' ? '處理中…' : '開始登錄'}</button>
+            <button type="button" className={PRIMARY} disabled={busy === 'start' || info.pastHardStop} onClick={onStart}>{busy === 'start' ? '處理中…' : '開始登錄'}</button>
             <Link href={`/league/${leagueId}/league_settings`} className={GHOST}>到聯盟設定</Link>
           </div>
         </div>
