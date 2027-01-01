@@ -12,6 +12,7 @@ import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
 import useCreateCutoff from '@/hooks/useCreateCutoff'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
 import { getRoleLabel } from '@/lib/shared/roles'
+import ShareGameButton from '@/components/ShareGameButton'
 import ThemeToggle from '@/components/ThemeToggle'
 import NotificationBell from '@/components/NotificationBell'
 
@@ -264,6 +265,7 @@ export default function Navbar() {
             <Icon d={ICONS.book} />
             {!rail && '使用教學'}
           </Link>
+          <ShareGameButton rail={rail} itemClass={`${itemBase} ${itemIdle}`} />
         </div>
 
         {userName && (
