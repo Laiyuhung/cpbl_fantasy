@@ -13,6 +13,7 @@ import { getOfflineDraft, startOfflineDraft, saveOfflineDraft, submitOfflineDraf
 import { validateOfflineDraft } from '@/lib/shared/offlineDraftRules'
 import { gridFromEntries, entriesFromGrid, sameEntries, ownerMap, teamSummaries, violationsByCell, searchPlayers } from '@/lib/shared/offlineDraftEditor'
 import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
+import DeadlineBanner from '@/components/offlineDraft/DeadlineBanner'
 
 const CARD = 'rounded-2xl border border-beige-300/70 bg-beige-100 p-4 shadow-sm dark:border-white/10 dark:bg-slate-900/70 sm:p-6'
 const BTN = 'inline-flex min-h-10 items-center justify-center rounded-xl px-4 py-2 text-sm font-bold transition-colors disabled:cursor-not-allowed disabled:opacity-50'
@@ -218,6 +219,7 @@ export default function OfflineDraftPage({ leagueId }) {
 
   const header = (
     <div className={CARD}>
+      <DeadlineBanner info={info} className="mb-4" />
       <h1 className="mb-1 text-xl font-black text-slate-900 dark:text-white">手動登錄選秀</h1>
       <p className="mb-4 text-sm text-slate-600 dark:text-slate-300">這個聯盟的選秀在線下進行，由管理員把結果登錄到網站。送出後選秀就完成，陣容會直接建立。</p>
       <StatusSummary info={info} />

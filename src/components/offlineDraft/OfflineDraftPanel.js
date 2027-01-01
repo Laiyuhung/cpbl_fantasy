@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { getOfflineDraft } from '@/lib/client/api/offlineDraft'
 import { manualDeadlineFromIso } from '@/lib/shared/manualDraftDeadline'
+import DeadlineBanner from '@/components/offlineDraft/DeadlineBanner'
 
 const STATE_TEXT = { none: '尚未開始登錄', draft: '登錄中', submitted: '已登錄完成' }
 
@@ -23,6 +24,7 @@ export default function OfflineDraftPanel({ leagueId, className = '' }) {
   const href = info.state === 'submitted' ? `/league/${leagueId}/roster` : `/league/${leagueId}/draft`
   return (
     <section data-testid="offline-draft-panel" className={`rounded-2xl border border-cyan-500/30 bg-cyan-500/5 p-4 sm:p-6 ${className}`}>
+      <DeadlineBanner info={info} className="mb-4" />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-black text-slate-900 dark:text-white">手動登錄選秀・{STATE_TEXT[info.state] || '—'}</h2>
