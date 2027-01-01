@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, readdirSync } from 'node:fs'
-import { join, relative } from 'node:path'
+import { join, relative, win32 } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import * as espree from 'espree'
 
@@ -11,6 +11,9 @@ const SITE = 'CPBL Fantasy'
 const APP_DIR = fileURLToPath(new URL('../src/app', import.meta.url))
 const ROOT_LAYOUT = join(APP_DIR, 'layout.js')
 const read = (p) => readFileSync(p, 'utf8')
+// Windows 的 relative() 用反斜線，統一成 /，才能和預期的路徑比對
+const toPosix = (p) => p.replaceAll('\\', '/')
+const appPath = (file) => toPosix(relative(APP_DIR, file))
 
 function listJs(dir) {
   return readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
@@ -34,10 +37,16 @@ const FUNCTION_TYPES = new Set(['FunctionDeclaration', 'FunctionExpression', 'Ar
 export function metadataInfo(source) {
   const ast = espree.parse(source, { ecmaVersion: 'latest', sourceType: 'module', ecmaFeatures: { jsx: true } })
   const objects = []
+  // 回傳的是物件，或三元運算式（兩個分支都算，可以巢狀）
+  const collect = (expr) => {
+    if (expr?.type === 'ObjectExpression') objects.push(expr)
+    else if (expr?.type === 'ConditionalExpression') { collect(expr.consequent); collect(expr.alternate) }
+  }
   // 只收 generateMetadata 自己的 return；巢狀函式（例如組 openGraph 的 helper）的回傳不是頁面 metadata，不往下找
+  // 已知限制：透過函式間接回傳（return f()、return buildMeta(x)）看不到物件內容，這是靜態分析掃不到的，目前網站沒有這種寫法
   const walk = (node) => {
     if (!node || typeof node.type !== 'string' || FUNCTION_TYPES.has(node.type)) return
-    if (node.type === 'ReturnStatement' && node.argument?.type === 'ObjectExpression') objects.push(node.argument)
+    if (node.type === 'ReturnStatement') collect(node.argument)
     for (const k of Object.keys(node)) {
       const v = node[k]
       if (Array.isArray(v)) v.forEach(walk)
@@ -46,8 +55,8 @@ export function metadataInfo(source) {
   }
   const returnsOf = (fn) => {
     if (!fn || !FUNCTION_TYPES.has(fn.type)) return
-    if (fn.body.type === 'ObjectExpression') objects.push(fn.body)
-    else walk(fn.body)
+    if (fn.body.type === 'BlockStatement') walk(fn.body)
+    else collect(fn.body)
   }
   for (const stmt of ast.body) {
     if (stmt.type !== 'ExportNamedDeclaration' || !stmt.declaration) continue
@@ -105,6 +114,30 @@ test('pageTitles：generateMetadata 裡巢狀函式的回傳（例如組 openGra
   assert.deepEqual(pageTitles(src), ['Chapter'])
 })
 
+test('pageTitles：return 三元運算式時，兩個分支的 title 都要檢查', () => {
+  const src = `export function generateMetadata() {
+    if (!x) return {}
+    return y
+      ? { title: '章節｜CPBL Fantasy' }
+      : { title: '章節' }
+  }`
+  assert.deepEqual(pageTitles(src), ['章節｜CPBL Fantasy', '章節'])
+  assert.deepEqual(pageTitles("export const generateMetadata = () => (a ? { title: 'A' } : b ? { title: 'B' } : { title: 'C' })"), ['A', 'B', 'C'])
+})
+
+test('已知限制：透過 helper 間接回傳（return f()）看不到標題；記錄在這裡，改成支援時要更新這個測試', () => {
+  const src = `export function generateMetadata() {
+    const f = () => ({ title: '章節｜CPBL Fantasy' })
+    if (!x) return {}
+    return f()
+  }`
+  assert.deepEqual(pageTitles(src), [])
+})
+
+test('路徑比對：Windows 的反斜線路徑會統一成 /', () => {
+  assert.equal(toPosix(win32.relative('C:\\repo\\src\\app', 'C:\\repo\\src\\app\\guide\\[slug]\\page.js')), 'guide/[slug]/page.js')
+})
+
 test('metadataInfo：合法的 absolute title 仍算「有掃到 metadata」，只是不列入要套後綴的 title', () => {
   const info = metadataInfo("export const metadata = { title: { absolute: '積分與等級｜CPBL Fantasy' } }")
   assert.equal(info.objects, 1)
@@ -120,9 +153,9 @@ test('除了根 layout，src/app 各頁的 title 都不能自己帶「CPBL Fanta
     const src = read(file)
     if (!/\b(metadata|generateMetadata)\b/.test(src)) continue
     const info = metadataInfo(src)
-    if (info.objects > 0) scannedFiles.push(relative(APP_DIR, file))
+    if (info.objects > 0) scannedFiles.push(appPath(file))
     for (const t of info.titles) {
-      if (!t.absolute && t.text.includes(SITE)) offenders.push(`${relative(APP_DIR, file)}: ${t.text}`)
+      if (!t.absolute && t.text.includes(SITE)) offenders.push(`${appPath(file)}: ${t.text}`)
     }
   }
   // 掃描完整性：用「找到 metadata 的檔案」判斷，不看要套後綴的 title 數量（頁面改用合法 absolute 不該讓這裡失敗）
