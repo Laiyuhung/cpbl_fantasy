@@ -40,7 +40,8 @@ class RealDb extends Conn {
 
 const SCHEMA = LEAGUE_SCHEMA.replace(/create role (\w+) nologin;/g, (_, r) => `do $$ begin if not exists (select 1 from pg_roles where rolname = '${r}') then create role ${r} nologin; end if; end $$;`)
 
-async function make(steps) {
+/** 建一個全新的資料庫並執行 steps（也給其他真實 PostgreSQL 測試用，例如積分的 rating_apply_replay）。 */
+export async function makeRealDb(steps) {
   const { Client } = pgModule()
   const base = new URL(REAL_PG_URL)
   const cfg = { host: base.hostname, port: Number(base.port || 5432), user: decodeURIComponent(base.username), password: decodeURIComponent(base.password) }
@@ -56,7 +57,7 @@ async function make(steps) {
 }
 
 /** 與 pglite-offline-draft.mjs 的 dbP3() 相同內容（套用到 20270180 為止），但是真正的 PostgreSQL */
-export const realDbP3 = () => make(async (db) => {
+export const realDbP3 = () => makeRealDb(async (db) => {
   await db.exec(SCHEMA)
   for (const s of BEFORE_P3) await db.exec(s.sql)
   for (const v of ['20270177_finish_draft_function', '20270176_auto_generate_clear_stale_waiver', '20270173_draft_reorder_changed', '20270127_transfer_league_manager', '20270155_league_transfer_requests']) {
