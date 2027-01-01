@@ -64,7 +64,7 @@ async function playLive(db, l, P) {
 }
 
 /** 手動登錄：offline_draft_start → save → submit（完成選秀在同一個交易） */
-async function runManual(db, l, P, { order, type }) {
+async function runManual(db, l, P, { order, type, reorder = null }) {
   const seq = type === 'linear' ? sequenceFor('linear', order) : null
   const st = await rpc(db, 'select public.offline_draft_start($1, $2, $3::uuid[], $4::uuid[]) r', [l.leagueId, l.commissioner, order, seq])
   assert.equal(st.ok, true, JSON.stringify(st))
@@ -74,7 +74,15 @@ async function runManual(db, l, P, { order, type }) {
   const entries = picks.map((p) => { const k = slot.get(p.manager_id); slot.set(p.manager_id, k + 1); return { managerId: p.manager_id, slot: k + 1, playerId: rosterOf(P, idx.get(p.manager_id))[k] } })
   const sv = await rpc(db, 'select public.offline_draft_save($1, $2, $3, $4, $5::jsonb) r', [l.leagueId, l.commissioner, st.draftId, st.revision, JSON.stringify(entries)])
   assert.equal(sv.ok, true, JSON.stringify(sv))
-  const sm = await rpc(db, 'select public.offline_draft_submit($1, $2, $3, $4) r', [l.leagueId, l.commissioner, st.draftId, sv.revision])
+  let revision = sv.revision
+  if (reorder) {
+    // 盟主在草稿期間改排順位：實際呼叫 draft_reorder，之後才送出
+    const ro = await rpc(db, 'select public.draft_reorder($1, $2::uuid[]) r', [l.leagueId, reorder])
+    assert.equal(ro.ok, true, JSON.stringify(ro))
+    assert.ok((await db.query('select draft_order_decided_at d from league_settings where league_id = $1', [l.leagueId])).rows[0].d, '盟主排過要記錄時間')
+    revision = (await rpc(db, 'select public.offline_draft_save($1, $2, $3, $4, $5::jsonb) r', [l.leagueId, l.commissioner, st.draftId, revision, JSON.stringify(entries)])).revision ?? revision
+  }
+  const sm = await rpc(db, 'select public.offline_draft_submit($1, $2, $3, $4) r', [l.leagueId, l.commissioner, st.draftId, revision])
   assert.equal(sm.ok, true, JSON.stringify(sm))
 }
 
@@ -91,7 +99,7 @@ for (const type of TYPES) {
         const order = arranged ? [...base].reverse() : base
         const shapeType = type === 'linear' ? 'linear' : 'snake'
         if (mode === 'live') await runLive(db, l, P, { order: arranged ? base : order, type, reorder: arranged ? order : null })
-        else await runManual(db, l, P, { order, type })
+        else await runManual(db, l, P, { order: base, type, reorder: arranged ? order : null })
         await assertDone(db, l, sequenceFor(shapeType, order))
         const decided = (await db.query('select draft_order_decided_at d from league_settings where league_id = $1', [l.leagueId])).rows[0].d
         if (mode === 'live' && arranged) assert.ok(decided, '盟主排過要記錄時間')
@@ -103,9 +111,10 @@ for (const type of TYPES) {
 
 test('自動產生（即時選秀）：S型／順序／盟主決定（沒排）的籤表形狀正確，基準順序不依加入時間固定；盟主事後可以排', async () => {
   const db = await dbP3(); const { P } = await world(db)
-  const firstPickers = new Set()
+  // 第 1 順位的人在「加入順序」中的索引：若改成依加入時間排，永遠是 0
+  const firstIdx = new Set()
   for (const type of TYPES) {
-    for (let n = 0; n < 6; n++) {
+    for (let n = 0; n < 10; n++) {
       const l = await league(db, liveSettings({ draft_order_type: type }))
       await db.query('select public.auto_generate_draft_picks()')
       const picks = await picksOf(db, l.leagueId)
@@ -113,7 +122,7 @@ test('自動產生（即時選秀）：S型／順序／盟主決定（沒排）�
       const base = picks.slice(0, TEAMS).map((p) => p.manager_id)
       assert.deepEqual([...base].sort(), [...l.members].sort())
       assert.deepEqual(picks.map((p) => p.manager_id), sequenceFor(type === 'linear' ? 'linear' : 'snake', base), `${type} 形狀`)
-      firstPickers.add(base[0])
+      firstIdx.add(l.members.indexOf(base[0]))
       if (type === 'commissioner' && n === 0) {
         // 盟主事後排順序：沿用同一份籤表，順序改成盟主排的，之後照樣完成選秀
         const mine = [...l.members].reverse()
@@ -124,7 +133,7 @@ test('自動產生（即時選秀）：S型／順序／盟主決定（沒排）�
       }
     }
   }
-  assert.ok(firstPickers.size > 1, '第 1 順位不是固定同一個人（不再依加入時間）')
+  assert.ok(firstIdx.size > 1, '第 1 順位不是固定加入順序的同一個人（不再依加入時間）')
   await db.close()
 })
 
@@ -137,12 +146,20 @@ test('結果一致性：同一份名單用即時選秀與手動登錄走完，�
     await runLive(db, a, P, { order: a.members, type })
     await runManual(db, b, P, { order: b.members, type })
     await assertDone(db, a); await assertDone(db, b)
+    const matchupShape = async (l) => {
+      const rows = (await db.query('select week_number w, manager_id_a a, manager_id_b b from league_matchups where league_id = $1', [l.leagueId])).rows
+      const perWeek = [1, 2, 3].map((w) => rows.filter((r) => r.w === w).flatMap((r) => [r.a, r.b]).sort().join())
+      assert.deepEqual(perWeek, [1, 2, 3].map(() => [...l.members].sort().join()), '每週每隊恰好一場')
+      assert.equal(new Set(rows.map((r) => [r.a, r.b].sort().join())).size, 6, '整季每對剛好交手一次')
+      return 'ok'
+    }
     const snap = async (l) => ({
       picks: (await picksOf(db, l.leagueId)).map((p) => [p.round_number, p.pick_number, norm(l, p.manager_id), p.player_id]),
       own: (await db.query(`select manager_id, player_id, status::text s from league_player_ownership where league_id = $1`, [l.leagueId])).rows.map((o) => [norm(l, o.manager_id), o.player_id, o.s]).sort((x, y) => `${x}`.localeCompare(`${y}`)),
       waiver: (await db.query('select manager_id from waiver_priority where league_id = $1 order by rank', [l.leagueId])).rows.map((w) => norm(l, w.manager_id)),
       status: await statusOf(db, l.leagueId),
-      matchups: (await db.query('select week_number, count(*)::int n from league_matchups where league_id = $1 group by week_number order by 1', [l.leagueId])).rows,
+      // 對戰配對由完成選秀時隨機產生（設計如此），所以比較結構：每週每隊恰好一場、整季每對剛好交手一次
+      matchups: await matchupShape(l),
     })
     assert.deepEqual(await snap(b), await snap(a), `${type}：兩種方式的結果一致`)
     await db.close()
@@ -169,6 +186,7 @@ test('外籍規則邊界：剛好等於上限可以、超過一人被拒；即�
   const entries = picks.map((p) => { const k = slot.get(p.manager_id) + 1; slot.set(p.manager_id, k); return { managerId: p.manager_id, slot: k, playerId: byTeam[man.members.indexOf(p.manager_id)][k - 1] } })
   const sv = await rpc(db, 'select public.offline_draft_save($1, $2, $3, $4, $5::jsonb) r', [man.leagueId, man.commissioner, st.draftId, st.revision, JSON.stringify(entries)])
   assert.equal(sv.ok, false, '同一隊 2 位外籍、上限 1：手動登錄也拒絕')
+  assert.ok(sv.violations?.length && sv.violations.every((v) => /外籍/.test(v.message)), `違規原因是外籍超額：${JSON.stringify(sv.violations)}`)
   // 剛好等於上限（每隊 1 位外籍）可以
   const okEntries = picks.map((p, i) => ({ managerId: p.manager_id, slot: entries[i].slot, playerId: [[P[0], P[4], P[5]], [P[6], P[7], P[8]], [P[9], P[10], P[11]], [P[12], P[13], P[3]]][man.members.indexOf(p.manager_id)][entries[i].slot - 1] }))
   assert.equal((await rpc(db, 'select public.offline_draft_save($1, $2, $3, $4, $5::jsonb) r', [man.leagueId, man.commissioner, st.draftId, st.revision, JSON.stringify(okEntries)])).ok, true, '剛好等於上限可以')
