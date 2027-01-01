@@ -4,6 +4,7 @@ import AdminAccessDenied from '@/components/admin/AdminAccessDenied'
 import Dropdown from '@/components/Dropdown'
 import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from '@/lib/client/navigation';
+import { buildDisplayRows } from '@/lib/shared/renewGroups';
 export default function LeagueMonitorPanel() {
     const router = useRouter();
     const [loading, setLoading] = useState(true);
@@ -15,6 +16,7 @@ export default function LeagueMonitorPanel() {
     const [searchTerm, setSearchTerm] = useState('');
     const [sortConfig, setSortConfig] = useState({ key: 'created_at', direction: 'desc' });
     const [updatingStatusLeagueId, setUpdatingStatusLeagueId] = useState(null);
+    const [expanded, setExpanded] = useState(() => new Set()); // 展開往季的續開聯盟（最新一季的 id）
 
     const statusOptions = [
         'pre-draft',
@@ -207,6 +209,15 @@ export default function LeagueMonitorPanel() {
         return <span className="text-cyan-700 dark:text-cyan-300 ml-1">{sortConfig.direction === 'asc' ? '▲' : '▼'}</span>;
     };
 
+    // 續開的盟串成一串：預設只列最新一季，往季收在「往季」展開裡；有搜尋或狀態篩選時改成平鋪，避免篩掉最新一季後找不到
+    const grouping = filterStatus === 'all' && !searchTerm;
+    const displayRows = buildDisplayRows(sortedLeagues, { grouping, expanded });
+    const toggleExpand = (id) => setExpanded(prev => {
+        const next = new Set(prev);
+        if (next.has(id)) next.delete(id); else next.add(id);
+        return next;
+    });
+
     // Summary stats
     const statusCounts = {};
     leagues.forEach(l => {
@@ -337,7 +348,7 @@ export default function LeagueMonitorPanel() {
                         </button>
                     )}
                     <div className="text-xs text-slate-400 dark:text-slate-500">
-                        顯示 {sortedLeagues.length} / {leagues.length}
+                        顯示 {displayRows.length} / {leagues.length}
                     </div>
                 </div>
 
@@ -373,21 +384,22 @@ export default function LeagueMonitorPanel() {
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100 dark:divide-white/5">
-                                {sortedLeagues.length === 0 ? (
+                                {displayRows.length === 0 ? (
                                     <tr>
                                         <td colSpan={12} className="px-6 py-12 text-center text-slate-400 dark:text-slate-500">
                                             沒有符合條件的聯盟。
                                         </td>
                                     </tr>
                                 ) : (
-                                    sortedLeagues.map(league => {
+                                    displayRows.map(({ league, older, child }) => {
                                         const isFull = league.current_members + (league.pending_invites || 0) >= league.max_teams;
                                         const draftPassed = league.live_draft_time && new Date(league.live_draft_time) < new Date();
 
                                         return (
-                                            <tr key={league.league_id} className="hover:bg-sky-50/50 dark:hover:bg-sky-500/15 transition-colors">
+                                            <tr key={league.league_id} className={`hover:bg-sky-50/50 dark:hover:bg-sky-500/15 transition-colors ${child ? 'bg-slate-50/70 dark:bg-white/[0.03]' : ''}`}>
                                                 {/* League Name */}
-                                                <td className="px-3 py-3">
+                                                <td className={`px-3 py-3 ${child ? 'pl-8' : ''}`}>
+                                                    {child && <span className="mr-1 text-[10px] font-bold text-slate-400 dark:text-slate-500">↳ 往季</span>}
                                                     <button
                                                         onClick={() => router.push(`/league/${league.league_id}`)}
                                                         className="text-cyan-700 dark:text-cyan-300 hover:text-cyan-900 dark:hover:text-cyan-200 font-semibold text-left hover:underline transition-colors max-w-[200px] truncate block"
@@ -407,6 +419,17 @@ export default function LeagueMonitorPanel() {
                                                     >
                                                         {league.is_test ? '🧪 測試聯盟' : '標成測試'}
                                                     </button>
+                                                    {older.length > 0 && (
+                                                        <button
+                                                            type="button"
+                                                            data-testid="toggle-older"
+                                                            aria-expanded={expanded.has(league.league_id)}
+                                                            onClick={() => toggleExpand(league.league_id)}
+                                                            className="ml-1 mt-1 inline-flex min-h-[32px] items-center rounded-full border border-cyan-300 px-3 py-0.5 text-[10px] sm:min-h-0 sm:px-2 font-bold text-cyan-700 hover:bg-cyan-50 dark:border-cyan-400/40 dark:text-cyan-300 dark:hover:bg-cyan-500/10"
+                                                        >
+                                                            {expanded.has(league.league_id) ? '▾' : '▸'} 往季 {older.length}
+                                                        </button>
+                                                    )}
                                                 </td>
 
                                                 {/* Status */}

@@ -11,7 +11,7 @@ import { pagedQuery } from '@/lib/server/pagedQuery'
 // ── 聯盟列表（後台聯盟監控）──
 export const listLeagueSettings = () => supabase
   .from('league_settings')
-  .select('league_id, league_name, draft_type, scoring_type, max_teams, live_draft_time, manual_draft_deadline, start_scoring_on, playoffs, created_at')
+  .select('league_id, league_name, draft_type, scoring_type, max_teams, live_draft_time, manual_draft_deadline, start_scoring_on, playoffs, created_at, renewed_from')
   .order('created_at', { ascending: false })
 export const listStatuses = (leagueIds) => supabase.from('league_statuses').select('league_id, status').in('league_id', leagueIds)
 export const listMembersOf = (leagueIds) => supabase.from('league_members').select('league_id, manager_id, nickname, role').in('league_id', leagueIds)

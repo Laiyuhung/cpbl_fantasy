@@ -449,3 +449,16 @@ test('#503 leagues GET：手動登錄聯盟讀草稿列狀態，表還沒建（�
   body = await (await leaguesRoute.GET(req('/api/admin/leagues'))).json()
   assert.equal(body.leagues.find((l) => l.league_id === L).manual_draft.state, 'none')
 })
+
+test('聯盟列表帶出 renewed_from（後台把續開的盟串在一起顯示）', async () => {
+  asSiteAdmin()
+  db.tables.league_settings = [
+    { league_id: L, league_name: '去年', created_at: '2026-01-01' },
+    { league_id: L2, league_name: '今年', created_at: '2027-01-01', renewed_from: L },
+  ]
+  db.tables.league_statuses = []
+  const body = await (await leaguesRoute.GET(req('/api/admin/leagues'))).json()
+  const byId = Object.fromEntries(body.leagues.map((l) => [l.league_id, l]))
+  assert.equal(byId[L].renewed_from, null)
+  assert.equal(byId[L2].renewed_from, L)
+})
