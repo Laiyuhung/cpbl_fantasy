@@ -15,6 +15,8 @@ export const metadata = {
   applicationName: 'CPBL Fantasy',
   appleWebApp: { capable: true, title: 'CPBL Fantasy', statusBarStyle: 'black-translucent' },
   icons: { icon: [{ url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' }], apple: [{ url: '/icons/apple-touch-icon.png', sizes: '180x180' }] },
+  // Google Search Console 網站擁有權驗證（HTML 標記法）：Next.js 會輸出 <meta name="google-site-verification">
+  verification: { google: 'XzgmWt771XAUAkrRoGgtU-Du2Zsnc-VUaGlhCI-dP7k' },
 }
 
 export const viewport = { themeColor: '#0f172a' }
