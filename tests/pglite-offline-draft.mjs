@@ -16,7 +16,7 @@ export const MIG_TABLES = readRepo('supabase/migrations/20270179_offline_draft_t
 export const MIG_FUNCS = readRepo('supabase/migrations/20270180_offline_draft_functions.sql')
 export const RB_TABLES = readRepo('supabase/rollbacks/rollback_offline_draft_tables.sql')
 export const RB_FUNCS = readRepo('supabase/rollbacks/rollback_offline_draft_functions.sql')
-const MIG_P2 = readRepo('supabase/migrations/20270178_manual_draft_settings.sql')
+export const MIG_P2 = readRepo('supabase/migrations/20270178_manual_draft_settings.sql')
 
 const EXTRA_TABLES = `
 create table public.transactions (id uuid primary key default gen_random_uuid(), league_id uuid not null, manager_id uuid);
