@@ -101,6 +101,10 @@ export default function AdminQuotaPage() {
         </p>
       </div>
 
+      <p data-testid="quota-legend" className="rounded-xl bg-slate-50 px-4 py-2.5 text-xs leading-relaxed text-slate-600 dark:bg-white/5 dark:text-slate-300">
+        <b>餘額</b>＝現在還能用的點數；<b>購買</b>＝玩家付費買的；<b>已用</b>＝已拿去建立聯盟的（建立失敗退回的會扣掉）；<b>管理員調整</b>＝手動補發（＋）或扣回（－）的總和。　餘額 ＝ 購買 － 已用 ＋ 管理員調整
+      </p>
+
       {notice && (
         <div data-testid="quota-notice" role="status" className="flex items-start justify-between gap-3 rounded-xl border border-emerald-300/60 bg-emerald-50 px-4 py-3 text-sm font-semibold text-emerald-800 dark:border-emerald-400/30 dark:bg-emerald-500/10 dark:text-emerald-200">
           <span>✅ {notice}</span>
@@ -111,7 +115,7 @@ export default function AdminQuotaPage() {
 
       <section className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/70">
         <div className={`${GRID} hidden border-b border-slate-200 bg-slate-50 px-4 py-2.5 text-xs font-black tracking-wider text-slate-500 dark:border-white/10 dark:bg-slate-800 dark:text-slate-400 sm:grid`}>
-          <span>玩家</span><span className="text-center">餘額</span><span className="text-center">購買</span><span className="text-center">已用</span><span className="text-center">管理員調整</span><span className="text-right">操作</span>
+          <span>玩家</span><span className="text-center" title="現在還能用幾點建立聯盟">餘額</span><span className="text-center" title="玩家付費買的點數">購買</span><span className="text-center" title="已拿去建立聯盟的點數（建立失敗退回的會扣掉）">已用</span><span className="text-center" title="管理員手動補發（＋）或扣回（－）的總和">管理員調整</span><span className="text-right">操作</span>
         </div>
         {state.rows.length === 0 ? (
           <p data-testid="quota-empty" className="px-4 py-10 text-center text-sm text-slate-500 dark:text-slate-400">{q.trim() ? '找不到符合的玩家' : '還沒有任何額度紀錄'}</p>
