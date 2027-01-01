@@ -70,14 +70,21 @@ test('全員 0 場：hasData: true（沒有定位期），成員列出（500／�
   assert.equal(db.calls.some((c) => c.table === 'manager_rating_history'), false)
 })
 
-test('測試聯盟不計分：hasData: false、players 空，而且不讀任何積分資料', async () => {
+test('測試聯盟：照樣列出每位成員的目前積分（0 場也顯示），isTestLeague: true 讓前端加說明', async () => {
+  db.tables.test_league = [{ league_id: L }]
+  db.tables.manager_ratings = []
+  const out = await call()
+  assert.equal(out.isTestLeague, true)
+  assert.equal(out.hasData, true)
+  assert.equal(out.players.length, 3)
+  assert.ok(out.players.every((p) => p.rating === 500 && p.games === 0 && p.tier === 'silver'))
+})
+
+test('測試聯盟：成員已有積分紀錄時顯示真實帳號積分，不含其他聯盟的人', async () => {
   db.tables.test_league = [{ league_id: L }]
   const out = await call()
-  assert.deepEqual(out, { success: true, hasData: false, isTestLeague: true, players: [] })
-  const tables = new Set(db.calls.map((c) => c.table))
-  assert.equal(tables.has('manager_ratings'), false)
-  assert.equal(tables.has('manager_rating_history'), false)
-  assert.equal(tables.has('league_members'), false)
+  assert.equal(out.isTestLeague, true)
+  assert.doesNotMatch(JSON.stringify(out), new RegExp(OUTSIDER))
 })
 
 test('聯盟沒有成員：回空榜單', async () => {

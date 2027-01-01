@@ -10,7 +10,8 @@ import * as realRepo from './repo.js'
 //   2. manager_ratings：成員目前的戰績分與場數（沒有列＝新帳號 500／0 場／白銀，由 buildLeagueBoard 補預設）。
 //   3. manager_rating_history：成員最近一個結算日的變動（自「成員中最早的最近結算日」起，一個聯盟一季不到幾百列）。
 // 不看 system_settings.rating_enabled：開關只管「要不要結算」，讀取永遠可以；沒有資料就是空狀態（hasData: false）。
-// 測試聯盟不計分，回傳空榜單（hasData: false、players: []），前端顯示「賽季開始後…」的說明，不假裝有排行。
+// 測試聯盟的對戰不計分（結算會排除），但榜單照樣列出每位成員目前的帳號積分（0 場也顯示，沒有紀錄的是 500／白銀），
+// 回傳 isTestLeague: true 讓前端加一行說明；不然管理員與測試者看到的是空榜，以為榜單壞了。
 
 const dbFail = (error) => new ApiError(500, friendlyError(error, '讀取玩家積分失敗'))
 
@@ -25,12 +26,10 @@ export function createGetLeagueRatings({ repo = realRepo, isTest = isTestStrict 
     } catch (error) {
       throw dbFail(error)
     }
-    if (testLeague) return { success: true, hasData: false, isTestLeague: true, players: [] }
-
     const { data: members, error: memberError } = await repo.listLeagueMembersBasic(leagueId)
     if (memberError) throw dbFail(memberError)
     const memberRows = members || []
-    if (memberRows.length === 0) return { success: true, hasData: false, isTestLeague: false, players: [] }
+    if (memberRows.length === 0) return { success: true, hasData: false, isTestLeague: testLeague, players: [] }
     const ids = memberRows.map((m) => m.manager_id)
 
     const { data: ratings, error: ratingError } = await repo.listRatingsFor(ids)
@@ -48,7 +47,7 @@ export function createGetLeagueRatings({ repo = realRepo, isTest = isTestStrict 
     }
 
     const board = buildLeagueBoard({ members: memberRows, ratings: ratingRows, deltas })
-    return { success: true, hasData: board.hasData, isTestLeague: false, players: board.players }
+    return { success: true, hasData: board.hasData, isTestLeague: testLeague, players: board.players }
   }
 }
 
