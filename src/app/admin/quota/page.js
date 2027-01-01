@@ -8,7 +8,7 @@ import { FormHero, Chip, INPUT } from '@/components/leagueForm/ui'
 import { errMsg } from '@/lib/client/clientError'
 
 const fmtTime = (iso) => new Date(iso).toLocaleString('zh-TW', { timeZone: 'Asia/Taipei', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false })
-const GRID = 'grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1.6fr)_72px_64px_64px_72px_auto] sm:items-center'
+const GRID = 'grid grid-cols-1 gap-x-3 gap-y-2 sm:grid-cols-[minmax(0,1.6fr)_72px_64px_64px_72px_212px] sm:items-center'
 
 function Balance({ n }) {
   const tone = n > 0 ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/15 dark:text-emerald-300' : n < 0 ? 'bg-red-100 text-red-700 dark:bg-red-500/15 dark:text-red-300' : 'bg-slate-100 text-slate-500 dark:bg-white/10 dark:text-slate-400'
@@ -127,7 +127,7 @@ export default function AdminQuotaPage() {
                 <div className="flex items-center justify-between text-sm tabular-nums text-slate-700 dark:text-slate-200 sm:block sm:text-center"><span className="text-xs text-slate-500 sm:hidden">購買</span>{r.purchased}</div>
                 <div className="flex items-center justify-between text-sm tabular-nums text-slate-700 dark:text-slate-200 sm:block sm:text-center"><span className="text-xs text-slate-500 sm:hidden">已用</span>{r.used}</div>
                 <div className="flex items-center justify-between text-sm tabular-nums text-slate-700 dark:text-slate-200 sm:block sm:text-center"><span className="text-xs text-slate-500 sm:hidden">管理員調整</span>{r.adjusted > 0 ? `+${r.adjusted}` : r.adjusted}</div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
+                <div className="flex items-center justify-end gap-1.5">
                   <button data-testid="quota-plus" onClick={() => openAdjust(r, 1)} className="rounded-lg bg-emerald-500 px-2.5 py-1 text-xs font-black text-white hover:bg-emerald-400">＋1</button>
                   <button data-testid="quota-minus" onClick={() => openAdjust(r, -1)} disabled={r.balance <= 0} className="rounded-lg bg-red-500 px-2.5 py-1 text-xs font-black text-white hover:bg-red-400 disabled:cursor-not-allowed disabled:opacity-40">－1</button>
                   <button data-testid="quota-adjust-btn" onClick={() => openAdjust(r, 1)} className="rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-100 dark:border-white/15 dark:text-slate-200 dark:hover:bg-white/10">調整…</button>
