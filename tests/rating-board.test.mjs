@@ -43,7 +43,7 @@ test('buildLeagueBoard：沒有 manager_ratings 列的成員視為 500／0 場�
     ratings: [],
     deltas: new Map(),
   })
-  assert.equal(out.hasData, false)
+  assert.equal(out.hasData, true)
   assert.deepEqual(out.players.map((p) => ({ id: p.manager_id, rating: p.rating, games: p.games, tier: p.tier, rank: p.rank, delta_last: p.delta_last })), [
     { id: A, rating: 500, games: 0, tier: 'silver', rank: 1, delta_last: null },
     { id: B, rating: 500, games: 0, tier: 'silver', rank: 1, delta_last: null },
@@ -77,10 +77,11 @@ test('buildLeagueBoard：同分同場數依暱稱、再依 manager_id 排，順�
   assert.equal(new Set(buildLeagueBoard({ members, ratings, deltas: new Map() }).players.map((p) => p.rank)).size, 1) // 全部並列第 1
 })
 
-test('buildLeagueBoard：hasData 只看有沒有人完成過已結算對戰（games > 0）；不回傳 email 與帳號名稱', () => {
+test('buildLeagueBoard：hasData 只看有沒有成員（0 場也顯示積分表，沒有定位期）；不回傳 email 與帳號名稱', () => {
   const members = [{ manager_id: A, nickname: '甲', email_address: 'zz@example.test', managers: { name: 'ZZ帳號' } }]
   const none = buildLeagueBoard({ members, ratings: [{ manager_id: A, rating: 500, games: 0 }], deltas: new Map() })
-  assert.equal(none.hasData, false)
+  assert.equal(none.hasData, true)
+  assert.equal(buildLeagueBoard({ members: [], ratings: [], deltas: new Map() }).hasData, false)
   const some = buildLeagueBoard({ members, ratings: [{ manager_id: A, rating: 508, games: 1 }], deltas: new Map() })
   assert.equal(some.hasData, true)
   assert.deepEqual(Object.keys(some.players[0]).sort(), ['delta_last', 'games', 'manager_id', 'nickname', 'rank', 'rating', 'tier'])

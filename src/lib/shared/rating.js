@@ -19,6 +19,8 @@ export const RATING_DEFAULTS = Object.freeze({
   // 等級從第 1 天就顯示：已結算場數 < placementGames 才算「定位中」（維護者 2027-01-01 決定設為 0：每個人一開始就有積分與等級）
   placementGames: 0,
   // 全站排行榜：至少完成幾場已結算對戰才上榜（0 場的人分數都是起始分，排名沒有意義）
+  // 全站榜至少完成幾場才上榜（預設 1：避免大量沒打過的帳號以同分占榜）。
+  // 注意：全站榜只查 manager_ratings；改成 0 也只會讓「有紀錄、0 場」的人上榜，沒有紀錄的帳號要另外補齊（#550 審查）。
   leaderboardMinGames: 1,
   playoffKMultiplier: 1.5,
   // 類別計分的實際成績 S = 勝負 × resultWeight + 類別得分比例 × shareWeight

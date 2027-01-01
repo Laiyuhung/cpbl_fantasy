@@ -61,10 +61,10 @@ test('不外洩個資：只回暱稱、分數、場數、等級、名次、變�
   for (const p of out.players) assert.deepEqual(Object.keys(p).sort(), ['delta_last', 'games', 'manager_id', 'nickname', 'rank', 'rating', 'tier'])
 })
 
-test('沒有任何人有已結算對戰：hasData: false，成員仍列出（500／白銀），不讀歷史表', async () => {
+test('全員 0 場：hasData: true（沒有定位期），成員列出（500／白銀），不讀歷史表', async () => {
   db.tables.manager_ratings = []
   const out = await call()
-  assert.equal(out.hasData, false)
+  assert.equal(out.hasData, true)
   assert.equal(out.players.length, 3)
   assert.ok(out.players.every((p) => p.rating === 500 && p.games === 0 && p.tier === 'silver' && p.rank === 1))
   assert.equal(db.calls.some((c) => c.table === 'manager_rating_history'), false)
