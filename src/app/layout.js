@@ -4,10 +4,13 @@ import NoticeHost from '@/components/NoticeHost'
 import ServiceWorkerRegister from '@/components/ServiceWorkerRegister'
 import ScrollToTop from '@/components/ScrollToTop'
 import NavProgress from '@/components/NavProgress'
+import { SITE_URL } from '@/lib/shared/siteUrl'
 
 export const metadata = {
-  title: 'CPBL Fantasy',
-  description: '中華職棒 Fantasy 棒球',
+  metadataBase: new URL(SITE_URL),
+  title: { default: 'CPBL Fantasy｜中華職棒 Fantasy 棒球', template: '%s｜CPBL Fantasy' },
+  description: 'CPBL Fantasy 是中華職棒（CPBL）Fantasy 棒球遊戲：建立或加入聯盟、選秀、每週對戰，用真實中職球員的表現比輸贏。',
+  openGraph: { title: 'CPBL Fantasy｜中華職棒 Fantasy 棒球', description: '用真實中職球員的表現，和朋友一起打 Fantasy 棒球聯盟。', siteName: 'CPBL Fantasy', locale: 'zh_TW', type: 'website' },
   manifest: '/manifest.webmanifest',
   applicationName: 'CPBL Fantasy',
   appleWebApp: { capable: true, title: 'CPBL Fantasy', statusBarStyle: 'black-translucent' },
