@@ -3,15 +3,15 @@ import { finiteRating, rankWithTies } from './ratingBoard.js'
 
 // 全站積分排行的純函式（issue #484 PR 7）：把「manager_ratings 的列」「選擇隱藏的玩家」合成全站名次。
 // 不碰資料庫、不讀時間。規則（維護者 2026-12-31 決定）：
-//   · 只有完成 provisionalGames 場（預設 10）已結算對戰的玩家上榜；定位期的人不上榜（但看得到自己的分數與「定位中 n/10」）。
+//   · 只有完成 leaderboardMinGames 場（預設 1）已結算對戰的玩家上榜；還沒有結算的人看得到自己的分數與等級（起始分），但不在榜上（維護者 2027-01-01 決定：不再有定位期）。
 //   · 同分並列（標準競賽排名：1、2、2、4），以四捨五入到小數 2 位的分數判斷同分；等級用「原始積分」判定（與聯盟內排行一致）。
 //   · 名次與「前 N%」以所有上榜玩家（含選擇隱藏的人）計算；隱藏的人不出現在榜單列表，但自己看得到自己的名次與前 N%。
 //     所以榜單的名次可能跳號（隱藏者占掉的名次不會補上）——這是刻意的：隱藏只是「不公開顯示」，不改變任何人的實際名次。
 
-export const LEADERBOARD_MIN_GAMES = RATING_DEFAULTS.provisionalGames
+export const LEADERBOARD_MIN_GAMES = RATING_DEFAULTS.leaderboardMinGames
 export const LEADERBOARD_PAGE_SIZE_DEFAULT = 50
 export const LEADERBOARD_PAGE_SIZE_MAX = 100
-/** 可以篩選的等級（定位中的人不上榜，所以沒有 provisional） */
+/** 可以篩選的等級（沒有 provisional：每個人都有等級） */
 export const LEADERBOARD_TIER_KEYS = Object.freeze(TIERS.map((t) => t.key))
 
 const START = RATING_DEFAULTS.startRating
@@ -111,7 +111,7 @@ export function correctedPage(requested, { pages } = {}) {
  * 「我的名次」。
  *   ranked／total：rankEligible 的結果；ratingRow：我自己的 manager_ratings 列（沒有就是新帳號）；hidden：我是否選擇隱藏
  * 已上榜：{ provisional: false, rank, percentile, rating, games, tier, hidden, last_batch_date }
- * 定位期（或還沒有資料）：{ provisional: true, rating, games, tier: 'provisional', hidden, last_batch_date }
+ * 尚未上榜（還沒有已結算對戰）：{ provisional: true（＝不在榜上，欄位名稱沿用）, rating, games, tier（仍有等級，起始分＝白銀）, hidden, last_batch_date }
  */
 export function buildMe({ meId, ranked, total, ratingRow, hidden }) {
   const row = (ranked || []).find((p) => p.manager_id === meId)
@@ -133,7 +133,7 @@ export function buildMe({ meId, ranked, total, ratingRow, hidden }) {
     provisional: true,
     rating: round2(raw),
     games,
-    tier: 'provisional',
+    tier: tierOf(raw, games).key,
     hidden: Boolean(hidden),
     last_batch_date: ratingRow?.last_batch_date ?? null,
   }

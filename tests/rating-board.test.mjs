@@ -37,7 +37,7 @@ test('lastBatchDeltas：只加總「結算日＝該玩家最近結算日」的�
   assert.equal(lastBatchDeltas(null, lastDates).size, 0)
 })
 
-test('buildLeagueBoard：沒有 manager_ratings 列的成員視為 500／0 場／定位中，仍有名次', () => {
+test('buildLeagueBoard：沒有 manager_ratings 列的成員視為 500／0 場／白銀（沒有定位期），仍有名次', () => {
   const out = buildLeagueBoard({
     members: [{ manager_id: A, nickname: '玩家A' }, { manager_id: B, nickname: '玩家B' }],
     ratings: [],
@@ -45,24 +45,24 @@ test('buildLeagueBoard：沒有 manager_ratings 列的成員視為 500／0 場�
   })
   assert.equal(out.hasData, false)
   assert.deepEqual(out.players.map((p) => ({ id: p.manager_id, rating: p.rating, games: p.games, tier: p.tier, rank: p.rank, delta_last: p.delta_last })), [
-    { id: A, rating: 500, games: 0, tier: 'provisional', rank: 1, delta_last: null },
-    { id: B, rating: 500, games: 0, tier: 'provisional', rank: 1, delta_last: null },
+    { id: A, rating: 500, games: 0, tier: 'silver', rank: 1, delta_last: null },
+    { id: B, rating: 500, games: 0, tier: 'silver', rank: 1, delta_last: null },
   ])
 })
 
-test('buildLeagueBoard：依戰績分由高到低、同分並列；等級用 rating.js 的 tierOf（未滿 10 場是定位中）', () => {
+test('buildLeagueBoard：依戰績分由高到低、同分並列；等級用 rating.js 的 tierOf（不分場數，9 場也有等級）', () => {
   const members = [A, B, C, D].map((id, i) => ({ manager_id: id, nickname: `玩家${i + 1}` }))
   const ratings = [
     { manager_id: A, rating: 612.345, games: 12, last_batch_date: '2027-04-11' }, // 黃金
     { manager_id: B, rating: 455.5, games: 12, last_batch_date: '2027-04-11' }, // 白銀
-    { manager_id: C, rating: 612.345, games: 9, last_batch_date: '2027-04-11' }, // 同分、但還在定位期
+    { manager_id: C, rating: 612.345, games: 9, last_batch_date: '2027-04-11' }, // 同分、只有 9 場：一樣有等級
     { manager_id: D, rating: 400, games: 20, last_batch_date: '2027-04-11' }, // 青銅
   ]
   const out = buildLeagueBoard({ members, ratings, deltas: new Map([[A, 7.123], [D, -9]]) })
   assert.equal(out.hasData, true)
   assert.deepEqual(out.players.map((p) => [p.manager_id, p.rank, p.tier, p.rating, p.delta_last]), [
     [A, 1, 'gold', 612.35, 7.12], // 同分時場數多的排前面
-    [C, 1, 'provisional', 612.35, null],
+    [C, 1, 'gold', 612.35, null],
     [B, 3, 'silver', 455.5, null],
     [D, 4, 'bronze', 400, -9],
   ])

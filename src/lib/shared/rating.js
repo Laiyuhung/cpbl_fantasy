@@ -14,8 +14,12 @@ export const RATING_DEFAULTS = Object.freeze({
   scale: 200,
   kBase: 24,
   kProvisional: 36,
-  // 前 10 場已結算對戰視為定位期
+  // 前 10 場已結算對戰 K 較大（kProvisional），讓新玩家的分數較快貼近實力；這只影響加減分幅度，不再影響等級與排行的顯示
   provisionalGames: 10,
+  // 等級從第 1 天就顯示：已結算場數 < placementGames 才算「定位中」（維護者 2027-01-01 決定設為 0：每個人一開始就有積分與等級）
+  placementGames: 0,
+  // 全站排行榜：至少完成幾場已結算對戰才上榜（0 場的人分數都是起始分，排名沒有意義）
+  leaderboardMinGames: 1,
   playoffKMultiplier: 1.5,
   // 類別計分的實際成績 S = 勝負 × resultWeight + 類別得分比例 × shareWeight
   resultWeight: 0.7,
@@ -211,14 +215,14 @@ export function seasonRegression(rating, opts) {
   return o.startRating + o.seasonRetain * (rating - o.startRating)
 }
 
-// 等級：定位期（已結算場數 < provisionalGames）回傳 PROVISIONAL_TIER；
+// 等級：已結算場數 < placementGames 才回傳 PROVISIONAL_TIER（預設 0，所以一律有等級）；
 // 否則由高到低找第一個 min <= rating 的等級。tiers 可替換（之後依分布調整）。
 export function tierOf(rating, gamesPlayed, opts) {
   const o = withDefaults(opts)
   const tiers = opts?.tiers ?? TIERS
   assertFinite(rating, 'rating')
   assertFinite(gamesPlayed, 'gamesPlayed')
-  if (gamesPlayed < o.provisionalGames) return PROVISIONAL_TIER
+  if (gamesPlayed < o.placementGames) return PROVISIONAL_TIER
   for (let i = tiers.length - 1; i >= 0; i--) {
     if (rating >= tiers[i].min) return tiers[i]
   }

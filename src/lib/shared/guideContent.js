@@ -267,7 +267,6 @@ export const GUIDE_CHAPTERS = [
             t: 'glossary',
             items: [
               { term: '積分', def: `每位玩家一個、跨聯盟共用的分數。新帳號從 ${GUIDE_FACTS_P4.startRating} 分開始，每週對戰結算後會上升或下降。詳見「積分與等級」一章。` },
-              { term: '定位期', def: `前 ${GUIDE_FACTS_P4.provisionalGames} 場已結算的對戰。這段期間只顯示「定位中」與完成場數，還不會顯示等級。` },
               { term: '等級', def: '由積分對應出來的級別，由低到高是青銅、白銀、黃金、白金、鑽石，以名稱、顏色與圖示呈現。' },
             ],
           },

@@ -60,9 +60,11 @@ test('部署煙霧測試與 404 規則的章節清單來源是 guideSlugs.mjs（
   assert.match(read('next.config.mjs'), /guideSlugs\.mjs/)
 })
 
-test('事實數字與程式一致：起始分數、定位期場數、起算年度、結束隔天結算', () => {
+test('事實數字與程式一致：起始分數、沒有定位期、上榜場數、起算年度、結束隔天結算', () => {
   assert.equal(GUIDE_FACTS_P4.startRating, RATING_DEFAULTS.startRating)
-  assert.equal(GUIDE_FACTS_P4.provisionalGames, RATING_DEFAULTS.provisionalGames)
+  assert.equal(GUIDE_FACTS_P4.placementGames, RATING_DEFAULTS.placementGames)
+  assert.equal(GUIDE_FACTS_P4.placementGames, 0, '沒有定位期：每個人一開始就有等級')
+  assert.equal(GUIDE_FACTS_P4.leaderboardMinGames, RATING_DEFAULTS.leaderboardMinGames)
   assert.equal(GUIDE_FACTS_P4.firstSeasonYear, Number(RATING_EPOCH_DATE.slice(0, 4)))
   // 對戰結束日當天不結算，結束的隔天起才結算
   const m = { a: 'A', b: 'B', winner: 'A', isTie: false, endDate: '2027-04-04' }
@@ -82,21 +84,21 @@ test('事實數字與程式一致：起始分數、定位期場數、起算年�
   assert.deepEqual(seasonBoundaries({ today: '2029-06-01' }), ['2028-01-01', '2029-01-01'], '賽季邊界是 epoch 之後每年的 1 月 1 日')
 })
 
-test('章節文字寫了這些事實：500 分起、前 10 場定位期、2027 起算、隔天結算、等級名稱', () => {
+test('章節文字寫了這些事實：500 分起、一開始就有等級、2027 起算、隔天結算、等級名稱', () => {
   const text = ratingText()
   assert.ok(text.includes(`${GUIDE_FACTS_P4.startRating} 分`), '要寫起始分數')
-  assert.ok(text.includes(`前 ${GUIDE_FACTS_P4.provisionalGames} 場`), '要寫定位期場數')
+  assert.ok(text.includes('一開始就有積分與等級'), '要寫一開始就有積分與等級')
+  assert.ok(!text.includes('定位'), '沒有定位期，教學不再提定位')
   assert.ok(text.includes(`${GUIDE_FACTS_P4.firstSeasonYear} 賽季`), '要寫從哪個賽季起算')
   assert.ok(/隔天結算/.test(text), '要寫結束的隔天結算')
   for (const t of TIERS) assert.ok(text.includes(t.name), `等級 ${t.name} 要寫在教學裡`)
-  assert.ok(text.includes(PROVISIONAL_TIER.name), '要寫「定位中」')
   assert.ok(text.includes('玩家積分排行'), '要寫在哪裡看（聯盟總覽的玩家積分排行）')
   assert.ok(text.includes('最近變動'), '要寫「最近變動」')
   assert.ok(text.includes('戰績分'), '表格欄位叫戰績分，要說明就是積分')
   assert.ok(text.includes('往起始分數靠攏'), '要寫新賽季積分會往起始分數靠攏（#522）')
 })
 
-test('教學提到的畫面名稱真的在總覽頁的積分區塊裡（玩家積分排行、戰績分、最近變動、名次、定位中）', () => {
+test('教學提到的畫面名稱真的在總覽頁的積分區塊裡（玩家積分排行、戰績分、最近變動、名次）', () => {
   const panel = read('src/components/overview/RatingPanel.js')
   for (const t of ['玩家積分排行', '戰績分', '最近變動', '名次']) assert.ok(panel.includes(t), `RatingPanel.js 要有「${t}」`)
   assert.equal(PROVISIONAL_TIER.name, '定位中')
@@ -131,13 +133,12 @@ test('不承諾排名、獎勵、百分比；排行頁、我的積分紀錄、�
   assert.match(read('src/lib/shared/ratingNotify.js'), /link: '\/rating'/, '通知連到積分排行頁')
 })
 
-test('名詞表有「積分」「定位期」「等級」，且數字取自 GUIDE_FACTS_P4', () => {
+test('名詞表有「積分」「等級」（沒有定位期），且數字取自 GUIDE_FACTS_P4', () => {
   const glossary = getGuideChapter('glossary').sections.find((s) => s.id === 'rating-terms')
   const terms = glossary.blocks.find((b) => b.t === 'glossary').items.map((i) => i.term)
-  assert.deepEqual(terms, ['積分', '定位期', '等級'])
+  assert.deepEqual(terms, ['積分', '等級'])
   const text = glossaryRatingText()
   assert.ok(text.includes(`${GUIDE_FACTS_P4.startRating} 分`))
-  assert.ok(text.includes(`前 ${GUIDE_FACTS_P4.provisionalGames} 場`))
   for (const t of TIERS) assert.ok(text.includes(t.name), `名詞表等級 ${t.name}`)
 })
 
@@ -154,7 +155,7 @@ test('不寫「贏一定加分、輸一定扣分」的絕對說法：寫「通�
   assert.ok(text.includes('通常贏球會加分'), '要寫「通常」')
   assert.ok(text.includes('多數情況會'), '要寫「多數情況」')
   assert.ok(text.includes('也可能反過來'), '要說明可能反過來，免得玩家以為是系統出錯')
-  // 教學說的反例真的存在（類別制聯盟、雙方都已過定位期）：強的一方險勝反而扣分、弱的一方小輸反而加分
+  // 教學說的反例真的存在（類別制聯盟、雙方都已有足夠場數）：強的一方險勝反而扣分、弱的一方小輸反而加分
   const base = { gamesA: 20, gamesB: 20, scoringType: 'Head-to-Head' }
   assert.ok(settleMatchup({ ...base, ratingA: 600, ratingB: 400, result: 'win', catShare: 0.55 }).deltaA < 0, '600 對 400，強方以 55% 險勝仍扣分')
   assert.ok(settleMatchup({ ...base, ratingA: 400, ratingB: 600, result: 'loss', catShare: 0.45 }).deltaA > 0, '400 對 600，弱方以 45% 小輸反而加分')

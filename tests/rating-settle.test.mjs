@@ -399,7 +399,8 @@ test('結算通知：每位玩家每次一則（system，連結 /rating），重
   const direct = settleMatchup({ ratingA: 500, ratingB: 500, gamesA: 0, gamesB: 0, scoringType: H2H, result: 'win', catShare: 0.8 })
   const r1 = (n) => (Math.round(n * 10) / 10).toFixed(1)
   assert.equal(a.title, `積分結算 +${r1(direct.deltaA)}：目前 ${(500 + direct.deltaA).toFixed(2)} 分`)
-  assert.match(a.body, /結算 1 場（1勝），定位中 1\/10。$/)
+  assert.match(a.body, /結算 1 場（1勝），白銀。$/)
+  assert.doesNotMatch(a.body, /定位中/)
   assert.equal(notices.find((n) => n.manager === 'ZZ-B').title, `積分結算 −${r1(-direct.deltaB)}：目前 ${(500 + direct.deltaB).toFixed(2)} 分`)
 
   const again = await settle({ now: afterDay(0) }) // 沒有變動：不寫、不通知

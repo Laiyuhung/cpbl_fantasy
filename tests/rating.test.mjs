@@ -429,12 +429,20 @@ test('tierOf：分數段邊界', () => {
   assert.equal(at(-50), 'bronze')
 })
 
-test('tierOf：新帳號 500 是白銀；定位期（未滿 10 場）回傳「定位中」', () => {
+test('tierOf：沒有定位期——新帳號（0 場）500 就是白銀，任何場數都回真實等級；只有 placementGames 設大於 0 才會有「定位中」', () => {
+  assert.equal(RATING_DEFAULTS.placementGames, 0)
+  assert.equal(tierOf(500, 0).name, '白銀')
   assert.equal(tierOf(500, 10).name, '白銀')
-  assert.equal(tierOf(800, 9), PROVISIONAL_TIER)
-  assert.equal(tierOf(800, 0).name, '定位中')
+  assert.equal(tierOf(800, 0).name, '鑽石')
+  assert.equal(tierOf(800, 9).name, '鑽石')
+  assert.notEqual(tierOf(800, 9), PROVISIONAL_TIER)
   assert.equal(tierOf(800, 10).name, '鑽石')
-  assert.equal(tierOf(800, 3, { provisionalGames: 3 }).name, '鑽石')
+  // 前 10 場只影響 K（加減分幅度），不影響等級顯示
+  assert.equal(RATING_DEFAULTS.provisionalGames, 10)
+  assert.equal(kFactor({ gamesA: 0, gamesB: 0 }), RATING_DEFAULTS.kProvisional)
+  // 要開回定位期只需把 placementGames 設大於 0（保留機制）
+  assert.equal(tierOf(800, 3, { placementGames: 5 }), PROVISIONAL_TIER)
+  assert.equal(tierOf(800, 5, { placementGames: 5 }).name, '鑽石')
 })
 
 test('tierOf：等級表含 key／中文名／順序，由低到高；可替換分數段', () => {

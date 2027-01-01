@@ -94,7 +94,7 @@ export const listEligibleRatings = (minGames) => pagedQuery(() => supabase
   .select('manager_id, rating, games, last_batch_date')
   .gte('games', minGames)
   .order('manager_id', { ascending: true }))
-/** 自己的戰績分列（定位期或還沒有資料時不在上面的榜單裡；沒有列＝新帳號） */
+/** 自己的戰績分列（還沒有結算對戰時不在上面的榜單裡；沒有列＝新帳號） */
 export const findRatingFor = (managerId) => supabase
   .from('manager_ratings').select('manager_id, rating, games, last_batch_date').eq('manager_id', managerId).maybeSingle()
 /** 選擇不在排行榜顯示的玩家（只選 id，約一兩個人到幾十個）。欄位由 20270175 新增：還沒套用時回傳「欄位不存在」的錯誤，由 service 容錯 */

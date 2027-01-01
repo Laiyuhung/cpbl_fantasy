@@ -13,8 +13,10 @@ const read = (p) => readFileSync(new URL(p, import.meta.url), 'utf8')
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
 const row = (n, rating, games = 12, extra = {}) => ({ manager_id: id(n), rating, games, last_batch_date: '2027-04-11', ...extra })
 
-test('門檻不寫死：上榜場數就是 rating.js 的定位期場數；9 場不上榜、10 場上榜', () => {
-  assert.equal(LEADERBOARD_MIN_GAMES, RATING_DEFAULTS.provisionalGames)
+test('門檻不寫死：上榜場數取自 rating.js 的 leaderboardMinGames（1）；0 場不上榜、1 場上榜；與 K 用的 provisionalGames 無關', () => {
+  assert.equal(LEADERBOARD_MIN_GAMES, RATING_DEFAULTS.leaderboardMinGames)
+  assert.equal(LEADERBOARD_MIN_GAMES, 1)
+  assert.notEqual(LEADERBOARD_MIN_GAMES, RATING_DEFAULTS.provisionalGames)
   const { total, ranked } = rankEligible([row(1, 500, LEADERBOARD_MIN_GAMES - 1), row(2, 500, LEADERBOARD_MIN_GAMES)])
   assert.equal(total, 1)
   assert.equal(ranked[0].manager_id, id(2))
@@ -144,12 +146,12 @@ test('我的名次：已上榜有名次與前 N%；隱藏的我也有名次與�
   assert.deepEqual([first.rank, first.percentile, first.hidden], [1, 34, false])
 })
 
-test('我的名次：定位期顯示目前積分與場數；沒有 manager_ratings 列的新帳號是 500／0 場；都不給名次', () => {
+test('我的名次：尚未上榜（0 場或沒有 manager_ratings 列）顯示目前積分、場數與真實等級（沒有定位中）；provisional 旗標＝尚未上榜、不給名次', () => {
   const { ranked, total } = rankEligible([row(1, 600)])
-  const prov = buildMe({ meId: id(9), ranked, total, ratingRow: { manager_id: id(9), rating: 512.345, games: 4, last_batch_date: '2027-04-11' }, hidden: false })
-  assert.deepEqual([prov.provisional, prov.rating, prov.games, prov.tier, 'rank' in prov, 'percentile' in prov], [true, 512.35, 4, 'provisional', false, false])
+  const zero = buildMe({ meId: id(9), ranked, total, ratingRow: { manager_id: id(9), rating: 512.345, games: 0, last_batch_date: null }, hidden: false })
+  assert.deepEqual([zero.provisional, zero.rating, zero.games, zero.tier, 'rank' in zero, 'percentile' in zero], [true, 512.35, 0, 'silver', false, false])
   const fresh = buildMe({ meId: id(8), ranked, total, ratingRow: null, hidden: false })
-  assert.deepEqual([fresh.provisional, fresh.rating, fresh.games, fresh.tier], [true, 500, 0, 'provisional'])
+  assert.deepEqual([fresh.provisional, fresh.rating, fresh.games, fresh.tier], [true, 500, 0, 'silver'])
   const bad = buildMe({ meId: id(7), ranked, total, ratingRow: { rating: 'x', games: 'y' }, hidden: true })
   assert.deepEqual([bad.rating, bad.games, bad.hidden], [500, 0, true])
 })
@@ -217,13 +219,13 @@ test('排行頁：頁面存在、用 Leaderboard 元件；robots 不給搜尋引
   assert.match(robots, /'\/rating'/)
 })
 
-test('Leaderboard 元件：用同一個 API 模組、空狀態文字與 #484 一致、等級說明沿用 TierLegend、定位期門檻不寫死', () => {
+test('Leaderboard 元件：用同一個 API 模組、空狀態文字與 #484 一致、等級說明沿用 TierLegend、沒有定位期（上榜門檻取自 RATING_DEFAULTS.leaderboardMinGames）', () => {
   const src = read('../src/components/rating/Leaderboard.js')
   assert.match(src, /from '@\/lib\/client\/api\/rating'/)
-  assert.match(src, /賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 \{PROVISIONAL_GAMES\} 場為定位期/)
+  assert.match(src, /賽季開始後，每週對戰結算完成，這裡會顯示積分與等級。/)
   assert.match(src, /<TierLegend \/>/)
   const code = src.split(/\r?\n/).filter((l) => !l.trim().startsWith('//')).join('\n')
-  assert.doesNotMatch(code, /\b10\b 場/) // 場數用 PROVISIONAL_GAMES，不寫死（註解除外）
+  assert.doesNotMatch(code, /\b10\b 場/) // 場數取自 RATING_DEFAULTS，不寫死（註解除外）
   assert.doesNotMatch(src, /聯盟強度|實力分|錨點|LSI/) // 與 #523 的原則一致：畫面文字不提算法
   assert.match(src, /role="switch"/)
   assert.match(src, /aria-checked=\{me\.hidden\}/)

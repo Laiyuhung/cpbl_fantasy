@@ -7,10 +7,11 @@ import TierBadge from '@/components/rating/TierBadge'
 import { getLeaderboard, setRatingPrivacy } from '@/lib/client/api/rating'
 import { errMsg } from '@/lib/client/clientError'
 import { LEADERBOARD_TIER_KEYS, correctedPage } from '@/lib/shared/ratingLeaderboard'
-import { deltaDisplay, DELTA_TONE_CLASSES, PROVISIONAL_GAMES } from '@/lib/shared/ratingTiers'
+import { deltaDisplay, DELTA_TONE_CLASSES } from '@/lib/shared/ratingTiers'
+import { RATING_DEFAULTS } from '@/lib/shared/rating'
 
 // 全站積分排行頁的內容（#484 PR 7）。資料來自 GET /api/ratings/leaderboard。
-//   · 「我的名次」卡片：已上榜顯示名次與前 N%；定位期顯示「定位中 n/10」與目前積分；可以選擇不在榜單顯示自己。
+//   · 「我的名次」卡片：已上榜顯示名次與前 N%；還沒有結算對戰時顯示目前積分與等級、沒有名次；可以選擇不在榜單顯示自己。
 //   · 榜單：只有完成 10 場的玩家；等級篩選、分頁。名次是全站名次（含選擇隱藏的人），所以篩選或隱藏後名次會跳號。
 //   · 開季初榜單會很空：空狀態要說清楚怎麼來。
 //   · 讀取一律不用瀏覽器快取（見 getLeaderboard）；頁碼超過總頁數時（有人剛隱藏、最後一頁空了）自動回到最後一頁再讀。
@@ -71,7 +72,7 @@ function MyCard({ me, privacy, saving, privacyError, onToggle }) {
       </div>
       {me.provisional && (
         <p data-testid="lb-me-note" className="mt-3 text-sm text-slate-700 dark:text-slate-300">
-          完成 {PROVISIONAL_GAMES} 場已結算的對戰後，才會上榜並顯示等級；目前已完成 {me.games} 場。
+          你的積分與等級從一開始就有（起始分 {RATING_DEFAULTS.startRating} 分）；完成 {RATING_DEFAULTS.leaderboardMinGames} 場已結算的對戰後會出現在榜上並有名次；目前已完成 {me.games} 場。
         </p>
       )}
 
@@ -142,7 +143,7 @@ function EmptyBoard() {
         <TierBadge tier="diamond" iconOnly size="sm" />
       </div>
       <p className="font-bold text-slate-700 dark:text-slate-200">還沒有人上榜</p>
-      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級；前 {PROVISIONAL_GAMES} 場為定位期。</p>
+      <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">賽季開始後，每週對戰結算完成，這裡會顯示積分與等級。</p>
     </div>
   )
 }
