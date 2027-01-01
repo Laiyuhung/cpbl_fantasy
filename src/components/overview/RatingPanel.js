@@ -144,6 +144,11 @@ export default function RatingPanel({ leagueId, myManagerId }) {
       {state.phase === 'ready' && (!data?.hasData || !data.players?.length) && <EmptyBoard />}
       {state.phase === 'ready' && data?.hasData && data.players?.length > 0 && (
         <>
+          {data.isTestLeague && (
+            <p data-testid="rating-test-note" className="mb-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200">
+              這是測試聯盟：對戰不計入積分，這裡只列出成員目前的帳號積分。
+            </p>
+          )}
           <div className={`${SURFACE} overflow-hidden`}>
             <div className={`hidden @xl:grid items-center gap-x-3 @xl:grid-cols-[2.5rem_minmax(0,1fr)_8rem_4.5rem_3.5rem_4.5rem] px-3 py-2 text-xs font-bold text-slate-600 dark:text-slate-400 border-b border-slate-100 dark:border-slate-800`} aria-hidden="true">
               <span className="text-center">名次</span><span>玩家</span><span>等級</span><span className="text-right">戰績分</span><span className="text-right">場數</span><span className="text-right">最近變動</span>

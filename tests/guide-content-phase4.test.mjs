@@ -179,7 +179,7 @@ test('「測試用的聯盟不計入積分」綁到程式：結算服務與排�
   const service = read('src/lib/server/domains/rating/service.js')
   assert.match(service, /repo\.listTestLeagueIds\(\)/, '結算服務要讀測試聯盟名單')
   assert.match(service, /!testLeagueIds\.has\(r\.league_id\)/, '結算服務要把測試聯盟的對戰濾掉')
-  assert.match(read('src/lib/server/domains/rating/leagueRatings.js'), /isTestLeague\(/, '排行 API 對測試聯盟不回資料')
+  assert.match(read('src/lib/server/domains/rating/leagueRatings.js'), /isTestLeague\(/, '排行 API 仍用嚴格模式判斷測試聯盟（只用來標 isTestLeague，不影響結算排除）')
 })
 
 test('教學與總覽頁積分排行一致：等級說明不寫聯盟強度、欄位標題只在寬版面、教學指向「等級說明」（#522）', () => {
