@@ -187,3 +187,15 @@ test('教學與總覽頁積分排行一致：等級說明不寫聯盟強度、�
   assert.ok(text.includes('寬版面的欄位標題叫「戰績分」'), '教學要說明欄位標題只在寬版面')
   assert.ok(text.includes('總覽頁積分排行下方的「等級說明」'), '教學要指向「等級說明」')
 })
+
+test('總覽的積分排行：有成員就列出（全員 0 場也是），教學不能再說「只會顯示說明文字」是因為還沒結算（#550）', async () => {
+  const { buildLeagueBoard } = await import('../src/lib/shared/ratingBoard.js')
+  const out = buildLeagueBoard({ members: [{ manager_id: 'A', nickname: 'a' }, { manager_id: 'B', nickname: 'b' }], ratings: [], deltas: new Map() })
+  assert.equal(out.hasData, true)
+  assert.ok(out.players.every((p) => p.rating === RATING_DEFAULTS.startRating && p.games === 0))
+  const text = ratingText()
+  assert.ok(!text.includes('還沒有任何一週結算完成時'), '舊說法：還沒結算時只顯示說明文字')
+  assert.ok(text.includes('只有聯盟還沒有成員，或是測試用的聯盟'), '空狀態只剩沒有成員與測試聯盟')
+  assert.ok(text.includes('尚未上榜'), '我的名次未上榜時顯示「尚未上榜」')
+  assert.ok(read('src/components/rating/Leaderboard.js').includes('尚未上榜'))
+})
