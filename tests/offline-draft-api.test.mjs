@@ -19,7 +19,7 @@ const P = Array.from({ length: 12 }, (_, i) => `00000000-0000-4000-8000-00000000
 const ROSTER = { C: 1, BN: 2, NA: 1 } // 每隊 3 人
 
 let calls
-function setup({ draftType = 'Manual Entry', orderType = 'snake', row = null, entries = [], deadline = null, start = '2030.3.28' } = {}) {
+function setup({ picks = [], draftType = 'Manual Entry', orderType = 'snake', row = null, entries = [], deadline = null, start = '2030.3.28' } = {}) {
   calls = []
   db.calls.length = 0
   db.tables = {
@@ -27,6 +27,8 @@ function setup({ draftType = 'Manual Entry', orderType = 'snake', row = null, en
     league_statuses: [{ league_id: L, status: 'pre-draft' }],
     league_members: M.map((id, i) => ({ league_id: L, manager_id: id, nickname: `ZZ 隊 ${i + 1}`, role: i === 0 ? 'Commissioner' : i === 1 ? 'Co-Commissioner' : 'member', joined_at: `2027-01-0${i + 1}` })),
     league_offline_drafts: row ? [{ league_id: L, ...row }] : [],
+    draft_picks: picks.map((p) => ({ league_id: L, ...p })),
+    player_list: P.map((id, i) => ({ player_id: id, name: `ZZ 球員${i}`, team: '測試隊', identity: i === 0 ? 'foreigner' : 'local' })),
     league_offline_draft_entries: entries.map((e) => ({ draft_id: D, manager_id: e.managerId, slot: e.slot, player_id: e.playerId })),
   }
   const rec = (fn, out) => (b) => { calls.push({ fn, body: b }); return typeof out === 'function' ? out(b) : out }
@@ -67,6 +69,23 @@ test('讀取（草稿中）：一般成員只看到狀態與完成幾隊；管�
   assert.deepEqual(admin.teams.map((t) => t.count), [3, 1, 0, 0])
   const site = await run(() => svc.getOfflineDraft(L, { userId: 'x', role: null, isSiteAdmin: true }))
   assert.equal(site.draftId, D, '網站管理員也看得到')
+})
+
+test('讀取（逐輪）：登錄中只有管理員拿到籤表；已送出時所有成員拿到籤表與球員名稱', async () => {
+  const picks = Array.from({ length: 6 }, (_, i) => ({ round_number: i < 3 ? 1 : 2, pick_number: i + 1, manager_id: M[i % 3], player_id: null }))
+  setup({ row: draftRow(), entries: someEntries(), picks })
+  const member = await run(() => svc.getOfflineDraft(L, { userId: M[2], role: 'member' }))
+  assert.ok(!('picks' in member) && !('players' in member))
+  const admin = await run(() => svc.getOfflineDraft(L, { userId: M[0], role: 'Commissioner' }))
+  assert.deepEqual(admin.picks.map((p) => p.pickNumber), [1, 2, 3, 4, 5, 6])
+  assert.equal(admin.picks[4].round, 2); assert.equal(admin.picks[0].nickname, 'ZZ 隊 1')
+  assert.equal(admin.draftOrderType, 'snake'); assert.equal(admin.orderDecided, false)
+  assert.ok(!('players' in admin))
+  const done = picks.map((p, i) => ({ ...p, player_id: P[i] }))
+  setup({ row: draftRow({ state: 'submitted' }), picks: done })
+  const m2 = await run(() => svc.getOfflineDraft(L, { userId: M[3], role: 'member' }))
+  assert.equal(m2.picks[1].playerId, P[1]); assert.equal(m2.players[P[1]].name, 'ZZ 球員1')
+  assert.deepEqual(Object.keys(m2.players[P[0]]).sort(), ['identity', 'name', 'team'])
 })
 
 // ── 開始登錄 ──

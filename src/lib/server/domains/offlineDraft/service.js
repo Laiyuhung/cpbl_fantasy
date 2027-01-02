@@ -62,6 +62,8 @@ export async function getOfflineDraft(leagueId, { userId, role, isSiteAdmin = fa
     rounds: getActiveRosterLimit(s.roster_positions || {}),
     foreignerActiveLimit: s.foreigner_active_limit ?? null,
     foreignerOnTeamLimit: s.foreigner_on_team_limit ?? null,
+    draftOrderType: s.draft_order_type || 'snake',
+    orderDecided: Boolean(s.draft_order_decided_at),
     totalTeams: members.length,
     isAdmin,
   }
@@ -89,8 +91,38 @@ export async function getOfflineDraft(leagueId, { userId, role, isSiteAdmin = fa
     submittedAt: row.submitted_at,
     completedTeams,
   }
-  if (!isAdmin) return out
-  return { ...out, draftId: row.draft_id, revision: row.revision, entries, teams: members.map((m) => ({ ...m, count: counts.get(m.managerId) })) }
+  // 逐輪顯示的籤表：登錄中只給管理員（決定 5.5：成員只看狀態）；已送出的選秀結果所有成員都看得到（與選秀紀錄頁相同）
+  const withPicks = async (o, { submitted }) => {
+    const { picks, players } = await loadPicks(leagueId, members, { withPlayers: submitted })
+    return submitted ? { ...o, picks, players } : { ...o, picks }
+  }
+  if (!isAdmin) return row.state === 'submitted' ? withPicks(out, { submitted: true }) : out
+  const adminOut = { ...out, draftId: row.draft_id, revision: row.revision, entries, teams: members.map((m) => ({ ...m, count: counts.get(m.managerId) })) }
+  return withPicks(adminOut, { submitted: row.state === 'submitted' })
+}
+
+/**
+ * 籤表 → [{ pickNumber, round, managerId, nickname, playerId? }]（依 pick_number）。已送出時另附 players：{ [playerId]: { name, team, identity } }（只含被選走的球員）。
+ * 只讀 draft_picks 與 player_list 的固定欄位，不回傳其他資料。
+ */
+async function loadPicks(leagueId, members, { withPlayers }) {
+  const { data, error } = await repo.listPicks(leagueId)
+  if (error) throw dbFail(error)
+  const names = new Map(members.map((m) => [m.managerId, m.nickname]))
+  const picks = (data || []).map((r) => {
+    const pick = { pickNumber: r.pick_number, round: r.round_number, managerId: r.manager_id, nickname: names.get(r.manager_id) ?? '未知玩家' }
+    if (withPlayers && r.player_id) pick.playerId = r.player_id
+    return pick
+  })
+  if (!withPlayers) return { picks, players: {} }
+  const ids = [...new Set(picks.map((p) => p.playerId).filter(Boolean))]
+  const players = {}
+  for (let i = 0; i < ids.length; i += 100) {
+    const { data: rows, error: pErr } = await repo.listPlayersByIds(ids.slice(i, i + 100))
+    if (pErr) throw dbFail(pErr)
+    for (const p of rows || []) players[p.player_id] = { name: p.name, team: p.team || null, identity: p.identity || null }
+  }
+  return { picks, players }
 }
 
 async function notifyMany(recipients, payload, tag) {
