@@ -414,8 +414,8 @@ try {
   // 18. 沒有快取（全新分頁，sessionStorage 是空的）＋ bootstrap 失敗走 legacy：要打 1 次 /api/username
   currentStep = '18'
   server.bootstrapFails = true
+  // 注意：不要對 page4 再 clock.install()——page.clock 是整個 context 共用的，重裝會把 page3 已快轉過的時間倒回去
   const page4 = await context.newPage()
-  await page4.clock.install()
   const has4 = (text) => page4.locator('aside.sidebar-aside').getByText(text, { exact: true }).count().then((n) => n > 0)
   const username18 = hits.username
   await page4.goto(`${base}/guide`, { waitUntil: 'load', timeout: 120000 })
