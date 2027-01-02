@@ -9,6 +9,26 @@ const STORAGE_KEY = 'username_info_v1';
 const usernameCache = new Map();
 const usernameInFlight = new Map();
 
+// 快取屬於哪個帳號（#563）：cookie 的登入者換了（A → B → A）就把舊帳號的記憶體與 sessionStorage 快取全部作廢，
+// 不沿用最多 5 分鐘前的舊資料（A 可能已被降權）。generation 每次作廢加 1：作廢之前送出、之後才回來的請求不能回填快取。
+let activeUserId = '';
+let generation = 0;
+
+function resetCache() {
+  usernameCache.clear();
+  usernameInFlight.clear();
+  generation += 1;
+  try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+}
+
+// 每個入口先呼叫：登入者和快取的主人不同就清空，並改成新的主人
+function syncActiveUser(userId) {
+  if (userId === activeUserId) return;
+  // 第一次（重新整理頁面後模組是全新的）沒有舊主人：不清 sessionStorage，讓同一帳號 5 分鐘內的快取照常沿用（readStored 會比對 userId）
+  if (activeUserId) resetCache();
+  activeUserId = userId;
+}
+
 const getCurrentUserId = getMyManagerId;
 
 function readStored(userId) {
@@ -34,6 +54,8 @@ async function fetchUsernameRaw() {
 export async function getUsernameInfo({ forceRefresh = false } = {}) {
   const userId = getCurrentUserId();
   if (!userId) return fetchUsernameRaw();
+  syncActiveUser(userId);
+  const startedGeneration = generation;
 
   if (!forceRefresh) {
     const hit = usernameCache.get(userId);
@@ -49,11 +71,14 @@ export async function getUsernameInfo({ forceRefresh = false } = {}) {
   const request = (async () => {
     try {
       const data = await fetchUsernameRaw();
-      usernameCache.set(userId, { at: Date.now(), data });
-      writeStored(userId, data);
+      // 等回應的期間登入者換了、或快取被清掉（登出、換帳號）：這份資料可能是舊帳號的，只回給呼叫端，不寫進快取
+      if (generation === startedGeneration && getCurrentUserId() === userId) {
+        usernameCache.set(userId, { at: Date.now(), data });
+        writeStored(userId, data);
+      }
       return data;
     } finally {
-      usernameInFlight.delete(userId);
+      if (usernameInFlight.get(userId) === request) usernameInFlight.delete(userId);
     }
   })();
 
@@ -77,9 +102,12 @@ export async function getCurrentUsername({ forceRefresh = false } = {}) {
 
 // 其他 API（例如 navbar bootstrap）已經拿到同樣的使用者資料時，直接填入快取，省掉一次 /api/username。
 // info 的欄位要和 /api/username 的回應一致：{ name, email_verified, must_change_password, is_admin }
+// info.userId 要和「現在」cookie 的登入者一致才寫：較早送出的回應（A）在帳號切到 B 之後才回來時不能寫進 B 的快取（#563）。
 export function primeUsernameInfo(info) {
   const userId = getCurrentUserId();
   if (!userId || !info || typeof info.name !== 'string') return;
+  if (!info.userId || String(info.userId) !== userId) return;
+  syncActiveUser(userId);
   const isAdmin = Boolean(info.is_admin ?? info.isAdmin);
   const data = {
     name: info.name,
@@ -93,7 +121,6 @@ export function primeUsernameInfo(info) {
 }
 
 export function clearUsernameCache() {
-  usernameCache.clear();
-  usernameInFlight.clear();
-  try { sessionStorage.removeItem(STORAGE_KEY); } catch { /* ignore */ }
+  resetCache();
+  activeUserId = '';
 }

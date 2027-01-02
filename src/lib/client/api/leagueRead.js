@@ -3,6 +3,7 @@
 // 原本分散在 src/lib/client/*BootstrapClient.js 與 leagueOverviewClient.js（#320 搬來這裡）。
 import { apiFetch } from '@/lib/client/apiFetch';
 import { primeUsernameInfo } from '@/lib/client/usernameClient';
+import { getMyManagerId } from '@/lib/client/currentUser';
 
 // ───────────── 首頁（/api/home/bootstrap） ─────────────
 let homeBootstrapCache = null;
@@ -63,7 +64,10 @@ export async function getNavbarBootstrap({ forceRefresh = false } = {}) {
   const seq = navbarBootstrapCache.seq;
   const request = apiFetch('/api/navbar/bootstrap', { fallbackError: '讀取導覽列資料失敗' })
     .then((data) => {
-      if (seq === navbarBootstrapCache.seq) {
+      // 回應裡的使用者和「現在」cookie 的登入者不同（帳號在等回應時切換了）：不寫快取，否則新帳號會讀到舊帳號的資料（#563）
+      const ownerId = data?.user?.userId ? String(data.user.userId) : '';
+      const sameUser = !ownerId || ownerId === getMyManagerId();
+      if (seq === navbarBootstrapCache.seq && sameUser) {
         navbarBootstrapCache.data = data;
         navbarBootstrapCache.fetchedAt = Date.now();
         // 同一份使用者資料順便填進 /api/username 的快取，之後各頁不必再打一次
