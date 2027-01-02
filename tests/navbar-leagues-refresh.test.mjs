@@ -178,19 +178,26 @@ test('控制器：使用者登出後，遲到的重讀回應不能把清單寫�
   assert.equal(state.user, null)
 })
 
-test('控制器：重讀時伺服器說已是訪客或回應是別的使用者：不寫入，但算讀過（不會每次切頁都再打）', async () => {
+test('控制器：重讀讀到訪客：不清空側欄（可能是伺服器暫時無法確認登入），但算讀過（不會每次切頁都再打）', async () => {
   const { state, calls, controller } = await loggedIn()
   state.now += MIN
   const p1 = controller.maybeRefresh()
   calls.bootstrap.at(-1).d.resolve(guestBody())
   assert.equal(await p1, false)
   assert.deepEqual(state.leagues, ['old'])
+  assert.equal(state.user.userId, U1)
+  assert.equal(controller.getLastFetchedAt(), state.now)
   assert.equal(controller.maybeRefresh(), null)
+})
+
+test('控制器：重讀讀到別的使用者（別的分頁換了帳號）：視為較新的身分，切換過去並寫入新帳號的清單', async () => {
+  const { state, calls, controller } = await loggedIn()
   state.now += MIN
-  const p2 = controller.maybeRefresh()
+  const p = controller.maybeRefresh()
   calls.bootstrap.at(-1).d.resolve(userBody(['x'], 'someone-else'))
-  assert.equal(await p2, false)
-  assert.deepEqual(state.leagues, ['old'])
+  assert.equal(await p, true)
+  assert.equal(state.user.userId, 'someone-else')
+  assert.deepEqual(state.leagues, ['x'])
 })
 
 // 審查必修 2：舊的 auth-changed 回應晚於新的 focus 重讀回來
@@ -375,19 +382,20 @@ test('切換帳號：A 的聯盟資料在 B 寫入後才回來 → 不覆蓋 B',
   assert.equal(state.user.userId, 'uB')
 })
 
-test('切換帳號：A 的 focus 重讀先讀到 B（不寫入），之後 B 的身分同步照常寫入，再 focus 以 B 的身分更新', async () => {
+test('切換帳號：A 的 focus 重讀先讀到 B → 立刻切換成 B；之後較早送出的 B 身分同步回來不影響，再 focus 以 B 的身分更新', async () => {
   const { state, calls, controller } = await loggedInAsAdminA()
   state.now += MIN
   const auth = controller.hydrate({ forceRefresh: true })
   const authReq = calls.bootstrap.at(-1)
   const focus = controller.maybeRefresh()
   calls.bootstrap.at(-1).d.resolve(userBody(['B-league'], 'uB'))
-  assert.equal(await focus, false, '回應是 B、側欄還是 A：重讀不寫入')
-  assert.equal(state.user.userId, 'uA')
-  authReq.d.resolve(userBody(['B-league'], 'uB'))
-  assert.equal(await auth, true)
+  assert.equal(await focus, true)
   assert.equal(state.user.userId, 'uB')
   assert.equal(state.user.isAdmin, false)
+  assert.deepEqual(state.leagues, ['B-league'])
+  authReq.d.resolve(userBody(['B-league-older'], 'uB'))
+  assert.equal(await auth, false, '較早送出的身分同步已被較新的重讀取代')
+  assert.equal(state.user.userId, 'uB')
   assert.deepEqual(state.leagues, ['B-league'])
 
   state.now += MIN
@@ -439,6 +447,205 @@ test('同一使用者：身分同步進行中，較晚送出的 leagues-changed 
   assert.equal(state.user.name, 'renamed')
   assert.equal(state.user.isAdmin, true)
   assert.deepEqual(state.leagues, ['newer'])
+})
+
+// 第三輪複審必修 1：較舊的訪客回應不能清掉較新、已確認登入的結果
+test('交錯：舊 auth-changed 回訪客，較新的 focus 已讀到登入（乙）→ 舊訪客回應不清空，31 秒後仍會重讀', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve(userBody(['B']))
+  assert.equal(await focus, true)
+  assert.deepEqual(state.leagues, ['B'])
+  authReq.d.resolve(guestBody())
+  assert.equal(await auth, false)
+  assert.equal(state.user.userId, U1)
+  assert.deepEqual(state.leagues, ['B'])
+  assert.equal(controller.getUserId(), U1)
+  state.now += MIN + 1000
+  assert.ok(controller.maybeRefresh(), '使用者沒被清掉，之後照常重讀')
+})
+
+test('交錯：較早送出的 focus（登入）晚於較新的 auth-changed（訪客）回來 → 維持訪客，不把登入寫回', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const focus = controller.maybeRefresh()
+  const focusReq = calls.bootstrap.at(-1)
+  const auth = controller.hydrate({ forceRefresh: true })
+  calls.bootstrap.at(-1).d.resolve(guestBody())
+  await auth
+  assert.equal(state.user, null)
+  focusReq.d.resolve(userBody(['A']))
+  assert.equal(await focus, false)
+  assert.equal(state.user, null)
+  assert.deepEqual(state.leagues, [])
+  assert.equal(controller.getUserId(), '')
+})
+
+test('交錯：重讀讀到訪客（不算身分證據）時，較早送出的登入身分同步照常寫入', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve(guestBody())
+  assert.equal(await focus, false)
+  assert.equal(state.user.userId, U1, '重讀讀到訪客不清空')
+  authReq.d.resolve({ ...userBody(['renamed-league']), user: { userId: U1, name: 'renamed', is_admin: false } })
+  assert.equal(await auth, true)
+  assert.equal(state.user.name, 'renamed')
+  assert.deepEqual(state.leagues, ['renamed-league'])
+})
+
+test('重讀不改「暫停開放建立聯盟」的狀態（只有初次載入與 auth-changed 會改）', async () => {
+  const { state, calls, controller } = await loggedIn()
+  assert.equal(state.createLeagueDisabled, false)
+  state.now += MIN
+  const p = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve({ ...userBody(['x']), createLeagueDisabled: true })
+  await p
+  assert.equal(state.createLeagueDisabled, false)
+})
+
+// 第三輪複審必修 2：換帳號時立刻清掉舊帳號的清單
+function trackLeagues(ctx) {
+  const history = []
+  const orig = ctx.state
+  let value = orig.leagues
+  Object.defineProperty(orig, 'leagues', { configurable: true, get: () => value, set: (v) => { value = v; history.push(v) } })
+  return history
+}
+
+test('切換帳號走 bootstrap：先清空舊清單，再寫入新帳號的清單', async () => {
+  const ctx = await loggedInAsAdminA()
+  const history = trackLeagues(ctx)
+  const auth = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.resolve(userBody(['B-league'], 'uB'))
+  await auth
+  assert.deepEqual(history, [[], ['B-league']])
+})
+
+async function switchToBViaLegacy() {
+  const ctx = await loggedInAsAdminA()
+  const auth = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.reject(new Error('500'))
+  await flush()
+  ctx.calls.legacy.at(-1).d.resolve({ createLeagueDisabled: false, user: { userId: 'uB', name: 'name-uB', is_admin: false } })
+  await flush()
+  return { ...ctx, auth }
+}
+
+test('切換帳號走 legacy：B 的身分出現時 A 的清單已清空，等 B 的聯盟期間不顯示 A 的', async () => {
+  const { state, calls, auth } = await switchToBViaLegacy()
+  assert.equal(state.user.userId, 'uB')
+  assert.equal(state.user.isAdmin, false)
+  assert.deepEqual(state.leagues, [], '等待 B 的聯盟時不能顯示 A 的')
+  assert.equal(calls.managers.at(-1).uid, 'uB')
+  calls.managers.at(-1).d.resolve(['B-league'])
+  assert.equal(await auth, true)
+  assert.deepEqual(state.leagues, ['B-league'])
+})
+
+test('切換帳號走 legacy：B 的聯盟請求網路失敗 → 不顯示 A 的清單；下一次觸發馬上重試並顯示 B 的', async () => {
+  const { state, calls, controller, auth } = await switchToBViaLegacy()
+  calls.managers.at(-1).d.reject(new Error('network'))
+  assert.equal(await auth, false)
+  assert.deepEqual(state.leagues, [])
+  assert.equal(state.user.userId, 'uB')
+  const retry = controller.maybeRefresh()
+  assert.ok(retry, '新帳號還沒讀過聯盟，不受 30 秒下限限制')
+  calls.bootstrap.at(-1).d.resolve(userBody(['B-league'], 'uB'))
+  assert.equal(await retry, true)
+  assert.deepEqual(state.leagues, ['B-league'])
+})
+
+test('切換帳號走 legacy：A 之前送出的 leagues-changed 晚回來也不寫進 B', async () => {
+  const ctx = await loggedInAsAdminA()
+  const lc = ctx.controller.refreshManagerLeagues()
+  const lcReq = ctx.calls.managers.at(-1)
+  const auth = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.reject(new Error('500'))
+  await flush()
+  ctx.calls.legacy.at(-1).d.resolve({ createLeagueDisabled: false, user: { userId: 'uB', name: 'name-uB' } })
+  await flush()
+  lcReq.d.resolve(['A-league'])
+  assert.equal(await lc, false)
+  assert.deepEqual(ctx.state.leagues, [])
+  ctx.calls.managers.at(-1).d.resolve(['B-league'])
+  await auth
+  assert.deepEqual(ctx.state.leagues, ['B-league'])
+})
+
+test('同一使用者走 legacy（bootstrap 失敗）且聯盟讀取失敗 → 保留原本的清單', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const auth = controller.hydrate({ forceRefresh: true })
+  calls.bootstrap.at(-1).d.reject(new Error('500'))
+  await flush()
+  calls.legacy.at(-1).d.resolve({ createLeagueDisabled: false, user: { userId: U1, name: 'name-u1' } })
+  await flush()
+  assert.deepEqual(state.leagues, ['old'], '同一使用者不清空')
+  calls.managers.at(-1).d.reject(new Error('network'))
+  assert.equal(await auth, false)
+  assert.deepEqual(state.leagues, ['old'])
+  assert.equal(state.user.userId, U1)
+})
+
+test('legacy 聯盟讀取進行中使用者登出 → 回來不寫入', async () => {
+  const { state, calls, controller, auth } = await switchToBViaLegacy()
+  controller.logout()
+  calls.managers.at(-1).d.resolve(['B-league'])
+  assert.equal(await auth, false)
+  assert.equal(state.user, null)
+  assert.deepEqual(state.leagues, [])
+})
+
+test('切換帳號後 B 自己的 leagues-changed 正常寫入；A 更早的請求不寫', async () => {
+  const ctx = await loggedInAsAdminA()
+  const lcA = ctx.controller.refreshManagerLeagues()
+  const lcAReq = ctx.calls.managers.at(-1)
+  const auth = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.resolve(userBody(['B-league'], 'uB'))
+  await auth
+  const lcB = ctx.controller.refreshManagerLeagues()
+  assert.equal(ctx.calls.managers.at(-1).uid, 'uB')
+  ctx.calls.managers.at(-1).d.resolve(['B-league', 'B2'])
+  assert.equal(await lcB, true)
+  lcAReq.d.resolve(['A-league'])
+  assert.equal(await lcA, false)
+  assert.deepEqual(ctx.state.leagues, ['B-league', 'B2'])
+})
+
+test('切換帳號：A 的重讀進行中讀到訪客（暫時無法確認登入），之後 B 的身分同步照常切換', async () => {
+  const { state, calls, controller } = await loggedInAsAdminA()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve(guestBody())
+  assert.equal(await focus, false)
+  assert.equal(state.user.userId, 'uA')
+  authReq.d.resolve(userBody(['B-league'], 'uB'))
+  assert.equal(await auth, true)
+  assert.equal(state.user.userId, 'uB')
+  assert.deepEqual(state.leagues, ['B-league'])
+})
+
+test('訪客被清空後，較晚送出的重讀讀到登入 → 以較新的結果為準（重新顯示登入）', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  const focusReq = calls.bootstrap.at(-1)
+  authReq.d.resolve(guestBody())
+  await auth
+  assert.equal(state.user, null)
+  focusReq.d.resolve(userBody(['A']))
+  assert.equal(await focus, true)
+  assert.equal(state.user.userId, U1)
+  assert.deepEqual(state.leagues, ['A'])
 })
 
 // 審查建議 2：初次 bootstrap 失敗改走 legacy，成功後不要立刻再打 bootstrap

@@ -3,7 +3,8 @@
 // 讀取失敗保留舊清單；目前所在的聯盟被刪除時側欄立刻拿掉；leagues-changed 仍走 /api/managers/leagues；
 // 不同來源（auth-changed、leagues-changed、重讀）的請求交錯時，較早送出、較晚回來的回應不會蓋掉較新的結果；
 // 初次 bootstrap 失敗改走舊 API 時不會馬上又打一次 bootstrap；
-// 切換帳號（A → B）時，舊帳號的 leagues-changed（伺服器回 403）不會讓側欄卡在 A。
+// 切換帳號（A → B）時，舊帳號的 leagues-changed（伺服器回 403）不會讓側欄卡在 A；
+// 較舊的訪客回應不會清掉較新、已確認登入的結果；走 legacy 備援換帳號時不會顯示舊帳號的聯盟。
 //
 // 只連「本機」的 next dev：所有 /api/** 都在瀏覽器端攔截、由這支腳本回假資料，不會有任何請求到資料庫或正式站。
 //
@@ -36,10 +37,11 @@ const server = { leagues: [A, B], bootstrapFails: false, guest: false, userId: U
 
 // 扣住下一個某路徑的請求：回應內容在「請求送達時」就決定（模擬舊資料），等測試放行才回給瀏覽器
 const holds = []
-function holdNext(pathname) {
+// abort：放行時改成讓請求網路失敗（模擬斷線）
+function holdNext(pathname, { abort = false } = {}) {
   let release
   const released = new Promise((r) => { release = r })
-  const hold = { pathname, taken: false, released, release, arrived: null }
+  const hold = { pathname, taken: false, released, release, arrived: null, abort }
   hold.arrivedPromise = new Promise((r) => { hold.arrived = r })
   holds.push(hold)
   return hold
@@ -105,6 +107,7 @@ try {
       const body = JSON.stringify(forbidden ? { success: false, error: '只能查詢自己的資料' } : { success: true, leagues: server.leagues })
       const hold = takeHold(url.pathname)
       if (hold) await hold.released
+      if (hold?.abort) return route.abort('failed')
       return route.fulfill({ status: forbidden ? 403 : 200, contentType: 'application/json', body })
     }
     if (url.pathname === '/api/username') {
@@ -342,6 +345,45 @@ try {
   server.leagues = [B, C]
   await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
   check('切換帳號後 focus 以 B 的身分更新（出現聯盟丙）', await waitFor(() => has3(C.league_name)))
+
+  // 15. 交錯：舊的 auth-changed 回訪客，較新的 focus 已讀到登入 → 舊訪客回應不清空，之後照常重讀
+  currentStep = '15'
+  server.guest = true
+  hold = holdNext('/api/navbar/bootstrap')
+  await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  await waitArrived(hold)
+  server.guest = false
+  server.leagues = [B]
+  await page3.clock.fastForward(31_000)
+  await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
+  check('交錯：較新的 focus 讀到登入（只剩乙）', await waitFor(async () => (await has3(B.league_name)) && !(await has3(C.league_name))))
+  hold.release()
+  await settle()
+  check('交錯：舊 auth-changed（訪客）晚回來不清空側欄', (await has3('測試玩家乙')) && (await has3(B.league_name)))
+  await page3.clock.fastForward(31_000)
+  server.leagues = [B, C]
+  const before15 = hits.bootstrap
+  await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
+  check('交錯：之後 31 秒 focus 仍會重讀並更新（出現丙）', await waitFor(() => has3(C.league_name)) && hits.bootstrap === before15 + 1, `bootstrap 新增=${hits.bootstrap - before15}`)
+
+  // 16. 走 legacy 備援換帳號 B → A：等 A 的聯盟時不顯示 B 的；A 的聯盟請求斷線也不顯示 B 的；下一次 focus 馬上重試
+  currentStep = '16'
+  await context.addCookies([{ name: 'user_id', value: USER_ID, url: base }])
+  server.userId = USER_ID
+  server.isAdmin = false
+  server.leagues = [A]
+  server.bootstrapFails = true
+  hold = holdNext('/api/managers/leagues', { abort: true })
+  await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  await waitArrived(hold)
+  check('legacy 換帳號：A 的身分出現時 B 的聯盟已清空', await waitFor(async () => (await has3('測試玩家')) && !(await has3('測試玩家乙')) && !(await has3(B.league_name)) && !(await has3(C.league_name))))
+  hold.release()
+  await settle()
+  check('legacy 換帳號：A 的聯盟請求斷線後仍不顯示 B 的聯盟', (await has3('測試玩家')) && !(await has3(B.league_name)) && !(await has3(C.league_name)))
+  server.bootstrapFails = false
+  const before16 = hits.bootstrap
+  await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
+  check('legacy 換帳號：下一次 focus 馬上重試並顯示 A 的聯盟', await waitFor(() => has3(A.league_name)) && hits.bootstrap === before16 + 1, `bootstrap 新增=${hits.bootstrap - before16}`)
   await page3.close()
   await context.addCookies([{ name: 'user_id', value: USER_ID, url: base }])
   server.userId = USER_ID

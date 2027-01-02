@@ -45,10 +45,14 @@ export function createLatestWinsGate() {
 //   onError(err)                    → 讀取失敗：只記錄，側欄保留舊清單
 //
 // 兩個序號閘門，分開判斷：
-//   身分閘門（identity）：只有「身分同步」（初次載入、auth-changed、legacy 備援）會領。較新的身分同步作廢較舊的身分同步；
-//     只更新聯盟的請求不領、也不會讓身分同步作廢，所以帳號切換不會被 leagues-changed 或重讀擋掉。
-//   聯盟閘門（leagues）：所有會寫聯盟清單的請求都領（身分同步、leagues-changed、重讀），同一使用者的清單以送出順序為準。
-//     使用者換人、清空或登出時整個作廢：舊帳號還沒回來的聯盟請求一律不寫。
+//   身分閘門（identity）：凡是回應裡帶有登入身分的請求都領——初次載入、auth-changed、legacy 備援，以及切頁／focus 重讀
+//     （重讀讀的也是 /api/navbar/bootstrap）。以送出順序為準，較新的身分證據作廢較舊的：
+//     較舊的訪客回應不能清掉較新、已確認登入的結果；較舊的登入回應也不能把較新的訪客結果寫回。
+//     leagues-changed 只讀聯盟、沒有身分資料，不領也不影響，所以擋不住帳號切換。
+//   聯盟閘門（leagues）：所有會寫聯盟清單的請求都領，同一使用者的清單以送出順序為準。
+//     使用者換人、清空或登出時整個作廢，並立刻清空畫面上的舊清單：新帳號不會看到舊帳號的聯盟，舊帳號還沒回來的請求也一律不寫。
+//
+// 重讀讀到「訪客」時不清空側欄（伺服器暫時無法確認登入時也會回訪客），只記錄讀過；真正的登入／登出由 auth-changed 與登出按鈕處理。
 export function createNavbarController({
   loadBootstrap,
   getBootstrapFetchedAt = () => 0,
@@ -81,27 +85,56 @@ export function createNavbarController({
     return true
   }
 
-  // 舊使用者的聯盟請求全部作廢（換人、清空、登出）
-  const dropLeagueRequests = () => {
+  // 舊使用者的聯盟請求全部作廢，畫面上的舊清單立刻清空（換人、清空、登出）
+  const dropLeagues = () => {
     leaguesGate.invalidate()
     inFlightTicket = 0
     lastFetchedAt = 0
   }
 
-  // 寫入身分：換了使用者就先作廢舊帳號的聯盟請求
+  // 寫入身分：換了使用者就先作廢並清空舊帳號的聯盟；回傳是否換了人
   const setUser = (user) => {
     const nextId = user.userId || ''
-    if (nextId !== userId) dropLeagueRequests()
+    const switched = nextId !== userId
+    if (switched) dropLeagues()
     userId = nextId
     onUser({ userId, name: user.name || '', isAdmin: Boolean(user.is_admin) })
+    if (switched) onLeagues([])
+    return switched
   }
   const clearUserState = () => {
-    dropLeagueRequests()
+    dropLeagues()
     userId = ''
     onClearUser()
   }
 
-  // /api/managers/leagues：leagues-changed 與 legacy 備援用。回來時使用者已不同、或有更晚送出的聯盟結果寫入了，就不寫。
+  // 一份 /api/navbar/bootstrap 回應（初次載入、auth-changed、重讀共用）：先過身分閘門，再過聯盟閘門。
+  // 回傳 'leagues'（身分與清單都寫入）、'identity'（只更新身分，清單已有更新的）、'cleared'（清成訪客）或 false（過期、不寫）
+  const applyBootstrap = (data, { identityTicket, leaguesTicket, fetchedAt, fromRefresh }) => {
+    if (!identityGate.isCurrent(identityTicket)) return false
+    const isGuest = data?.isGuest || !data?.user || !data.user.userId
+    if (isGuest && fromRefresh) {
+      // 重讀讀到訪客：不清空、不算身分證據；請求仍有效時記錄讀過，避免每次切頁都再打
+      if (inFlightTicket === leaguesTicket && leaguesGate.isCurrent(leaguesTicket)) lastFetchedAt = now()
+      return false
+    }
+    identityGate.tryCommit(identityTicket)
+    if (!fromRefresh) onCreateLeagueDisabled(Boolean(data?.createLeagueDisabled))
+    if (isGuest) {
+      clearUserState()
+      return 'cleared'
+    }
+    const switched = setUser(data.user)
+    // 換了使用者：舊帳號的聯盟請求已全部作廢，這份就是新帳號的清單，用作廢之後的新序號寫入
+    const ticket = switched ? leaguesGate.begin() : leaguesTicket
+    // 同一使用者已有更晚送出的聯盟結果：身分照樣更新，清單不動
+    if (!commitLeagues(ticket, fetchedAt)) return 'identity'
+    onLeagues(Array.isArray(data.leagues) ? data.leagues : [])
+    return 'leagues'
+  }
+
+  // /api/managers/leagues：leagues-changed 與 legacy 備援用。只有聯盟、沒有身分，不碰身分閘門。
+  // 回來時使用者已不同、或有更晚送出的聯盟結果寫入了，就不寫；失敗保留目前清單。
   const refreshFromManagers = (uid) => {
     if (!uid) return Promise.resolve(false)
     const ticket = leaguesGate.begin()
@@ -128,13 +161,14 @@ export function createNavbarController({
       return false
     }
     if (!identityGate.isCurrent(identityTicket)) return false
+    identityGate.tryCommit(identityTicket)
     onCreateLeagueDisabled(Boolean(legacy?.createLeagueDisabled))
     const user = legacy?.user
-    if (!user || !user.name) {
-      if (identityGate.tryCommit(identityTicket)) clearUserState()
+    if (!user || !user.name || !user.userId) {
+      clearUserState()
       return true
     }
-    if (!identityGate.tryCommit(identityTicket)) return false
+    // 換了使用者時 setUser 會先清空舊清單；同一使用者保留目前清單直到新的讀回來
     setUser(user)
     // 聯盟另外讀，讀完才開始計算 30 秒下限（等它完成，初次載入後才不會馬上又重讀一次）
     return refreshFromManagers(userId)
@@ -150,46 +184,24 @@ export function createNavbarController({
     } catch {
       return hydrateFromLegacy(identityTicket)
     }
-    if (!identityGate.isCurrent(identityTicket)) return false
-    identityGate.tryCommit(identityTicket)
-    onCreateLeagueDisabled(Boolean(data?.createLeagueDisabled))
-    if (data?.isGuest || !data?.user) {
-      clearUserState()
-      return true
-    }
-    const switched = (data.user.userId || '') !== userId
-    setUser(data.user)
     // 非強制讀取可能拿到模組快取：以快取實際讀到的時間起算 30 秒（舊快取就會馬上重讀）
     const fetchedAt = forceRefresh ? now() : (getBootstrapFetchedAt() || now())
-    // 換了使用者：舊帳號的聯盟請求已全部作廢，這份就是新帳號的清單，直接寫入（用作廢之後的新序號）
-    const ticket = switched ? leaguesGate.begin() : leaguesTicket
-    if (!commitLeagues(ticket, fetchedAt)) return true // 同一使用者已有更晚送出的聯盟結果：身分照樣更新，清單不動
-    onLeagues(Array.isArray(data.leagues) ? data.leagues : [])
-    return true
+    return Boolean(applyBootstrap(data, { identityTicket, leaguesTicket, fetchedAt, fromRefresh: false }))
   }
 
-  // 切頁／focus／visibilitychange 的重讀（只更新聯盟，不改身分）
-  const runRefresh = (uid) => {
-    const ticket = leaguesGate.begin()
-    inFlightTicket = ticket
+  // 切頁／focus／visibilitychange 的重讀：也是身分證據（讀到別的使用者就切換過去），但讀到訪客不清空
+  const runRefresh = () => {
+    const identityTicket = identityGate.begin()
+    const leaguesTicket = leaguesGate.begin()
+    inFlightTicket = leaguesTicket
     return call(loadBootstrap, { forceRefresh: true })
-      .then((data) => {
-        // 已被更晚送出的結果取代、或使用者已換人／登出：什麼都不改（時間也不改）
-        if (inFlightTicket !== ticket || !leaguesGate.isCurrent(ticket)) return false
-        // 成功讀到最新狀態：即使不寫入（伺服器說已是訪客、或是別的使用者）也算讀過，避免每次切頁都再打
-        lastFetchedAt = now()
-        if (data?.isGuest || !data?.user) return false
-        if (!data.user.userId || data.user.userId !== uid || userId !== uid) return false
-        if (!commitLeagues(ticket, lastFetchedAt)) return false
-        onLeagues(Array.isArray(data.leagues) ? data.leagues : [])
-        return true
-      })
+      .then((data) => applyBootstrap(data, { identityTicket, leaguesTicket, fetchedAt: now(), fromRefresh: true }) === 'leagues')
       .catch((err) => {
         onError(err)
         return false
       })
       .finally(() => {
-        if (inFlightTicket === ticket) inFlightTicket = 0
+        if (inFlightTicket === leaguesTicket) inFlightTicket = 0
       })
   }
 
@@ -200,7 +212,7 @@ export function createNavbarController({
     // 觸發點（切頁、focus、visibilitychange）呼叫：需要重讀才送，回傳 Promise<是否寫入>；不需要就回傳 null
     maybeRefresh() {
       if (!shouldRefetchLeagues({ now: now(), lastFetchedAt, inFlight: inFlightTicket !== 0, userId, minIntervalMs })) return null
-      return runRefresh(userId)
+      return runRefresh()
     },
     // 使用者自己登出：之前送出的所有請求（身分與聯盟）作廢，回來也不寫入，清空側欄
     logout() {
