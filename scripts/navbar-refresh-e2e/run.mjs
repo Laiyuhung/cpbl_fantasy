@@ -1,6 +1,8 @@
 // 側欄聯盟清單重讀的瀏覽器測試（playwright）。
 // 驗證：站內切頁（點 Link）、視窗 focus、visibilitychange 後側欄會反映最新的聯盟清單；30 秒內連續切頁只打一次 API；
-// 讀取失敗保留舊清單；目前所在的聯盟被刪除時側欄立刻拿掉；leagues-changed 仍走 /api/managers/leagues。
+// 讀取失敗保留舊清單；目前所在的聯盟被刪除時側欄立刻拿掉；leagues-changed 仍走 /api/managers/leagues；
+// 不同來源（auth-changed、leagues-changed、重讀）的請求交錯時，較早送出、較晚回來的回應不會蓋掉較新的結果；
+// 初次 bootstrap 失敗改走舊 API 時不會馬上又打一次 bootstrap。
 //
 // 只連「本機」的 next dev：所有 /api/** 都在瀏覽器端攔截、由這支腳本回假資料，不會有任何請求到資料庫或正式站。
 //
@@ -10,7 +12,7 @@
 //   npm run test:navbar-refresh -- http://127.0.0.1:3107
 //
 // 結束代碼：全部通過 0；有失敗 1；參數錯誤 2。
-import { chromium } from 'playwright'
+import { chromium, request as pwRequest } from 'playwright'
 
 const base = (process.argv[2] || 'http://127.0.0.1:3107').replace(/\/+$/, '')
 let host
@@ -26,18 +28,30 @@ const A = L('aaaaaaaa-0000-4000-8000-00000000000a', '測試聯盟甲')
 const B = L('bbbbbbbb-0000-4000-8000-00000000000b', '測試聯盟乙')
 const C = L('cccccccc-0000-4000-8000-00000000000c', '測試聯盟丙')
 
-// 「伺服器」目前的狀態：測試改這裡來模擬聯盟被刪除／新增
-const server = { leagues: [A, B], bootstrapFails: false }
+// 「伺服器」目前的狀態：測試改這裡來模擬聯盟被刪除／新增、登出
+const server = { leagues: [A, B], bootstrapFails: false, guest: false }
+
+// 扣住下一個某路徑的請求：回應內容在「請求送達時」就決定（模擬舊資料），等測試放行才回給瀏覽器
+const holds = []
+function holdNext(pathname) {
+  let release
+  const released = new Promise((r) => { release = r })
+  const hold = { pathname, taken: false, released, release, arrived: null }
+  hold.arrivedPromise = new Promise((r) => { hold.arrived = r })
+  holds.push(hold)
+  return hold
+}
+function takeHold(pathname) {
+  const hold = holds.find((h) => h.pathname === pathname && !h.taken)
+  if (hold) { hold.taken = true; hold.arrived() }
+  return hold
+}
 const hits = { bootstrap: 0, managersLeagues: 0 }
 
-const bootstrapBody = () => ({
-  success: true,
-  apiIntegrationBeta: true,
-  createLeagueDisabled: false,
-  isGuest: false,
-  user: { userId: USER_ID, name: '測試玩家', is_admin: false, must_change_password: false, email_verified: true },
-  leagues: server.leagues,
-})
+const USER = { userId: USER_ID, name: '測試玩家', is_admin: false, must_change_password: false, email_verified: true }
+const bootstrapBody = () => (server.guest
+  ? { success: true, apiIntegrationBeta: true, createLeagueDisabled: false, isGuest: true, user: null, leagues: [] }
+  : { success: true, apiIntegrationBeta: true, createLeagueDisabled: false, isGuest: false, user: USER, leagues: server.leagues })
 
 let failed = 0
 let passed = 0
@@ -51,8 +65,11 @@ function check(name, ok, detail = '') {
 const browser = await chromium.launch({ channel: 'chromium' })
 try {
   const context = await browser.newContext({ viewport: { width: 1280, height: 900 } })
-  // 前端用 user_id cookie 判斷有沒有登入（guard.js）；沒有真的 session，所以把伺服器刪 cookie 的 Set-Cookie 拿掉
+  // 前端用 user_id cookie 判斷有沒有登入（guard.js）；沒有真的 session，middleware 會回 Set-Cookie 把它刪掉。
+  // route.fetch() 會讓回應的 Set-Cookie 直接進瀏覽器的 cookie，事後刪標頭來不及，所以頁面請求改用另一個獨立的
+  // APIRequestContext（自己的 cookie 儲存）轉發，回給瀏覽器前再拿掉 Set-Cookie。
   await context.addCookies([{ name: 'user_id', value: USER_ID, url: base }])
+  const pageFetcher = await pwRequest.newContext()
 
   await context.route('**/*', async (route) => {
     const req = route.request()
@@ -60,25 +77,39 @@ try {
     if (url.origin !== new URL(base).origin) return route.abort() // 不連外
     if (url.pathname === '/api/navbar/bootstrap') {
       hits.bootstrap++
-      if (server.bootstrapFails) return route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ success: false, error: '測試用錯誤' }) })
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(bootstrapBody()) })
+      const fails = server.bootstrapFails
+      const body = JSON.stringify(fails ? { success: false, error: '測試用錯誤' } : bootstrapBody())
+      const hold = takeHold(url.pathname)
+      if (hold) await hold.released
+      return route.fulfill({ status: fails ? 500 : 200, contentType: 'application/json', body })
     }
     if (url.pathname === '/api/managers/leagues') {
       hits.managersLeagues++
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, leagues: server.leagues }) })
+      const body = JSON.stringify({ success: true, leagues: server.leagues })
+      const hold = takeHold(url.pathname)
+      if (hold) await hold.released
+      return route.fulfill({ status: 200, contentType: 'application/json', body })
     }
     if (url.pathname === '/api/username') {
-      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, ...bootstrapBody().user }) })
+      return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, ...USER }) })
     }
     if (url.pathname.startsWith('/api/')) {
       // 其他 API 一律回空的成功結果（只為了讓頁面能顯示，不測它們）
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true }) })
     }
     if (url.pathname.startsWith('/_next/static/') || url.pathname.startsWith('/_next/webpack-hmr')) return route.continue()
-    const response = await route.fetch()
+    const reqHeaders = Object.fromEntries(Object.entries(await req.allHeaders()).filter(([k]) => !k.startsWith(':') && k !== 'host' && k !== 'content-length'))
+    const response = await pageFetcher.fetch(req.url(), {
+      method: req.method(),
+      headers: reqHeaders,
+      data: req.postDataBuffer() ?? undefined,
+      maxRedirects: 0,
+      failOnStatusCode: false,
+    })
+    // body() 已解壓縮：拿掉和原始傳輸有關的標頭，瀏覽器才不會再解一次
     const headers = { ...response.headers() }
-    delete headers['set-cookie']
-    return route.fulfill({ response, headers })
+    for (const k of ['set-cookie', 'content-encoding', 'content-length', 'transfer-encoding']) delete headers[k]
+    return route.fulfill({ status: response.status(), headers, body: await response.body() })
   })
 
   const page = await context.newPage()
@@ -185,6 +216,82 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event('leagues-changed')))
   check('leagues-changed 仍打 /api/managers/leagues 並更新', await waitFor(() => has(C)) && hits.managersLeagues === beforeMl + 1, `managersLeagues=${hits.managersLeagues}`)
 
+  // 9. 交錯：舊的 auth-changed 比新的 focus 重讀晚回來 → 保留 focus 的新資料
+  server.leagues = [A]
+  let hold = holdNext('/api/navbar/bootstrap')
+  await page.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  await hold.arrivedPromise
+  server.leagues = [B]
+  await page.clock.fastForward(31_000)
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  check('交錯：focus 的新資料先寫入（乙）', await waitFor(async () => (await has(B)) && !(await has(A))))
+  hold.release()
+  await settle()
+  check('交錯：舊 auth-changed（甲）晚回來不覆蓋', (await has(B)) && !(await has(A)))
+
+  // 10. 交錯：舊的 auth-changed（仍登入）比新的 auth-changed（已登出）晚回來 → 維持登出
+  server.leagues = [A]
+  hold = holdNext('/api/navbar/bootstrap')
+  await page.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  await hold.arrivedPromise
+  server.guest = true
+  await page.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  const loggedOut = () => sidebar.getByText('我的聯盟', { exact: true }).count().then((n) => n === 0)
+  check('交錯：新的 auth-changed（訪客）先清空側欄', await waitFor(loggedOut))
+  hold.release()
+  await settle()
+  check('交錯：舊 auth-changed（登入）晚回來不把聯盟寫回', (await loggedOut()) && !(await has(A)))
+  server.guest = false
+  await page.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  check('重新登入後側欄恢復（甲）', await waitFor(() => has(A)))
+
+  // 11. 交錯：舊的 leagues-changed 比新的 auth-changed 晚回來 → 保留 auth-changed 的新資料
+  server.leagues = [A]
+  hold = holdNext('/api/managers/leagues')
+  await page.evaluate(() => window.dispatchEvent(new Event('leagues-changed')))
+  await hold.arrivedPromise
+  server.leagues = [B]
+  await page.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
+  check('交錯：auth-changed 的新資料先寫入（乙）', await waitFor(async () => (await has(B)) && !(await has(A))))
+  hold.release()
+  await settle()
+  check('交錯：舊 leagues-changed（甲）晚回來不覆蓋', (await has(B)) && !(await has(A)))
+
+  // 12. 交錯：focus 重讀進行中，leagues-changed 先寫入 → 舊重讀晚 10 秒回來不延後下一次重讀
+  await page.clock.fastForward(31_000)
+  server.leagues = [A]
+  hold = holdNext('/api/navbar/bootstrap')
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await hold.arrivedPromise
+  server.leagues = [C]
+  await page.evaluate(() => window.dispatchEvent(new Event('leagues-changed')))
+  check('交錯：leagues-changed 先寫入（丙）', await waitFor(() => has(C)))
+  await page.clock.fastForward(10_000)
+  hold.release()
+  await settle()
+  check('交錯：被取代的 focus 重讀（甲）晚回來不覆蓋', (await has(C)) && !(await has(A)))
+  await page.clock.fastForward(21_500) // 距離 leagues-changed 寫入已 31.5 秒
+  const beforeLate = hits.bootstrap
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await settle()
+  check('交錯：距離真正寫入 31 秒後 focus 會重讀（舊請求沒有延後時間）', hits.bootstrap === beforeLate + 1, `bootstrap 新增=${hits.bootstrap - beforeLate}`)
+
+  // 13. 初次 bootstrap 失敗改走舊 API：只打一次 bootstrap、一次 managers/leagues，側欄仍顯示聯盟
+  server.leagues = [A, C]
+  server.bootstrapFails = true
+  const page2 = await context.newPage()
+  await page2.clock.install()
+  const sidebar2 = page2.locator('aside.sidebar-aside')
+  const b0 = hits.bootstrap
+  const m0 = hits.managersLeagues
+  await page2.goto(`${base}/guide`, { waitUntil: 'load', timeout: 120000 })
+  check('bootstrap 失敗時改用舊 API 顯示聯盟', await waitFor(async () => (await sidebar2.getByText(A.league_name, { exact: true }).count()) > 0 && (await sidebar2.getByText(C.league_name, { exact: true }).count()) > 0))
+  await settle()
+  check('bootstrap 失敗時不會馬上再打一次 bootstrap', hits.bootstrap === b0 + 1 && hits.managersLeagues === m0 + 1, `bootstrap=${hits.bootstrap - b0} managersLeagues=${hits.managersLeagues - m0}`)
+  server.bootstrapFails = false
+  await page2.close()
+
+  await pageFetcher.dispose()
   await context.close()
 } finally {
   await browser.close()

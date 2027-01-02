@@ -7,7 +7,7 @@ import {
   LEAGUES_REFETCH_MIN_INTERVAL_MS,
   shouldRefetchLeagues,
   createLatestWinsGate,
-  createLeaguesRefresher,
+  createNavbarController,
 } from '../src/lib/client/navbarLeaguesRefresh.js'
 
 const MIN = 30_000
@@ -67,172 +67,338 @@ test('invalidate 之後，之前送出的請求全部作廢', () => {
   assert.equal(gate.tryCommit(b), true)
 })
 
-// ── createLeaguesRefresher ────────────────────────────────────────
+// ── createNavbarController ─────────────────────────────────────────
+// 每個載入函式都回傳可由測試決定何時回來的 Promise，用來重現各來源的請求交錯
 function deferred() {
   let resolve, reject
   const promise = new Promise((res, rej) => { resolve = res; reject = rej })
   return { promise, resolve, reject }
 }
+const flush = () => new Promise((r) => setTimeout(r, 0))
 
-function setup({ userId = 'u1', startAt = 1_000_000 } = {}) {
-  const state = { userId, now: startAt, leagues: ['old'], errors: [], calls: [] }
-  const refresher = createLeaguesRefresher({
-    load: (uid) => {
-      const d = deferred()
-      state.calls.push({ uid, d })
-      return d.promise
-    },
-    getUserId: () => state.userId,
-    apply: (leagues) => { state.leagues = leagues },
+const U1 = 'u1'
+const userBody = (leagues, userId = U1) => ({ isGuest: false, createLeagueDisabled: false, user: { userId, name: `name-${userId}`, is_admin: false }, leagues })
+const guestBody = () => ({ isGuest: true, createLeagueDisabled: false, user: null, leagues: [] })
+
+function setup({ startAt = 1_000_000, cacheFetchedAt = 0 } = {}) {
+  const state = { now: startAt, user: null, leagues: [], errors: [], createLeagueDisabled: null, cacheFetchedAt }
+  const calls = { bootstrap: [], legacy: [], managers: [] }
+  const controller = createNavbarController({
+    loadBootstrap: (opts) => { const d = deferred(); calls.bootstrap.push({ opts, d }); return d.promise },
+    getBootstrapFetchedAt: () => state.cacheFetchedAt,
+    loadLegacy: () => { const d = deferred(); calls.legacy.push({ d }); return d.promise },
+    loadManagerLeagues: (uid) => { const d = deferred(); calls.managers.push({ uid, d }); return d.promise },
+    onUser: (u) => { state.user = u },
+    onClearUser: () => { state.user = null; state.leagues = [] },
+    onLeagues: (l) => { state.leagues = l },
+    onCreateLeagueDisabled: (v) => { state.createLeagueDisabled = v },
     onError: (err) => state.errors.push(err),
     now: () => state.now,
     minIntervalMs: MIN,
   })
-  return { state, refresher }
+  return { state, calls, controller }
 }
 
-test('重讀器：沒讀過就送出，成功後寫入並開始計算 30 秒下限', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
+// 先登入成使用者 u1、聯盟 ['old']（以強制讀取，計時從 now 開始）
+async function loggedIn(opts) {
+  const ctx = setup(opts)
+  const p = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.resolve(userBody(['old']))
+  await p
+  return ctx
+}
+
+test('控制器：初次載入寫入使用者與聯盟，30 秒內不重讀、滿 30 秒重讀（強制讀取）', async () => {
+  const { state, calls, controller } = await loggedIn()
+  assert.equal(state.user.userId, U1)
+  assert.deepEqual(state.leagues, ['old'])
+  assert.equal(controller.getLastFetchedAt(), state.now)
+  state.now += MIN - 1
+  assert.equal(controller.maybeRefresh(), null)
+  state.now += 1
+  const p = controller.maybeRefresh()
   assert.ok(p)
-  assert.equal(state.calls.length, 1)
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['new'] })
+  assert.deepEqual(calls.bootstrap.at(-1).opts, { forceRefresh: true })
+  calls.bootstrap.at(-1).d.resolve(userBody(['new']))
   assert.equal(await p, true)
   assert.deepEqual(state.leagues, ['new'])
-  assert.equal(refresher.getLastFetchedAt(), state.now)
-
-  state.now += MIN - 1
-  assert.equal(refresher.maybeRefresh(), null)
-  assert.equal(state.calls.length, 1)
-  state.now += 1
-  assert.ok(refresher.maybeRefresh())
-  assert.equal(state.calls.length, 2)
 })
 
-test('重讀器：已有一個在進行中就不再送', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
-  assert.equal(refresher.maybeRefresh(), null)
-  assert.equal(refresher.maybeRefresh(), null)
-  assert.equal(state.calls.length, 1)
-  assert.equal(refresher.isInFlight(), true)
-  state.calls[0].d.resolve({ userId: 'u1', leagues: [] })
+test('控制器：初次載入用到舊快取時，以快取讀到的時間計算下限（超過 30 秒就馬上重讀）', async () => {
+  const ctx = setup({ cacheFetchedAt: 1_000_000 - MIN - 1 })
+  const p = ctx.controller.hydrate()
+  assert.deepEqual(ctx.calls.bootstrap[0].opts, { forceRefresh: false })
+  ctx.calls.bootstrap[0].d.resolve(userBody(['cached']))
   await p
-  assert.equal(refresher.isInFlight(), false)
+  assert.equal(ctx.controller.getLastFetchedAt(), 1_000_000 - MIN - 1)
+  assert.ok(ctx.controller.maybeRefresh())
 })
 
-test('重讀器：沒有 userId 不送', () => {
-  const { state, refresher } = setup({ userId: '' })
-  assert.equal(refresher.maybeRefresh(), null)
-  assert.equal(state.calls.length, 0)
+test('控制器：已有重讀在進行中就不再送；沒有使用者不送', async () => {
+  const { calls, controller } = await loggedIn()
+  const guest = setup()
+  assert.equal(guest.controller.maybeRefresh(), null)
+  assert.equal(guest.calls.bootstrap.length, 0)
+
+  controller.logout()
+  assert.equal(controller.maybeRefresh(), null)
+  const again = await loggedIn()
+  again.state.now += MIN
+  const p = again.controller.maybeRefresh()
+  assert.equal(again.controller.maybeRefresh(), null)
+  assert.equal(again.controller.isInFlight(), true)
+  again.calls.bootstrap.at(-1).d.resolve(userBody([]))
+  await p
+  assert.equal(again.controller.isInFlight(), false)
+  assert.equal(calls.bootstrap.length, 1)
 })
 
-test('重讀器：讀取失敗保留舊清單、記錄錯誤，下一次可以馬上重試', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
-  state.calls[0].d.reject(new Error('boom'))
+test('控制器：重讀失敗保留舊清單、記錄錯誤，不更新時間，下一次馬上重試', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const okAt = controller.getLastFetchedAt()
+  state.now += MIN
+  const p = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.reject(new Error('boom'))
   assert.equal(await p, false)
   assert.deepEqual(state.leagues, ['old'])
   assert.equal(state.errors.length, 1)
-  assert.equal(refresher.getLastFetchedAt(), 0)
-  assert.equal(refresher.isInFlight(), false)
-  assert.ok(refresher.maybeRefresh(), '失敗不計入下限，下一次觸發要能重試')
-  assert.equal(state.calls.length, 2)
+  assert.equal(controller.getLastFetchedAt(), okAt)
+  assert.ok(controller.maybeRefresh(), '失敗不計入下限，下一次觸發要能重試')
 })
 
-test('重讀器：失敗時即使上次成功未滿 30 秒也不清空，且仍以上次成功時間計算下限', async () => {
-  const { state, refresher } = setup()
-  const p1 = refresher.maybeRefresh()
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['a'] })
-  await p1
-  const okAt = state.now
+test('控制器：使用者登出後，遲到的重讀回應不能把清單寫回來', async () => {
+  const { state, calls, controller } = await loggedIn()
   state.now += MIN
-  const p2 = refresher.maybeRefresh()
-  state.calls[1].d.reject(new Error('network'))
-  await p2
-  assert.deepEqual(state.leagues, ['a'])
-  assert.equal(refresher.getLastFetchedAt(), okAt)
-  assert.ok(refresher.maybeRefresh())
-})
-
-test('重讀器：使用者登出（reset）後，遲到的回應不能把清單寫回來', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
-  // 登出：側欄清空、使用者變空字串
-  refresher.reset()
-  state.userId = ''
-  state.leagues = []
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['should-not-come-back'] })
+  const p = controller.maybeRefresh()
+  controller.logout()
+  assert.equal(state.user, null)
+  calls.bootstrap.at(-1).d.resolve(userBody(['should-not-come-back']))
   assert.equal(await p, false)
   assert.deepEqual(state.leagues, [])
+  assert.equal(state.user, null)
 })
 
-test('重讀器：即使沒呼叫 reset，回應時使用者已不同也不寫入', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
-  state.userId = 'u2'
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['u1-leagues'] })
-  assert.equal(await p, false)
-  assert.deepEqual(state.leagues, ['old'])
-})
-
-test('重讀器：伺服器說已是訪客或回應屬於別的使用者時不寫入（保留舊清單）', async () => {
-  const { state, refresher } = setup()
-  const p1 = refresher.maybeRefresh()
-  state.calls[0].d.resolve({ userId: '', leagues: null })
-  assert.equal(await p1, false)
+test('控制器：重讀時伺服器說已是訪客或回應是別的使用者：不寫入，但算讀過（不會每次切頁都再打）', async () => {
+  const { state, calls, controller } = await loggedIn()
   state.now += MIN
-  const p2 = refresher.maybeRefresh()
-  state.calls[1].d.resolve({ userId: 'someone-else', leagues: ['x'] })
+  const p1 = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve(guestBody())
+  assert.equal(await p1, false)
+  assert.deepEqual(state.leagues, ['old'])
+  assert.equal(controller.maybeRefresh(), null)
+  state.now += MIN
+  const p2 = controller.maybeRefresh()
+  calls.bootstrap.at(-1).d.resolve(userBody(['x'], 'someone-else'))
   assert.equal(await p2, false)
   assert.deepEqual(state.leagues, ['old'])
 })
 
-test('重讀器：回應亂序（登出再登入後舊請求較晚回來）不覆蓋新結果', async () => {
-  const { state, refresher } = setup()
-  const pOld = refresher.maybeRefresh()
-  // 登出又用同一個帳號登入：舊請求還沒回來，新請求已送出
-  refresher.reset()
-  const pNew = refresher.maybeRefresh()
-  assert.equal(state.calls.length, 2)
-  state.calls[1].d.resolve({ userId: 'u1', leagues: ['newest'] })
-  assert.equal(await pNew, true)
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['stale'] })
-  assert.equal(await pOld, false)
-  assert.deepEqual(state.leagues, ['newest'])
+// 審查必修 2：舊的 auth-changed 回應晚於新的 focus 重讀回來
+test('交錯：舊 auth-changed 晚於新 focus 回來 → 保留 focus 的新資料', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  const focusReq = calls.bootstrap.at(-1)
+  focusReq.d.resolve(userBody(['B']))
+  assert.equal(await focus, true)
+  assert.deepEqual(state.leagues, ['B'])
+  authReq.d.resolve(userBody(['A']))
+  assert.equal(await auth, false)
+  assert.deepEqual(state.leagues, ['B'])
 })
 
-test('重讀器：重讀進行中別的來源寫了較新的清單（markFetched），重讀晚回來不覆蓋', async () => {
-  const { state, refresher } = setup()
-  const p = refresher.maybeRefresh()
-  // 例如 leagues-changed 或 auth-changed 先寫入
-  state.leagues = ['from-leagues-changed']
-  refresher.markFetched(state.now)
-  state.calls[0].d.resolve({ userId: 'u1', leagues: ['stale-refetch'] })
+// 審查必修 2：較新的訪客回應已清空，舊的登入回應晚到
+test('交錯：舊 auth-changed（登入）晚於新 auth-changed（訪客）回來 → 維持清空', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const older = controller.hydrate({ forceRefresh: true })
+  const olderReq = calls.bootstrap.at(-1)
+  const newer = controller.hydrate({ forceRefresh: true })
+  calls.bootstrap.at(-1).d.resolve(guestBody())
+  await newer
+  assert.equal(state.user, null)
+  assert.deepEqual(state.leagues, [])
+  olderReq.d.resolve(userBody(['A']))
+  assert.equal(await older, false)
+  assert.equal(state.user, null)
+  assert.deepEqual(state.leagues, [])
+  assert.equal(controller.getUserId(), '')
+})
+
+test('交錯：較早的訪客回應晚於較新的登入回應回來 → 保留登入（不會被舊的訪客回應登出）', async () => {
+  const ctx = setup()
+  const older = ctx.controller.hydrate({ forceRefresh: true })
+  const olderReq = ctx.calls.bootstrap.at(-1)
+  const newer = ctx.controller.hydrate({ forceRefresh: true })
+  ctx.calls.bootstrap.at(-1).d.resolve(userBody(['A']))
+  await newer
+  olderReq.d.resolve(guestBody())
+  assert.equal(await older, false)
+  assert.equal(ctx.state.user.userId, U1)
+  assert.deepEqual(ctx.state.leagues, ['A'])
+})
+
+// 審查建議 1：leagues-changed 的舊回應晚於新的 auth-changed 回來
+test('交錯：舊 leagues-changed 晚於新 auth-changed 回來 → 保留 auth-changed 的新資料', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const lc = controller.refreshManagerLeagues()
+  assert.equal(calls.managers.at(-1).uid, U1)
+  const auth = controller.hydrate({ forceRefresh: true })
+  calls.bootstrap.at(-1).d.resolve(userBody(['B']))
+  await auth
+  assert.deepEqual(state.leagues, ['B'])
+  calls.managers.at(-1).d.resolve(['A'])
+  assert.equal(await lc, false)
+  assert.deepEqual(state.leagues, ['B'])
+})
+
+test('交錯：leagues-changed 回來時使用者已登出 → 不寫入', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const lc = controller.refreshManagerLeagues()
+  controller.logout()
+  calls.managers.at(-1).d.resolve(['A'])
+  assert.equal(await lc, false)
+  assert.deepEqual(state.leagues, [])
+})
+
+test('leagues-changed 照舊打 /api/managers/leagues，且不受 30 秒下限影響', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const p = controller.refreshManagerLeagues()
+  assert.equal(calls.managers.length, 1)
+  calls.managers[0].d.resolve(['C'])
+  assert.equal(await p, true)
+  assert.deepEqual(state.leagues, ['C'])
+  assert.equal(controller.getLastFetchedAt(), state.now)
+})
+
+// 審查必修 3：markFetched（現在是別的來源寫入）作廢的重讀，回來後不能改時間
+test('交錯：重讀進行中 leagues-changed 先寫入 → 舊重讀回來不寫清單、不改時間，31 秒後可以再重讀', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const focus = controller.maybeRefresh()
+  const focusReq = calls.bootstrap.at(-1)
+  const lc = controller.refreshManagerLeagues()
+  calls.managers.at(-1).d.resolve(['C'])
+  await lc
+  const committedAt = state.now
+  assert.deepEqual(state.leagues, ['C'])
+  assert.equal(controller.getLastFetchedAt(), committedAt)
+  assert.equal(controller.isInFlight(), false, '被取代的重讀不再佔著進行中')
+
+  state.now += 10_000
+  focusReq.d.resolve(userBody(['stale']))
+  assert.equal(await focus, false)
+  assert.deepEqual(state.leagues, ['C'])
+  assert.equal(controller.getLastFetchedAt(), committedAt, '作廢的請求不能延後下一次重讀')
+
+  state.now = committedAt + MIN + 1000
+  assert.ok(controller.maybeRefresh(), '距離真正寫入已 31 秒，要能重讀')
+})
+
+test('交錯：被取代的舊重讀晚回來時，它的 finally 不會清掉之後新送出的重讀', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const oldFocus = controller.maybeRefresh()
+  const oldReq = calls.bootstrap.at(-1)
+  const lc = controller.refreshManagerLeagues()
+  calls.managers.at(-1).d.resolve(['C'])
+  await lc
+  state.now += MIN
+  const newFocus = controller.maybeRefresh()
+  assert.ok(newFocus)
+  const newReq = calls.bootstrap.at(-1)
+  oldReq.d.resolve(userBody(['stale']))
+  await oldFocus
+  assert.equal(controller.isInFlight(), true, '新的重讀仍在進行中')
+  assert.equal(controller.maybeRefresh(), null, '不會因此重複送出')
+  newReq.d.resolve(userBody(['fresh']))
+  assert.equal(await newFocus, true)
+  assert.deepEqual(state.leagues, ['fresh'])
+})
+
+test('交錯：較早送出的 auth-changed 在重讀進行中寫入 → 較晚送出的重讀仍可寫入（以送出順序為準）', async () => {
+  const { state, calls, controller } = await loggedIn()
+  state.now += MIN
+  const auth = controller.hydrate({ forceRefresh: true })
+  const authReq = calls.bootstrap.at(-1)
+  const focus = controller.maybeRefresh()
+  const focusReq = calls.bootstrap.at(-1)
+  authReq.d.resolve(userBody(['A']))
+  assert.equal(await auth, true)
+  assert.equal(controller.isInFlight(), true)
+  focusReq.d.resolve(userBody(['B']))
+  assert.equal(await focus, true)
+  assert.deepEqual(state.leagues, ['B'])
+})
+
+// 審查建議 2：初次 bootstrap 失敗改走 legacy，成功後不要立刻再打 bootstrap
+test('初次 bootstrap 失敗、legacy 成功：等 legacy 的聯盟讀完才結束，之後不會立刻重讀', async () => {
+  const { state, calls, controller } = setup()
+  const p = controller.hydrate()
+  calls.bootstrap[0].d.reject(new Error('500'))
+  await flush()
+  assert.equal(calls.legacy.length, 1)
+  calls.legacy[0].d.resolve({ createLeagueDisabled: true, user: { userId: U1, name: 'n', is_admin: true } })
+  await flush()
+  assert.equal(state.user.userId, U1)
+  assert.equal(state.user.isAdmin, true)
+  assert.equal(state.createLeagueDisabled, true)
+  assert.equal(calls.managers.length, 1)
+  let done = false
+  p.then(() => { done = true })
+  await flush()
+  assert.equal(done, false, 'hydrate 要等聯盟讀完')
+  calls.managers[0].d.resolve(['L'])
+  await p
+  assert.deepEqual(state.leagues, ['L'])
+  assert.equal(controller.maybeRefresh(), null, '剛讀過聯盟，不會馬上再打 bootstrap')
+  assert.equal(calls.bootstrap.length, 1)
+})
+
+test('初次 bootstrap 與 legacy 都失敗：清空使用者（原本行為）並記錄錯誤', async () => {
+  const { state, calls, controller } = setup()
+  const p = controller.hydrate()
+  calls.bootstrap[0].d.reject(new Error('500'))
+  await flush()
+  calls.legacy[0].d.reject(new Error('legacy down'))
   assert.equal(await p, false)
-  assert.deepEqual(state.leagues, ['from-leagues-changed'])
+  assert.equal(state.user, null)
+  assert.equal(state.errors.length, 1)
 })
 
-test('重讀器：markFetched 帶入資料讀到的時間，下限從那時起算（舊快取會馬上重讀）', () => {
-  const { state, refresher } = setup()
-  refresher.markFetched(state.now - 10_000)
-  assert.equal(refresher.maybeRefresh(), null)
-  assert.equal(state.calls.length, 0)
-
-  refresher.markFetched(state.now - MIN - 1)
-  assert.ok(refresher.maybeRefresh())
-  assert.equal(state.calls.length, 1)
+test('legacy 的聯盟讀取失敗：保留使用者，下一次觸發可重試', async () => {
+  const { state, calls, controller } = setup()
+  const p = controller.hydrate()
+  calls.bootstrap[0].d.reject(new Error('500'))
+  await flush()
+  calls.legacy[0].d.resolve({ createLeagueDisabled: false, user: { userId: U1, name: 'n' } })
+  await flush()
+  calls.managers[0].d.reject(new Error('network'))
+  assert.equal(await p, false)
+  assert.equal(state.user.userId, U1)
+  assert.ok(controller.maybeRefresh())
 })
 
-test('重讀器：load 同步丟錯也當作失敗處理', async () => {
-  const refresher = createLeaguesRefresher({
-    load: () => { throw new Error('sync') },
-    getUserId: () => 'u1',
-    apply: () => { throw new Error('should not apply') },
-    onError: () => {},
+test('登出（logout）後之前送出的 auth-changed 回來也不寫回', async () => {
+  const { state, calls, controller } = await loggedIn()
+  const auth = controller.hydrate({ forceRefresh: true })
+  controller.logout()
+  calls.bootstrap.at(-1).d.resolve(userBody(['A']))
+  assert.equal(await auth, false)
+  assert.equal(state.user, null)
+  assert.deepEqual(state.leagues, [])
+})
+
+test('loadBootstrap 同步丟錯也當作失敗處理', async () => {
+  const controller = createNavbarController({
+    loadBootstrap: () => { throw new Error('sync') },
+    loadLegacy: async () => ({ createLeagueDisabled: false, user: null }),
+    loadManagerLeagues: async () => [],
   })
-  assert.equal(await refresher.maybeRefresh(), false)
-  assert.equal(refresher.isInFlight(), false)
+  // hydrate 丟錯會走 legacy；重讀需要使用者，這裡只確認 hydrate 不會讓例外外洩
+  assert.equal(await controller.hydrate(), true)
+  assert.equal(controller.getUserId(), '')
 })
 
 // ── Navbar 接線（靜態檢查：觸發時機與既有事件沒被改掉） ───────────────
@@ -245,8 +411,10 @@ test('Navbar：切頁、focus、visibilitychange 都會呼叫重讀', () => {
   assert.match(navbar, /document\.visibilityState === 'visible'/)
 })
 
-test('Navbar：重讀繞過舊快取（forceRefresh），leagues-changed 與 auth-changed 照舊', () => {
-  assert.match(navbar, /getNavbarBootstrap\(\{ forceRefresh: true \}\)/)
-  assert.match(navbar, /const handler = \(\) => \{ if \(userId\) fetchLeagues\(userId\) \}\s*window\.addEventListener\('leagues-changed', handler\)/)
-  assert.match(navbar, /const handler = \(\) => hydrateFromBootstrap\(true\)\s*window\.addEventListener\('auth-changed', handler\)/)
+test('Navbar：接上控制器；auth-changed 強制讀取、leagues-changed 打 managers/leagues、登出作廢請求', () => {
+  assert.match(navbar, /loadBootstrap: \(\{ forceRefresh \}\) => getNavbarBootstrap\(\{ forceRefresh \}\)/)
+  assert.match(navbar, /loadManagerLeagues: \(uid\) => fetchManagerLeagues\(uid\)/)
+  assert.match(navbar, /const handler = \(\) => controllerRef\.current\.hydrate\(\{ forceRefresh: true \}\)\s*window\.addEventListener\('auth-changed', handler\)/)
+  assert.match(navbar, /const handler = \(\) => controllerRef\.current\.refreshManagerLeagues\(\)\s*window\.addEventListener\('leagues-changed', handler\)/)
+  assert.match(navbar, /controllerRef\.current\.logout\(\)/)
 })

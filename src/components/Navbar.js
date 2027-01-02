@@ -8,7 +8,7 @@ import { useRouter } from '@/lib/client/navigation'
 import { useEffect, useState, useCallback, useRef } from 'react'
 import { fetchManagerLeagues } from '@/lib/client/api/membership'
 import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap, getNavbarBootstrapFetchedAt } from '@/lib/client/api/leagueRead'
-import { createLeaguesRefresher } from '@/lib/client/navbarLeaguesRefresh'
+import { createNavbarController } from '@/lib/client/navbarLeaguesRefresh'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
 import useCreateCutoff from '@/hooks/useCreateCutoff'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
@@ -105,106 +105,63 @@ export default function Navbar() {
     return () => clearInterval(interval)
   }, [])
 
-  // 側欄顯示中的使用者（ref 版）：重讀回來時用它判斷使用者是否已登出或換人
-  const userIdRef = useRef('')
-  const setCurrentUserId = useCallback((uid) => {
-    userIdRef.current = uid || ''
-    setUserId(uid || '')
-  }, [])
-
-  // 站內切頁、視窗 focus、切回分頁時重讀聯盟清單（30 秒下限、同時只一個、遲到的回應不覆蓋、失敗保留舊清單）。
+  // 側欄的使用者與聯盟清單讀取（規則在 navbarLeaguesRefresh.js）：
+  // 初次載入、auth-changed、legacy 備援、leagues-changed、切頁／focus／visibilitychange 重讀共用同一個序號閘門，
+  // 較早送出、較晚回來的回應不會蓋掉較新的結果；登出後遲到的回應不會寫回；讀取失敗保留舊清單。
   // 重讀走 getNavbarBootstrap({ forceRefresh: true })：繞過舊快取，讀到的結果同時更新模組快取，快取與側欄一致。
-  const refresherRef = useRef(null)
-  if (!refresherRef.current) {
-    refresherRef.current = createLeaguesRefresher({
-      load: async (uid) => {
-        const data = await getNavbarBootstrap({ forceRefresh: true })
-        if (data?.isGuest || !data?.user) return { userId: '', leagues: null }
-        return { userId: data.user.userId || '', leagues: Array.isArray(data.leagues) ? data.leagues : [] }
+  const controllerRef = useRef(null)
+  if (!controllerRef.current) {
+    controllerRef.current = createNavbarController({
+      loadBootstrap: ({ forceRefresh }) => getNavbarBootstrap({ forceRefresh }),
+      getBootstrapFetchedAt: getNavbarBootstrapFetchedAt,
+      loadLegacy: async () => {
+        const disabled = await getCreateLeagueDisabled()
+        const currentUser = await getCurrentUsername()
+        return {
+          createLeagueDisabled: disabled,
+          user: currentUser && currentUser.name ? { userId: currentUser.userId, name: currentUser.name, is_admin: currentUser.is_admin || false } : null,
+        }
       },
-      getUserId: () => userIdRef.current,
-      apply: (leaguesData) => setLeagues(leaguesData),
-      onError: (err) => console.error('Failed to refetch navbar leagues:', err),
+      loadManagerLeagues: (uid) => fetchManagerLeagues(uid),
+      onUser: (user) => {
+        setUserId(user.userId)
+        setUserName(user.name)
+        setIsAdmin(user.isAdmin)
+      },
+      onClearUser: () => {
+        setUserId('')
+        setUserName('')
+        setIsAdmin(false)
+        setLeagues([])
+      },
+      onLeagues: (leaguesData) => setLeagues(leaguesData),
+      onCreateLeagueDisabled: (disabled) => setCreateLeagueDisabled(disabled),
+      onError: (err) => console.error('Failed to fetch navbar leagues:', err),
     })
   }
-  const refetchLeaguesIfStale = useCallback(() => { refresherRef.current.maybeRefresh() }, [])
-
-  const fetchLeagues = useCallback((uid) => {
-    fetchManagerLeagues(uid)
-      .then((leaguesData) => {
-        refresherRef.current.markFetched()
-        setLeagues(leaguesData)
-      })
-      .catch(err => console.error('Failed to fetch leagues:', err))
-  }, [])
-
-  const clearUser = useCallback(() => {
-    refresherRef.current.reset()
-    setCurrentUserId('')
-    setUserName('')
-    setIsAdmin(false)
-    setLeagues([])
-  }, [setCurrentUserId])
-
-  const hydrateFromLegacy = useCallback(async () => {
-    try {
-      setCreateLeagueDisabled(await getCreateLeagueDisabled())
-      const currentUser = await getCurrentUsername()
-
-      if (!currentUser || !currentUser.name) {
-        clearUser()
-        return
-      }
-      setCurrentUserId(currentUser.userId)
-      setUserName(currentUser.name)
-      setIsAdmin(currentUser.is_admin || false)
-      fetchLeagues(currentUser.userId)
-    } catch (err) {
-      console.error('Failed to fetch navbar legacy data:', err)
-      clearUser()
-    }
-  }, [fetchLeagues, clearUser, setCurrentUserId])
-
-  const hydrateFromBootstrap = useCallback(async (forceRefresh = false) => {
-    try {
-      const data = await getNavbarBootstrap({ forceRefresh })
-      setCreateLeagueDisabled(Boolean(data.createLeagueDisabled))
-
-      if (data.isGuest || !data.user) {
-        clearUser()
-        return
-      }
-      refresherRef.current.markFetched(getNavbarBootstrapFetchedAt() || Date.now())
-      setCurrentUserId(data.user.userId || '')
-      setUserName(data.user.name || '')
-      setIsAdmin(Boolean(data.user.is_admin))
-      setLeagues(data.leagues || [])
-    } catch (err) {
-      await hydrateFromLegacy()
-    }
-  }, [hydrateFromLegacy, clearUser, setCurrentUserId])
+  const refetchLeaguesIfStale = useCallback(() => { controllerRef.current.maybeRefresh() }, [])
 
   useEffect(() => {
-    hydrateFromBootstrap().finally(() => {
+    controllerRef.current.hydrate().finally(() => {
       setIsLoading(false)
       // 初次載入可能用的是模組快取（例如離開選秀頁後側欄重新掛載）：快取超過 30 秒就馬上重讀一次
       refetchLeaguesIfStale()
     })
-  }, [hydrateFromBootstrap, refetchLeaguesIfStale])
+  }, [refetchLeaguesIfStale])
 
   // 登入／登出時立即更新
   useEffect(() => {
-    const handler = () => hydrateFromBootstrap(true)
+    const handler = () => controllerRef.current.hydrate({ forceRefresh: true })
     window.addEventListener('auth-changed', handler)
     return () => window.removeEventListener('auth-changed', handler)
-  }, [hydrateFromBootstrap])
+  }, [])
 
-  // 聯盟被刪除或退出時更新清單
+  // 聯盟被刪除或退出時更新清單（打 /api/managers/leagues，不受 30 秒下限影響）
   useEffect(() => {
-    const handler = () => { if (userId) fetchLeagues(userId) }
+    const handler = () => controllerRef.current.refreshManagerLeagues()
     window.addEventListener('leagues-changed', handler)
     return () => window.removeEventListener('leagues-changed', handler)
-  }, [userId, fetchLeagues])
+  }, [])
 
   // 站內切頁時重讀聯盟清單（距離上次成功讀取未滿 30 秒就不讀）
   useEffect(() => {
@@ -254,7 +211,7 @@ export default function Navbar() {
     clearHomeBootstrapCache()
     clearNavbarBootstrapCache()
     clearUsernameCache()
-    clearUser()
+    controllerRef.current.logout()
     localStorage.removeItem('user_id')
     window.dispatchEvent(new Event('notifications-changed')) // 鈴鐺重新確認登入狀態（已登出就隱藏）
     router.push('/login')
