@@ -13,6 +13,9 @@
 //     SESSION_SECRET=x NEXT_PUBLIC_BASE_URL=http://127.0.0.1:3107 npx next dev -p 3107 -H 127.0.0.1
 //   npm run test:navbar-refresh -- http://127.0.0.1:3107
 //
+// 第 17～19 段（#563／#564）：/api/username 的請求次數——同帳號有效快取命中（0 次）、無快取（1 次）、換帳號要重新確認（1 次），
+// 以及 A 的舊回應晚於 cookie 切到 B 時不會讓 B 顯示 A 的姓名與管理員標示。
+//
 // 結束代碼：全部通過 0；有失敗 1；參數錯誤 2。
 import { chromium, request as pwRequest } from 'playwright'
 
@@ -60,7 +63,7 @@ function takeHold(pathname) {
   if (hold) { hold.taken = true; hold.arrived() }
   return hold
 }
-const hits = { bootstrap: 0, managersLeagues: 0 }
+const hits = { bootstrap: 0, managersLeagues: 0, username: 0, aborted: 0 }
 
 const NAMES = { [USER_ID]: '測試玩家', [USER_B_ID]: '測試玩家乙' }
 const currentUser = () => ({ userId: server.userId, name: NAMES[server.userId], is_admin: server.isAdmin, must_change_password: false, email_verified: true })
@@ -107,10 +110,11 @@ try {
       const body = JSON.stringify(forbidden ? { success: false, error: '只能查詢自己的資料' } : { success: true, leagues: server.leagues })
       const hold = takeHold(url.pathname)
       if (hold) await hold.released
-      if (hold?.abort) return route.abort('failed')
+      if (hold?.abort) { hits.aborted++; return route.abort('failed') }
       return route.fulfill({ status: forbidden ? 403 : 200, contentType: 'application/json', body })
     }
     if (url.pathname === '/api/username') {
+      hits.username++
       return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ success: true, ...currentUser() }) })
     }
     if (url.pathname.startsWith('/api/')) {
@@ -373,17 +377,78 @@ try {
   server.isAdmin = false
   server.leagues = [A]
   server.bootstrapFails = true
+  const username16 = hits.username
+  const aborted16 = hits.aborted
   hold = holdNext('/api/managers/leagues', { abort: true })
   await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed')))
   await waitArrived(hold)
-  check('legacy 換帳號：A 的身分出現時 B 的聯盟已清空', await waitFor(async () => (await has3('測試玩家')) && !(await has3('測試玩家乙')) && !(await has3(B.league_name)) && !(await has3(C.league_name))))
+  // A 在伺服器端已被降權：姓名、一般玩家標示、管理員標示、聯盟清單每個階段都要檢查，不能只看最後恢復的狀態（#564）
+  const asDemotedA = async () => (await has3('測試玩家')) && !(await has3('測試玩家乙')) && (await has3('玩家')) && !(await has3('網站管理員'))
+  const noB = async () => !(await has3(B.league_name)) && !(await has3(C.league_name))
+  check('legacy 換帳號：等 A 的聯盟時顯示 A、一般玩家、沒有管理員標示，B 的聯盟已清空', await waitFor(async () => (await asDemotedA()) && (await noB())))
+  check('legacy 換帳號：切回 A 要重新確認身分（/api/username 多打 1 次，沒有沿用舊的管理員快取）', hits.username === username16 + 1, `username 新增=${hits.username - username16}`)
   hold.release()
   await settle()
-  check('legacy 換帳號：A 的聯盟請求斷線後仍不顯示 B 的聯盟', (await has3('測試玩家')) && !(await has3(B.league_name)) && !(await has3(C.league_name)))
+  check('legacy 換帳號：A 的聯盟請求確實發生預期的網路中斷', hits.aborted === aborted16 + 1, `中斷次數=${hits.aborted - aborted16}`)
+  check('legacy 換帳號：聯盟請求斷線後仍是 A、一般玩家、沒有管理員標示，也不顯示 B 的聯盟', (await asDemotedA()) && (await noB()))
   server.bootstrapFails = false
   const before16 = hits.bootstrap
   await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
   check('legacy 換帳號：下一次 focus 馬上重試並顯示 A 的聯盟', await waitFor(() => has3(A.league_name)) && hits.bootstrap === before16 + 1, `bootstrap 新增=${hits.bootstrap - before16}`)
+  check('legacy 換帳號：focus 恢復後仍是 A、一般玩家、沒有管理員標示', await asDemotedA())
+
+  // 17. /api/username 請求次數：同帳號有效快取命中不重打（#564）
+  currentStep = '17'
+  server.userId = USER_ID
+  server.isAdmin = true
+  server.leagues = [A]
+  await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed'))) // bootstrap 成功：填進 A 的快取（管理員）
+  check('快取案例準備：A 升回管理員，側欄顯示管理員標示', await waitFor(() => has3('網站管理員')))
+  server.bootstrapFails = true
+  const username17 = hits.username
+  await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed'))) // 同帳號走 legacy：命中有效快取
+  await settle()
+  check('同帳號有效快取命中：legacy 不再打 /api/username', hits.username === username17 && (await has3('測試玩家')) && (await has3('網站管理員')), `username 新增=${hits.username - username17}`)
+  server.bootstrapFails = false
+
+  // 18. 沒有快取（全新分頁，sessionStorage 是空的）＋ bootstrap 失敗走 legacy：要打 1 次 /api/username
+  currentStep = '18'
+  server.bootstrapFails = true
+  const page4 = await context.newPage()
+  await page4.clock.install()
+  const has4 = (text) => page4.locator('aside.sidebar-aside').getByText(text, { exact: true }).count().then((n) => n > 0)
+  const username18 = hits.username
+  await page4.goto(`${base}/guide`, { waitUntil: 'load', timeout: 120000 })
+  check('無快取走 legacy：顯示 A 與管理員標示', await waitFor(async () => (await has4('測試玩家')) && (await has4('網站管理員'))))
+  await settle()
+  check('無快取走 legacy：/api/username 只打 1 次', hits.username === username18 + 1, `username 新增=${hits.username - username18}`)
+  server.bootstrapFails = false
+  await page4.close()
+
+  // 19. #563：A 的 bootstrap 舊回應比 cookie 切到 B 晚回來；B 的 bootstrap 失敗走 legacy，不能顯示 A 的姓名、管理員標示、聯盟
+  currentStep = '19'
+  server.userId = USER_ID
+  server.isAdmin = true
+  server.leagues = [A]
+  await page3.clock.fastForward(31_000)
+  hold = holdNext('/api/navbar/bootstrap') // 回應內容在送達時就決定：A、管理員、聯盟甲
+  await page3.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await waitArrived(hold)
+  await context.addCookies([{ name: 'user_id', value: USER_B_ID, url: base }]) // 放行之前，cookie 與伺服器都切到 B
+  server.userId = USER_B_ID
+  server.isAdmin = false
+  server.leagues = [B]
+  hold.release()
+  await settle()
+  server.bootstrapFails = true
+  const username19 = hits.username
+  await page3.evaluate(() => window.dispatchEvent(new Event('auth-changed'))) // B 的 bootstrap 失敗 → legacy
+  const asB = async () => (await has3('測試玩家乙')) && !(await has3('測試玩家')) && (await has3('玩家')) && !(await has3('網站管理員'))
+  check('#563：B 走 legacy 顯示 B 的姓名、一般玩家、聯盟乙，沒有 A 的姓名、管理員標示與聯盟甲', await waitFor(async () => (await asB()) && (await has3(B.league_name)) && !(await has3(A.league_name))))
+  await settle()
+  check('#563：B 沒有被 A 的舊回應填進快取（/api/username 為 1 次，不是 0 次）', hits.username === username19 + 1, `username 新增=${hits.username - username19}`)
+  check('#563：最後仍是 B（沒有被 A 的資料蓋掉）', (await asB()) && (await has3(B.league_name)) && !(await has3(A.league_name)))
+  server.bootstrapFails = false
   await page3.close()
   await context.addCookies([{ name: 'user_id', value: USER_ID, url: base }])
   server.userId = USER_ID
