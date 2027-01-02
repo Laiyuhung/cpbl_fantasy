@@ -44,6 +44,8 @@ export function clearHomeBootstrapCache() {
 const navbarBootstrapCache = {
   data: null,
   inFlight: null,
+  seq: 0,       // 最後一次送出的請求序號（見 getNavbarBootstrap）
+  fetchedAt: 0, // data 從伺服器讀回來的時間（側欄用來判斷快取有多舊，見 navbarLeaguesRefresh.js）
 };
 
 export async function getNavbarBootstrap({ forceRefresh = false } = {}) {
@@ -55,23 +57,38 @@ export async function getNavbarBootstrap({ forceRefresh = false } = {}) {
     return navbarBootstrapCache.inFlight;
   }
 
-  navbarBootstrapCache.inFlight = apiFetch('/api/navbar/bootstrap', { fallbackError: '讀取導覽列資料失敗' })
+  // forceRefresh 可能和還沒回來的舊請求重疊（例如側欄重讀遇上 auth-changed）：只有最後送出的那個能寫快取，
+  // 舊請求比較晚回來也不會把快取改回舊資料；clearNavbarBootstrapCache（登出）之後回來的也不寫。
+  navbarBootstrapCache.seq += 1;
+  const seq = navbarBootstrapCache.seq;
+  const request = apiFetch('/api/navbar/bootstrap', { fallbackError: '讀取導覽列資料失敗' })
     .then((data) => {
-      navbarBootstrapCache.data = data;
-      // 同一份使用者資料順便填進 /api/username 的快取，之後各頁不必再打一次
-      if (data.user && data.user.must_change_password !== undefined) primeUsernameInfo(data.user);
+      if (seq === navbarBootstrapCache.seq) {
+        navbarBootstrapCache.data = data;
+        navbarBootstrapCache.fetchedAt = Date.now();
+        // 同一份使用者資料順便填進 /api/username 的快取，之後各頁不必再打一次
+        if (data.user && data.user.must_change_password !== undefined) primeUsernameInfo(data.user);
+      }
       return data;
     })
     .finally(() => {
-      navbarBootstrapCache.inFlight = null;
+      if (navbarBootstrapCache.inFlight === request) navbarBootstrapCache.inFlight = null;
     });
 
-  return navbarBootstrapCache.inFlight;
+  navbarBootstrapCache.inFlight = request;
+  return request;
 }
 
 export function clearNavbarBootstrapCache() {
   navbarBootstrapCache.data = null;
   navbarBootstrapCache.inFlight = null;
+  navbarBootstrapCache.fetchedAt = 0;
+  navbarBootstrapCache.seq += 1;
+}
+
+// 快取中那份導覽列資料是什麼時候讀到的（沒有快取回 0）
+export function getNavbarBootstrapFetchedAt() {
+  return navbarBootstrapCache.data ? navbarBootstrapCache.fetchedAt : 0;
 }
 
 // ───────────── 聯盟總覽（/api/league/[id]/overview-bootstrap，非成員改讀 /api/league/[id]） ─────────────

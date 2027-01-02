@@ -5,9 +5,10 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRouter } from '@/lib/client/navigation'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { fetchManagerLeagues } from '@/lib/client/api/membership'
-import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/api/leagueRead'
+import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap, getNavbarBootstrapFetchedAt } from '@/lib/client/api/leagueRead'
+import { createLeaguesRefresher } from '@/lib/client/navbarLeaguesRefresh'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
 import useCreateCutoff from '@/hooks/useCreateCutoff'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
@@ -104,18 +105,46 @@ export default function Navbar() {
     return () => clearInterval(interval)
   }, [])
 
+  // 側欄顯示中的使用者（ref 版）：重讀回來時用它判斷使用者是否已登出或換人
+  const userIdRef = useRef('')
+  const setCurrentUserId = useCallback((uid) => {
+    userIdRef.current = uid || ''
+    setUserId(uid || '')
+  }, [])
+
+  // 站內切頁、視窗 focus、切回分頁時重讀聯盟清單（30 秒下限、同時只一個、遲到的回應不覆蓋、失敗保留舊清單）。
+  // 重讀走 getNavbarBootstrap({ forceRefresh: true })：繞過舊快取，讀到的結果同時更新模組快取，快取與側欄一致。
+  const refresherRef = useRef(null)
+  if (!refresherRef.current) {
+    refresherRef.current = createLeaguesRefresher({
+      load: async (uid) => {
+        const data = await getNavbarBootstrap({ forceRefresh: true })
+        if (data?.isGuest || !data?.user) return { userId: '', leagues: null }
+        return { userId: data.user.userId || '', leagues: Array.isArray(data.leagues) ? data.leagues : [] }
+      },
+      getUserId: () => userIdRef.current,
+      apply: (leaguesData) => setLeagues(leaguesData),
+      onError: (err) => console.error('Failed to refetch navbar leagues:', err),
+    })
+  }
+  const refetchLeaguesIfStale = useCallback(() => { refresherRef.current.maybeRefresh() }, [])
+
   const fetchLeagues = useCallback((uid) => {
     fetchManagerLeagues(uid)
-      .then((leaguesData) => setLeagues(leaguesData))
+      .then((leaguesData) => {
+        refresherRef.current.markFetched()
+        setLeagues(leaguesData)
+      })
       .catch(err => console.error('Failed to fetch leagues:', err))
   }, [])
 
-  const clearUser = () => {
-    setUserId('')
+  const clearUser = useCallback(() => {
+    refresherRef.current.reset()
+    setCurrentUserId('')
     setUserName('')
     setIsAdmin(false)
     setLeagues([])
-  }
+  }, [setCurrentUserId])
 
   const hydrateFromLegacy = useCallback(async () => {
     try {
@@ -126,7 +155,7 @@ export default function Navbar() {
         clearUser()
         return
       }
-      setUserId(currentUser.userId)
+      setCurrentUserId(currentUser.userId)
       setUserName(currentUser.name)
       setIsAdmin(currentUser.is_admin || false)
       fetchLeagues(currentUser.userId)
@@ -134,7 +163,7 @@ export default function Navbar() {
       console.error('Failed to fetch navbar legacy data:', err)
       clearUser()
     }
-  }, [fetchLeagues])
+  }, [fetchLeagues, clearUser, setCurrentUserId])
 
   const hydrateFromBootstrap = useCallback(async (forceRefresh = false) => {
     try {
@@ -145,18 +174,23 @@ export default function Navbar() {
         clearUser()
         return
       }
-      setUserId(data.user.userId || '')
+      refresherRef.current.markFetched(getNavbarBootstrapFetchedAt() || Date.now())
+      setCurrentUserId(data.user.userId || '')
       setUserName(data.user.name || '')
       setIsAdmin(Boolean(data.user.is_admin))
       setLeagues(data.leagues || [])
     } catch (err) {
       await hydrateFromLegacy()
     }
-  }, [hydrateFromLegacy])
+  }, [hydrateFromLegacy, clearUser, setCurrentUserId])
 
   useEffect(() => {
-    hydrateFromBootstrap().finally(() => setIsLoading(false))
-  }, [hydrateFromBootstrap])
+    hydrateFromBootstrap().finally(() => {
+      setIsLoading(false)
+      // 初次載入可能用的是模組快取（例如離開選秀頁後側欄重新掛載）：快取超過 30 秒就馬上重讀一次
+      refetchLeaguesIfStale()
+    })
+  }, [hydrateFromBootstrap, refetchLeaguesIfStale])
 
   // 登入／登出時立即更新
   useEffect(() => {
@@ -171,6 +205,23 @@ export default function Navbar() {
     window.addEventListener('leagues-changed', handler)
     return () => window.removeEventListener('leagues-changed', handler)
   }, [userId, fetchLeagues])
+
+  // 站內切頁時重讀聯盟清單（距離上次成功讀取未滿 30 秒就不讀）
+  useEffect(() => {
+    refetchLeaguesIfStale()
+  }, [pathname, refetchLeaguesIfStale])
+
+  // 視窗重新取得焦點、分頁切回來時重讀（同樣套用 30 秒下限；兩個事件常一起發生，只會送一次）
+  useEffect(() => {
+    const onFocus = () => refetchLeaguesIfStale()
+    const onVisibility = () => { if (document.visibilityState === 'visible') refetchLeaguesIfStale() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [refetchLeaguesIfStale])
 
   // 換頁時收起手機抽屜與使用者選單
   useEffect(() => {
