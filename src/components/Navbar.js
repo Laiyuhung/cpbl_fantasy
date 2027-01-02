@@ -5,9 +5,10 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useRouter } from '@/lib/client/navigation'
-import { useEffect, useState, useCallback } from 'react'
+import { useEffect, useState, useCallback, useRef } from 'react'
 import { fetchManagerLeagues } from '@/lib/client/api/membership'
-import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap } from '@/lib/client/api/leagueRead'
+import { clearHomeBootstrapCache, clearNavbarBootstrapCache, getNavbarBootstrap, getNavbarBootstrapFetchedAt } from '@/lib/client/api/leagueRead'
+import { createNavbarController } from '@/lib/client/navbarLeaguesRefresh'
 import { getCreateLeagueDisabled } from '@/lib/client/systemSettingsClient'
 import useCreateCutoff from '@/hooks/useCreateCutoff'
 import { clearUsernameCache, getCurrentUsername } from '@/lib/client/usernameClient'
@@ -104,73 +105,80 @@ export default function Navbar() {
     return () => clearInterval(interval)
   }, [])
 
-  const fetchLeagues = useCallback((uid) => {
-    fetchManagerLeagues(uid)
-      .then((leaguesData) => setLeagues(leaguesData))
-      .catch(err => console.error('Failed to fetch leagues:', err))
-  }, [])
-
-  const clearUser = () => {
-    setUserId('')
-    setUserName('')
-    setIsAdmin(false)
-    setLeagues([])
+  // 側欄的使用者與聯盟清單讀取（規則在 navbarLeaguesRefresh.js）：
+  // 初次載入、auth-changed、legacy 備援、leagues-changed、切頁／focus／visibilitychange 重讀共用同一個序號閘門，
+  // 較早送出、較晚回來的回應不會蓋掉較新的結果；登出後遲到的回應不會寫回；讀取失敗保留舊清單。
+  // 重讀走 getNavbarBootstrap({ forceRefresh: true })：繞過舊快取，讀到的結果同時更新模組快取，快取與側欄一致。
+  const controllerRef = useRef(null)
+  if (!controllerRef.current) {
+    controllerRef.current = createNavbarController({
+      loadBootstrap: ({ forceRefresh }) => getNavbarBootstrap({ forceRefresh }),
+      getBootstrapFetchedAt: getNavbarBootstrapFetchedAt,
+      loadLegacy: async () => {
+        const disabled = await getCreateLeagueDisabled()
+        const currentUser = await getCurrentUsername()
+        return {
+          createLeagueDisabled: disabled,
+          user: currentUser && currentUser.name ? { userId: currentUser.userId, name: currentUser.name, is_admin: currentUser.is_admin || false } : null,
+        }
+      },
+      loadManagerLeagues: (uid) => fetchManagerLeagues(uid),
+      onUser: (user) => {
+        setUserId(user.userId)
+        setUserName(user.name)
+        setIsAdmin(user.isAdmin)
+      },
+      onClearUser: () => {
+        setUserId('')
+        setUserName('')
+        setIsAdmin(false)
+        setLeagues([])
+      },
+      onLeagues: (leaguesData) => setLeagues(leaguesData),
+      onCreateLeagueDisabled: (disabled) => setCreateLeagueDisabled(disabled),
+      onError: (err) => console.error('Failed to fetch navbar leagues:', err),
+    })
   }
-
-  const hydrateFromLegacy = useCallback(async () => {
-    try {
-      setCreateLeagueDisabled(await getCreateLeagueDisabled())
-      const currentUser = await getCurrentUsername()
-
-      if (!currentUser || !currentUser.name) {
-        clearUser()
-        return
-      }
-      setUserId(currentUser.userId)
-      setUserName(currentUser.name)
-      setIsAdmin(currentUser.is_admin || false)
-      fetchLeagues(currentUser.userId)
-    } catch (err) {
-      console.error('Failed to fetch navbar legacy data:', err)
-      clearUser()
-    }
-  }, [fetchLeagues])
-
-  const hydrateFromBootstrap = useCallback(async (forceRefresh = false) => {
-    try {
-      const data = await getNavbarBootstrap({ forceRefresh })
-      setCreateLeagueDisabled(Boolean(data.createLeagueDisabled))
-
-      if (data.isGuest || !data.user) {
-        clearUser()
-        return
-      }
-      setUserId(data.user.userId || '')
-      setUserName(data.user.name || '')
-      setIsAdmin(Boolean(data.user.is_admin))
-      setLeagues(data.leagues || [])
-    } catch (err) {
-      await hydrateFromLegacy()
-    }
-  }, [hydrateFromLegacy])
+  const refetchLeaguesIfStale = useCallback(() => { controllerRef.current.maybeRefresh() }, [])
 
   useEffect(() => {
-    hydrateFromBootstrap().finally(() => setIsLoading(false))
-  }, [hydrateFromBootstrap])
+    controllerRef.current.hydrate().finally(() => {
+      setIsLoading(false)
+      // 初次載入可能用的是模組快取（例如離開選秀頁後側欄重新掛載）：快取超過 30 秒就馬上重讀一次
+      refetchLeaguesIfStale()
+    })
+  }, [refetchLeaguesIfStale])
 
   // 登入／登出時立即更新
   useEffect(() => {
-    const handler = () => hydrateFromBootstrap(true)
+    const handler = () => controllerRef.current.hydrate({ forceRefresh: true })
     window.addEventListener('auth-changed', handler)
     return () => window.removeEventListener('auth-changed', handler)
-  }, [hydrateFromBootstrap])
+  }, [])
 
-  // 聯盟被刪除或退出時更新清單
+  // 聯盟被刪除或退出時更新清單（打 /api/managers/leagues，不受 30 秒下限影響）
   useEffect(() => {
-    const handler = () => { if (userId) fetchLeagues(userId) }
+    const handler = () => controllerRef.current.refreshManagerLeagues()
     window.addEventListener('leagues-changed', handler)
     return () => window.removeEventListener('leagues-changed', handler)
-  }, [userId, fetchLeagues])
+  }, [])
+
+  // 站內切頁時重讀聯盟清單（距離上次成功讀取未滿 30 秒就不讀）
+  useEffect(() => {
+    refetchLeaguesIfStale()
+  }, [pathname, refetchLeaguesIfStale])
+
+  // 視窗重新取得焦點、分頁切回來時重讀（同樣套用 30 秒下限；兩個事件常一起發生，只會送一次）
+  useEffect(() => {
+    const onFocus = () => refetchLeaguesIfStale()
+    const onVisibility = () => { if (document.visibilityState === 'visible') refetchLeaguesIfStale() }
+    window.addEventListener('focus', onFocus)
+    document.addEventListener('visibilitychange', onVisibility)
+    return () => {
+      window.removeEventListener('focus', onFocus)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [refetchLeaguesIfStale])
 
   // 換頁時收起手機抽屜與使用者選單
   useEffect(() => {
@@ -203,7 +211,7 @@ export default function Navbar() {
     clearHomeBootstrapCache()
     clearNavbarBootstrapCache()
     clearUsernameCache()
-    clearUser()
+    controllerRef.current.logout()
     localStorage.removeItem('user_id')
     window.dispatchEvent(new Event('notifications-changed')) // 鈴鐺重新確認登入狀態（已登出就隱藏）
     router.push('/login')
