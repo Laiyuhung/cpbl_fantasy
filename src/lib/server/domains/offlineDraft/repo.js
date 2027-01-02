@@ -10,6 +10,9 @@ export const findFinalized = (leagueId) => supabase.from('league_finalized_statu
 export const listMembers = (leagueId) => supabase.from('league_members').select('manager_id, nickname, role, joined_at').eq('league_id', leagueId).order('joined_at', { ascending: true })
 export const findDraftRow = (leagueId) => supabase.from('league_offline_drafts').select('draft_id, state, rounds, revision, started_at, updated_at, submitted_at').eq('league_id', leagueId).maybeSingle()
 export const listEntries = (draftId) => supabase.from('league_offline_draft_entries').select('manager_id, slot, player_id').eq('draft_id', draftId).order('manager_id', { ascending: true }).order('slot', { ascending: true })
+// 籤表（逐輪顯示用；只讀、欄位固定）：開始登錄時建立的空籤表，送出後每個順位帶 player_id
+export const listPicks = (leagueId) => supabase.from('draft_picks').select('round_number, pick_number, manager_id, player_id').eq('league_id', leagueId).order('pick_number', { ascending: true })
+export const listPlayersByIds = (ids) => supabase.from('player_list').select('player_id, name, team, identity').in('player_id', ids)
 export const findLeagueName = (leagueId) => supabase.from('league_settings').select('league_name').eq('league_id', leagueId).maybeSingle()
 
 export const startRpc = (leagueId, actorId, managerOrder, pickSequence = null) => supabase.rpc('offline_draft_start', {
